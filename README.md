@@ -84,6 +84,7 @@ your distribution before running the installation commands:
 | Debian 13 | [Installer and manual setup](docs/GettingStarted.md#debian-13-trixie) |
 | Ubuntu 26.04 | [Packages and setup](docs/GettingStarted.md#ubuntu-2604-resolute) |
 | Fedora 44 | [Packages and setup](docs/GettingStarted.md#fedora-44-community-contributed) |
+| Fedora 45 | [Quickshell COPR, packages and setup](docs/GettingStarted.md#fedora-45-community-contributed) |
 | openSUSE Tumbleweed | [zypper packages and setup](docs/GettingStarted.md#opensuse-tumbleweed-community-contributed) |
 | NixOS | [Flake quick start](docs/nixos-quickstart.md) |
 
@@ -163,6 +164,7 @@ Quickshell Shell ──► kos-platform ──────► KWin / network / a
 | Desktop icon layout | [Desktop icons](docs/DesktopIcons.md) |
 | Spatial wallpapers | [Depth engine](docs/DepthEngine.md) |
 | Source sessions, builds, and debugging | [Development guide](docs/Development.md) |
+| Build third-party desktop & Dock widgets | [Widget SDK (zh-CN)](docs/plugins/WidgetSDK.zh-CN.md) · [Dock Widget SDK (zh-CN)](docs/plugins/DockWidgetSDK.zh-CN.md) |
 | Changes and pull requests | [Contributing](CONTRIBUTING.md) |
 
 Next steps include per-screen layouts, consistent widgets across displays,
