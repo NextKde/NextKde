@@ -82,9 +82,32 @@ def test_application_launch_uses_kde_launcher_without_arbitrary_commands() -> No
     # must not turn that internal command field into a caller-supplied command.
     assert 'service->exec() != result.value(QStringLiteral("command")).toString()' in handler
 
+    # A new-window request may only choose between KIO launchers; it must never
+    # let the caller supply argv. The action path stays inside
+    # ApplicationLauncherJob, and the D-Bus workaround keeps the entry's own
+    # Exec line from the desktop file.
+    assert 'value(QStringLiteral("newWindow"))' in launch
+    assert 'QStringLiteral("invalid-new-window")' in launch
+    # The check lives in desktopFileLaunchAllowed; the hand-built job must
+    # actually call it, not merely have the helper nearby.
+    new_window = source[source.index("bool desktopFileLaunchAllowed("):]
+    new_window = new_window[:new_window.index("QJsonArray launchedPids(")]
+    assert 'QStringLiteral("run_desktop_files")' in new_window
+    assert "KDesktopFile::isAuthorizedDesktopFile" in new_window
+    job = new_window[new_window.index("KJob *newWindowJob("):]
+    assert "KIO::ApplicationLauncherJob" in job
+    assert "KIO::DesktopExecParser" in job
+    assert "KIO::CommandLauncherJob" in job
+    assert "desktopFileLaunchAllowed(service)" in job
+
     qml = (ROOT / "shell/desktop/modules/common/AppActionService.qml").read_text()
     assert 'PlatformClient.request("application.launch"' in qml
+    assert "function launchNewWindow(application, onFinished)" in qml
+    assert "payload.newWindow = true" in qml
     assert "systemd-run" not in qml
+
+    dock = (ROOT / "shell/desktop/modules/dock/DockModelService.qml").read_text()
+    assert "AppActionService.launchNewWindow(identity)" in dock
 
     main = (ROOT / "platform/src/daemon/main.cpp").read_text()
     assert "app.setQuitOnLastWindowClosed(false)" in main

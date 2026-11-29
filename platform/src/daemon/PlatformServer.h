@@ -81,7 +81,7 @@ private:
                     std::function<void()> failedToStart = {});
     void launchDesktopService(QLocalSocket *socket, const QJsonObject &request,
                               const KService::Ptr &service, const QList<QUrl> &urls,
-                              const QString &widgetKey = {});
+                              bool newWindow = false, const QString &widgetKey = {});
     void runAudioOutputs(QLocalSocket *socket, const QJsonObject &request);
     void applySystemTheme(QLocalSocket *socket, const QJsonObject &request,
                           bool dark);
