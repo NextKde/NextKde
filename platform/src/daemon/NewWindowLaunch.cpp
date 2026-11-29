@@ -5,6 +5,7 @@
 #include <KIO/DesktopExecParser>
 #include <KAuthorized>
 #include <KDesktopFile>
+#include <QFileInfo>
 
 namespace KosPlatform::NewWindowLaunch {
 
@@ -42,9 +43,10 @@ std::optional<KServiceAction> declaredNewWindowAction(const KService::Ptr &servi
     return std::nullopt;
 }
 
-// Mirrors ApplicationLauncherJob's security checks. The job keeps them for
-// the normal and action paths, but a hand-built command job must not skip a
-// refused or untrusted entry.
+// Mirrors ApplicationLauncherJob's security checks, and additionally refuses
+// entries writable by group or others even when KDesktopFile trusts the owner.
+// The job keeps these checks for the normal and action paths, but a hand-built
+// command job must not skip a refused or untrusted entry.
 bool desktopFileLaunchAllowed(const KService::Ptr &service)
 {
     if (!service)
@@ -52,7 +54,16 @@ bool desktopFileLaunchAllowed(const KService::Ptr &service)
     if (!KAuthorized::authorize(QStringLiteral("run_desktop_files")))
         return false;
     const QString entryPath = service->entryPath();
-    return entryPath.isEmpty() || KDesktopFile::isAuthorizedDesktopFile(entryPath);
+    if (entryPath.isEmpty())
+        return true;
+
+    // KDesktopFile trusts files owned by root even when group or others can
+    // write to them. Refuse those entries regardless of the current UID.
+    const QFileInfo entryInfo(entryPath);
+    if (entryInfo.permissions() & (QFileDevice::WriteGroup | QFileDevice::WriteOther))
+        return false;
+
+    return KDesktopFile::isAuthorizedDesktopFile(entryPath);
 }
 
 Plan plan(const KService::Ptr &service, const QList<QUrl> &urls,
