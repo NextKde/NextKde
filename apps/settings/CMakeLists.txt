@@ -34,7 +34,7 @@ if(NOT KOS_FLATPAK_SUPPORT STREQUAL "OFF")
             src/FlatpakTransactionProcess.cpp src/FlatpakTransactionProcess.h)
         target_link_libraries(kos-flatpak-apps PUBLIC Qt6::Core Qt6::Concurrent kos-app-catalog PRIVATE Qt6::Network PkgConfig::FLATPAK)
         add_executable(kos-flatpak-worker src/FlatpakWorkerMain.cpp)
-        target_link_libraries(kos-flatpak-worker PRIVATE kos-flatpak-apps)
+        target_link_libraries(kos-flatpak-worker PRIVATE kos-flatpak-apps Qt6::Network)
         target_compile_definitions(kos-flatpak-worker PRIVATE KOS_FLATPAK_NATIVE_HELPERS)
         target_compile_definitions(kos-flatpak-client PRIVATE KOS_FLATPAK_WORKER_BUILD_PATH="$<TARGET_FILE:kos-flatpak-worker>")
         add_dependencies(kos-flatpak-client kos-flatpak-worker)
@@ -55,7 +55,7 @@ endif()
 install(TARGETS kos-apps RUNTIME DESTINATION bin)
 add_executable(kos-app-update-agent src/AppUpdateAgentMain.cpp src/AppUpdateAgent.cpp src/AppUpdateAgent.h
     src/TaskNotifications.cpp src/TaskNotifications.h)
-target_link_libraries(kos-app-update-agent PRIVATE kos-flatpak-client Qt6::Concurrent Qt6::DBus)
+target_link_libraries(kos-app-update-agent PRIVATE kos-flatpak-client Qt6::Concurrent Qt6::DBus Qt6::Network)
 install(TARGETS kos-app-update-agent RUNTIME DESTINATION bin)
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/desktop/kos-app-updates.desktop.in
     ${CMAKE_CURRENT_BINARY_DIR}/kos-app-updates.desktop @ONLY)
@@ -82,6 +82,8 @@ qt_add_executable(kos-settings
     src/SettingsBridge.h
     src/SettingsBridge.cpp
     src/SettingsBridgeDesktop.cpp
+    src/KWinPluginAbi.cpp
+    src/KWinPluginAbi.h
     src/SettingsBridgeAppearance.cpp
     src/SettingsBridgeWallpaper.cpp
     src/SettingsBridgeScheduling.cpp
@@ -270,6 +272,15 @@ if(BUILD_TESTING)
     target_link_libraries(kos-settings-update-status-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME kos-settings.update-status COMMAND kos-settings-update-status-test)
     set_tests_properties(kos-settings.update-status PROPERTIES LABELS logic TIMEOUT 20)
+
+    add_executable(kos-settings-kwin-abi-test
+        tests/backend/KWinPluginAbiTest.cpp
+        src/KWinPluginAbi.cpp
+        src/KWinPluginAbi.h)
+    target_include_directories(kos-settings-kwin-abi-test PRIVATE src)
+    target_link_libraries(kos-settings-kwin-abi-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME kos-settings.kwin-plugin-abi COMMAND kos-settings-kwin-abi-test)
+    set_tests_properties(kos-settings.kwin-plugin-abi PROPERTIES LABELS logic TIMEOUT 15)
 
     add_executable(kos-power-settings-test
         tests/power/backend.cpp
