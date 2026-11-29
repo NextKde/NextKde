@@ -24,10 +24,17 @@ Bar 融合/布局/显示及 Dock 配置相互独立。切换样式不重置 Dock
 
 ## 持久化与 IPC
 
-`Quickshell.stateDir/appearance/config.json` 当前写入 schema **33**；完整字段以源码
+`Quickshell.stateDir/appearance/config.json` 当前写入 schema **36**；完整字段以源码
 `serialize()` 和加载迁移为准，不用不完整示例覆盖用户整份 JSON。保留旧版迁移、各预设光学值、校验及范围裁剪。
 图标另存 `appearance/icon-appearance.json`（schema 1），含旧 Dock 一次性迁移。
 经防抖、`JsonConfigStore` → 平台 `state.write` → `QSaveFile` 保存，不从 QML 执行 shell 命令。
+
+schema 36 新增可选的启动画面背景：`splashBackgroundMode`（`solid`/`image`）与
+`splashBackgroundImage`（本地绝对路径）。登录启动画面先于桌面树、以独立 Quickshell 实例运行，
+因此直接读取同一份文件中的这两个字段，并在 60% 黑色遮罩后绘制图片；文件被删除或无效时回退纯色明暗背景。
+写入方、启动画面与 Settings 共用 `shared/qml/foundation/SplashBackgroundPolicy.mjs`，远程 URL 和资源路径一律不接受。
+Quickshell 不允许脚本 import 越出 shell 根目录，因此 `shell/splash/SplashBackgroundPolicy.mjs`
+是指向该规范文件的符号链接，部署时会物化为 splash 入口旁的普通文件。
 
 Settings 调用 `appearance-settings` 快照/更新并取得完整快照。新增项检查端点、范围、兼容别名及 Shell/平台不可用路径。
 切换玻璃应用完整预设，Material 有独立模糊策略；重置玻璃强度不等于重置所有偏好。
@@ -50,6 +57,10 @@ Settings 调用 `appearance-settings` 快照/更新并取得完整快照。新�
 Shell 图案在 `BundledIcons` 用稳定名称登记，通过 `BundledIcon` 或注册表来源绘制，不依赖本机绝对路径或字体字形。
 应用图标、媒体封面、文件缩略图各有契约。Dock 回收站等系统主题例外经 `SystemIconResolver` 集中候选和内置回退。
 
+登录启动画面是上述图标注册与 token 规则的明确例外：它先于桌面树运行，不加载 `BundledIcons` 或 `AppearanceTokens`，
+而是直接加载 `shell/splash/nextkde-logo.svg` / `nextkde-logo-dark.svg`，并使用 `shell/splash/shell.qml` 中固定的明暗墨色。
+两枚 SVG 需与 `apps/settings/icons`、`docs/images` 中的副本同步。
+
 托盘身份在 `modules/bar/TrayIdentity.mjs` 解析：应用明确提供的提示标题、标题与专用 ID 优先于
 按共享生成 ID 缓存的 daemon 回退名。两个匿名项共用 ID 时保持未解析；托盘增删会清空缓存并丢弃
 过期的在途响应。单色模板使用精确应用别名，保留实时提醒/状态图案，替代模板加载失败时回退原始图标。
@@ -57,7 +68,21 @@ Shell 图案在 `BundledIcons` 用稳定名称登记，通过 `BundledIcon` 或�
 Dock、Bar、组件统一使用几何/动效 Token。窗口动画目标使用合成器全局坐标中的稳定槽位中心及静态图标尺寸，悬停放大不改变最小化落点。
 桌面间距见[桌面图标](DesktopIcons.zh-CN.md)。Material 表面与连续窗口圆角渲染所有者不同，不重复裁剪或阴影。
 
-## 启动器文件夹层次
+## 启动器动画与文件夹层次
+
+`AppLauncherConfigService.qml` 在版本 6 的启动台独立配置中保存 `motion.style`
+（`"slide"` 或 `"spread"`，默认 `"slide"`）。`"slide"` 的上移距离固定为 96 逻辑像素，
+不提供距离或速度选项。版本 5 的 `motion.enabled`/`motion.speed`/`motion.distance`
+会迁移：启用映射为 `"slide"`，关闭映射为 `"spread"`，速度与距离字段丢弃。旧文件缺少字段时
+沿用默认值；持久化值无效时记录警告并保留默认值。无效 IPC 更新返回错误且不改变状态。设置页
+通过 `SettingsBridge` 调用 `applauncher-settings.snapshot` 与 `updateMotion(style)` 读写。
+
+`LauncherMotion.qml` 提供两种入场样式：`"slide"` 让整个卡片从正 Y 偏移向上出现、
+关闭时向下收回，网格布局与整体缩放保持固定，原生玻璃跟随布局的平移；`"spread"`
+保持面板静止，沿用原有的图标散开与玻璃淡变。快速反向保留弹簧位置和速度。窗口保持映射
+直至退场结束，输入则等待入场几何、淡变及图标任务完成；启用全局减少动画时各通道直接
+到达目标。两种样式以下拉选择出现在启动台设置页。弹窗回归覆盖几何、反向与配置校验，
+交互控制回归覆盖动画生命周期，设置页契约夹具覆盖提交与快照刷新。
 
 `modules/applauncher/AppLauncherWindow.qml` 在文件夹打开时模糊主应用页，替代黑色压暗蒙版。
 文件夹页位于被过滤的主应用页子树之外，文件夹内图标、文字及输入保持清晰。

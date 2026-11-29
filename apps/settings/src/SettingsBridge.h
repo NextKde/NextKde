@@ -129,6 +129,8 @@ public:
     Q_INVOKABLE void updateBarMacStyle(bool enabled);
     Q_INVOKABLE void updateBarMacTint(double tint);
     Q_INVOKABLE void updateStartupMotion(bool reduced, int duration);
+    Q_INVOKABLE void updateSplashBackgroundMode(const QString& mode);
+    Q_INVOKABLE void updateSplashBackgroundImage(const QString& pathOrUrl);
     Q_INVOKABLE void updateDockWindowAnimationStyle(const QString& style);
     Q_INVOKABLE void updateDesktopFontFamily(const QString& family);
     Q_INVOKABLE void resetAppearanceStrengths();
@@ -137,6 +139,7 @@ public:
     Q_INVOKABLE void updateShortcut(const QString& id, const QString& combo);
     Q_INVOKABLE void resetShortcut(const QString& id);
     Q_INVOKABLE void updateLauncherDisplayMode(const QString& mode);
+    Q_INVOKABLE void updateLauncherMotion(const QString& style);
     Q_INVOKABLE void updateLauncherProfileIconSize(const QString& mode, const QString& size);
     Q_INVOKABLE void updateLauncherProfileDensity(const QString& mode, const QString& density);
     Q_INVOKABLE void updateLauncherProfileFontWeight(const QString& mode, const QString& weight);

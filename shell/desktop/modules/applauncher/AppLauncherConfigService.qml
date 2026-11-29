@@ -17,6 +17,10 @@ QtObject {
     readonly property string configDir: Quickshell.stateDir + "/applauncher"
     readonly property string configPath: configDir + "/config.json"
     property string displayMode: "bottom"
+    property var motionSettings: ({ style: "slide" })
+    // Preset travel for the "slide" style. Deliberately not configurable:
+    // the launcher only offers a style choice.
+    readonly property int motionDistance: 96
     // Each presentation has its own intentionally semantic layout profile.
     // Pixels remain an implementation detail so a profile can be tuned per
     // presentation without exposing fragile spacing math in Settings.
@@ -153,6 +157,22 @@ QtObject {
         if (!isValidDisplayMode(mode) || displayMode === mode)
             return false
         displayMode = mode
+        scheduleSave()
+        return true
+    }
+
+    readonly property var motionStyles: ["slide", "spread"]
+
+    function isValidMotion(style) {
+        return motionStyles.indexOf(style) >= 0
+    }
+
+    function updateMotion(style) {
+        if (!isValidMotion(style))
+            return false
+        if (motionSettings.style === style)
+            return false
+        motionSettings = { style: style }
         scheduleSave()
         return true
     }
@@ -586,8 +606,9 @@ QtObject {
 
     function _save() {
         const json = JSON.stringify({
-            version: 4,
+            version: 6,
             displayMode: displayMode,
+            motion: motionSettings,
             layoutProfiles: layoutProfiles,
             rootItems: rootItems,
             hiddenAppIds: hiddenAppIds,
@@ -601,6 +622,17 @@ QtObject {
             if (exists && data) {
                 try {
                     const saved = JSON.parse(data)
+                    if (saved.motion !== undefined) {
+                        const motion = saved.motion
+                        if (motion && service.isValidMotion(motion.style))
+                            motionSettings = { style: motion.style }
+                        else if (motion && typeof motion.enabled === "boolean")
+                            // v5 stored enable/speed/travel; only the style
+                            // survives and speed/travel are no longer options.
+                            motionSettings = { style: motion.enabled ? "slide" : "spread" }
+                        else
+                            console.warn("[AppLauncherConfig] invalid animation settings; using defaults")
+                    }
                     if (service.isValidDisplayMode(saved.displayMode))
                         displayMode = saved.displayMode
                     if (saved.layoutProfiles) {

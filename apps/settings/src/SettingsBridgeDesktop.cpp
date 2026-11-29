@@ -1,4 +1,5 @@
 #include "SettingsBridge.h"
+#include "KWinPluginAbi.h"
 
 #include <QDBusArgument>
 #include <QDBusError>
@@ -151,6 +152,11 @@ void SettingsBridge::resetShortcut(const QString& id)
 void SettingsBridge::updateLauncherDisplayMode(const QString& mode)
 {
     callLauncher({ QStringLiteral("updateDisplayMode"), mode });
+}
+
+void SettingsBridge::updateLauncherMotion(const QString& style)
+{
+    callLauncher({ QStringLiteral("updateMotion"), style });
 }
 
 void SettingsBridge::updateLauncherProfileIconSize(const QString& mode, const QString& size)
@@ -311,6 +317,10 @@ QVariantMap SettingsBridge::launcherSnapshotFromReply(const QString& payload)
     }
 
     const QJsonObject object = document.object();
+    if (object.contains(QStringLiteral("error"))) {
+        setLastError(object.value(QStringLiteral("error")).toString());
+        return { };
+    }
     if (!object.contains(QStringLiteral("displayMode"))) {
         setLastError(QStringLiteral(
             "The launcher configuration from the desktop environment is incomplete"));
@@ -322,6 +332,7 @@ QVariantMap SettingsBridge::launcherSnapshotFromReply(const QString& payload)
         { QStringLiteral("displayMode"), object.value(QStringLiteral("displayMode")).toString() },
         { QStringLiteral("layoutProfiles"),
             object.value(QStringLiteral("layoutProfiles")).toObject().toVariantMap() },
+        { QStringLiteral("motion"), object.value(QStringLiteral("motion")).toObject().toVariantMap() },
     };
 }
 
@@ -496,6 +507,14 @@ void SettingsBridge::startIntegrationProbe(const QVariantMap& replyMap)
                 loadedEffects.contains(QStringLiteral("kos_dock_window_animation")));
             result.insert(QStringLiteral("contextMenuInputLoaded"),
                 loadedEffects.contains(QStringLiteral("kos_context_menu_input")));
+            if (!worker->isInterruptionRequested()) {
+                const KWinPluginAbiStatus abi = inspectInstalledKWinPluginAbi();
+                result.insert(QStringLiteral("kwinAbiChecked"), abi.checked);
+                result.insert(QStringLiteral("kwinAbiMismatch"), abi.mismatch);
+                result.insert(QStringLiteral("kwinCurrentVersion"), abi.kwinVersion);
+                result.insert(QStringLiteral("kwinPluginVersion"), abi.pluginVersion);
+                result.insert(QStringLiteral("kwinMismatchedPlugins"), abi.mismatchedPlugins);
+            }
             if (!result.contains(QStringLiteral("inputMethodEnabled"))) {
                 const QString configPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation)
                     + QStringLiteral("/kos/inputmethod.json");

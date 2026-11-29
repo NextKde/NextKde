@@ -147,7 +147,7 @@ operation list and examples live in
 | `network` | refresh, scan, connect, 802.1X, radio, traffic counters | NetworkManager/sysfs adapter |
 | `audio` | get volume, set volume/mute | PipeWire/WirePlumber adapter |
 | `bluetooth` | power, list, connect/disconnect | BlueZ adapter |
-| `display` | targeted or all-display brightness get/set | KDE ScreenBrightness; Solid / brightnessctl / logind fallback when no KDE display is available |
+| `display` | targeted or all-display brightness get/set | KDE ScreenBrightness; Solid / brightnessctl / logind fallback when no KDE display is available (never on a secondary seat) |
 | `session` | lock, suspend, hibernate, logout, power | logind/systemd adapter |
 | `theme` | toggle/reconfigure, glass and Dock-animation sync | KDE config and KWin reconfigure |
 | `screenshot` | interactive capture | first available supported utility |
@@ -174,6 +174,9 @@ A successful display never hides another display's failure.
 Solid is tried only when neither ScreenBrightness service exposes a usable display
 list. If Solid has no usable brightness range, the existing brightnessctl/logind
 fallback is used. A failed write to an available KDE backend is reported directly.
+On a secondary seat (`XDG_SEAT` set and not `seat0`) neither Solid nor the
+brightnessctl/logind fallback is used: the daemon reports brightness unavailable
+instead of adopting a backlight device that belongs to another seat.
 The Control Center continues to target its selected primary display when an ID is
 available; this change does not make its slider synchronize every monitor.
 The non-seat0 external-display preference is a selection heuristic, not a mapping
