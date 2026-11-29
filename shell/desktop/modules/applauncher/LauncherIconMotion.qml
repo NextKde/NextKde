@@ -34,7 +34,7 @@ Item {
     function animate() {
         // Neighbor pages stay preloaded for paging, but their hidden tiles
         // must not run animations or hold up the open controller.
-        if (!target.visible) {
+        if (!target.visible || !controller.animate) {
             snap();
             return;
         }
@@ -53,6 +53,13 @@ Item {
         animation.start();
     }
     onOpenedChanged: if (ready) animate()
+    Connections {
+        target: motion.controller
+        function onAnimateChanged() {
+            if (motion.ready && !motion.controller.animate)
+                motion.snap();
+        }
+    }
     Connections {
         target: motion.target
         function onVisibleChanged() {

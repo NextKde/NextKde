@@ -26,13 +26,23 @@ Standalone app preferences remain separate; see [project context](../PROJECT_CON
 
 ## Persistence and IPC
 
-`Quickshell.stateDir/appearance/config.json` is currently written with schema **33**; source
+`Quickshell.stateDir/appearance/config.json` is currently written with schema **36**; source
 `serialize()`/load migrations are authoritative for the full field set. Do not copy a partial
 JSON example over a user's whole file. Keep old-version migration, per-preset optical values,
 validation and range clamping. Unsupported style values must not become unvalidated runtime state.
 Icon settings use separate `appearance/icon-appearance.json` (schema 1), including the one-time
 legacy Dock migration. Saving is debounced through `JsonConfigStore` → platform `state.write`
 → `QSaveFile`, rather than a QML shell command.
+
+Schema 36 adds the optional startup-splash background: `splashBackgroundMode` (`solid`/`image`)
+and `splashBackgroundImage` (an absolute local path). The login splash runs as its own Quickshell
+instance before the desktop tree, so it reads these two fields directly from the same file and
+renders the picture behind a 60% black scrim; a deleted or invalid file falls back to the solid
+light/dark surface. The writer, the splash and Settings share
+`shared/qml/foundation/SplashBackgroundPolicy.mjs`; remote URLs and resource paths are never
+accepted. Quickshell rejects imports that traverse outside a shell root, so
+`shell/splash/SplashBackgroundPolicy.mjs` is a symlink to that canonical file and deployment
+materializes it beside the splash entry point.
 
 Settings calls `appearance-settings` snapshot/update operations and receives a complete snapshot.
 Check the endpoint when adding a setting; expose bounded values, preserve compatibility aliases
@@ -66,6 +76,12 @@ its registry source. Do not depend on workstation absolute paths or font glyphs.
 icons, media art and file thumbnails follow their own contracts. System-theme exceptions such as
 the Dock trash icon resolve through `SystemIconResolver`, with centralized candidates and bundled fallback.
 
+The login splash is the documented exception to the registry and token rules above: it runs before
+the desktop tree and does not load `BundledIcons` or `AppearanceTokens`. It loads
+`shell/splash/nextkde-logo.svg` and `shell/splash/nextkde-logo-dark.svg` directly and uses the
+fixed light/dark inks in `shell/splash/shell.qml`. Keep the two SVGs in sync with the copies in
+`apps/settings/icons` and `docs/images`.
+
 Tray identity resolution lives in `modules/bar/TrayIdentity.mjs`: explicit tooltip/title
 labels and app-specific IDs win over daemon fallback names keyed by a shared generated ID.
 Two anonymous entries sharing an ID remain unresolved; topology changes invalidate cached
@@ -78,7 +94,30 @@ hover magnification must not move a minimize target. Keep desktop file spacing i
 [DesktopIcons](DesktopIcons.md). Material surfaces and continuous compositor corners have different
 rendering owners; a visual style change must not duplicate clipping or shadows.
 
-## Launcher folder focus
+## Launcher motion and folder focus
+
+`AppLauncherConfigService.qml` owns launcher-only animation settings in its version-6
+configuration: `motion.style` (`"slide"` or `"spread"`, default `"slide"`). The
+`"slide"` travel is a fixed 96 logical pixels; there is no distance or speed
+option. Version-5 files with `motion.enabled`/`motion.speed`/`motion.distance`
+migrate: enabled maps to `"slide"`, disabled to `"spread"`, and speed/travel are
+dropped. Missing settings preserve these defaults for older files; invalid
+persisted values emit a warning and retain the defaults. Invalid IPC updates
+return an error without changing state. Settings reads and updates this object
+through `applauncher-settings.snapshot` and `updateMotion(style)`, via
+`SettingsBridge`.
+
+`LauncherMotion.qml` supports two entrance styles. `"slide"` drives the whole card
+upward from a positive Y offset when opening and downward when closing; the grid
+layout and panel scale stay fixed and the native glass follows the translated
+layout. `"spread"` keeps the panel stationary and uses the original tile spread
+and glass fade. Close/reopen preserves the current spring position and velocity.
+The window stays mapped through exit, and input waits for the entrance geometry,
+fade and icon jobs; global Reduce motion snaps every channel to its target. Both
+styles are exposed as a dropdown on the Launcher settings page. Geometry/reversal
+and config validation are covered by the popup-motion fixture, channel lifetime by
+interaction-controls, and Settings commit/refresh by the settings page contract
+fixture.
 
 `modules/applauncher/AppLauncherWindow.qml` blurs the root application page while a
 folder is open, rather than painting a black dimming overlay. The folder page is
@@ -202,7 +241,7 @@ that cache fonts may require restarting or logging out, following KDE behavior.
 
 “Desktop font” configures the Shell's family separately from KDE's six font roles.
 Its default is “Follow system”, represented by an empty `desktopFontFamily` in
-appearance schema 33. A selected family overrides only the Shell; clearing it
+appearance schema 36. A selected family overrides only the Shell; clearing it
 resumes following the current General font. Older profiles and the removed
 `useSystemFont` flag migrate to follow-system. Uninstalled overrides fall back to
 General font without discarding the stored choice. The picker exposes only

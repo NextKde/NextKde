@@ -228,10 +228,40 @@ Item {
         function test_settingsDropdowns_data() {
             return [
                 {tag:"material", name:"ThemeSettingsPage", objectName:"themeMaterialStyleSelect", count:3},
+                {tag:"startup-background", name:"ThemeSettingsPage", objectName:"splashBackgroundModeSelect", count:2},
                 {tag:"display-material", name:"DisplaySettingsPage", objectName:"displayMaterialStyleSelect", count:3},
                 {tag:"launcher", name:"LauncherSettingsPage", objectName:"launcherDisplayModeSelect", count:4},
                 {tag:"icon-presets", name:"IconAppearanceSection", objectName:"iconTintPresetSelect", count:4}
             ]
+        }
+        function test_launcher_animation_style_and_refresh() {
+            const page = makePage("LauncherSettingsPage")
+            const bridge = Qt.createQmlObject('import QtQuick; QtObject {'
+                + 'property string lastError: ""; property var writes: []; '
+                + 'signal launcherSnapshotChanged(var state); '
+                + 'function launcherSnapshot() {} '
+                + 'function updateLauncherMotion(style) {'
+                + 'writes = writes.concat([{style: style}]); }'
+                + '}', page)
+            page.bridge = bridge
+            bridge.launcherSnapshotChanged({motion: {style: "slide"}})
+            const style = findChild(page, "launcherAnimationStyleSelect")
+            verify(style !== null)
+            compare(style.model.length, 2)
+            compare(style.currentIndex, 0)
+            style.selectionChanged(1)
+            compare(bridge.writes[0], {style: "spread"})
+            compare(page.animationStyle, "spread")
+            style.selectionChanged(0)
+            compare(bridge.writes[1], {style: "slide"})
+            bridge.lastError = "Invalid launcher animation settings"
+            bridge.launcherSnapshotChanged({})
+            verify(page.errorText.length > 0)
+            bridge.lastError = ""
+            bridge.launcherSnapshotChanged({motion: {style: "spread"}})
+            compare(page.errorText, "")
+            compare(page.animationStyle, "spread")
+            compare(style.currentIndex, 1)
         }
         function test_settingsDropdowns(data) {
             const page = makePage(data.name)
@@ -245,6 +275,36 @@ Item {
             compare(picker.sheetColor, "#f0f0f1")
             compare(picker.height, 24)
             compare(picker.textRole, "label")
+        }
+        function test_splash_image_chooser_visibility_data() {
+            return [
+                {tag: "solid", mode: "solid", image: ""},
+                {tag: "image", mode: "image", image: "/home/u/splash.png"}
+            ]
+        }
+        function test_splash_image_chooser_visibility(data) {
+            const page = makePage("ThemeSettingsPage")
+            page.splashBackgroundMode = data.mode
+            page.splashBackgroundImage = data.image
+            const chooser = findChild(page, "splashImageChooser")
+            verify(chooser !== null)
+            verify(chooser.visible, "the chooser must stay reachable in " + data.tag + " mode")
+        }
+        function test_splash_background_state_validation() {
+            const page = makePage("ThemeSettingsPage")
+            page.applyState({
+                shellStyle: "macos",
+                splashBackgroundMode: "video",
+                splashBackgroundImage: "/home/u/splash.png"
+            })
+            compare(page.splashBackgroundMode, "solid")
+            compare(page.splashBackgroundImage, "/home/u/splash.png")
+            page.applyState({
+                shellStyle: "macos",
+                splashBackgroundMode: "image",
+                splashBackgroundImage: "/home/u/splash.png"
+            })
+            compare(page.splashBackgroundMode, "image")
         }
         function test_theme_reports_confirmed_state() {
             const page = makePage("ThemeSettingsPage")

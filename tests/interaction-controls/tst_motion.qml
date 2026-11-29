@@ -67,6 +67,7 @@ Item {
         when: windowShown
 
         function init() {
+            failOnWarning(/Binding loop|ReferenceError|TypeError|Unable to assign|Cannot assign/)
             Foundation.AppTheme.reduceMotion = false
             dialog.close()
             pages.currentIndex = 0
@@ -153,6 +154,73 @@ Item {
             const late = launcherTile(controller, {animateOnCompleted: false})
             compare(tilePose(late), [0, 0, 1, 1])
             compare(controller.pendingIcons, 0)
+        }
+
+        function test_launcher_panel_motion_and_reversal() {
+            const host = createTemporaryObject(launcherControllerFixture, root)
+            const controller = host.controller
+            compare(controller.geometryProgress, 0)
+            controller.open()
+            compare(controller.geometryProgress, 0)
+            wait(60)
+            verify(controller.geometryProgress > 0 && controller.geometryProgress < 1)
+            let progress = controller.geometryProgress
+            controller.close()
+            compare(controller.geometryProgress, progress)
+            wait(30)
+            progress = controller.geometryProgress
+            controller.open()
+            compare(controller.geometryProgress, progress)
+            tryCompare(controller, "geometryProgress", 1)
+            controller.close()
+            tryCompare(controller, "mapped", false)
+            compare(controller.geometryProgress, 0)
+        }
+
+        function test_launcher_panel_reduced_motion() {
+            const host = createTemporaryObject(launcherControllerFixture, root)
+            const controller = host.controller
+            controller.reduceMotion = true
+            controller.open()
+            compare(controller.geometryProgress, 1)
+            controller.close()
+            compare(controller.geometryProgress, 0)
+        }
+
+        function test_launcher_spread_style() {
+            const host = createTemporaryObject(launcherControllerFixture, root)
+            const controller = host.controller
+            const tile = launcherTile(controller)
+            controller.style = "spread"
+            controller.open()
+            compare(controller.geometryProgress, 1, "spread keeps the panel stationary")
+            verify(controller.glassOpacity < 1, "spread still fades the glass in")
+            verify(tile.visual.opacity < 1 && tile.visual.scale < 1,
+                "spread still animates the tiles")
+            tryCompare(controller, "settledOpen", true)
+            compare(controller.glassOpacity, 1)
+            compare(tilePose(tile), [0, 0, 1, 1])
+            verify(controller.interactive)
+            controller.close()
+            tryCompare(controller, "mapped", false)
+            compare(controller.geometryProgress, 0)
+            compare(controller.glassOpacity, 0)
+            compare(controller.pendingIcons, 0)
+        }
+
+        function test_launcher_style_switch_during_motion() {
+            const host = createTemporaryObject(launcherControllerFixture, root)
+            const controller = host.controller
+            launcherTile(controller)
+            controller.open()
+            wait(60)
+            verify(controller.geometryProgress > 0 && controller.geometryProgress < 1)
+            controller.style = "spread"
+            compare(controller.geometryProgress, 1, "spread completes the vertical offset")
+            tryCompare(controller, "settledOpen", true)
+            verify(controller.interactive)
+            controller.close()
+            tryCompare(controller, "mapped", false)
         }
 
         function test_launcher_hidden_page_and_destroyed_delegate() {

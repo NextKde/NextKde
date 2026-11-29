@@ -29,10 +29,15 @@ ColumnLayout {
     readonly property var fontWeights: ["normal", "medium", "bold"]
     property int fontWeightIndex: 0
     property string errorText: ""
+    readonly property var motionStyles: ["slide", "spread"]
+    property string animationStyle: "slide"
 
     function applySnapshot(snapshot) {
         if (!snapshot)
             return;
+        if (snapshot.motion) {
+            animationStyle = motionStyles.indexOf(snapshot.motion.style) >= 0 ? snapshot.motion.style : "slide";
+        }
         if (snapshot.displayMode !== undefined) {
             displayMode = snapshot.displayMode;
             const idx = displayModes.indexOf(displayMode);
@@ -92,17 +97,54 @@ ColumnLayout {
         bridge.resetLauncherLayoutProfile(displayMode);
     }
 
+    function saveMotion(styleIndex) {
+        const style = motionStyles[styleIndex] || "slide";
+        animationStyle = style;
+        if (bridge)
+            bridge.updateLauncherMotion(style);
+    }
+
     Connections {
         target: launcherPage.bridge
         enabled: launcherPage.bridge !== null
         function onLauncherSnapshotChanged(snap) {
             launcherPage.applySnapshot(snap);
-            if (launcherPage.bridge.lastError)
-                launcherPage.errorText = I18n.tr(launcherPage.bridge.lastError);
+            launcherPage.errorText = I18n.tr(launcherPage.bridge.lastError || "");
         }
     }
 
     Component.onCompleted: reloadFromBridge()
+
+    Demo.SettingsGroup {
+        title: I18n.tr("Launcher animation")
+        backgroundColor: colors.card
+
+        Demo.SettingsItem {
+            title: I18n.tr("Animation style")
+
+            Controls.SettingsSelect {
+                objectName: "launcherAnimationStyleSelect"
+                textRole: "label"
+                colors: launcherPage.colors
+                materialForm: launcherPage.materialForm
+                model: [
+                    {
+                        id: "slide",
+                        label: I18n.tr("Slide up from below")
+                    },
+                    {
+                        id: "spread",
+                        label: I18n.tr("Icons spread out")
+                    }
+                ]
+
+                currentIndex: launcherPage.motionStyles.indexOf(launcherPage.animationStyle)
+                onSelectionChanged: function (index) {
+                    launcherPage.saveMotion(index);
+                }
+            }
+        }
+    }
 
     Demo.SettingsGroup {
         title: I18n.tr("Display shape")

@@ -3,6 +3,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import "../shared/qml/i18n"
+import "../shared/qml/foundation" as Foundation
 import qs.desktop.modules.bar
 import qs.desktop.modules.dock
 import qs.desktop.modules.quicksearch
@@ -20,6 +21,16 @@ import qs.desktop.modules.inputmethod
 
 Item {
     id: shell
+
+    // "Reduce animations" is a desktop-wide preference. Most shared controls
+    // read it from AppTheme, which nothing else in the Shell process binds, so
+    // those surfaces silently ignored the setting without this.
+    Binding {
+        target: Foundation.AppTheme
+        property: "reduceMotion"
+        value: AppearanceConfigService.reduceMotion
+        restoreMode: Binding.RestoreNone
+    }
 
     // I18nService is a QML singleton, so nothing applies the persisted UI
     // language unless it is touched. Touch it here, in the first property
@@ -532,6 +543,10 @@ Item {
                 barMacTint: AppearanceConfigService.barMacTint,
                 reduceMotion: AppearanceConfigService.reduceMotion,
                 startupRevealDuration: AppearanceConfigService.startupRevealDuration,
+                // Read by the splash's own Quickshell instance as well, so the
+                // Settings page edits the same fields that process parses.
+                splashBackgroundMode: AppearanceConfigService.splashBackgroundMode,
+                splashBackgroundImage: AppearanceConfigService.splashBackgroundImage,
                 dockWindowAnimationStyle:
                     AppearanceConfigService.dockWindowAnimationStyle,
                 // The family the desktop would draw with, so the Settings page
@@ -663,6 +678,16 @@ Item {
             return snapshot()
         }
 
+        function updateSplashBackgroundMode(mode: string): string {
+            AppearanceConfigService.updateSplashBackgroundMode(mode)
+            return snapshot()
+        }
+
+        function updateSplashBackgroundImage(path: string): string {
+            AppearanceConfigService.updateSplashBackgroundImage(path)
+            return snapshot()
+        }
+
         function updateDockWindowAnimationStyle(style: string): string {
             AppearanceConfigService.updateDockWindowAnimationStyle(style)
             return snapshot()
@@ -710,11 +735,19 @@ Item {
             return JSON.stringify({
                 displayMode: AppLauncherConfigService.displayMode,
                 layoutProfiles: AppLauncherConfigService.layoutProfiles,
+                motion: AppLauncherConfigService.motionSettings,
             })
         }
 
         function updateDisplayMode(mode: string): string {
             AppLauncherConfigService.updateDisplayMode(mode)
+            return snapshot()
+        }
+
+        function updateMotion(style: string): string {
+            if (!AppLauncherConfigService.isValidMotion(style))
+                return JSON.stringify({error: "Invalid launcher animation settings"})
+            AppLauncherConfigService.updateMotion(style)
             return snapshot()
         }
 
