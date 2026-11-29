@@ -99,6 +99,9 @@ ColumnLayout {
         if (!state || !isValidStyle(state.shellStyle))
             return;
         reduceMotion = state.reduceMotion === true;
+        // Settings shares AppTheme with its own controls; apply the
+        // desktop-wide preference here so this window stops animating too.
+        Foundation.AppTheme.reduceMotion = reduceMotion;
         startupRevealDuration = Number(state.startupRevealDuration ?? 1500);
         splashBackgroundMode =
             SplashBackgroundPolicy.isValidBackgroundMode(state.splashBackgroundMode)
@@ -378,14 +381,17 @@ ColumnLayout {
         backgroundColor: colors.card
         Demo.SettingsItem {
             title: I18n.tr("Reduce motion")
-            description: I18n.tr("Show the desktop immediately after login, without the arrival animation")
+            description: I18n.tr("Reduce animations across the desktop, including the login arrival")
             Controls.SettingsSwitch {
                 objectName: "startupReduceMotion"
                 checked: themePage.reduceMotion
                 enabled: themePage.bridge !== null
                 accentColor: colors.accent
                 trackColor: colors.divider
-                onToggled: checked => themePage.bridge.updateStartupMotion(checked, themePage.startupRevealDuration)
+                onToggled: checked => {
+                    Foundation.AppTheme.reduceMotion = checked;
+                    themePage.bridge.updateStartupMotion(checked, themePage.startupRevealDuration);
+                }
             }
         }
         Demo.SettingsItem {

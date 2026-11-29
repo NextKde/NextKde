@@ -234,6 +234,35 @@ Item {
                 {tag:"icon-presets", name:"IconAppearanceSection", objectName:"iconTintPresetSelect", count:4}
             ]
         }
+        function test_launcher_animation_style_and_refresh() {
+            const page = makePage("LauncherSettingsPage")
+            const bridge = Qt.createQmlObject('import QtQuick; QtObject {'
+                + 'property string lastError: ""; property var writes: []; '
+                + 'signal launcherSnapshotChanged(var state); '
+                + 'function launcherSnapshot() {} '
+                + 'function updateLauncherMotion(style) {'
+                + 'writes = writes.concat([{style: style}]); }'
+                + '}', page)
+            page.bridge = bridge
+            bridge.launcherSnapshotChanged({motion: {style: "slide"}})
+            const style = findChild(page, "launcherAnimationStyleSelect")
+            verify(style !== null)
+            compare(style.model.length, 2)
+            compare(style.currentIndex, 0)
+            style.selectionChanged(1)
+            compare(bridge.writes[0], {style: "spread"})
+            compare(page.animationStyle, "spread")
+            style.selectionChanged(0)
+            compare(bridge.writes[1], {style: "slide"})
+            bridge.lastError = "Invalid launcher animation settings"
+            bridge.launcherSnapshotChanged({})
+            verify(page.errorText.length > 0)
+            bridge.lastError = ""
+            bridge.launcherSnapshotChanged({motion: {style: "spread"}})
+            compare(page.errorText, "")
+            compare(page.animationStyle, "spread")
+            compare(style.currentIndex, 1)
+        }
         function test_settingsDropdowns(data) {
             const page = makePage(data.name)
             if (data.name === "IconAppearanceSection") page.modeIndex = 2

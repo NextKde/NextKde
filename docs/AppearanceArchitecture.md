@@ -94,7 +94,30 @@ hover magnification must not move a minimize target. Keep desktop file spacing i
 [DesktopIcons](DesktopIcons.md). Material surfaces and continuous compositor corners have different
 rendering owners; a visual style change must not duplicate clipping or shadows.
 
-## Launcher folder focus
+## Launcher motion and folder focus
+
+`AppLauncherConfigService.qml` owns launcher-only animation settings in its version-6
+configuration: `motion.style` (`"slide"` or `"spread"`, default `"slide"`). The
+`"slide"` travel is a fixed 96 logical pixels; there is no distance or speed
+option. Version-5 files with `motion.enabled`/`motion.speed`/`motion.distance`
+migrate: enabled maps to `"slide"`, disabled to `"spread"`, and speed/travel are
+dropped. Missing settings preserve these defaults for older files; invalid
+persisted values emit a warning and retain the defaults. Invalid IPC updates
+return an error without changing state. Settings reads and updates this object
+through `applauncher-settings.snapshot` and `updateMotion(style)`, via
+`SettingsBridge`.
+
+`LauncherMotion.qml` supports two entrance styles. `"slide"` drives the whole card
+upward from a positive Y offset when opening and downward when closing; the grid
+layout and panel scale stay fixed and the native glass follows the translated
+layout. `"spread"` keeps the panel stationary and uses the original tile spread
+and glass fade. Close/reopen preserves the current spring position and velocity.
+The window stays mapped through exit, and input waits for the entrance geometry,
+fade and icon jobs; global Reduce motion snaps every channel to its target. Both
+styles are exposed as a dropdown on the Launcher settings page. Geometry/reversal
+and config validation are covered by the popup-motion fixture, channel lifetime by
+interaction-controls, and Settings commit/refresh by the settings page contract
+fixture.
 
 `modules/applauncher/AppLauncherWindow.qml` blurs the root application page while a
 folder is open, rather than painting a black dimming overlay. The folder page is

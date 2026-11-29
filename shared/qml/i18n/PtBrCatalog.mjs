@@ -3,6 +3,12 @@
 // Keys mirror ZhCatalog.mjs; when an English source string changes, update
 // the key here too. Date patterns use Qt format strings (quote literals).
 export const catalog = {
+    "Launcher animation": "Animação do inicializador",
+    "Animation style": "Estilo da animação",
+    "Slide up from below": "Deslizar de baixo para cima",
+    "Icons spread out": "Ícones se espalham",
+    "Invalid launcher animation settings": "Configurações de animação do inicializador inválidas",
+    "Reduce animations across the desktop, including the login arrival": "Reduz as animações em toda a área de trabalho, incluindo a chegada após o login",
     "Splash background": "Fundo da tela de inicialização",
     "Solid follows the light or dark appearance; an image is shown full screen while the desktop loads": "A cor sólida acompanha a aparência clara ou escura; uma imagem é exibida em tela cheia enquanto o desktop carrega",
     "Solid color": "Cor sólida",
