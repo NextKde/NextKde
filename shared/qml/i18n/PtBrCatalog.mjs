@@ -1656,6 +1656,7 @@ export const catalog = {
     "Installed": "Instalado",
     "Refresh": "Atualizar",
     "%1 plugins have updates": "%1 plugins têm atualizações",
+    "No applications are available in the configured sources yet.": "Nenhum aplicativo disponível nas fontes configuradas ainda.",
     "No plugins are available in the configured sources yet.": "Ainda não há plugins disponíveis nas fontes configuradas.",
     "No version has been approved in this catalog.": "Nenhuma versão foi aprovada neste catálogo.",
     "This plugin is unavailable from its source. Installed copies are kept.": "Este plugin está indisponível em sua fonte. As cópias instaladas são mantidas.",

@@ -1938,6 +1938,7 @@ export const catalog = {
     "Installed": "已安装",
     "Refresh": "刷新",
     "%1 plugins have updates": "%1 个插件有可用更新",
+    "No applications are available in the configured sources yet.": "当前配置的来源中暂无可用应用。",
     "No plugins are available in the configured sources yet.": "当前已配置来源中暂无可用插件。",
     "No version has been approved in this catalog.": "当前目录尚未批准任何发布版本。",
     "This plugin is unavailable from its source. Installed copies are kept.": "此插件已从来源下架，本地已安装副本会继续保留。",
