@@ -872,7 +872,10 @@ PanelWindow {
             opacity: StartupReveal.widgetProgress
             enabled: StartupReveal.widgetProgress > 0
             z: widgetDrag.active || resizeHandle.resizing ? 120 : (root.editMode ? 20 : 1)
-            title: modelData.title ?? ""
+            // The grouped view draws its own full header (title + count +
+            // search) inside DesktopGroupsContent; a card-level title here
+            // would overlap it and render the label twice (ghosting).
+            title: modelData.id === "groups" ? "" : (modelData.title ?? "")
             // A resolved content instance's own backgroundSpec (SDK draft,
             // WidgetSDK.zh-CN.md section 4) takes over from the legacy
             // per-id static gradient the moment one is published. Glass mode
