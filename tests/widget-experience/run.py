@@ -195,8 +195,10 @@ def run(base_env=None):
                 assert "WIDGET_EXPERIENCE_PASS" in output, output
                 assert not re.search(r"WIDGET_EXPERIENCE_FAIL|ReferenceError|TypeError|Cannot assign|Unable to assign|is not a type", output), output
                 saved = json.loads(state["appearance/config.json"])
-                assert saved["version"] == 35 and saved["widgetStyle"] == "color", saved
+                assert saved["version"] == 36 and saved["widgetStyle"] == "color", saved
                 assert "useSystemFont" not in saved and isinstance(saved["desktopFontFamily"], str) and saved["desktopFontFamily"], saved
+                assert saved["splashBackgroundMode"] == "image", saved
+                assert saved["splashBackgroundImage"] == "/home/u/start #1 100%.png", saved
                 assert json.loads(state["appearance/icon-appearance.json"])["mode"] == "grayscale"
                 print(f"PASS: {expected} load, SDK package catalog/add/park/restore, gestures, edit-mode dismissal, 18 appearance combinations, persistence")
             server.shutdown()
