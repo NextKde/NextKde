@@ -175,7 +175,11 @@ bool AppStore::startUpdateAgent(bool checkNow)
 }
 void AppStore::checkAllUpdates()
 {
-    if (!startUpdateAgent(true)) {
-        m_catalogError = "Could not start the application update service"; emit changed();
+    m_catalogError.clear();
+    auto status = AppCatalog::readState("update-status");
+    if (!status.value("error").toString().isEmpty()) {
+        status.remove("error");
+        AppCatalog::writeState("update-status", status);
     }
+    refreshCatalog();
 }

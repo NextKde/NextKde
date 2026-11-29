@@ -1,0 +1,183 @@
+export function localText(i18n, values, fallback) {
+    return values ? (values[i18n.language] || values.en || fallback || "") : (fallback || "");
+}
+
+function plainCatalogMessage(text) {
+    switch (text) {
+    case "GitHub release request failed":
+        return "Could not connect to GitHub. Check your network connection and try again.";
+    case "GitHub rate limit or access denied":
+        return "GitHub request limit reached. Try again later.";
+    case "Expected a published stable GitHub Release":
+        return "No stable version is available from this source right now.";
+    case "Missing unique catalog release attachment":
+        return "The app catalog data is incomplete. Try again later.";
+    default:
+        return text;
+    }
+}
+
+export function catalogMessage(i18n, message) {
+    return String(message || "").split("\n").map(function(line) {
+        const separator = line.indexOf(": ");
+        if (separator > 0)
+            return line.slice(0, separator + 2) + i18n.tr(plainCatalogMessage(line.slice(separator + 2)));
+        return i18n.tr(plainCatalogMessage(line));
+    }).join("\n");
+}
+
+export function formatBytes(i18n, value) {
+    if (value === undefined || value === null || value === "" || Number(value) < 0 || !isFinite(Number(value)))
+        return i18n.tr("Unknown");
+    const bytes = Number(value);
+    if (bytes < 1024) return Math.round(bytes) + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KiB";
+    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MiB";
+    return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GiB";
+}
+
+export function planDownloadBytes(plan) {
+    const operations = plan && plan.operationSet ? plan.operationSet : [];
+    let total = 0;
+    for (let i = 0; i < operations.length; ++i) {
+        const value = operations[i].downloadBytes;
+        if (operations[i].sizeKnown === false || value === undefined || value === null || value === "" || Number(value) < 0 || !isFinite(Number(value)))
+            return undefined;
+        total += Number(value);
+    }
+    return operations.length ? total : undefined;
+}
+
+export function widgetStatusText(i18n, widget, testMode) {
+    if (!widget) return "";
+    if (!testMode && widget.catalogApproved === false)
+        return i18n.tr("No version has been approved in this catalog.");
+    if (widget.catalogActive === false)
+        return i18n.tr("This plugin is unavailable from its source. Installed copies are kept.");
+    if (widget.busy)
+        return appStage(i18n, widget.stage);
+    if (widget.installed && !widget.managed)
+        return i18n.tr("Installed outside Settings. Updates and removal stay with its installer.");
+    if (widget.installed)
+        return i18n.tr("Managed by Settings. Installed widget plugins appear automatically in the widget gallery.");
+    return i18n.tr("Install a widget plugin package from the catalogued GitHub Release.");
+}
+
+export function appStage(i18n, stage) {
+    switch (stage) {
+    case "check-update": return i18n.tr("Checking for updates…");
+    case "status": return i18n.tr("Checking installation status…");
+    case "check": case "configure": return i18n.tr("Checking dependencies…");
+    case "release": return i18n.tr("Checking for updates…");
+    case "download": return i18n.tr("Downloading source…");
+    case "build": return i18n.tr("Building from source…");
+    case "install": return i18n.tr("Installing…");
+    case "update": return i18n.tr("Updating…");
+    case "prepare-install": case "prepare-update": return i18n.tr("Preparing installation…");
+    case "uninstall": return i18n.tr("Uninstalling…");
+    case "cancelling": return i18n.tr("Cancelling…");
+    default: return i18n.tr("Preparing…");
+    }
+}
+
+export function appEnvironmentError(i18n, app) {
+    const environment = (app && app.flatpak) ? app.flatpak : ({});
+    if (environment.known || !environment.error) return "";
+    if (environment.errorCode === "FLATPAK_NOT_INSTALLED" || environment.errorCode === "WORKER_UNAVAILABLE")
+        return appError(i18n, environment.errorCode);
+    return i18n.tr("Could not check the Flatpak environment. Check again; if the problem persists, repair Flatpak and the KOS installation backend.");
+}
+
+export function appStatusText(i18n, app, testMode) {
+    if (!app) return "";
+    if (!testMode && app.catalogApproved === false)
+        return i18n.tr("No version has been approved in this catalog.");
+    if (app.catalogActive === false)
+        return i18n.tr("This app is unavailable from its source. Installed copies are kept.");
+    if (app.format && app.format !== "flatpak")
+        return i18n.tr("This package format is not supported yet");
+    const envError = appEnvironmentError(i18n, app);
+    if (envError) return envError;
+    if (app.busy) return appStage(i18n, app.stage);
+    if (!app.statusKnown) return i18n.tr("Checking installation status…");
+    if (app.backend === "flatpak-unavailable")
+        return (app.flatpak && app.flatpak.error) ? app.flatpak.error : i18n.tr("The application is unavailable in the current trusted catalog. Refresh app sources.");
+    if (app.backend === "flatpak-ready")
+        return i18n.tr("Install a Flatpak bundle from the catalogued GitHub Release.");
+    if (app.backend === "flatpak")
+        return i18n.tr("Managed by Flatpak. Settings compares installed versions with the signed catalog; external Flatpak tools can remove the same installation.");
+    if (app.installed && !app.managed)
+        return i18n.tr("Installed outside Settings. Open is available; updates and removal stay with its installer.");
+    if (app.available === false)
+        return i18n.tr("No stable release is available yet");
+    return i18n.tr("Builds from source; development dependencies are required");
+}
+
+export function appFailureText(i18n, app) {
+    if (!app) return "";
+    const space = app.diskSpace || ({});
+    if (app.code === "DISK_FULL" && Number(space.missingBytes) > 0) {
+        const location = space.location === "download" ? i18n.tr("the download disk")
+            : space.location === "installation" ? i18n.tr("the app installation disk") : i18n.tr("the disk");
+        const missing = Number(space.missingBytes);
+        const amount = missing < 1024 * 1024 * 1024
+            ? Math.ceil(missing / (1024 * 1024)) + " MiB"
+            : (Math.ceil(missing / (1024 * 1024 * 1024) * 10) / 10).toFixed(1) + " GiB";
+        return i18n.tr("Not enough space. Free at least %1 on %2, then try again.").arg(amount).arg(location);
+    }
+    const internal = String(app.code).startsWith("RUNTIME_") || app.code === "DISK_FULL" || app.code === "SPACE_CHECK_FAILED"
+        || app.code === "FLATPAK_NOT_INSTALLED" || app.code === "WORKER_UNAVAILABLE"
+        || app.code === "BUNDLE_METADATA_MISMATCH" || app.code === "BUNDLE_INSTALLED_SIZE_MISMATCH";
+    return appError(i18n, app.code) + (app.message && !internal ? "\n" + app.message : "");
+}
+
+export function appError(i18n, code) {
+    switch (code) {
+    case "CATALOG_CHANGED": return i18n.tr("The app source changed. Refresh and prepare a new installation plan.");
+    case "RECEIPT_WRITE_FAILED": return i18n.tr("The app was deployed but its source record could not be saved. Check the log before retrying.");
+    case "RELEASE_UNAVAILABLE": case "NO_RELEASE": return i18n.tr("No stable release is available yet");
+    case "NETWORK_ERROR": case "TLS_ERROR": case "DOWNLOAD_FAILED": return i18n.tr("Network request failed. Check your connection and try again.");
+    case "RATE_LIMITED": case "RATE_LIMIT": return i18n.tr("GitHub request limit reached. Try again later.");
+    case "DEPENDENCY_UNSATISFIED": return i18n.tr("Install or update the dependencies listed below, then try again.");
+    case "OPERATION_TIMEOUT": case "DOWNLOAD_TIMEOUT": case "NETWORK_TIMEOUT": case "TIMED_OUT": return i18n.tr("The operation timed out and was stopped. View the log before trying again.");
+    case "CANCELLED": return i18n.tr("Operation cancelled");
+    case "OPEN_FAILED": return i18n.tr("The app could not be opened. Check the installation and try again.");
+    case "BUNDLE_KEY_MISSING": return i18n.tr("The application is unavailable in the current trusted catalog. Refresh app sources.");
+    case "ARCH_UNAVAILABLE": return i18n.tr("No Flatpak bundle has been published for this architecture.");
+    case "VERSION_CONFLICT": return i18n.tr("The signed release would downgrade or replace an existing version. Deployment was refused.");
+    case "BUNDLE_METADATA_MISMATCH": return i18n.tr("The app package metadata does not match its signed release information. Installation stopped. Please wait for a corrected release.");
+    case "BUNDLE_INSTALLED_SIZE_MISMATCH": return i18n.tr("The app package size does not match its signed release information. Installation stopped. Please wait for a corrected release.");
+    case "INVALID_RELEASE": case "INTEGRITY_FAILED": case "UNTRUSTED_URL": case "RESPONSE_TOO_LARGE": return i18n.tr("The release metadata or bundle failed validation. Nothing was deployed.");
+    case "FLATPAK_UNAVAILABLE": return i18n.tr("No eligible release is available. Refresh app sources and check the installation status.");
+    case "PLAN_REQUIRED": return i18n.tr("Review and confirm the Flatpak dependency plan before downloading.");
+    case "RUNTIME_SOURCE_MISSING": return i18n.tr("Could not prepare the components needed for installation. Please try installing again.");
+    case "RUNTIME_SETUP_FAILED": return i18n.tr("Could not prepare the components needed for installation. Please try installing again.");
+    case "RUNTIME_SETUP_CONFLICT": return i18n.tr("An existing software source prevents automatic setup. Your source settings have not been changed. Contact support and include the log.");
+    case "RUNTIME_PLAN_UNAVAILABLE": return i18n.tr("Installation has not started. The required runtime could not be resolved from the configured sources. Check the source and network connection, then try again.");
+    case "PLAN_UNAVAILABLE": return i18n.tr("A complete Flatpak installation plan could not be prepared. Check the approved sources and try again.");
+    case "PLAN_CHANGED": return i18n.tr("The Flatpak installation plan changed or expired. Prepare a fresh plan before continuing.");
+    case "FLATPAK_NOT_INSTALLED": return i18n.tr("Flatpak is not installed or its command is not available. Install Flatpak using your system software manager, then check again.");
+    case "WORKER_UNAVAILABLE": return i18n.tr("The app installation backend is missing or could not start. Install or repair the KOS Flatpak backend and its system dependencies, then check again.");
+    case "WORKER_TIMEOUT": return i18n.tr("The optional Flatpak backend timed out. Installed state is unknown; recheck before retrying.");
+    case "FLATPAK_TIMEOUT": return i18n.tr("The Flatpak operation exceeded its time limit. Cancellation was requested; the displayed installation state was queried again.");
+    case "FLATPAK_UNTRUSTED": return i18n.tr("The app or runtime source does not match the approved publisher policy. No unapproved deployment was authorized.");
+    case "FLATPAK_RUNTIME_MISSING": return i18n.tr("Could not download the required app components. Check your connection and try again.");
+    case "SPACE_CHECK_FAILED": return i18n.tr("Available disk space could not be checked. Check that your storage is connected and writable, then try again.");
+    case "DISK_FULL": return i18n.tr("There is not enough disk space. Free space and retry.");
+    case "FLATPAK_FAILED": return i18n.tr("Flatpak could not complete the operation. See the details below.");
+    case "FLATPAK_INCOMPATIBLE": return i18n.tr("The installed Flatpak library cannot safely handle signed bundles. Update Flatpak and libflatpak before retrying. Nothing was deployed.");
+    case "FLATPAK_EXTERNAL":
+    case "EXTERNAL_INSTALL": case "EXTERNALLY_MANAGED": case "NOT_MANAGED": case "OWNERSHIP_CONFLICT": return i18n.tr("Installed outside Settings. Open is available; updates and removal stay with its installer.");
+    case "APP_RUNNING": return i18n.tr("Close the app and its background helpers, then retry.");
+    case "RECOVERY_REQUIRED": return i18n.tr("An interrupted program operation needs attention. Keep its ownership records and see the details.");
+    case "BUSY": return i18n.tr("Another app installation is already running.");
+    case "UNSUPPORTED_PLATFORM": return i18n.tr("Source installation is not supported on this platform.");
+    case "RESULT_UNKNOWN": case "OUTPUT_LIMIT": return i18n.tr("Installation was interrupted or its result could not be confirmed. Check the log before retrying.");
+    case "START_FAILED": return i18n.tr("The installer could not be started. Check that Python 3.9 or newer is installed.");
+    case "PERMISSION_DENIED": return i18n.tr("The installation location is not writable. Run Settings as your normal desktop user.");
+    case "INVALID_PACKAGE": return i18n.tr("The plugin package failed compatibility or integrity validation. Nothing was installed.");
+    case "UNINSTALL_FAILED": return i18n.tr("The plugin could not be uninstalled.");
+    case "ALREADY_INSTALLED": return i18n.tr("This plugin is already installed.");
+    default: return i18n.tr("The operation failed. View the log for details.");
+    }
+}
