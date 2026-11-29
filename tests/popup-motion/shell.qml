@@ -181,8 +181,8 @@ ShellRoot {
         check(launcherFrame.opacity === 1 && content.opacity === surface.materialOpacity
             && content.y === 0 && content.scale === 1,
             "glass and content share the panel translation and fade")
-        check(launcherFrame.y >= 0 && launcherFrame.y <= AppLauncherConfigService.motionSettings.distance,
-            "launcher travel stays within its configured vertical distance")
+        check(launcherFrame.y >= 0 && launcherFrame.y <= AppLauncherConfigService.motionDistance,
+            "launcher travel stays within its preset vertical distance")
         check(Math.abs(surface.blurRegion.scrimCap - surface._effectiveScrimCap) < 0.0001
             && Math.abs(surface.blurRegion.scrimDecay - surface._effectiveScrimDecay) < 0.0001,
             "native glass tint stays constant during tile animations")
@@ -202,15 +202,14 @@ ShellRoot {
 
     function checkLauncherMotionSettings() {
         const service = AppLauncherConfigService
-        check(service.updateMotion(true, 0.5, 240), "launcher accepts supported motion settings")
+        check(service.updateMotion("spread"), "launcher accepts supported motion settings")
         const saved = JSON.stringify(service.motionSettings)
-        for (const values of [[true, 0, 96], [true, 3, 96], [true, NaN, 96],
-                [true, 1, -1], [true, 1, 241], [true, 1, 0.5], ["true", 1, 96]]) {
-            check(!service.updateMotion(values[0], values[1], values[2])
+        for (const style of ["smooth", "", null, 1]) {
+            check(!service.updateMotion(style)
                 && JSON.stringify(service.motionSettings) === saved,
                 "invalid animation input must not modify launcher state")
         }
-        service.updateMotion(true, 1, 96)
+        service.updateMotion("slide")
     }
 
     function checkScrimOpacity() {
@@ -438,7 +437,7 @@ ShellRoot {
                     stableLayoutWidth = launcherLayout.width
                     stableLayoutHeight = launcherLayout.height
                     checkLauncherFrame()
-                    check(launcherFrame.y > 0 && launcherFrame.y < AppLauncherConfigService.motionSettings.distance,
+                    check(launcherFrame.y > 0 && launcherFrame.y < AppLauncherConfigService.motionDistance,
                         "opening slides the complete launcher panel up from below")
                     interval = 350
                     break
@@ -455,7 +454,7 @@ ShellRoot {
                     break
                 case 21:
                     checkLauncherFrame()
-                    check(launcherFrame.y > 0 && launcherFrame.y < AppLauncherConfigService.motionSettings.distance,
+                    check(launcherFrame.y > 0 && launcherFrame.y < AppLauncherConfigService.motionDistance,
                         "closing slides the complete launcher panel down")
                     savedProgress = launcherFrame.y
                     launcher.open = true

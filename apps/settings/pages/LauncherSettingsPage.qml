@@ -29,19 +29,14 @@ ColumnLayout {
     readonly property var fontWeights: ["normal", "medium", "bold"]
     property int fontWeightIndex: 0
     property string errorText: ""
-    property bool animationEnabled: true
-    property real animationSpeed: 1
-    property int animationDistance: 96
-    property real previewSpeed: -1
-    property int previewDistance: -1
+    readonly property var motionStyles: ["slide", "spread"]
+    property string animationStyle: "slide"
 
     function applySnapshot(snapshot) {
         if (!snapshot)
             return;
         if (snapshot.motion) {
-            animationEnabled = snapshot.motion.enabled;
-            animationSpeed = snapshot.motion.speed;
-            animationDistance = snapshot.motion.distance;
+            animationStyle = motionStyles.indexOf(snapshot.motion.style) >= 0 ? snapshot.motion.style : "slide";
         }
         if (snapshot.displayMode !== undefined) {
             displayMode = snapshot.displayMode;
@@ -102,9 +97,11 @@ ColumnLayout {
         bridge.resetLauncherLayoutProfile(displayMode);
     }
 
-    function saveMotion(enabled, speed, distance) {
+    function saveMotion(styleIndex) {
+        const style = motionStyles[styleIndex] || "slide";
+        animationStyle = style;
         if (bridge)
-            bridge.updateLauncherMotion(enabled, speed, distance);
+            bridge.updateLauncherMotion(style);
     }
 
     Connections {
@@ -123,75 +120,27 @@ ColumnLayout {
         backgroundColor: colors.card
 
         Demo.SettingsItem {
-            title: I18n.tr("Slide up and down")
-            description: I18n.tr("Slide up from below when opening and slide down when closing")
+            title: I18n.tr("Animation style")
 
-            Controls.SettingsSwitch {
-                objectName: "launcherAnimationSwitch"
-                enabled: launcherPage.bridge !== null
-                checked: launcherPage.animationEnabled
-                accentColor: colors.accent
-                trackColor: colors.divider
-                onToggled: function (checked) {
-                    launcherPage.saveMotion(checked, launcherPage.animationSpeed, launcherPage.animationDistance);
-                }
-            }
-        }
+            Controls.SettingsSelect {
+                objectName: "launcherAnimationStyleSelect"
+                textRole: "label"
+                colors: launcherPage.colors
+                materialForm: launcherPage.materialForm
+                model: [
+                    {
+                        id: "slide",
+                        label: I18n.tr("Slide up from below")
+                    },
+                    {
+                        id: "spread",
+                        label: I18n.tr("Icons spread out")
+                    }
+                ]
 
-        Demo.SettingsItem {
-            id: animationSpeedRow
-            title: I18n.tr("Animation speed")
-            enabled: launcherPage.bridge !== null && launcherPage.animationEnabled
-
-            Text {
-                text: Math.round((launcherPage.previewSpeed >= 0 ? launcherPage.previewSpeed : launcherPage.animationSpeed) * 100) + "%"
-                color: colors.secondaryText
-                font.pixelSize: 12
-            }
-            Controls.SettingsSlider {
-                objectName: "launcherAnimationSpeedSlider"
-                enabled: animationSpeedRow.enabled
-                accentColor: colors.accent
-                trackColor: colors.divider
-                wheelStep: 1 / 15
-                value: ((launcherPage.previewSpeed >= 0 ? launcherPage.previewSpeed : launcherPage.animationSpeed) - 0.5) / 1.5
-                onPreviewChanged: function (position) {
-                    launcherPage.previewSpeed = Math.round((0.5 + position * 1.5) * 10) / 10;
-                }
-                onCanceled: launcherPage.previewSpeed = -1
-                onCommitRequested: function (position) {
-                    launcherPage.saveMotion(launcherPage.animationEnabled,
-                        Math.round((0.5 + position * 1.5) * 10) / 10, launcherPage.animationDistance);
-                    launcherPage.previewSpeed = -1;
-                }
-            }
-        }
-
-        Demo.SettingsItem {
-            id: animationDistanceRow
-            title: I18n.tr("Vertical travel")
-            enabled: launcherPage.bridge !== null && launcherPage.animationEnabled
-
-            Text {
-                text: (launcherPage.previewDistance >= 0 ? launcherPage.previewDistance : launcherPage.animationDistance) + " px"
-                color: colors.secondaryText
-                font.pixelSize: 12
-            }
-            Controls.SettingsSlider {
-                objectName: "launcherAnimationDistanceSlider"
-                enabled: animationDistanceRow.enabled
-                accentColor: colors.accent
-                trackColor: colors.divider
-                wheelStep: 1 / 30
-                value: (launcherPage.previewDistance >= 0 ? launcherPage.previewDistance : launcherPage.animationDistance) / 240
-                onPreviewChanged: function (position) {
-                    launcherPage.previewDistance = Math.round(position * 30) * 8;
-                }
-                onCanceled: launcherPage.previewDistance = -1
-                onCommitRequested: function (position) {
-                    launcherPage.saveMotion(launcherPage.animationEnabled,
-                        launcherPage.animationSpeed, Math.round(position * 30) * 8);
-                    launcherPage.previewDistance = -1;
+                currentIndex: launcherPage.motionStyles.indexOf(launcherPage.animationStyle)
+                onSelectionChanged: function (index) {
+                    launcherPage.saveMotion(index);
                 }
             }
         }

@@ -154,11 +154,9 @@ void SettingsBridge::updateLauncherDisplayMode(const QString& mode)
     callLauncher({ QStringLiteral("updateDisplayMode"), mode });
 }
 
-void SettingsBridge::updateLauncherMotion(bool enabled, double speed, int distance)
+void SettingsBridge::updateLauncherMotion(const QString& style)
 {
-    callLauncher({ QStringLiteral("updateMotion"),
-        enabled ? QStringLiteral("true") : QStringLiteral("false"),
-        QString::number(speed, 'g', 12), QString::number(distance) });
+    callLauncher({ QStringLiteral("updateMotion"), style });
 }
 
 void SettingsBridge::updateLauncherProfileIconSize(const QString& mode, const QString& size)

@@ -1,15 +1,16 @@
 import QtQuick
 import "../../../shared/qml/foundation" as Foundation
 
-// Tile progress animations keep the original spread effect. The whole panel
-// slides vertically while its glass fades on the same launcher-local speed.
+// Two entrance styles share the tile spread effect:
+//   "slide"  - the whole panel rises from below while glass and content fade.
+//   "spread" - the panel stays put and keeps the original tile/glass spread.
 Item {
     id: motion
     property var motionPolicy: Foundation.AppTheme.motion
     property bool reduceMotion: Foundation.AppTheme.reduceMotion
-    property bool animationEnabled: true
-    property real speed: 1
-    readonly property bool animate: animationEnabled && !reduceMotion
+    property string style: "slide"
+    readonly property bool slide: style === "slide"
+    readonly property bool animate: !reduceMotion
     required property Item target
     parent: target.parent
     property bool requestedOpen: false
@@ -24,8 +25,8 @@ Item {
 
     property Foundation.SpringMotion geometry: Foundation.SpringMotion {
         target: motion.requestedOpen ? 1 : 0
-        response: 0.28 / motion.speed
-        enabled: motion.mapped && motion.animate
+        response: 0.28
+        enabled: motion.mapped && motion.animate && motion.slide
         // Retire the panel after the spring's binding evaluation completes;
         // unmapping here synchronously would snap that same spring mid-update.
         onAnimatingChanged: if (!animating) Qt.callLater(motion.finishIfSettled)
@@ -75,7 +76,7 @@ Item {
         }
         glassFade.from = glassOpacity;
         glassFade.to = value;
-        glassFade.duration = Math.max(1, Math.round(duration / speed * Math.abs(value - glassOpacity)));
+        glassFade.duration = Math.max(1, Math.round(duration * Math.abs(value - glassOpacity)));
         glassFade.easing.type = curve;
         glassFade.start();
     }
@@ -86,7 +87,8 @@ Item {
         finishIfSettled();
     }
     function finishIfSettled() {
-        if (changing || !glassFinished || pendingIcons !== 0 || (animate && geometry.animating))
+        if (changing || !glassFinished || pendingIcons !== 0
+                || (animate && slide && geometry.animating))
             return;
         settledOpen = requestedOpen;
         if (!requestedOpen) mapped = false;

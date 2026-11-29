@@ -187,57 +187,40 @@ Item {
             compare(controller.geometryProgress, 0)
         }
 
-        function test_launcher_motion_disabled() {
+        function test_launcher_spread_style() {
             const host = createTemporaryObject(launcherControllerFixture, root)
             const controller = host.controller
             const tile = launcherTile(controller)
-            controller.animationEnabled = false
+            controller.style = "spread"
             controller.open()
-            compare(controller.geometryProgress, 1)
+            compare(controller.geometryProgress, 1, "spread keeps the panel stationary")
+            verify(controller.glassOpacity < 1, "spread still fades the glass in")
+            verify(tile.visual.opacity < 1 && tile.visual.scale < 1,
+                "spread still animates the tiles")
+            tryCompare(controller, "settledOpen", true)
             compare(controller.glassOpacity, 1)
             compare(tilePose(tile), [0, 0, 1, 1])
             verify(controller.interactive)
             controller.close()
+            tryCompare(controller, "mapped", false)
             compare(controller.geometryProgress, 0)
             compare(controller.glassOpacity, 0)
-            verify(!controller.mapped)
             compare(controller.pendingIcons, 0)
         }
 
-        function test_launcher_disable_during_motion() {
+        function test_launcher_style_switch_during_motion() {
             const host = createTemporaryObject(launcherControllerFixture, root)
             const controller = host.controller
-            const tile = launcherTile(controller)
+            launcherTile(controller)
             controller.open()
             wait(60)
-            controller.animationEnabled = false
-            compare(controller.geometryProgress, 1)
-            compare(tilePose(tile), [0, 0, 1, 1])
+            verify(controller.geometryProgress > 0 && controller.geometryProgress < 1)
+            controller.style = "spread"
+            compare(controller.geometryProgress, 1, "spread completes the vertical offset")
+            tryCompare(controller, "settledOpen", true)
             verify(controller.interactive)
             controller.close()
-            verify(!controller.mapped)
-        }
-
-        function test_launcher_independent_speed() {
-            const slow = createTemporaryObject(launcherControllerFixture, root).controller
-            const fast = createTemporaryObject(launcherControllerFixture, root).controller
-            slow.speed = 0.5
-            fast.speed = 2
-            const slowTile = launcherTile(slow)
-            const fastTile = launcherTile(fast)
-            slow.open()
-            fast.open()
-            wait(80)
-            verify(fast.geometryProgress > slow.geometryProgress)
-            verify(fastTile.visual.opacity > slowTile.visual.opacity)
-            tryCompare(slow, "settledOpen", true)
-            tryCompare(fast, "settledOpen", true)
-            slow.close()
-            fast.close()
-            wait(80)
-            verify(fast.geometryProgress < slow.geometryProgress)
-            tryCompare(slow, "mapped", false)
-            tryCompare(fast, "mapped", false)
+            tryCompare(controller, "mapped", false)
         }
 
         function test_launcher_hidden_page_and_destroyed_delegate() {
