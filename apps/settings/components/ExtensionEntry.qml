@@ -4,7 +4,7 @@ import QtQuick.Controls.Basic as Basic
 import "../../../shared/qml/controls" as LiquidControls
 import "../../../shared/qml/i18n"
 
-// App Store list row: artwork, identity and one primary capsule action.
+// App Store list row: artwork, identity with hover highlight, and one primary capsule action.
 Item {
     id: entry
     required property var colors
@@ -19,7 +19,10 @@ Item {
     property bool actionEnabled: true
     // A brief inventory read can lock input without changing availability.
     property bool actionAvailable: actionEnabled
+    property bool actionLoading: false
     property string actionObjectName: ""
+    readonly property color accentColor: colors && colors.accent !== undefined ? colors.accent : "#0a84ff"
+    readonly property color secondaryColor: colors && colors.secondaryText !== undefined ? colors.secondaryText : "#6d6d72"
     signal detailsRequested
     signal activated
     implicitWidth: 300
@@ -28,11 +31,10 @@ Item {
     data: [MouseArea {
         anchors.fill: parent
         onClicked: mouse => {
-            const iconPoint = artwork.mapFromItem(entry, mouse.x, mouse.y);
             const actionPoint = action.mapFromItem(entry, mouse.x, mouse.y);
-            // Leave artwork and action buttons inert for detail requests,
+            // Leave action buttons and locked cards inert for detail requests,
             // including when the action button is disabled.
-            if (artwork.contains(iconPoint) || action.contains(actionPoint)) return;
+            if (!identity.enabled || action.contains(actionPoint)) return;
             entry.detailsRequested();
         }
     }, ColumnLayout {
@@ -44,99 +46,140 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 0
-            Item {
-                id: artwork
-                Layout.preferredWidth: 44
-                Layout.preferredHeight: 44
-                Layout.rightMargin: 12
-                Image {
-                    anchors.centerIn: parent
-                    width: parent.width / (1 - 2 * entry.iconInset)
-                    height: width
-                    source: entry.iconSource
-                    sourceSize: Qt.size(132, 132)
-                    fillMode: Image.PreserveAspectFit
-                    smooth: true
-                }
-                Rectangle {
-                    visible: !entry.iconSource.toString().length
-                    anchors.fill: parent
-                    radius: 10
-                    color: entry.iconColor
-                    LiquidControls.VectorIcon {
-                        anchors.centerIn: parent
-                        size: 24
-                        name: entry.iconName
-                        color: "white"
-                    }
-                }
-            }
             Basic.Button {
                 id: identity
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 implicitHeight: 60
-                padding: 0
-                hoverEnabled: true
+                leftPadding: 8
+                rightPadding: 8
+                topPadding: 8
+                bottomPadding: 8
+                hoverEnabled: identity.enabled
                 objectName: entry.actionObjectName + "Details"
                 Accessible.name: entry.title + ": " + I18n.tr("Details")
                 onClicked: entry.detailsRequested()
                 background: Rectangle {
-                    color: "transparent"
                     radius: 10
+                    color: !identity.enabled
+                        ? "transparent"
+                        : identity.down
+                        ? Qt.rgba(entry.secondaryColor.r, entry.secondaryColor.g, entry.secondaryColor.b, 0.14)
+                        : identity.hovered
+                        ? Qt.rgba(entry.secondaryColor.r, entry.secondaryColor.g, entry.secondaryColor.b, 0.08)
+                        : "transparent"
                     border.width: identity.visualFocus ? 2 : 0
-                    border.color: "#0085ff"
+                    border.color: entry.accentColor
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
-                contentItem: ColumnLayout {
-                    spacing: 2
-                    Text {
-                        textFormat: Text.PlainText
-                        Layout.fillWidth: true
-                        text: entry.title
-                        color: entry.colors.primaryText
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        elide: Text.ElideRight
+                contentItem: RowLayout {
+                    spacing: 12
+                    Item {
+                        id: artwork
+                        Layout.preferredWidth: 44
+                        Layout.preferredHeight: 44
+                        Layout.alignment: Qt.AlignVCenter
+                        Image {
+                            anchors.centerIn: parent
+                            width: parent.width / (1 - 2 * entry.iconInset)
+                            height: width
+                            source: entry.iconSource
+                            sourceSize: Qt.size(132, 132)
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
+                        Rectangle {
+                            visible: !entry.iconSource.toString().length
+                            anchors.fill: parent
+                            radius: 10
+                            color: entry.iconColor
+                            LiquidControls.VectorIcon {
+                                anchors.centerIn: parent
+                                size: 24
+                                name: entry.iconName
+                                color: "white"
+                            }
+                        }
                     }
-                    Text {
-                        textFormat: Text.PlainText
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        text: entry.description
-                        color: entry.colors.secondaryText
-                        font.pixelSize: 11
-                        elide: Text.ElideRight
+                        Layout.minimumWidth: 0
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 2
+                        Text {
+                            textFormat: Text.PlainText
+                            Layout.fillWidth: true
+                            text: entry.title
+                            color: entry.colors.primaryText
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            Layout.fillWidth: true
+                            text: entry.description
+                            color: entry.colors.secondaryText
+                            font.pixelSize: 11
+                            elide: Text.ElideRight
+                        }
                     }
                 }
             }
             Basic.Button {
                 id: action
                 Layout.alignment: Qt.AlignVCenter
-                Layout.leftMargin: 12
-                Layout.preferredWidth: Math.max(50, actionLabel.implicitWidth + 20)
-                implicitHeight: 24
+                Layout.leftMargin: 10
+                Layout.preferredWidth: Math.max(54, actionContent.implicitWidth + 22)
+                implicitHeight: 26
                 padding: 0
                 objectName: entry.actionObjectName
                 text: entry.actionText
                 enabled: entry.actionEnabled
-                hoverEnabled: true
+                hoverEnabled: action.enabled
                 Accessible.name: entry.title + ": " + text
                 onClicked: entry.activated()
-                contentItem: Text {
-                    textFormat: Text.PlainText
-                    id: actionLabel
-                    text: action.text
-                    color: entry.actionAvailable ? "#0085ff" : entry.colors.secondaryText
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                contentItem: Item {
+                    implicitWidth: actionContent.implicitWidth
+                    implicitHeight: actionContent.implicitHeight
+                    Row {
+                        id: actionContent
+                        anchors.centerIn: parent
+                        spacing: 5
+                        LoadingSpinner {
+                            objectName: entry.actionObjectName + "Spinner"
+                            visible: entry.actionLoading
+                            running: entry.actionLoading
+                            size: 12
+                            color: entry.accentColor
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            id: actionLabel
+                            text: action.text
+                            color: entry.actionLoading
+                                ? entry.accentColor
+                                : (action.enabled && entry.actionAvailable)
+                                ? entry.accentColor
+                                : Qt.rgba(entry.secondaryColor.r, entry.secondaryColor.g, entry.secondaryColor.b, 0.6)
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
                 }
                 background: Rectangle {
                     radius: height / 2
-                    // Sampled from the supplied App Store reference.
-                    color: action.down ? "#d4e3f5" : "#e6edf7"
+                    color: entry.actionLoading
+                        ? Qt.rgba(entry.accentColor.r, entry.accentColor.g, entry.accentColor.b, 0.12)
+                        : (action.enabled && entry.actionAvailable)
+                        ? Qt.rgba(entry.accentColor.r, entry.accentColor.g, entry.accentColor.b,
+                            action.down ? 0.24 : action.hovered ? 0.18 : 0.12)
+                        : Qt.rgba(entry.secondaryColor.r, entry.secondaryColor.g, entry.secondaryColor.b, 0.10)
                     border.width: action.visualFocus ? 2 : 0
-                    border.color: "#0085ff"
+                    border.color: entry.accentColor
+                    Behavior on color { ColorAnimation { duration: 120 } }
                 }
             }
         }

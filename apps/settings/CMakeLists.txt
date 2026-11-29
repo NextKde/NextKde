@@ -149,7 +149,7 @@ file(GLOB SETTINGS_RUNTIME_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.
 install(FILES ${SETTINGS_RUNTIME_QML} DESTINATION share/kos/settings)
 install(DIRECTORY icons app-store DESTINATION share/kos/settings)
 install(DIRECTORY pages components DESTINATION share/kos/settings
-    FILES_MATCHING PATTERN "*.qml")
+    FILES_MATCHING PATTERN "*.qml" PATTERN "*.mjs")
 
 if(BUILD_TESTING)
     add_executable(kos-wallpaper-gradient-test tests/wallpaper/gradient.cpp)

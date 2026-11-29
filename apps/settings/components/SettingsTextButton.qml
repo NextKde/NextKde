@@ -7,8 +7,34 @@ Demo.LiquidActionButton {
     property alias label: button.text
     property var colors
     property bool emphasized: false
+    property bool loading: false
     materialForm: true
     implicitHeight: 24
     cornerRadius: 6
     highlighted: emphasized
+    hoverEnabled: button.enabled
+    contentItem: Item {
+        implicitWidth: contentRow.implicitWidth
+        implicitHeight: contentRow.implicitHeight
+        Row {
+            id: contentRow
+            anchors.centerIn: parent
+            spacing: 6
+            LoadingSpinner {
+                visible: button.loading
+                running: button.loading
+                size: 13
+                color: button.accentColor || button.textColor
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                textFormat: Text.PlainText
+                text: button.text
+                font: button.font
+                color: button.textColor
+                elide: Text.ElideRight
+                anchors.verticalCenter: parent.verticalCenter
+            }
+        }
+    }
 }

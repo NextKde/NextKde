@@ -135,9 +135,11 @@ TestCase {
         I18n.language = "zh-CN"
         compare(page.localText(names, "Legacy"), "笔记")
         compare(page.catalogMessage("Catalog signature is invalid"), "目录签名无效")
+        compare(page.catalogMessage("nextkde: GitHub release request failed"), "nextkde: 无法连接到 GitHub，请检查网络连接后重试。")
         compare(page.localText({en: "Third-party notes"}, "Legacy"), "Third-party notes")
         I18n.language = "en"
         compare(page.localText(names, "Legacy"), "Notes")
+        compare(page.catalogMessage("nextkde: GitHub release request failed"), "nextkde: Could not connect to GitHub. Check your network connection and try again.")
     }
 
     function test_developer_mode_preserves_app_ids_and_translates() {
@@ -245,7 +247,7 @@ TestCase {
         grabImage(page).save("extensions-" + data.tag + ".png")
     }
     function appState(id, extra) {
-        return Object.assign({id: id, name: id, description: "", available: true, statusKnown: true, managed: true, installed: true, busy: false, version: "1.0", latestVersion: "2.0", updateAvailable: true}, extra || {});
+        return Object.assign({id: id, name: id, description: "", available: true, statusKnown: true, managed: true, installed: true, busy: false, version: "1.0", latestVersion: "2.0", updateAvailable: false}, extra || {});
     }
     function appDetails(page, id) {
         for (const appId of page.appIds) {
@@ -274,7 +276,9 @@ TestCase {
         const dialog = row.detailsDialog;
         verify(waitForRendering(page));
         mouseClick(row, 22, row.height / 2);
-        compare(dialog.visible, false, "artwork does not open details");
+        tryCompare(dialog, "opened", true, 1000, "artwork area opens details");
+        dialog.close();
+        tryCompare(dialog, "visible", false);
         mouseClick(action, action.width / 2, action.height / 2);
         compare(fakeStore.opens, 1);
         compare(dialog.visible, false, "primary action does not open details");
@@ -358,13 +362,13 @@ TestCase {
         compare(fakeStore.cancellations, 1, "cancel remains reachable in scrolled details");
     }
     function test_multi_app_actions_and_busy() {
-        fakeStore.apps = [appState("calendar", {installed: false}), appState("calculator"), appState("weather"), appState("listenfree")];
+        fakeStore.apps = [appState("calendar", {installed: false}), appState("calculator"), appState("weather"), appState("listenfree", {updateAvailable: true})];
         const page = createTemporaryObject(factory, this, {store: fakeStore});
         tryVerify(function() { return !!findChild(page, "calendarAction") });
         findChild(page, "calendarAction").clicked();
         compare(fakeStore.lastId, "calendar"); compare(fakeStore.installs, 1);
         // Install first prepares a plan. Dismissing it must not confirm deployment.
-        fakeStore.apps = [appState("calendar", {installed: false, flatpak: {plan: {planId: "first", operation: "install"}}}), appState("calculator"), appState("weather"), appState("listenfree")];
+        fakeStore.apps = [appState("calendar", {installed: false, flatpak: {plan: {planId: "first", operation: "install"}}}), appState("calculator"), appState("weather"), appState("listenfree", {updateAvailable: true})];
         fakeStore.changed();
         const installation = findChild(page, "flatpakPlanDialog");
         tryCompare(installation, "visible", true);
@@ -376,7 +380,7 @@ TestCase {
         fakeStore.changed();
         compare(installation.visible, false); // a dismissed plan stays dismissed
         findChild(page, "calendarAction").clicked();
-        fakeStore.apps = [appState("calendar", {installed: false, flatpak: {plan: {planId: "second", operation: "install"}}}), appState("calculator"), appState("weather"), appState("listenfree")];
+        fakeStore.apps = [appState("calendar", {installed: false, flatpak: {plan: {planId: "second", operation: "install"}}}), appState("calculator"), appState("weather"), appState("listenfree", {updateAvailable: true})];
         fakeStore.changed();
         tryCompare(installation, "visible", true);
         findChild(installation, "flatpakPlanConfirm").clicked();
@@ -384,8 +388,10 @@ TestCase {
         compare(fakeStore.confirmedPlan, "second");
         tryCompare(page, "planId", "");
         findChild(page, "weatherAction").clicked(); compare(fakeStore.lastId, "weather"); compare(fakeStore.opens, 1);
+        compare(findChild(page, "listenfreeAction").text, "Update");
+        findChild(page, "listenfreeAction").clicked(); compare(fakeStore.lastId, "listenfree"); compare(fakeStore.updates, 1);
         appControl(page, "calculator", "CheckUpdates").clicked(); compare(fakeStore.lastId, "calculator"); compare(fakeStore.checks, 1);
-        appControl(page, "listenfree", "Update").clicked(); compare(fakeStore.lastId, "listenfree"); compare(fakeStore.updates, 1);
+        appControl(page, "listenfree", "Update").clicked(); compare(fakeStore.lastId, "listenfree"); compare(fakeStore.updates, 2);
         appControl(page, "weather", "ActionSecondary").clicked();
         const dialog = findChild(page, "appUninstallDialog"); verify(dialog.visible); compare(fakeStore.removals, 0);
         dialog.accept(); compare(fakeStore.lastId, "weather"); compare(fakeStore.removals, 1);
@@ -555,5 +561,64 @@ TestCase {
         dialog.accept();
         compare(fakeStore.widgetRemovals, 1);
         compare(fakeStore.lastId, "clock");
+    }
+    function test_loading_spinner_and_disabled_feedback() {
+        fakeStore.apps = [
+            appState("calculator", {busy: true, stage: "check-update"}),
+            appState("weather", {busy: false})
+        ];
+        fakeStore.anyBusy = true;
+        const page = createTemporaryObject(factory, this, {store: fakeStore});
+        verify(page);
+        const calcEntry = findChild(page, "calculatorEntry");
+        const weatherEntry = findChild(page, "weatherEntry");
+        verify(calcEntry);
+        verify(weatherEntry);
+        compare(calcEntry.enabled, true);
+        compare(weatherEntry.enabled, false);
+        compare(calcEntry.actionLoading, true);
+        compare(calcEntry.actionText, "Checking…");
+        compare(calcEntry.actionEnabled, false);
+        const calcSpinner = findChild(calcEntry, "calculatorActionSpinner");
+        verify(calcSpinner);
+        compare(calcSpinner.visible, true);
+        compare(weatherEntry.actionLoading, false);
+        compare(weatherEntry.actionEnabled, false);
+        compare(weatherEntry.actionAvailable, false);
+        const weatherSpinner = findChild(weatherEntry, "weatherActionSpinner");
+        verify(weatherSpinner);
+        compare(weatherSpinner.visible, false);
+
+        fakeStore.anyBusy = false;
+        fakeStore.catalogBusy = true;
+        fakeStore.changed();
+        compare(calcEntry.enabled, false);
+        compare(weatherEntry.enabled, false);
+        const appsCheck = findChild(page, "appsCheckAllUpdates");
+        const pluginsRefresh = findChild(page, "widgetCatalogRefresh");
+        verify(appsCheck);
+        verify(pluginsRefresh);
+        compare(appsCheck.loading, true);
+        compare(appsCheck.enabled, false);
+        compare(appsCheck.hoverEnabled, false);
+        compare(pluginsRefresh.loading, true);
+        compare(pluginsRefresh.enabled, false);
+        compare(pluginsRefresh.hoverEnabled, false);
+
+        fakeStore.catalogBusy = false;
+        fakeStore.apps = [appState("calculator", {statusKnown: false, busy: false})];
+        fakeStore.changed();
+        const unknownEntry = findChild(page, "calculatorEntry");
+        verify(unknownEntry);
+        compare(unknownEntry.actionLoading, true);
+        compare(unknownEntry.actionText, "Checking…");
+
+        fakeStore.apps = [appState("calculator", {busy: true, stage: "cancelling"})];
+        fakeStore.changed();
+        const dialog = appDetails(page, "calculator");
+        const secondary = findChild(dialog.contentItem, "calculatorActionSecondary");
+        verify(secondary);
+        compare(secondary.loading, true);
+        compare(secondary.label, "Cancelling…");
     }
 }
