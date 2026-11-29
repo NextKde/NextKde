@@ -234,7 +234,8 @@ mutations.
 action services against a stub platform socket. It asserts that descriptors and
 identity results carry no `entry`, that `entryFor()` resolves a live entry from
 an id with or without the `.desktop` suffix, and that a launch -- including the
-Dock's new-window action -- reaches the daemon with the canonical desktop id.
+Dock's new-window action -- reaches the daemon with the canonical desktop id,
+and that only the Dock's new-window action sets `newWindow`.
 
 
 ### AppIdentityService
@@ -816,13 +817,21 @@ enters reorder/edit mode: the handler rejects the composed press-and-hold event
 so the release still counts as a click and opens the window, even though
 `MouseArea.onPressAndHold` fires for any accepted button.
 
-The launch path itself is unchanged: middle click does not toggle or minimize
-the current window, does not clear notification counts, and adds no
-duplicate-click suppression, so an explicit repeat opens another instance.
-Whether a second launch produces a new window is app-defined: a single-instance
-or D-Bus-activatable application may focus its existing window instead. The
-Dock uses the application's normal launch entry, not an application-specific
-new-window action.
+The gesture still uses the launch path rather than window controls: middle click
+does not toggle or minimize the current window, does not clear notification
+counts, and adds no duplicate-click suppression, so an explicit repeat asks for
+another window. `DockModelService.launchNewWindow` calls
+`AppActionService.launchNewWindow`, which sends `newWindow: true` with the
+`application.launch` request; an ordinary launch never sets that flag. The
+daemon then prefers the entry's own new-window action (an action whose name
+mentions a new window) and, for `DBusActivatable` entries, starts the entry's
+Exec line as a new process -- plain D-Bus activation sends
+`org.freedesktop.Application.Activate`, which would only raise the window the
+application already has. Entries that declare
+`SingleMainWindow`/`X-GNOME-SingleWindow`, and unique-instance applications
+that ignore a second process, may still focus their existing window; no
+generic mechanism can force a window out of them. The launch reply reports
+acceptance (`started`, `pids`), not window creation.
 
 `tests/dock/middle-click.qml` drives the shipping `DockIcon` with synthetic
 middle, left and right clicks; the host wiring and the press-and-hold guard

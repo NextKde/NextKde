@@ -22,8 +22,8 @@ Errors use stable machine-readable codes:
 
 Current operation groups are:
 
-- `application.launch` (KDE-native desktop-entry launch; accepts a desktop ID
-  and optional URLs, never an arbitrary command)
+- `application.launch` (KDE-native desktop-entry launch; accepts a desktop ID,
+  optional URLs and an optional new-window flag, never an arbitrary command)
 - `application.widget-snapshot`, `application.widget-open` (fixed Calendar/Weather
   identity-bound summaries and navigation; see [widget contract](../../docs/app-store/WidgetIntegration.md).
   No arbitrary paths/commands; stale installation tokens fail without fallback.)
@@ -273,6 +273,18 @@ configuration and runtime state; rollback failure is reported explicitly.
   streams explicitly pinned to a device remains owned by the audio server.
 - The visible output list refreshes while the control centre is open, including
   device hotplug. Errors remain visible with a click-to-retry action.
+
+`application.launch` takes `{desktopId, urls?, newWindow?}`. `desktopId` names
+an installed application entry and `urls` is an optional list the entry opens.
+`newWindow: true` asks for an additional window instead of focusing the one the
+application already has: the daemon prefers the entry's own new-window action
+and starts the entry's Exec line as a new process when D-Bus activation would
+only raise the existing window. Entries that declare
+`SingleMainWindow`/`X-GNOME-SingleWindow`, and unique-instance applications,
+remain free to focus their window instead. The reply reports launch acceptance
+(`started`, `pids`), never window creation. Errors are `invalid-desktop-id`,
+`application-not-found`, `invalid-urls`, `too-many-urls`, `invalid-new-window`,
+and `application-launch-failed`.
 
 `file.launch` and `file.open-kde` use the same KDE `KIO::ApplicationLauncherJob`
 launcher as `application.launch`. A desktop-file path is resolved and parsed by
