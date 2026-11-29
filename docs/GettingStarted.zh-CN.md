@@ -228,6 +228,13 @@ Settings → 关于 会原地更新源码 checkout：进度和完整日志写在
 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/update/`，关闭设置窗口后仍会继续；在点“重启 KOS”
 之前不会动正在运行的 Shell。如果授权或构建失败，源码可能已经更新；请查看日志并重试，确认前不要注销。
 
+```sh
+./tools/kosctl uninstall
+```
+
+核心卸载停止/删除管理文件和 unit、恢复旧 ShellPackage，保留个人状态，注销登录或重启恢复会话。
+独立应用另管。NixOS 用[声明式 flake](nixos-quickstart.zh-CN.md)，不在 store 切源码。
+
 ### 系统升级 KWin 后重建插件
 
 KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<version>`）。系统升级更换 KWin 版本后（例如 `6.7.5` → `6.8.3`），KWin 会拒绝加载旧版本编译的 `glass`、`kos_bridge`、`kos_context_menu_input`、`kos_dock_window_animation` 与 `stageanim13`，导致液态玻璃与窗口圆角失效。
@@ -239,10 +246,3 @@ KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<versi
 ```
 
 完成后注销并重新登录（或重启），使 KWin 加载新编译的插件。
-
-```sh
-./tools/kosctl uninstall
-```
-
-核心卸载停止/删除管理文件和 unit、恢复旧 ShellPackage，保留个人状态，注销登录或重启恢复会话。
-独立应用另管。NixOS 用[声明式 flake](nixos-quickstart.zh-CN.md)，不在 store 切源码。

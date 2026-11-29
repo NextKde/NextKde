@@ -276,6 +276,14 @@ Settings → About updates the source checkout in place: it writes progress and 
 the running Shell untouched until you choose Restart KOS. If authorization or the build fails,
 the source checkout may already be updated; check the log and retry before logging out.
 
+```sh
+./tools/kosctl uninstall
+```
+
+Core uninstall stops/removes managed files/units and restores Plasma's previous ShellPackage.
+Personal state is retained; logout/login or reboot to restore the session. Optional standalone apps
+are separate. NixOS uses [declarative flake installation](nixos-quickstart.md), not source updates in store.
+
 ### Rebuilding KWin plugins after a system KWin upgrade
 
 KWin effect plugins embed the exact KWin ABI version (`EffectPluginFactory<version>`). After a
@@ -292,11 +300,3 @@ development packages match the upgraded KWin, then rebuild and reinstall:
 ```
 
 Log out and log back in (or reboot) so KWin loads the rebuilt plugins.
-
-```sh
-./tools/kosctl uninstall
-```
-
-Core uninstall stops/removes managed files/units and restores Plasma's previous ShellPackage.
-Personal state is retained; logout/login or reboot to restore the session. Optional standalone apps
-are separate. NixOS uses [declarative flake installation](nixos-quickstart.md), not source updates in store.
