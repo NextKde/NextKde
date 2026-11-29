@@ -88,17 +88,23 @@ def test_application_launch_uses_kde_launcher_without_arbitrary_commands() -> No
     # Exec line from the desktop file.
     assert 'value(QStringLiteral("newWindow"))' in launch
     assert 'QStringLiteral("invalid-new-window")' in launch
-    # The check lives in desktopFileLaunchAllowed; the hand-built job must
-    # actually call it, not merely have the helper nearby.
-    new_window = source[source.index("bool desktopFileLaunchAllowed("):]
-    new_window = new_window[:new_window.index("QJsonArray launchedPids(")]
+    assert "NewWindowLaunch::plan(" in launch
+    assert "NewWindowLaunch::desktopFileLaunchAllowed(" in launch
+    assert "NewWindowLaunch::createJob(" in launch
+
+    # The security and fallback logic lives in its own executable-tested
+    # module, but the checks must remain in the daemon build.
+    new_window = (DAEMON / "NewWindowLaunch.cpp").read_text()
     assert 'QStringLiteral("run_desktop_files")' in new_window
     assert "KDesktopFile::isAuthorizedDesktopFile" in new_window
-    job = new_window[new_window.index("KJob *newWindowJob("):]
-    assert "KIO::ApplicationLauncherJob" in job
-    assert "KIO::DesktopExecParser" in job
-    assert "KIO::CommandLauncherJob" in job
-    assert "desktopFileLaunchAllowed(service)" in job
+    assert "KIO::ApplicationLauncherJob" in new_window
+    assert "KIO::DesktopExecParser" in new_window
+    assert "KIO::CommandLauncherJob" in new_window
+    assert 'QLatin1String("new-window")' in new_window
+    assert 'QLatin1String("NewWindow")' in new_window
+    assert 'QLatin1String("WindowNew")' in new_window
+    assert "SingleMainWindow" in new_window
+    assert "X-GNOME-SingleWindow" in new_window
 
     qml = (ROOT / "shell/desktop/modules/common/AppActionService.qml").read_text()
     assert 'PlatformClient.request("application.launch"' in qml

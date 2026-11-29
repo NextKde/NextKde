@@ -277,19 +277,26 @@ configuration and runtime state; rollback failure is reported explicitly.
 `application.launch` takes `{desktopId, urls?, newWindow?}`. `desktopId` names
 an installed application entry and `urls` is an optional list the entry opens.
 `newWindow: true` asks for an additional window instead of focusing the one the
-application already has: the daemon prefers the entry's own new-window action
-and starts the entry's Exec line as a new process when D-Bus activation would
-only raise the existing window. Entries that declare
-`SingleMainWindow`/`X-GNOME-SingleWindow`, and unique-instance applications,
-remain free to focus their window instead. The reply reports launch acceptance
-(`started`, `pids`), never window creation. Errors are `invalid-desktop-id`,
-`application-not-found`, `invalid-urls`, `too-many-urls`, `invalid-new-window`,
-and `application-launch-failed`.
+application already has. Entries that declare
+`SingleMainWindow`/`X-GNOME-SingleWindow` are handled first: they keep the
+normal launch so the application can focus its only window. For a request
+without `urls`, the daemon then prefers an exact `new-window`, `NewWindow` or
+`WindowNew` desktop action; private/incognito, blank and profile-window actions
+are not treated as generic new windows. If no such action is selected, a
+`DBusActivatable` entry whose desktop file may be run is started from the
+entry's Exec line through `KIO::DesktopExecParser` and
+`KIO::CommandLauncherJob`, because plain D-Bus `Activate` would only raise the
+existing window. All other cases keep the normal
+`KIO::ApplicationLauncherJob` path. URL requests never select an action; the
+Exec fallback still passes the URLs through the parser. The reply reports
+launch acceptance (`started`, `pids`), never window creation. Errors are
+`invalid-desktop-id`, `application-not-found`, `invalid-urls`, `too-many-urls`,
+`invalid-new-window`, and `application-launch-failed`.
 
-`file.launch` and `file.open-kde` use the same KDE `KIO::ApplicationLauncherJob`
-launcher as `application.launch`. A desktop-file path is resolved and parsed by
-`KService`; optional file arguments are passed as URLs. Launch failure is
-reported through the common response envelope.
+`file.launch` and `file.open-kde` always use an ordinary
+`KIO::ApplicationLauncherJob`; they never request `newWindow`. A desktop-file
+path is resolved and parsed by `KService`; optional file arguments are passed as
+URLs. Launch failure is reported through the common response envelope.
 
 `file.create-desktop-shortcut` takes `{desktopId}` and creates a symbolic link
 named after the installed entry in `QStandardPaths::DesktopLocation`. The

@@ -163,7 +163,7 @@ AppPresentationService ──→ AppLauncher / QuickSearch / shared AppIcon
         ↑
 AppIdentityService → WindowService → DockModelService → Dock
                                   → Alt+Tab / Preview / Stage Manager
-AppActionService ──→ launch / pin / unpin / hide / edit requests
+AppActionService ──→ launch / launchNewWindow / pin / unpin / hide / edit requests
 ```
 
 ### AppPresentationService
@@ -215,6 +215,7 @@ Use this service for every cross-surface application action:
 
 ```js
 launch(applicationOrDesktopEntry)
+launchNewWindow(applicationOrDesktopEntry, onFinished)
 launchById(desktopId, launchArguments)
 pin(appId)
 unpin(appId)
@@ -823,14 +824,9 @@ counts, and adds no duplicate-click suppression, so an explicit repeat asks for
 another window. `DockModelService.launchNewWindow` calls
 `AppActionService.launchNewWindow`, which sends `newWindow: true` with the
 `application.launch` request; an ordinary launch never sets that flag. The
-daemon then prefers the entry's own new-window action (an action whose name
-mentions a new window) and, for `DBusActivatable` entries, starts the entry's
-Exec line as a new process -- plain D-Bus activation sends
-`org.freedesktop.Application.Activate`, which would only raise the window the
-application already has. Entries that declare
-`SingleMainWindow`/`X-GNOME-SingleWindow`, and unique-instance applications
-that ignore a second process, may still focus their existing window; no
-generic mechanism can force a window out of them. The launch reply reports
+daemon decides how to request the additional window, including its fallback for
+D-Bus activation; see
+[`platform.v1.md`](../shared/contracts/platform.v1.md). The launch reply reports
 acceptance (`started`, `pids`), not window creation.
 
 `tests/dock/middle-click.qml` drives the shipping `DockIcon` with synthetic

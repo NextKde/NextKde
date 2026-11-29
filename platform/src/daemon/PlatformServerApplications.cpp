@@ -1,10 +1,7 @@
 #include "PlatformServer.h"
+#include "NewWindowLaunch.h"
 
 #include <KIO/ApplicationLauncherJob>
-#include <KIO/CommandLauncherJob>
-#include <KIO/DesktopExecParser>
-#include <KAuthorized>
-#include <KDesktopFile>
 #include <KService>
 #include <QJsonArray>
 #include <QJsonValue>
@@ -17,94 +14,11 @@
 #include <QRegularExpression>
 #include <QtConcurrentRun>
 #include <KShell>
-#include <optional>
 #include "IndependentAppWidgets.h"
 
 namespace KosPlatform {
 
 namespace {
-
-// Plasma's "Open a new window" rule: an entry advertises another window
-// through an action whose name mentions a new window, e.g. `new-window`,
-// `NewWindow` or `WindowNew`.
-std::optional<KServiceAction> declaredNewWindowAction(const KService::Ptr &service)
-{
-    const QList<KServiceAction> actions = service->actions();
-    for (const KServiceAction &action : actions) {
-        const QString name = action.name();
-        const QString lower = name.toLower();
-        if ((lower.startsWith(QLatin1String("new")) && lower.endsWith(QLatin1String("window")))
-            || name == QLatin1String("WindowNew")) {
-            return action;
-        }
-    }
-    return std::nullopt;
-}
-
-// Mirrors ApplicationLauncherJob's security checks. The job keeps them for
-// the normal and action paths, but a hand-built command job must not skip a
-// refused or untrusted entry.
-bool desktopFileLaunchAllowed(const KService::Ptr &service)
-{
-    if (!KAuthorized::authorize(QStringLiteral("run_desktop_files")))
-        return false;
-    const QString entryPath = service->entryPath();
-    return entryPath.isEmpty() || KDesktopFile::isAuthorizedDesktopFile(entryPath);
-}
-
-// Builds the job that opens an additional window instead of raising the one
-// the application already has. Returns nullptr when the entry offers no way
-// to do better than a normal launch.
-KJob *newWindowJob(const KService::Ptr &service, const QList<QUrl> &urls, QObject *parent)
-{
-    // An entry that declares a new-window action knows how to open another
-    // window, including through D-Bus ActivateAction. Actions cannot carry
-    // URLs, so a request that opens files keeps the normal path.
-    if (urls.isEmpty()) {
-        if (const std::optional<KServiceAction> action = declaredNewWindowAction(service))
-            return new KIO::ApplicationLauncherJob(*action, parent);
-    }
-
-    // A plain Exec launch already starts another instance. Only a
-    // D-Bus-activatable entry needs help: KIO activates it through
-    // org.freedesktop.Application.Activate, which raises the window the
-    // application already has, so start the Exec line as a new process.
-    if (!service->property<bool>(QStringLiteral("DBusActivatable")))
-        return nullptr;
-    // SingleMainWindow promises a single window; a second process would only
-    // forward to the first one.
-    if (service->property<bool>(QStringLiteral("SingleMainWindow"))
-        || service->property<bool>(QStringLiteral("X-GNOME-SingleWindow"))) {
-        return nullptr;
-    }
-    if (!desktopFileLaunchAllowed(service))
-        return nullptr; // Let the standard job report the refusal.
-
-    const KIO::DesktopExecParser parser(*service, urls);
-    const QStringList argv = parser.resultingArguments();
-    if (argv.isEmpty())
-        return nullptr;
-    auto *job = new KIO::CommandLauncherJob(argv.first(), argv.mid(1), parent);
-    job->setDesktopName(service->desktopEntryName());
-    if (!service->workingDirectory().isEmpty())
-        job->setWorkingDirectory(service->workingDirectory());
-    return job;
-}
-
-// KIO's launcher jobs have no Q_OBJECT of their own, so qobject_cast cannot
-// distinguish them; RTTI can.
-QJsonArray launchedPids(KJob *job)
-{
-    QJsonArray pids;
-    if (auto *launcher = dynamic_cast<KIO::ApplicationLauncherJob *>(job)) {
-        for (const qint64 pid : launcher->pids())
-            pids.append(pid);
-    } else if (auto *command = dynamic_cast<KIO::CommandLauncherJob *>(job)) {
-        if (command->pid() > 0)
-            pids.append(command->pid());
-    }
-    return pids;
-}
 
 } // namespace
 
@@ -311,7 +225,12 @@ void PlatformServer::launchDesktopService(QLocalSocket *socket, const QJsonObjec
                 QStringLiteral("应用启动器无效"), false);
         return;
     }
-    KJob *job = newWindow ? newWindowJob(service, urls, this) : nullptr;
+    KJob *job = nullptr;
+    if (newWindow) {
+        const NewWindowLaunch::Plan plan = NewWindowLaunch::plan(
+            service, urls, NewWindowLaunch::desktopFileLaunchAllowed(service));
+        job = NewWindowLaunch::createJob(plan, service, this);
+    }
     if (!job) {
         auto *launcher = new KIO::ApplicationLauncherJob(service, this);
         launcher->setUrls(urls);
@@ -333,7 +252,7 @@ void PlatformServer::launchDesktopService(QLocalSocket *socket, const QJsonObjec
         }
         respond(guardedSocket.data(), request, true,
                 QJsonObject{{QStringLiteral("started"), true},
-                            {QStringLiteral("pids"), launchedPids(job)}});
+                            {QStringLiteral("pids"), NewWindowLaunch::launchedPids(job)}});
     });
     job->start();
 }
