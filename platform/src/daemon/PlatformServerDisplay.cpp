@@ -116,26 +116,31 @@ QJsonObject readKdeBrightness(QString *serviceNameOut = nullptr,
         }
     }
 
-    // Fall back to single-display / internal panel interface: org.kde.Solid.PowerManagement.Actions.BrightnessControl
-    QDBusInterface kde(QStringLiteral("org.kde.Solid.PowerManagement"),
-                       QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
-                       QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
-                       QDBusConnection::sessionBus());
-    kde.setTimeout(kDbusCallTimeoutMs);
-    if (kde.isValid()) {
-        const QDBusReply<int> maxReply = kde.call(QStringLiteral("brightnessMax"));
-        if (maxReply.isValid() && maxReply.value() > 0) {
-            const int maximum = maxReply.value();
-            const QDBusReply<int> curReply = kde.call(QStringLiteral("brightness"));
-            if (curReply.isValid()) {
-                const int current = curReply.value();
-                const int percent = qRound(qBound(0.0, current * 100.0 / maximum, 100.0));
-                return {
-                    {QStringLiteral("available"), true},
-                    {QStringLiteral("percent"), percent},
-                    {QStringLiteral("device"), QStringLiteral("kde-solid")},
-                    {QStringLiteral("maximum"), maximum}
-                };
+    // Fall back to single-display / internal panel interface:
+    // org.kde.Solid.PowerManagement.Actions.BrightnessControl. That interface
+    // exposes the system backlight, not a seat-scoped device, so a secondary
+    // seat must not adopt it as its brightness source.
+    if (!isSecondarySeat()) {
+        QDBusInterface kde(QStringLiteral("org.kde.Solid.PowerManagement"),
+                           QStringLiteral("/org/kde/Solid/PowerManagement/Actions/BrightnessControl"),
+                           QStringLiteral("org.kde.Solid.PowerManagement.Actions.BrightnessControl"),
+                           QDBusConnection::sessionBus());
+        kde.setTimeout(kDbusCallTimeoutMs);
+        if (kde.isValid()) {
+            const QDBusReply<int> maxReply = kde.call(QStringLiteral("brightnessMax"));
+            if (maxReply.isValid() && maxReply.value() > 0) {
+                const int maximum = maxReply.value();
+                const QDBusReply<int> curReply = kde.call(QStringLiteral("brightness"));
+                if (curReply.isValid()) {
+                    const int current = curReply.value();
+                    const int percent = qRound(qBound(0.0, current * 100.0 / maximum, 100.0));
+                    return {
+                        {QStringLiteral("available"), true},
+                        {QStringLiteral("percent"), percent},
+                        {QStringLiteral("device"), QStringLiteral("kde-solid")},
+                        {QStringLiteral("maximum"), maximum}
+                    };
+                }
             }
         }
     }
@@ -195,10 +200,16 @@ private:
         const QStringList services{QStringLiteral("org.kde.ScreenBrightness"),
                                    QStringLiteral("org.kde.Solid.PowerManagement")};
         if (index == services.size()) {
-            if (!m_id.isEmpty())
+            if (!m_id.isEmpty()) {
                 finish(true, false, {}, QStringLiteral("brightness-display-set-failed"));
-            else
+            } else if (!isSecondarySeat()) {
                 solid();
+            } else {
+                // Solid drives the system backlight. A secondary seat must not
+                // write another seat's panel; the legacy fallback is seat-guarded
+                // as well and reports brightness-unavailable.
+                finish(false, false);
+            }
             return;
         }
         const QString service = services.at(index);

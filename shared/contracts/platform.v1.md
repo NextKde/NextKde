@@ -363,4 +363,8 @@ Success includes `result.percent`; KDE multi-display writes additionally return
 `brightness-display-set-failed`. Those errors include the outcomes in
 `error.details.displays` and do not claim that the requested percent was applied
 universally. Legacy backend fallback occurs only when no KDE display is available,
-not after an advertised display fails. Solid is used before brightnessctl/logind.
+not after an advertised display fails. Solid is used before brightnessctl/logind,
+except on a secondary seat (`XDG_SEAT` set to anything other than `seat0`): there
+no global fallback is used, so `display.brightness.get` reports `available:false`
+and `display.brightness.set` fails with `brightness-unavailable` instead of reading
+or writing a backlight device that belongs to another seat.
