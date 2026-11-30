@@ -278,6 +278,14 @@ void SettingsBridge::setLastError(const QString& error)
     emit lastErrorChanged();
 }
 
+void SettingsBridge::setCustomThemeError(const QString& error)
+{
+    if (m_customThemeError == error)
+        return;
+    m_customThemeError = error;
+    emit customThemeErrorChanged();
+}
+
 void SettingsBridge::sendShellRequest(const QString& target, const QStringList& arguments,
     const QString& fallbackError, RequestKind kind)
 {

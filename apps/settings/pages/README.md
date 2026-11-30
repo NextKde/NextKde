@@ -34,6 +34,17 @@ No registry, dependency container or second IPC protocol is introduced.
   by ID. The selected app and exclusion rows show desktop-entry/theme icons,
   with a generic fallback; action icons retain accessible names and Demo tooltips.
   It does not poll.
+- `CustomThemeSection` is the installed-KDE-theme catalog. It takes only
+  `colors`, optional `materialForm`, `bridge` and `suppressInitialRequest`. On
+  completion (unless suppressed) it calls `bridge.customThemeSnapshot()`; the
+  resulting `customThemeSnapshotChanged(themes)` list of
+  `{kind, id, name, preview, current}` objects drives a non-scrolling grid.
+  `preview` is a file URL or empty (the tile falls back to `placeholder-dot`),
+  and `current` highlights the applied theme. Activating a tile calls
+  `bridge.applyCustomTheme(kind, id)`; the two import rows call
+  `bridge.installCustomThemeUrl(url)` and `bridge.installCustomThemeFile(path)`.
+  `customThemeInstallFinished` and `customThemeApplied` clear the busy state and
+  re-list; errors arrive through `lastErrorChanged`/`lastError`.
 - `ThemeSettingsPage.fontsRequested()` opens route 14 under Theme. The font page
   receives the `FontSettings` native KCM adapter as `backend` and the Shell
   appearance `bridge` separately. The composition root's existing history toolbar

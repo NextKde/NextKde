@@ -458,6 +458,12 @@ ColumnLayout {
         onShellStyleObserved: style => themePage.shellStyleObserved(style)
     }
 
+    CustomThemeSection {
+        id: customThemeSection
+        colors: themePage.colors
+        bridge: themePage.bridge
+    }
+
     WidgetAppearanceSection {
         colors: themePage.colors
         materialForm: themePage.materialForm

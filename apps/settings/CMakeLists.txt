@@ -86,10 +86,13 @@ qt_add_executable(kos-settings
     src/KWinPluginAbi.cpp
     src/KWinPluginAbi.h
     src/SettingsBridgeAppearance.cpp
+    src/SettingsBridgeCustomTheme.cpp
     src/SettingsBridgeWallpaper.cpp
     src/SettingsBridgeScheduling.cpp
     src/SettingsProbeTasks.cpp
     src/ShellIpcClient.cpp
+    src/CustomThemeIpcClient.cpp
+    src/CustomThemeIpcClient.h
     src/WallpaperLibrary.h
     src/WallpaperLibrary.cpp
     src/SettingsRuntime.cpp
@@ -171,6 +174,22 @@ if(BUILD_TESTING)
     add_test(NAME kos-settings.app-updates
         COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:kos-app-update-agent-test>)
     set_tests_properties(kos-settings.app-updates PROPERTIES LABELS logic TIMEOUT 30)
+
+    # End-to-end custom-theme IPC: spawn the real platform daemon on a private
+    # socket and drive theme.custom-installed/install/apply through the bridge
+    # client. The daemon is the same binary the session runs; the test isolates
+    # its install directory under a temp XDG_DATA_HOME.
+    qt_add_executable(kos-custom-theme-ipc-test
+        tests/custom_theme_ipc.cpp
+        src/CustomThemeIpcClient.cpp src/CustomThemeIpcClient.h)
+    target_include_directories(kos-custom-theme-ipc-test PRIVATE src)
+    target_link_libraries(kos-custom-theme-ipc-test PRIVATE Qt6::Core Qt6::Network)
+    add_dependencies(kos-custom-theme-ipc-test kos-platform)
+    add_test(NAME kos-settings.custom-theme-ipc
+        COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:kos-custom-theme-ipc-test>
+            $<TARGET_FILE:kos-platform>)
+    set_tests_properties(kos-settings.custom-theme-ipc PROPERTIES
+        LABELS platform TIMEOUT 60)
     find_program(XVFB_RUN_EXECUTABLE xvfb-run)
     add_executable(kos-settings-fonts-test tests/backend/FontsTest.cpp src/FontSettings.cpp src/FontSettings.h)
     target_include_directories(kos-settings-fonts-test PRIVATE src)
