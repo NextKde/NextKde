@@ -95,6 +95,7 @@
     "kos-ui.widget-resize"
   ],
   "headless": [
+    "kos-widgets.media-controls",
     "kos-settings.fonts",
     "kos-shell.system-font",
     "kos-shell.inputmethod-motion",

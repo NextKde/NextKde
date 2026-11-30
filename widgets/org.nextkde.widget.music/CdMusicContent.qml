@@ -362,36 +362,29 @@ Item {
             spacing: Math.max(4, Math.round(root.unit * 0.02))
 
             Repeater {
-                model: [
-                    { action: "media.previous", label: "⏮", enabled: root.ready && Boolean(root.mediaData?.canPrevious) },
-                    { action: "media.toggle-play-pause", label: root.playing ? "⏸" : "▶", enabled: root.ready && Boolean(root.mediaData?.canTogglePlayPause) },
-                    { action: "media.next", label: "⏭", enabled: root.ready && Boolean(root.mediaData?.canNext) }
-                ]
-                delegate: Item {
-                    required property var modelData
-                    readonly property real btnSize: Math.max(22, Math.round(hoverControls.height - 6))
-                    width: btnSize
-                    height: btnSize
-                    opacity: modelData.enabled ? (ctrlMouse.pressed ? 0.55 : 1.0) : 0.42
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        color: root.controlInkColor
-                        font {
-                            pixelSize: Math.max(10, Math.round(parent.height * 0.48))
-                            weight: Font.DemiBold
-                        }
-                    }
-
-                    MouseArea {
-                        id: ctrlMouse
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton
-                        enabled: modelData.enabled
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.triggerAction(modelData.action, {})
-                    }
+                model: 3
+                delegate: MediaControlButton {
+                    required property int index
+                    readonly property string mediaAction: index === 0 ? "media.previous"
+                        : index === 2 ? "media.next" : "media.toggle-play-pause"
+                    objectName: mediaAction
+                    primary: index === 1
+                    iconName: index === 0 ? "previous" : index === 2 ? "next"
+                        : root.playing ? "pause" : "play"
+                    text: index === 0 ? (root.isZh ? "上一首" : "Previous")
+                        : index === 2 ? (root.isZh ? "下一首" : "Next")
+                        : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                    enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
+                        : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
+                    busy: primary && Boolean(root.mediaData?.loading)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(22, Math.round(hoverControls.height - 6))
+                    height: width
+                    discInset: 0
+                    iconSize: Math.max(10, Math.round(height * 0.60))
+                    ink: root.controlInkColor
+                    fill: "transparent"
+                    onClicked: root.triggerAction(mediaAction, {})
                 }
             }
         }
