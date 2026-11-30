@@ -629,7 +629,8 @@ GridLayout {
         function onChanged() {
             if (page.store && page.manualAppCheck && !page.catalogBusy) {
                 page.manualAppCheck = false;
-                if (!page.store.catalogError && !page.store.flatpakMissing && !page.appUpdateCount) {
+                if (!page.store.catalogError && !page.store.flatpakMissing && !page.appUpdateCount
+                        && !(page.store.updateStatus && page.store.updateStatus.incomplete)) {
                     page.appsUpToDateFlash = true;
                     appsUpToDateTimer.restart();
                 }

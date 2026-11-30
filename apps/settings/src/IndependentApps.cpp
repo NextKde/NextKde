@@ -7,29 +7,19 @@
 #include <QStandardPaths>
 
 IndependentApps::IndependentApps(QObject* parent, bool development)
-    : QObject(parent), m_development(development), m_flatpak(this, development)
+    : QObject(parent), m_development(development), m_flatpak(this, development, true)
 {
+    m_flatpak.loadInventorySnapshot();
     syncCatalog();
     connect(&m_flatpak, &FlatpakAppsClient::changed, this, [this] {
         syncCatalog();
-        if (m_checkingInstalledUpdates && !m_flatpak.querying())
-            QMetaObject::invokeMethod(this, &IndependentApps::advanceInstalledUpdateCheck, Qt::QueuedConnection);
         emit changed();
     });
     connect(&m_flatpak, &FlatpakAppsClient::operationFinished, this,
         [this](const QString& appId, const QString& code, const QString& message) {
             m_flatpakResults[appId] = QVariantMap{{"code", code}, {"message", message},
                 {"diskSpace", m_flatpak.state(appId).value("diskSpace")}};
-            if (m_checkingInstalledUpdates) {
-                m_installedUpdateCheckFailed |= !code.isEmpty();
-                return;
-            }
-            const auto state = m_flatpak.state(appId);
-            if (state.contains("plan")) {
-                emit changed();
-                return;
-            }
-            refresh();
+            emit changed();
         });
     connect(&m_flatpak, &FlatpakAppsClient::mutationFinished, this,
         [this](const QString& appId, const QString& code) {
@@ -185,53 +175,13 @@ int IndependentApps::indexOf(const QString& id) const
     return -1;
 }
 
-void IndependentApps::refresh()
-{
-    syncCatalog();
-    if (m_development && m_apps.isEmpty()) return;
-    m_flatpak.refresh();
-    // Source lifecycle remains an explicit CLI operation, never a fallback
-    // for the Flatpak application catalogue.
-}
-
 void IndependentApps::reloadCatalog()
 {
+    m_flatpak.loadInventorySnapshot();
     syncCatalog();
     emit changed();
 }
 
-void IndependentApps::checkInstalledUpdates()
-{
-    if (m_checkingInstalledUpdates) return;
-    m_checkingInstalledUpdates = true;
-    m_collectInstalledUpdates = true;
-    m_installedUpdateCheckFailed = false;
-    refresh();
-}
-
-void IndependentApps::advanceInstalledUpdateCheck()
-{
-    if (!m_checkingInstalledUpdates || m_flatpak.querying()) return;
-    if (m_collectInstalledUpdates) {
-        m_collectInstalledUpdates = false;
-        for (const auto& [appId, entry] : m_catalogEntries.asKeyValueRange()) {
-            if (!entry.value("active").toBool() || entry.value("format").toString() != "flatpak") continue;
-            const auto state = m_flatpak.state(appId, entry);
-            const auto installations = state.value("installations").toList();
-            if (!state.value("known").toBool() && !m_flatpak.flatpakMissing())
-                m_installedUpdateCheckFailed = true;
-            if (state.value("canDiscover").toBool() && installations.size() == 1
-                && installations.first().toMap().value("bundleManaged").toBool())
-                m_pendingUpdateChecks.append(appId);
-        }
-    }
-    while (!m_pendingUpdateChecks.isEmpty()) {
-        if (m_flatpak.checkUpdates(m_pendingUpdateChecks.takeFirst())) return;
-        m_installedUpdateCheckFailed = true;
-    }
-    m_checkingInstalledUpdates = false;
-    emit installedUpdateCheckFinished(!m_installedUpdateCheckFailed);
-}
 void IndependentApps::perform(const QString& id, const QString& action)
 {
     const int index = indexOf(id);

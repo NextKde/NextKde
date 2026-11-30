@@ -170,6 +170,13 @@ for line in sys.stdin:
         qputenv("XDG_CONFIG_HOME", (root + "/config").toUtf8());
         qputenv("XDG_STATE_HOME", (root + "/state").toUtf8());
         env.insert("BACKGROUND_ENTRY_DIGEST", AppCatalog::entryDigest(AppCatalog::find("org.nextkde.KMusic")));
+        // This test supplies the startup snapshot normally published by the
+        // session update agent. The worker still handles explicit operations.
+        const QVariantMap music{{"known", true}, {"installations", QVariantList{}},
+            {"canDiscover", true}, {"publisherConfigured", true}};
+        QVERIFY(AppCatalog::writeState("app-inventory", {{"context", "normal"},
+            {"revision", "background-fixture"}, {"apps", QVariantMap{{"org.nextkde.KMusic", music}}}}));
+
         QProcess owner;
         owner.setProcessEnvironment(env); owner.setProcessChannelMode(QProcess::MergedChannels);
         owner.start(binary, {});

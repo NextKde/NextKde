@@ -280,6 +280,13 @@ bool writeState(const QString& name, const QVariantMap& value)
     return matches("^[A-Za-z0-9_.-]+$", name) && save(stateDirectory() + (testMode() && !isReceiptState(name) ? "/test/" : "/") + name + ".json",
         QJsonDocument::fromVariant(value).toJson(QJsonDocument::Compact));
 }
+qint64 requestRefresh(const QString& name)
+{
+    const auto timestamp = qMax(QDateTime::currentMSecsSinceEpoch(),
+        readState(name).value("timestamp").toLongLong() + 1);
+    return writeState(name, {{"timestamp", timestamp}}) ? timestamp : 0;
+}
+
 QVariantMap receipt(const QString& appId)
 { return appIdentifier(appId) ? readState("installed-" + appId) : QVariantMap{}; }
 bool recordInstallation(const QString& appId, const QVariantMap& installation)

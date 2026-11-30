@@ -832,10 +832,12 @@ FlatpakApps::FlatpakApps(QObject* parent) : QObject(parent)
         // Failed enumeration must not pretend that every app was uninstalled.
         if (result.error.isEmpty()) m_inventory = result;
         else {
+            m_inventory.scanErrors.clear();
             m_inventory.error = result.error;
             m_inventory.errorCode = result.errorCode;
         }
         m_cancellation.reset();
+        if (!result.updates.isEmpty()) m_updates = result.updates;
         for (auto it = m_updates.begin(); it != m_updates.end();) {
             const auto entries = m_inventory.apps.value(it.key()).toList();
             const auto update = it.value().toMap();
@@ -1082,6 +1084,23 @@ bool FlatpakApps::setupRuntimeSource(const QString& appId)
     return true;
 }
 
+namespace {
+QVariantMap compareUpdate(QVariantMap result, const QVariantMap& selected)
+{
+    if (result.contains("code")) return result;
+    if (!selected.isEmpty()) {
+        bool valid = false;
+        const int order = FlatpakRelease::compareVersions(result.value("version").toString(), selected.value("version").toString(), &valid);
+        if (result.value("testPackage").toBool() && valid && order <= 0)
+            return QVariantMap{{"code", "TEST_PACKAGE_NOT_NEWER"}, {"message", "Import a newer test package to try an upgrade."}};
+        if (!valid || order < 0 || (order == 0 && result.value("commit") != selected.value("commit")))
+            return QVariantMap{{"code", "VERSION_CONFLICT"}, {"message", "The signed release would downgrade or replace an existing version; automatic deployment was refused."}};
+    }
+    result["available"] = selected.isEmpty() || result.value("commit") != selected.value("commit");
+    return result;
+}
+}
+
 bool FlatpakApps::checkUpdates(const QString& appId)
 {
     if (!IndependentAppRegistry::find(appId) || busy() || querying() || !m_inventory.error.isEmpty()
@@ -1100,17 +1119,7 @@ bool FlatpakApps::checkUpdates(const QString& appId)
             [cancellation](const QString& status, int progress) {
                 std::lock_guard lock(cancellation->mutex); cancellation->status = status; cancellation->progress = progress;
             });
-        if (result.contains("code")) return result;
-        if (!selected.isEmpty()) {
-            bool valid = false;
-            const int order = FlatpakRelease::compareVersions(result.value("version").toString(), selected.value("version").toString(), &valid);
-            if (result.value("testPackage").toBool() && valid && order <= 0)
-                return QVariantMap{{"code", "TEST_PACKAGE_NOT_NEWER"}, {"message", "Import a newer test package to try an upgrade."}};
-            if (!valid || order < 0 || (order == 0 && result.value("commit") != selected.value("commit")))
-                return QVariantMap{{"code", "VERSION_CONFLICT"}, {"message", "The signed release would downgrade or replace an existing version; automatic deployment was refused."}};
-        }
-        result["available"] = selected.isEmpty() || result.value("commit") != selected.value("commit");
-        return result;
+        return compareUpdate(std::move(result), selected);
     }));
     emit changed();
     return true;
@@ -1267,15 +1276,15 @@ void FlatpakApps::cancel()
     }
 }
 
-void FlatpakApps::refresh()
+void FlatpakApps::refresh(bool scanUpdates)
 {
     if (querying() || (busy() && !m_verifying)) return;
     m_cancellation = std::make_shared<Cancellation>();
     m_cancellation->context = m_contextLock;
     const auto cancellation = m_cancellation;
-    m_deadline.start();
+    m_deadline.start(scanUpdates ? 85000 : 10000);
     const bool ownsContext = bool(m_contextLock);
-    m_watcher.setFuture(QtConcurrent::run([cancellation, ownsContext] {
+    m_watcher.setFuture(QtConcurrent::run([cancellation, ownsContext, scanUpdates] {
         Inventory result;
         QDir().mkpath(AppCatalog::stateDirectory());
         QLockFile context(AppCatalog::contextLockPath());
@@ -1386,6 +1395,32 @@ void FlatpakApps::refresh()
             g_ptr_array_unref(refs);
         }
         g_ptr_array_unref(installations);
+        if (!scanUpdates || AppCatalog::testMode() || !result.error.isEmpty()) return result;
+
+        // Compare the verified catalog with one installation snapshot. The
+        // comparison is read-only and must not take a deployment/context lock.
+        if (!ownsContext) context.unlock();
+        const auto cancelled = [cancellation] { return bool(g_cancellable_is_cancelled(cancellation->value)); };
+        const auto arch = QString::fromUtf8(flatpak_get_default_arch());
+        for (const auto& entry : AppCatalog::apps()) {
+            if (cancelled()) { result.error = "Application update check timed out"; break; }
+            const auto app = entry.toMap();
+            if (!app.value("active").toBool() || app.value("format") != "flatpak"
+                || app.value("release").toMap().isEmpty()) continue;
+            const auto id = app.value("appId").toString();
+            const auto installed = result.apps.value(id).toList();
+            if (installed.size() != 1 || !installed.first().toMap().value("bundleManaged").toBool()) continue;
+            const auto selected = installed.first().toMap();
+            const auto update = compareUpdate(FlatpakRelease::discover(id, arch, cancelled, {}), selected);
+            if (update.contains("code")) {
+                result.scanErrors.append(id + ": " + update.value("code").toString()
+                    + " " + update.value("message").toString());
+                continue;
+            }
+            result.updates.insert(id, QVariantMap{{"version", update.value("version")},
+                {"commit", update.value("commit")}, {"available", update.value("available")},
+                {"catalogEntryDigest", update.value("catalogEntryDigest")}, {"installation", selected}});
+        }
         return result;
     }));
 }
