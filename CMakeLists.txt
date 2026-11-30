@@ -116,6 +116,13 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/icon-size.test.mjs)
         set_tests_properties(kos-deskcenter.icon-size PROPERTIES LABELS logic TIMEOUT 10)
+        # Regression: the 2x2/2x1 activity cards clipped app rows against the
+        # bottom boundary, uninstalled apps (with retired theme icons) stayed in
+        # the usage list, and an empty catalogue was mistaken for "not loaded".
+        add_test(NAME kos-deskcenter.activity-widget
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/activity-widget.test.mjs)
+        set_tests_properties(kos-deskcenter.activity-widget PROPERTIES LABELS logic TIMEOUT 10)
         # The shortcut-alignment menu must persist and reach the free-slot
         # grid; the column-order mirror itself is covered by the density test.
         add_test(NAME kos-deskcenter.shortcut-alignment
