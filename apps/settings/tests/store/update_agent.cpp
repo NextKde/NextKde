@@ -35,7 +35,7 @@ class AppUpdateAgentTest final : public QObject {
                 {"installation", installation}, {"catalogEntryDigest", AppCatalog::entryDigest(AppCatalog::find(id))}}}};
     }
 private slots:
-    void modeChangeClearsClientPlan() {
+    void developmentModeKeepsTheOfficialClientPlan() {
         AppUpdateAgent agent;
         candidate(agent);
         QVERIFY(!agent.m_client.state(id).contains("plan"));
@@ -44,26 +44,11 @@ private slots:
             {"catalogEntryDigest", AppCatalog::entryDigest(AppCatalog::find(id))}};
         agent.m_client.m_states[id] = state;
         QCOMPARE(agent.m_client.state(id).value("plan").toMap().value("planId").toString(), QString("fixture"));
-        QCOMPARE(AppCatalog::setTestMode(true), QString());
-        QVERIFY(!agent.m_client.state(id).contains("plan"));
-        QCOMPARE(AppCatalog::setTestMode(false), QString());
-        QVERIFY(!agent.m_client.state(id).contains("plan"));
-    }
-    void testModePausesScheduledChecks() {
-        QCOMPARE(AppCatalog::setTestMode(true), QString());
-        QVERIFY(AppCatalog::writeState("check-request", {{"timestamp", 123}}));
-        QCOMPARE(AppCatalog::setTestMode(false), QString());
-        AppUpdateAgent agent;
-        QCOMPARE(AppCatalog::setTestMode(true), QString());
-        agent.m_nextCheck = 0;
-        agent.tick();
-        QVERIFY(!agent.m_running);
-        QCOMPARE(AppCatalog::readState("check-request").value("timestamp").toInt(), 0);
-        agent.requestCheck();
-        QVERIFY(agent.m_running);
-        QTRY_VERIFY_WITH_TIMEOUT(!agent.m_running, 15000);
-        QVERIFY(!AppCatalog::readState("update-status").value("finishedAt").toString().isEmpty());
-        QCOMPARE(AppCatalog::setTestMode(false), QString());
+        QCOMPARE(AppCatalog::setDevelopmentEnabled(true), QString());
+        QVERIFY(!AppCatalog::testMode());
+        QCOMPARE(agent.m_client.state(id).value("plan").toMap().value("planId").toString(), QString("fixture"));
+        QCOMPARE(AppCatalog::setDevelopmentEnabled(false), QString());
+        QCOMPARE(agent.m_client.state(id).value("plan").toMap().value("planId").toString(), QString("fixture"));
     }
     void initTestCase() {
         QVERIFY(profile.isValid());

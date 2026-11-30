@@ -102,7 +102,7 @@ AnimatedPopupWindow {
                     containerType: "dock"
                     containerOrientation: popup.dockEdge === "bottom" ? "horizontal" : "vertical"
                     hostActive: popup.visible
-                    widgetSize: [Math.max(2, Math.min(4, Number(popup.effectiveEntry?.dockUnits) || 4)), 1]
+                    widgetSize: [4, 1]
                     appearance: popup.popupAppearance
                     onPackageIdChanged: popupFlick.contentY = 0
                 }

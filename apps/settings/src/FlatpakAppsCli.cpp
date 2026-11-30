@@ -135,5 +135,6 @@ int main(int argc, char** argv)
         if (interrupted) backend.cancel();
     });
     signalTimer.start();
+    QTimer::singleShot(0, &backend, &FlatpakAppsClient::refresh);
     return application.exec();
 }

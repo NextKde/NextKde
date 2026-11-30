@@ -19,7 +19,6 @@
 #include <QUuid>
 #include <QSocketNotifier>
 #include <QSslConfiguration>
-#include <QTimer>
 #include <csignal>
 #include <cstdio>
 #include <sys/prctl.h>
@@ -124,9 +123,7 @@ int inventoryOnce(int argc, char** argv)
 {
     QCoreApplication application(argc, argv);
     FlatpakApps backend;
-    QTimer poll;
-    poll.setInterval(25);
-    QObject::connect(&poll, &QTimer::timeout, &application, [&] {
+    QObject::connect(&backend, &FlatpakApps::changed, &application, [&] {
         if (backend.querying()) return;
         QJsonObject apps;
         for (const auto& entry : IndependentAppRegistry::apps()) {
@@ -138,7 +135,7 @@ int inventoryOnce(int argc, char** argv)
             {"error", first.value("error").toString()}, {"apps", apps}});
         application.exit(first.value("known").toBool() ? 0 : 2);
     });
-    poll.start();
+    backend.refresh();
     return application.exec();
 }
 
@@ -146,15 +143,17 @@ void finishRequest(FlatpakApps& backend, const QString& code = {}, const QString
 {
     if (!requestPending) return;
     const auto current = backend.state(appId);
+    const auto displayCode = code == "FLATPAK_UNAVAILABLE" && current.value("errorCode") == "CATALOG_BUSY"
+        ? QStringLiteral("CATALOG_BUSY") : code;
     QJsonObject result = QJsonObject::fromVariantMap(current);
-    result.insert("code", code);
+    result.insert("code", displayCode);
     result.insert("message", message);
     // Discovery and plan preparation are separate steps. Keep the final failure
     // in the same app log rather than leaving a misleading successful query.
-    if (!code.isEmpty() && preparingPlan()) {
+    if (!displayCode.isEmpty() && preparingPlan()) {
         QFile log(current.value("logPath").toString());
         if (log.open(QIODevice::WriteOnly | QIODevice::Append))
-            log.write((action + " " + code + ": " + message + '\n').toUtf8());
+            log.write((action + " " + displayCode + ": " + message + '\n').toUtf8());
     }
     send(response("result", {{"appId", appId}, {"result", result}}));
     requestPending = false;

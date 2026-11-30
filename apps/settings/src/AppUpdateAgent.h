@@ -16,7 +16,7 @@ private:
     void start();
     void next();
     void finish();
-    FlatpakAppsClient m_client{nullptr, false};
+    FlatpakAppsClient m_client;
     TaskNotifications m_notifications;
     QFutureWatcher<QString> m_refresh;
     QTimer m_timer;

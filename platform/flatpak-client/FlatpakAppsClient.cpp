@@ -3,6 +3,7 @@
 #include <QDateTime>
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -31,7 +32,8 @@ bool validState(const QJsonObject& state)
 }
 }
 
-FlatpakAppsClient::FlatpakAppsClient(QObject* parent, bool polling) : QObject(parent)
+FlatpakAppsClient::FlatpakAppsClient(QObject* parent, bool development)
+    : QObject(parent), m_development(development)
 {
     m_process.setProcessChannelMode(QProcess::SeparateChannels);
     connect(&m_process, &QProcess::readyReadStandardOutput, this, [this] {
@@ -94,6 +96,10 @@ FlatpakAppsClient::FlatpakAppsClient(QObject* parent, bool polling) : QObject(pa
                         state.insert("update", previous.value("update"));
                     m_states.insert(it.key(), state);
                 }
+                const auto inventoryError = result.value("error").toString();
+                if (!inventoryError.isEmpty() && inventoryError != m_inventoryError)
+                    qWarning() << "Flatpak inventory:" << inventoryError;
+                m_inventoryError = inventoryError;
                 m_lastStatus.clear();
                 m_lastCode.clear();
             } else {
@@ -119,6 +125,8 @@ FlatpakAppsClient::FlatpakAppsClient(QObject* parent, bool polling) : QObject(pa
             m_activeId.clear(); m_activeAction.clear(); m_requestId.clear(); m_cancelRequested = false;
             m_deadline.stop();
             if (!id.isEmpty()) {
+                if (!code.isEmpty() && code != "CANCELLED")
+                    qWarning() << "Flatpak operation:" << action << id << code << message;
                 emit operationFinished(id, code, message);
                 if (isWorkerMutation(action)) emit mutationFinished(id, code);
             }
@@ -139,12 +147,6 @@ FlatpakAppsClient::FlatpakAppsClient(QObject* parent, bool polling) : QObject(pa
     });
     m_killTimer.setSingleShot(true);
     connect(&m_killTimer, &QTimer::timeout, this, [this] { if (m_process.state() != QProcess::NotRunning) m_process.kill(); });
-    m_refreshTimer.setInterval(5000);
-    connect(&m_refreshTimer, &QTimer::timeout, this, &FlatpakAppsClient::refresh);
-    if (polling) {
-        m_refreshTimer.start();
-        QTimer::singleShot(0, this, &FlatpakAppsClient::refresh);
-    }
 }
 
 FlatpakAppsClient::~FlatpakAppsClient()
@@ -182,27 +184,35 @@ QString FlatpakAppsClient::planId(const QString& appId) const
 
 QVariantMap FlatpakAppsClient::state(const QString& appId) const
 {
+    return state(appId, AppCatalog::find(appId, m_development));
+}
+
+QVariantMap FlatpakAppsClient::state(const QString& appId, const QVariantMap& entry) const
+{
     auto result = m_states.value(appId).toMap();
     if (result.isEmpty()) result = {{"known", false}, {"installations", QVariantList{}},
         {"error", m_lastStatus}, {"errorCode", m_lastCode}};
     // Only reuse a background result for the exact installation and directory entry.
-    const auto entry = AppCatalog::find(appId);
-    const auto saved = AppCatalog::readState("update-" + appId).value("state").toMap();
+    const auto saved = m_development ? QVariantMap{} : AppCatalog::readState("update-" + appId).value("state").toMap();
     const auto savedUpdate = saved.value("update").toMap();
     auto current = result.value("update").toMap();
+    const auto plan = result.value("plan").toMap();
+    const auto digest = !current.isEmpty() || !savedUpdate.isEmpty() || !plan.isEmpty()
+        ? AppCatalog::entryDigest(entry) : QString{};
     const auto matches = [&](const QVariantMap& update) {
         const auto installations = result.value("installations").toList();
         const auto selected = update.value("installation").toMap();
         return entry.value("active").toBool()
-            && update.value("catalogEntryDigest").toString() == AppCatalog::entryDigest(entry)
+            && !digest.isEmpty() && update.value("catalogEntryDigest").toString() == digest
             && (installations.isEmpty() ? selected.isEmpty()
                 : installations.size() == 1 && selected == installations.first().toMap());
     };
     if (!matches(current)) current.clear();
     if (saved.value("known").toBool() && saved.value("installations") == result.value("installations") && matches(savedUpdate)) current = savedUpdate;
     result["update"] = current;
-    if (result.value("plan").toMap().value("catalogEntryDigest").toString() != AppCatalog::entryDigest(entry))
+    if (plan.isEmpty() || plan.value("catalogEntryDigest").toString() != digest)
         result.remove("plan");
+    result["lastChecked"] = saved.value("checkedAt");
     result["canDiscover"] = result.value("canDiscover").toBool() && entry.value("active").toBool();
     result.insert("querying", querying());
     result.insert("busy", m_activeId == appId);
@@ -244,6 +254,10 @@ bool FlatpakAppsClient::ensureWorker()
     if (m_process.state() != QProcess::NotRunning || !QFileInfo(workerPath()).isExecutable()) return false;
     m_process.setProgram(workerPath());
     m_process.setArguments({"--rpc"});
+    auto environment = QProcessEnvironment::systemEnvironment();
+    if (m_development) environment.insert(AppCatalog::developmentEnvironment, QStringLiteral("1"));
+    else environment.remove(AppCatalog::developmentEnvironment);
+    m_process.setProcessEnvironment(environment);
     m_workerResponded = false;
     m_process.start();
     return m_process.waitForStarted(1000);
@@ -270,7 +284,8 @@ void FlatpakAppsClient::startNext()
     if (m_activeAction == "confirm-plan") request.insert("planId", std::exchange(m_planId, {}));
     m_process.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
     const bool preparing = m_activeAction.startsWith("prepare-");
-    m_deadline.start(m_activeAction == "inventory" ? 15000 : m_activeAction == "check-update" || preparing ? 120000 : 60 * 60 * 1000);
+    const int discoveryTimeout = m_development ? 36 * 60 * 1000 : 120000;
+    m_deadline.start(m_activeAction == "inventory" ? 15000 : m_activeAction == "check-update" || preparing ? discoveryTimeout : 60 * 60 * 1000);
     emit changed();
 }
 
@@ -301,6 +316,8 @@ void FlatpakAppsClient::failActive(const QString& code, const QString& message)
         m_process.terminate(); m_killTimer.start(2000); return;
     }
     const auto id = m_activeId;
+    if (code != "CANCELLED" && (!id.isEmpty() || code != m_lastCode || message != m_lastStatus))
+        qWarning() << "Flatpak request:" << m_activeAction << id << code << message;
     m_lastStatus = message;
     m_lastCode = code;
     for (auto it = m_states.begin(); it != m_states.end(); ++it) {

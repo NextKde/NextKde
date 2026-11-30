@@ -21,7 +21,31 @@ class IndependentAppsTest : public QObject {
         return {};
     }
 private slots:
-    void pageRefreshDoesNotBlockOrDiscardCachedApps()
+    void normalModeUsesOnlyTheOfficialSource()
+    {
+        QTemporaryDir config;
+        QVERIFY(config.isValid());
+        const auto oldConfig = qgetenv("XDG_CONFIG_HOME");
+        const auto restore = qScopeGuard([&] {
+            if (oldConfig.isNull()) qunsetenv("XDG_CONFIG_HOME"); else qputenv("XDG_CONFIG_HOME", oldConfig);
+        });
+        qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
+        QVERIFY(QDir().mkpath(config.filePath("kos-settings")));
+        QFile legacy(config.filePath("kos-settings/app-sources.json"));
+        QVERIFY(legacy.open(QIODevice::WriteOnly));
+        const QByteArray previous = R"({"sources":[{"id":"custom","repository":"Example/catalog"}]})";
+        QCOMPARE(legacy.write(previous), previous.size());
+        legacy.close();
+
+        QVERIFY(!AppCatalog::testMode());
+        const auto calendar = AppCatalog::find("org.nextks.calendar");
+        QCOMPARE(calendar.value("sourceId").toString(), QString("nextkde"));
+
+        QVERIFY(legacy.open(QIODevice::ReadOnly));
+        QCOMPARE(legacy.readAll(), previous);
+        QVERIFY(!QFile::exists(config.filePath("kos-settings/app-sources-test.json")));
+    }
+    void localRefreshDoesNotUseNetworkAndManualCheckKeepsCachedApps()
     {
         QTemporaryDir config;
         const auto oldConfig = qgetenv("XDG_CONFIG_HOME");
@@ -50,9 +74,13 @@ private slots:
         AppStore store;
         const auto count = store.apps().size();
         QVERIFY(count > 0);
+        store.refreshApps();
+        QTest::qWait(40);
+        QCOMPARE(requests, 0);
+        QVERIFY(!store.catalogBusy());
         QElapsedTimer elapsed; elapsed.start();
-        store.ensureCatalogFresh();
-        store.ensureCatalogFresh();
+        store.checkAllUpdates();
+        store.checkAllUpdates();
         QVERIFY(elapsed.elapsed() < 100);
         QTRY_VERIFY_WITH_TIMEOUT(requests > 0, 3000);
         QTRY_VERIFY_WITH_TIMEOUT(!store.catalogBusy(), 5000);
@@ -61,9 +89,53 @@ private slots:
         // The worker can finish before its queued completion updates the UI.
         QTRY_VERIFY_WITH_TIMEOUT(!store.catalogError().isEmpty(), 5000);
         const auto firstRequests = requests;
-        store.ensureCatalogFresh();
+        store.refreshApps();
+        QTest::qWait(40);
+        QCOMPARE(requests, firstRequests);
+    }
+    void manualPluginCheckDoesNotRequestFlatpakInventory()
+    {
+        const auto oldPath = qgetenv("PATH");
+        const auto oldProxy = QNetworkProxy::applicationProxy();
+        const auto restore = qScopeGuard([&] {
+            qputenv("PATH", oldPath);
+            QNetworkProxy::setApplicationProxy(oldProxy);
+        });
+        qputenv("PATH", "/nonexistent-kos-flatpak-fixture");
+        QTcpServer proxy;
+        QVERIFY(proxy.listen(QHostAddress::LocalHost));
+        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", proxy.serverPort()));
+        connect(&proxy, &QTcpServer::newConnection, this, [&] {
+            auto socket = proxy.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                socket->readAll();
+                socket->write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                socket->disconnectFromHost();
+            });
+        });
+        AppStore store;
+        store.checkWidgetUpdates();
+        QVERIFY(store.checkingWidgetUpdates());
         QTRY_VERIFY_WITH_TIMEOUT(!store.catalogBusy(), 3000);
-        QCOMPARE(requests, firstRequests); // The page timer cannot cause a retry storm.
+        QVERIFY(!store.checkingWidgetUpdates());
+        QVERIFY(!store.widgetCatalogError().isEmpty());
+        QVERIFY(store.catalogError().isEmpty());
+        QVERIFY(!store.flatpakMissing());
+    }
+    void backgroundCompletionUpdatesTheViewWithoutRequestingInventory()
+    {
+        const auto oldPath = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] { qputenv("PATH", oldPath); });
+        qputenv("PATH", "/nonexistent-kos-flatpak-fixture");
+        AppStore store;
+        QSignalSpy changed(&store, &AppStore::changed);
+        QVERIFY(AppCatalog::writeState("update-status", {{"running", true}}));
+        QTest::qWait(40);
+        QVERIFY(changed.isEmpty());
+        QVERIFY(AppCatalog::writeState("update-status", {{"running", false}, {"finishedAt", "2026-11-30T07:00:00.000Z"}}));
+        QTRY_VERIFY(!changed.isEmpty());
+        QVERIFY(!store.catalogBusy());
+        QVERIFY(!store.flatpakMissing());
     }
     void closePolicyUsesFlatpakWorkerState()
     {
@@ -121,6 +193,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!client.querying(), 4000);
         qputenv("PATH", oldPath);
         QCOMPARE(client.state(appId).value("errorCode").toString(), "FLATPAK_NOT_INSTALLED");
+        QVERIFY(store.flatpakMissing());
         QVERIFY(!state(store, "calculator").value("statusKnown").toBool());
         QVERIFY(!state(store, "calculator").value("managed").toBool());
         QVERIFY(client.plan(appId).isEmpty());
@@ -128,6 +201,33 @@ private slots:
         client.m_states[appId] = QVariantMap{{"known", true}, {"installations", installed}};
         QVERIFY(state(store, "calculator").value("statusKnown").toBool());
         QCOMPARE(state(store, "calculator").value("code").toString(), "");
+    }
+    void manualUpdateCheckWaitsForInventoryAndChecksManagedInstallations()
+    {
+        IndependentApps store;
+        auto& client = store.m_flatpak;
+        const QString installedId = "org.nextks.calculator";
+        const QString uninstalledId = "org.nextks.calendar";
+        QVERIFY(store.m_catalogEntries.value(installedId).value("active").toBool());
+        client.m_requestId = "inventory-fixture";
+        QSignalSpy finished(&store, &IndependentApps::installedUpdateCheckFinished);
+        store.checkInstalledUpdates();
+        QVERIFY(finished.isEmpty());
+        QVERIFY(store.m_flatpakResults.isEmpty());
+
+        const auto oldPath = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] { qputenv("PATH", oldPath); });
+        qputenv("PATH", "/nonexistent-kos-flatpak-fixture");
+        client.m_states[installedId] = QVariantMap{{"known", true}, {"canDiscover", true},
+            {"installations", QVariantList{QVariantMap{{"bundleManaged", true}}}}};
+        client.m_states[uninstalledId] = QVariantMap{{"known", true}, {"canDiscover", true},
+            {"installations", QVariantList{}}};
+        client.m_requestId.clear();
+        emit client.changed();
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().first().toBool(), false);
+        QCOMPARE(store.m_flatpakResults.value(installedId).toMap().value("code").toString(), "FLATPAK_NOT_INSTALLED");
+        QVERIFY(!store.m_flatpakResults.contains(uninstalledId));
     }
     void installationFailureSurvivesInventoryRefresh()
     {

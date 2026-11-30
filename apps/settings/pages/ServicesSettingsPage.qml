@@ -2,6 +2,7 @@ import "../../../shared/qml/i18n"
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import "../components" as Controls
 import "AppStoreMessages.mjs" as Messages
@@ -15,15 +16,21 @@ GridLayout {
     // Keep delegate identity stable while per-app status queries finish.
     property var appIds: []
     property var widgetIds: []
+    readonly property bool developmentEnabled: !!(store && store.developmentEnabled)
+    readonly property var developmentApps: developmentEnabled ? store.developmentApps || [] : []
+    readonly property var officialApps: store ? store.apps || [] : []
+    readonly property var widgets: store ? store.widgets || [] : []
+    readonly property int appUpdateCount: officialApps.filter(app => app.updateAvailable).length
+    readonly property int widgetUpdateCount: widgets.filter(widget => widget.updateAvailable).length
+    readonly property var allApps: officialApps.concat(developmentApps)
     readonly property var appById: {
-        const apps = store && store.apps ? store.apps : [];
+        const apps = allApps;
         const map = {};
         for (let i = 0; i < apps.length; ++i)
             map[apps[i].id] = apps[i];
         return map;
     }
     readonly property var widgetById: {
-        const widgets = store && store.widgets ? store.widgets : [];
         const map = {};
         for (let i = 0; i < widgets.length; ++i)
             map[widgets[i].id] = widgets[i];
@@ -31,35 +38,28 @@ GridLayout {
     }
 
     function syncAppIds() {
-        const apps = store && store.apps ? store.apps : [];
+        const apps = officialApps;
         const ids = [];
         for (let i = 0; i < apps.length; ++i)
             ids.push(apps[i].id);
         if (JSON.stringify(ids) !== JSON.stringify(appIds)) appIds = ids;
     }
     function syncWidgetIds() {
-        const widgets = store && store.widgets ? store.widgets : [];
         const ids = [];
         for (let i = 0; i < widgets.length; ++i)
             ids.push(widgets[i].id);
         if (JSON.stringify(ids) !== JSON.stringify(widgetIds)) widgetIds = ids;
     }
-    function ensureCatalogFresh() {
-        if (visible && store && typeof store.ensureCatalogFresh === "function")
-            store.ensureCatalogFresh();
-    }
-    onStoreChanged: {
-        syncAppIds();
-        syncWidgetIds();
-        Qt.callLater(page.ensureCatalogFresh);
-    }
+    onOfficialAppsChanged: syncAppIds()
+    onWidgetsChanged: syncWidgetIds()
+    onStoreChanged: Qt.callLater(page.refreshVisibleList)
 
     property var colors
     readonly property color accentColor: colors && colors.accent !== undefined ? colors.accent : "#0a84ff"
     readonly property color secondaryColor: colors && colors.secondaryText !== undefined ? colors.secondaryText : "#6d6d72"
     readonly property color errorColor: (colors && colors.dark) ? "#ff6961" : "#d92d20"
     property var resources: ({})
-    property string errorText: ""
+    readonly property string errorText: Messages.spatialError(I18n, resources.error || "")
     property string requestedApp: ""
     property alias selectedCategory: categoryTabs.currentIndex
     property alias planAppId: planDialog.planAppId
@@ -68,12 +68,10 @@ GridLayout {
     // A cached plan is data, not a request to show a dialog. Only a click in
     // this page can wait for a fresh plan; navigation destroys that intent.
     property var pendingPlanRequest: null
-    property string pendingCheckFeedback: ""
-    property bool lastCatalogBusy: false
-    property string manualCheckTarget: ""
+    property bool manualAppCheck: false
     property bool appsUpToDateFlash: false
-    property bool pluginsUpToDateFlash: false
     readonly property bool catalogBusy: !!(store && store.catalogBusy)
+    readonly property bool checkingWidgetUpdates: !!(store && store.checkingWidgetUpdates)
 
     Timer {
         id: appsUpToDateTimer
@@ -81,13 +79,6 @@ GridLayout {
         repeat: false
         onTriggered: page.appsUpToDateFlash = false
     }
-    Timer {
-        id: pluginsUpToDateTimer
-        interval: 2500
-        repeat: false
-        onTriggered: page.pluginsUpToDateFlash = false
-    }
-
     function requestPlan(app, updating) {
         if (!store || store.anyBusy) return;
         const previous = app.flatpak ? app.flatpak.plan || ({}) : ({});
@@ -98,6 +89,9 @@ GridLayout {
     function openAppDetails(id) {
         appDetailsDialog.targetId = id || "";
         appDetailsDialog.open();
+    }
+    function openDevelopmentAppEditor(app) {
+        developmentAppDialog.openEditor(app);
     }
     function openWidgetDetails(id) {
         widgetDetailsDialog.targetId = id || "";
@@ -111,14 +105,21 @@ GridLayout {
     function openWidgetUninstall(id, name) {
         widgetUninstallDialog.widgetId = id;
         widgetUninstallDialog.widgetName = name;
+        widgetUninstallDialog.cleanupIds = store ? store.importedWidgetIds(id) : [];
+        widgetUninstallDialog.cleanupFailed = false;
+        clearWidgetData.checked = false;
         widgetUninstallDialog.open();
     }
 
     onSelectedCategoryChanged: {
-        if (selectedCategory === 1) refresh();
+        Qt.callLater(page.refreshVisibleList);
+        if (selectedCategory === 1) Qt.callLater(page.inspectSpatialService);
     }
     onVisibleChanged: {
-        if (visible) Qt.callLater(page.ensureCatalogFresh);
+        if (visible) {
+            Qt.callLater(page.refreshVisibleList);
+            if (selectedCategory === 1) Qt.callLater(page.inspectSpatialService);
+        }
         if (!visible) {
             pendingPlanRequest = null;
             planDialog.close();
@@ -177,268 +178,152 @@ GridLayout {
                 color: Qt.rgba(page.secondaryColor.r, page.secondaryColor.g, page.secondaryColor.b, 0.15)
             }
         }
-        Repeater {
-            model: [I18n.tr("Apps"), I18n.tr("Services"), I18n.tr("Plugins")]
-            delegate: Basic.TabButton {
-                id: categoryTab
-                required property string modelData
-                text: modelData
-                width: Math.max(72, implicitWidth + 16)
-                height: 38
-                hoverEnabled: categoryTab.enabled
-                Accessible.name: text
-                contentItem: Text {
-                    textFormat: Text.PlainText
-                    text: categoryTab.text
-                    color: categoryTab.checked ? page.accentColor : page.colors.secondaryText
-                    font.pixelSize: 12
-                    font.weight: categoryTab.checked ? Font.DemiBold : Font.Normal
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    color: categoryTab.hovered && !categoryTab.checked
-                        ? Qt.rgba(page.secondaryColor.r, page.secondaryColor.g, page.secondaryColor.b, 0.06)
-                        : "transparent"
-                    radius: 6
-                    border.width: categoryTab.visualFocus ? 1 : 0
-                    border.color: page.accentColor
-                    Rectangle {
-                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-                        height: 2
-                        radius: 1
-                        color: page.accentColor
-                        visible: categoryTab.checked
-                    }
-                }
+        CategoryTab { text: I18n.tr("Apps") }
+        CategoryTab { text: I18n.tr("Services") }
+        CategoryTab { text: I18n.tr("Plugins") }
+    }
+
+    component CategoryTab: Basic.TabButton {
+        id: categoryTab
+        width: Math.max(72, implicitWidth + 16)
+        height: 38
+        hoverEnabled: categoryTab.enabled
+        Accessible.name: text
+        contentItem: Text {
+            textFormat: Text.PlainText
+            text: categoryTab.text
+            color: categoryTab.checked ? page.accentColor : page.colors.secondaryText
+            font.pixelSize: 12
+            font.weight: categoryTab.checked ? Font.DemiBold : Font.Normal
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: categoryTab.hovered && !categoryTab.checked
+                ? Qt.rgba(page.secondaryColor.r, page.secondaryColor.g, page.secondaryColor.b, 0.06)
+                : "transparent"
+            radius: 6
+            border.width: categoryTab.visualFocus ? 1 : 0
+            border.color: page.accentColor
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: 2
+                radius: 1
+                color: page.accentColor
+                visible: categoryTab.checked
             }
         }
     }
 
     function catalogMessage(message) { return Messages.catalogMessage(I18n, message); }
+    function developmentError(error) { return Messages.developmentError(I18n, error); }
     function localText(values, fallback) { return Messages.localText(I18n, values, fallback); }
     function formatBytes(value) { return Messages.formatBytes(I18n, value); }
     function planDownloadBytes(plan) { return Messages.planDownloadBytes(plan); }
-    function widgetStatusText(widget) { return Messages.widgetStatusText(I18n, widget, !!(page.store && page.store.testMode)); }
-    function appStatusText(app) { return Messages.appStatusText(I18n, app, !!(page.store && page.store.testMode)); }
+    function widgetStatusText(widget) { return Messages.widgetStatusText(I18n, widget, false); }
+    function appStatusText(app) { return Messages.appStatusText(I18n, app, false); }
     function appStage(stage) { return Messages.appStage(I18n, stage); }
     function appEnvironmentError(app) { return Messages.appEnvironmentError(I18n, app); }
     function appFailureText(app) { return Messages.appFailureText(I18n, app); }
     function appError(code) { return Messages.appError(I18n, code); }
 
-    // Test mode banner is shown prominently only while test mode is active.
-    // Users toggle test mode inside "Manage app sources".
     Rectangle {
-        visible: (page.selectedCategory === 0 || page.selectedCategory === 2) && !!(page.store && page.store.testMode)
+        objectName: "developmentModeBanner"
+        visible: page.selectedCategory === 0 && page.developmentEnabled
         Layout.columnSpan: 2
         Layout.fillWidth: true
-        Layout.bottomMargin: 4
-        implicitHeight: testBannerRow.implicitHeight + 16
+        implicitHeight: modeLabel.implicitHeight + 16
         radius: 10
         color: Qt.rgba(page.accentColor.r, page.accentColor.g, page.accentColor.b, 0.10)
         border.width: 1
         border.color: Qt.rgba(page.accentColor.r, page.accentColor.g, page.accentColor.b, 0.25)
-        RowLayout {
-            id: testBannerRow
-            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 12 }
-            spacing: 12
-            Text {
-                objectName: "catalogTestModeBanner"
-                textFormat: Text.PlainText
-                Layout.fillWidth: true
-                text: I18n.tr("Test mode: original app IDs and application data are shared. Uninstall test versions yourself.")
-                color: page.accentColor
-                wrapMode: Text.Wrap
-                font.pixelSize: 12
-                font.weight: Font.Medium
-            }
-            Controls.SettingsTextButton {
-                objectName: "catalogTestModeExitButton"
-                label: I18n.tr("Exit test mode")
-                colors: page.colors
-                enabled: !!page.store && !page.store.anyBusy && !page.store.catalogBusy && !page.store.releasesBusy
-                onClicked: { modeError.text = ""; testModeDialog.open(); }
-            }
+        Text {
+            id: modeLabel
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+            text: I18n.tr("Developer mode")
+            textFormat: Text.PlainText
+            color: page.accentColor
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            wrapMode: Text.Wrap
         }
     }
 
-    SettingsDialogBase {
-        id: testModeDialog
-        objectName: "catalogTestModeDialog"
-        colors: page.colors
-        width: Math.min(480, parent ? parent.width - 32 : 480)
-        title: page.store && page.store.testMode ? I18n.tr("Exit test mode") : I18n.tr("Enter test mode")
-        contentItem: ColumnLayout {
+    Rectangle {
+        objectName: "developmentAppsSection"
+        visible: page.selectedCategory === 0 && page.developmentEnabled
+        Layout.columnSpan: 2
+        Layout.fillWidth: true
+        implicitHeight: developmentList.implicitHeight + 24
+        radius: 12
+        color: Qt.rgba(page.secondaryColor.r, page.secondaryColor.g, page.secondaryColor.b, 0.07)
+
+        ColumnLayout {
+            id: developmentList
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
             spacing: 8
-            Text {
-                Layout.fillWidth: true
-                textFormat: Text.PlainText
-                text: I18n.tr("Test mode changes application sources, not application IDs. A test package may replace an installed app and use its existing data. Exiting restores normal sources without uninstalling or restoring applications. Uninstall test versions yourself before reinstalling a normal release.")
-                color: page.colors.primaryText
-                font.pixelSize: 12
-                wrapMode: Text.Wrap
-            }
-            Text {
-                id: modeError
-                Layout.fillWidth: true
-                textFormat: Text.PlainText
-                visible: text.length > 0
-                color: page.colors.primaryText
-                font.pixelSize: 12
-                wrapMode: Text.Wrap
-            }
-        }
-        footer: Item {
-            implicitHeight: 58
             RowLayout {
-                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
+                Layout.fillWidth: true
                 spacing: 8
-                Controls.SettingsTextButton {
-                    label: I18n.tr("Cancel")
-                    colors: page.colors
-                    implicitHeight: 30
-                    cornerRadius: 15
-                    onClicked: testModeDialog.reject()
-                }
-                Controls.SettingsTextButton {
-                    objectName: "catalogTestModeConfirm"
-                    label: I18n.tr("Continue")
-                    colors: page.colors
-                    implicitHeight: 30
-                    cornerRadius: 15
-                    emphasized: true
-                    onClicked: {
-                        const error = page.store.setTestMode(!page.store.testMode);
-                        modeError.text = page.catalogMessage(error);
-                        if (!error) {
-                            page.pendingPlanRequest = null;
-                            planDialog.close();
-                            testModeDialog.close();
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    function chooseRelease(kind, id, repository, tag) {
-        releaseDialog.kind = kind;
-        releaseDialog.targetId = id;
-        releaseDialog.repository = repository;
-        releaseTagField.text = tag || "";
-        releaseError.text = "";
-        releaseDialog.open();
-        page.store.loadReleases(repository);
-    }
-
-    SettingsDialogBase {
-        id: releaseDialog
-        objectName: "catalogReleaseDialog"
-        property string kind: ""
-        property string targetId: ""
-        property string repository: ""
-        colors: page.colors
-        width: Math.min(560, parent ? parent.width - 32 : 560)
-        height: Math.min(560, parent ? parent.height - 32 : 560)
-        title: I18n.tr("Select Release")
-        contentItem: Flickable {
-            clip: true
-            contentWidth: width
-            contentHeight: releaseContent.implicitHeight + 8
-            boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {}
-            ColumnLayout {
-                id: releaseContent
-                width: parent.width
-                spacing: 10
-                Text { Layout.fillWidth: true; textFormat: Text.PlainText; text: releaseDialog.repository; color: page.colors.primaryText; font.weight: Font.DemiBold; wrapMode: Text.WrapAnywhere }
                 Text {
                     Layout.fillWidth: true
+                    text: I18n.tr("Developer mode apps")
                     textFormat: Text.PlainText
-                    text: I18n.tr("Choose a published Release, including prereleases, or enter its exact tag. Leave blank for the latest stable release. Drafts are not supported.")
-                    color: page.colors.secondaryText
-                    font.pixelSize: 12
+                    color: page.colors.primaryText
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
                 }
-                Basic.TextField {
-                    id: releaseTagField
-                    objectName: "catalogReleaseTag"
-                    Layout.fillWidth: true
-                    placeholderText: I18n.tr("Release tag (blank = latest stable)")
-                    color: page.colors.primaryText
-                    placeholderTextColor: page.colors.secondaryText
-                    background: Rectangle {
-                        radius: 8
-                        color: Qt.rgba(page.secondaryColor.r, page.secondaryColor.g, page.secondaryColor.b, 0.08)
-                        border.width: 1
-                        border.color: releaseTagField.activeFocus ? page.accentColor : Qt.rgba(page.secondaryColor.r, page.secondaryColor.g, page.secondaryColor.b, 0.20)
-                    }
-                }
-                Controls.SettingsTextButton { label: I18n.tr("Latest stable release"); colors: page.colors; onClicked: releaseTagField.text = "" }
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: !!page.store && page.store.releasesBusy
-                    spacing: 8
-                    Controls.LoadingSpinner {
-                        size: 12
-                        color: page.accentColor
-                        running: parent.visible
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        textFormat: Text.PlainText
-                        text: I18n.tr("Loading releases…")
-                        color: page.colors.secondaryText
-                    }
-                }
-                Repeater {
-                    model: page.store && page.store.releases ? (page.store.releases.releases || []) : []
-                    delegate: Controls.SettingsTextButton {
-                        required property var modelData
-                        label: modelData.tag + (modelData.prerelease ? " · " + I18n.tr("Prerelease") : "")
-                        colors: page.colors
-                        onClicked: releaseTagField.text = modelData.tag
-                    }
-                }
-                Text { Layout.fillWidth: true; textFormat: Text.PlainText; visible: text.length > 0; text: page.catalogMessage(page.store && page.store.releases ? page.store.releases.error : ""); color: page.colors.secondaryText; wrapMode: Text.Wrap }
-                Text { id: releaseError; Layout.fillWidth: true; textFormat: Text.PlainText; visible: text.length > 0; color: page.colors.primaryText; wrapMode: Text.Wrap }
-            }
-        }
-        footer: Item {
-            implicitHeight: 58
-            RowLayout {
-                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
-                spacing: 8
                 Controls.SettingsTextButton {
-                    label: I18n.tr("Cancel")
+                    label: I18n.tr("Official documentation")
                     colors: page.colors
-                    implicitHeight: 30
-                    cornerRadius: 15
-                    onClicked: releaseDialog.reject()
+                    onClicked: Qt.openUrlExternally("https://github.com/NextKde/appCatalog/blob/main/"
+                        + (I18n.language === "zh-CN" ? "README.zh-CN.md" : I18n.language === "pt-BR" ? "README.pt-BR.md" : "README.md"))
                 }
                 Controls.SettingsTextButton {
-                    objectName: "catalogReleaseSave"
-                    label: I18n.tr("Apply")
+                    objectName: "addDevelopmentApp"
+                    label: I18n.tr("Add")
                     colors: page.colors
-                    implicitHeight: 30
-                    cornerRadius: 15
                     emphasized: true
-                    enabled: !!page.store && page.store.testMode && !page.store.anyBusy && !page.store.catalogBusy
-                    onClicked: {
-                        const error = releaseDialog.kind === "source"
-                            ? page.store.selectSourceRelease(releaseDialog.targetId, releaseDialog.repository, releaseTagField.text)
-                            : releaseDialog.kind === "widget"
-                            ? page.store.selectWidgetRelease(releaseDialog.targetId, releaseDialog.repository, releaseTagField.text)
-                            : page.store.selectAppRelease(releaseDialog.targetId, releaseDialog.repository, releaseTagField.text);
-                        releaseError.text = page.catalogMessage(error);
-                        if (!error) { page.pendingPlanRequest = null; planDialog.close(); releaseDialog.close(); }
+                    enabled: !!page.store && !page.store.hasActiveMutation
+                    onClicked: page.openDevelopmentAppEditor(null)
+                }
+            }
+            Text {
+                objectName: "developmentAppsEmpty"
+                visible: page.developmentApps.length === 0
+                Layout.fillWidth: true
+                text: I18n.tr("No developer apps added.")
+                textFormat: Text.PlainText
+                color: page.secondaryColor
+                font.pixelSize: 12
+            }
+            Repeater {
+                model: page.developmentApps.map(app => app.id)
+                delegate: RowLayout {
+                    id: developmentRow
+                    required property string modelData
+                    Layout.fillWidth: true
+                    AppCard {
+                        modelData: developmentRow.modelData
+                        Layout.fillWidth: true
+                    }
+                    Controls.SettingsTextButton {
+                        label: I18n.tr("Edit")
+                        colors: page.colors
+                        enabled: !page.store.hasActiveMutation
+                        onClicked: page.openDevelopmentAppEditor(page.appById[developmentRow.modelData])
                     }
                 }
             }
         }
     }
 
-    // Apps category toolbar (only shown on Apps tab, fixing duplicate toolbar in Plugins).
+    DevelopmentAppDialog {
+        id: developmentAppDialog
+        page: page
+    }
+
     RowLayout {
         visible: page.selectedCategory === 0
         Layout.columnSpan: 2
@@ -448,7 +333,7 @@ GridLayout {
         Text {
             textFormat: Text.PlainText
             Layout.fillWidth: true
-            text: page.store && page.store.updateCount ? I18n.tr("%1 apps have updates").arg(page.store.updateCount) : I18n.tr("Applications")
+            text: page.appUpdateCount ? I18n.tr("%1 apps have updates").arg(page.appUpdateCount) : I18n.tr("Applications")
             color: page.colors.primaryText
             font.pixelSize: 13
             font.weight: Font.DemiBold
@@ -462,34 +347,23 @@ GridLayout {
         }
         Controls.SettingsTextButton {
             objectName: "appsCheckAllUpdates"
-            loading: page.manualCheckTarget === "apps" || page.catalogBusy
-            label: (page.manualCheckTarget === "apps" || page.catalogBusy)
+            loading: !!(page.store && page.store.catalogFetching) && !page.checkingWidgetUpdates
+            label: loading
                 ? I18n.tr("Checking for updates…")
                 : I18n.tr("Check all updates")
             colors: page.colors
             implicitHeight: 28
             cornerRadius: 14
-            enabled: !!page.store && page.manualCheckTarget !== "apps" && !page.catalogBusy && !page.store.anyBusy && !page.store.hasActiveMutation
+            enabled: !!page.store && !page.catalogBusy && !page.store.anyBusy && !page.store.hasActiveMutation
             onClicked: {
                 page.appsUpToDateFlash = false;
                 appsUpToDateTimer.stop();
-                page.pendingCheckFeedback = "apps";
                 page.store.checkAllUpdates();
-                const busy = !!(page.store && page.store.catalogBusy);
-                page.manualCheckTarget = busy ? "apps" : "";
-                page.lastCatalogBusy = busy;
-                if (!busy) {
-                    page.pendingCheckFeedback = "";
-                    const err = page.store.catalogError || "";
-                    if (!err && !page.store.updateCount) {
-                        page.appsUpToDateFlash = true;
-                        appsUpToDateTimer.restart();
-                    }
-                }
+                page.manualAppCheck = page.catalogBusy;
             }
         }
         Controls.SettingsTextButton {
-            label: I18n.tr("Manage app sources")
+            label: sourceDialog.title
             colors: page.colors
             implicitHeight: 28
             cornerRadius: 14
@@ -508,49 +382,32 @@ GridLayout {
             objectName: "widgetCatalogSummary"
             textFormat: Text.PlainText
             Layout.fillWidth: true
-            text: page.store && page.store.widgetUpdateCount ? I18n.tr("%1 plugins have updates").arg(page.store.widgetUpdateCount) : I18n.tr("Plugins")
+            text: page.widgetUpdateCount ? I18n.tr("%1 plugins have updates").arg(page.widgetUpdateCount) : I18n.tr("Plugins")
             color: page.colors.primaryText
             font.pixelSize: 13
             font.weight: Font.DemiBold
         }
-        Text {
-            textFormat: Text.PlainText
-            visible: page.pluginsUpToDateFlash
-            text: I18n.tr("Up to date")
-            color: page.colors.secondaryText
-            font.pixelSize: 11
-        }
         Controls.SettingsTextButton {
             objectName: "widgetCatalogRefresh"
-            loading: page.manualCheckTarget === "plugins" || page.catalogBusy
-            label: (page.manualCheckTarget === "plugins" || page.catalogBusy)
-                ? I18n.tr("Checking…")
-                : I18n.tr("Refresh")
+            loading: page.checkingWidgetUpdates && !!(page.store && page.store.catalogFetching)
+            label: loading ? I18n.tr("Checking for updates…") : I18n.tr("Check for updates")
             colors: page.colors
             implicitHeight: 28
             cornerRadius: 14
-            enabled: !!page.store && page.manualCheckTarget !== "plugins" && !page.catalogBusy && !page.store.anyBusy && !page.store.hasActiveMutation
-            onClicked: {
-                page.pluginsUpToDateFlash = false;
-                pluginsUpToDateTimer.stop();
-                page.pendingCheckFeedback = "plugins";
-                if (typeof page.store.refreshCatalog === "function") page.store.refreshCatalog();
-                if (typeof page.store.refreshWidgets === "function") page.store.refreshWidgets();
-                const busy = !!(page.store && page.store.catalogBusy);
-                page.manualCheckTarget = busy ? "plugins" : "";
-                page.lastCatalogBusy = busy;
-                if (!busy) {
-                    page.pendingCheckFeedback = "";
-                    const err = page.store.catalogError || "";
-                    if (!err && !page.store.widgetUpdateCount) {
-                        page.pluginsUpToDateFlash = true;
-                        pluginsUpToDateTimer.restart();
-                    }
-                }
-            }
+            enabled: !!page.store && !page.catalogBusy && !page.store.anyBusy && !page.store.hasActiveMutation
+            onClicked: page.store.checkWidgetUpdates()
         }
         Controls.SettingsTextButton {
-            label: I18n.tr("Manage app sources")
+            objectName: "importWidget"
+            label: I18n.tr("Import plugin…")
+            colors: page.colors
+            implicitHeight: 28
+            cornerRadius: 14
+            enabled: !!page.store && !page.catalogBusy && !page.store.anyBusy && !page.store.hasActiveMutation
+            onClicked: widgetArchiveDialog.open()
+        }
+        Controls.SettingsTextButton {
+            label: sourceDialog.title
             colors: page.colors
             implicitHeight: 28
             cornerRadius: 14
@@ -558,32 +415,66 @@ GridLayout {
         }
     }
 
-    Rectangle {
+    RowLayout {
+        id: manualUpdateProgress
+        objectName: page.selectedCategory === 2 ? "manualWidgetUpdateProgress" : "manualAppUpdateProgress"
+        visible: (page.selectedCategory === 0 && page.manualAppCheck && page.catalogBusy)
+            || (page.selectedCategory === 2 && page.checkingWidgetUpdates)
+        Layout.columnSpan: 2
+        Layout.fillWidth: true
+        spacing: 8
+        Controls.LoadingSpinner {
+            running: parent.visible
+            size: 16
+            color: page.accentColor
+        }
+        Text {
+            Layout.fillWidth: true
+            text: I18n.tr("Checking for updates…")
+            textFormat: Text.PlainText
+            color: page.colors.secondaryText
+            font.pixelSize: 12
+        }
+    }
+
+    StoreErrorBanner {
+        objectName: "flatpakMissingBanner"
+        visible: page.selectedCategory === 0 && !!(page.store && page.store.flatpakMissing)
+        message: page.appError("FLATPAK_NOT_INSTALLED")
+        messageObjectName: "flatpakMissingText"
+    }
+
+    StoreErrorBanner {
         objectName: "catalogErrorBanner"
-        visible: (page.selectedCategory === 0 || page.selectedCategory === 2) && catalogErrorText.text.length > 0
+        visible: (page.selectedCategory === 0 || page.selectedCategory === 2) && message.length > 0
+        message: page.catalogMessage(page.store
+            ? (page.selectedCategory === 2 ? page.store.widgetCatalogError : page.store.catalogError)
+            : "")
+        messageObjectName: "catalogErrorText"
+    }
+
+    component StoreErrorBanner: Rectangle {
+        id: banner
+        required property string message
+        required property string messageObjectName
         Layout.columnSpan: 2
         Layout.fillWidth: true
         Layout.bottomMargin: 4
-        implicitHeight: catalogErrorRow.implicitHeight + 20
+        implicitHeight: messageText.implicitHeight + 20
         radius: 10
         color: Qt.rgba(page.errorColor.r, page.errorColor.g, page.errorColor.b, 0.12)
         border.width: 1
         border.color: Qt.rgba(page.errorColor.r, page.errorColor.g, page.errorColor.b, 0.35)
-        RowLayout {
-            id: catalogErrorRow
+        Text {
+            id: messageText
+            objectName: banner.messageObjectName
             anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: 12; rightMargin: 12 }
-            spacing: 8
-            Text {
-                id: catalogErrorText
-                objectName: "catalogErrorText"
-                textFormat: Text.PlainText
-                Layout.fillWidth: true
-                text: page.catalogMessage(page.store ? (page.store.catalogError || "") : "")
-                color: page.errorColor
-                font.pixelSize: 12
-                font.weight: Font.Medium
-                wrapMode: Text.Wrap
-            }
+            textFormat: Text.PlainText
+            text: banner.message
+            color: page.errorColor
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            wrapMode: Text.Wrap
         }
     }
 
@@ -591,57 +482,24 @@ GridLayout {
         id: sourceDialog
         colors: page.colors
         page: page
-        onRemoveSourceRequested: function(sourceId) {
-            removeSourceDialog.sourceId = sourceId;
-            removeSourceDialog.open();
-        }
-        onTestModeDialogRequested: {
-            modeError.text = "";
-            testModeDialog.open();
-        }
-    }
 
-    SettingsDialogBase {
-        id: removeSourceDialog
-        property string sourceId: ""
-        colors: page.colors
-        width: Math.min(400, parent ? parent.width - 32 : 400)
-        title: I18n.tr("Remove source")
-        footer: Item {
-            implicitHeight: 58
-            RowLayout {
-                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
-                spacing: 8
-                Controls.SettingsTextButton {
-                    label: I18n.tr("Cancel")
-                    colors: page.colors
-                    implicitHeight: 30
-                    cornerRadius: 15
-                    onClicked: removeSourceDialog.reject()
-                }
-                Controls.SettingsTextButton {
-                    label: I18n.tr("Remove source")
-                    colors: page.colors
-                    implicitHeight: 30
-                    cornerRadius: 15
-                    emphasized: true
-                    onClicked: removeSourceDialog.accept()
-                }
-            }
-        }
-        contentItem: Text {
-            textFormat: Text.PlainText
-            text: I18n.tr("Installed applications are kept. Updates from this source will stop.")
-            color: page.colors.primaryText
-            font.pixelSize: 12
-            wrapMode: Text.Wrap
-        }
-        onAccepted: if (page.store) sourceDialog.sourceErrorMessage = page.store.removeSource(sourceId)
     }
 
     function refresh() {
         if (compatible)
             bridge.wallpaperSnapshot();
+    }
+
+    function inspectSpatialService() {
+        if (!visible || selectedCategory !== 1 || !compatible) return;
+        bridge.inspectSpatialService();
+        refresh();
+    }
+
+    function refreshVisibleList() {
+        if (!visible || !store) return;
+        if (selectedCategory === 0) store.refreshApps();
+        else if (selectedCategory === 2) store.refreshWidgets();
     }
 
     Component.onCompleted: {
@@ -652,32 +510,20 @@ GridLayout {
         });
         syncAppIds();
         syncWidgetIds();
-        Qt.callLater(page.ensureCatalogFresh);
-        if (compatible)
-            bridge.inspectSpatialService();
-        refresh();
-        if (store) {
-            if (typeof store.refreshApps === "function") store.refreshApps();
-            else store.refresh();
-            if (typeof store.refreshWidgets === "function") store.refreshWidgets();
-        }
+        Qt.callLater(page.refreshVisibleList);
+        if (selectedCategory === 1) Qt.callLater(page.inspectSpatialService);
     }
 
     Connections {
         target: page.bridge
         ignoreUnknownSignals: true
         function onWallpaperSnapshotChanged(state) {
+            const error = state.spatialResources ? state.spatialResources.error || "" : "";
+            if (error && error !== page.resources.error)
+                console.warn("Spatial wallpaper:", error);
             page.resources = state.spatialResources || ({});
             page.snapshotReceived = !!state.spatialResources;
-            page.errorText = page.resources.error || "";
         }
-    }
-
-    Timer {
-        interval: 60000
-        running: page.visible && !!page.store
-        repeat: true
-        onTriggered: page.ensureCatalogFresh()
     }
 
     // Poll spatial service progress only while Services tab is active and work/checking is ongoing.
@@ -732,7 +578,7 @@ GridLayout {
                 objectName: "spatialServiceStatus"
                 visible: spatialCard.detailsExpanded || !page.available || page.checking || !!page.resources.busy
                 Layout.fillWidth: true
-                text: !page.compatible ? I18n.tr("The Settings bridge has not been built") : page.resources.available === false ? I18n.tr("This build does not include the spatial wallpaper component") : page.resources.busy ? (page.resources.stage || I18n.tr("Preparing…")) + (Number(page.resources.progress) >= 0 ? " · " + Math.round(Number(page.resources.progress) * 100) + "%" : "") : page.checking ? I18n.tr("Checking resources…") : page.resources.enabled ? I18n.tr("Enabled") : page.resources.ready ? I18n.tr("Ready to enable") : I18n.tr("Required resources are downloaded on first enablement")
+                text: !page.compatible ? I18n.tr("The Settings bridge has not been built") : page.resources.available === false ? I18n.tr("This build does not include the spatial wallpaper component") : page.resources.busy ? I18n.tr("Preparing…") + (Number(page.resources.progress) >= 0 ? " · " + Math.round(Number(page.resources.progress) * 100) + "%" : "") : page.checking ? I18n.tr("Checking resources…") : page.resources.enabled ? I18n.tr("Enabled") : page.resources.ready ? I18n.tr("Ready to enable") : I18n.tr("Required resources are downloaded on first enablement")
                 color: page.colors.secondaryText
                 font.pixelSize: 11
                 wrapMode: Text.Wrap
@@ -781,29 +627,15 @@ GridLayout {
         target: page.store
         ignoreUnknownSignals: true
         function onChanged() {
-            page.syncAppIds();
-            page.syncWidgetIds();
-            if (page.store) {
-                const busyNow = !!page.store.catalogBusy;
-                if (!busyNow) page.manualCheckTarget = "";
-                if (page.lastCatalogBusy && !busyNow && page.pendingCheckFeedback) {
-                    const mode = page.pendingCheckFeedback;
-                    page.pendingCheckFeedback = "";
-                    const err = page.store.catalogError || "";
-                    if (!err) {
-                        if (mode === "apps" && !page.store.updateCount) {
-                            page.appsUpToDateFlash = true;
-                            appsUpToDateTimer.restart();
-                        } else if (mode === "plugins" && !page.store.widgetUpdateCount) {
-                            page.pluginsUpToDateFlash = true;
-                            pluginsUpToDateTimer.restart();
-                        }
-                    }
+            if (page.store && page.manualAppCheck && !page.catalogBusy) {
+                page.manualAppCheck = false;
+                if (!page.store.catalogError && !page.store.flatpakMissing && !page.appUpdateCount) {
+                    page.appsUpToDateFlash = true;
+                    appsUpToDateTimer.restart();
                 }
-                page.lastCatalogBusy = busyNow;
             }
             if (!page.store || planDialog.visible || !page.pendingPlanRequest || !page.visible) return;
-            const apps = page.store.apps || [];
+            const apps = page.allApps;
             for (let i = 0; i < apps.length; ++i) {
                 const app = apps[i];
                 if (app.id !== page.pendingPlanRequest.appId) continue;
@@ -829,23 +661,16 @@ GridLayout {
 
     RowLayout {
         visible: page.selectedCategory === 0 && page.appIds.length === 0
+            && !manualUpdateProgress.visible
         Layout.columnSpan: 2
         Layout.fillWidth: true
         Layout.topMargin: 8
         spacing: 8
-        Controls.LoadingSpinner {
-            visible: page.catalogBusy
-            running: page.catalogBusy
-            size: 12
-            color: page.accentColor
-        }
         Text {
             objectName: "appCatalogEmpty"
             textFormat: Text.PlainText
             Layout.fillWidth: true
-            text: page.catalogBusy
-                ? I18n.tr("Checking…")
-                : I18n.tr("No applications are available in the configured sources yet.")
+            text: I18n.tr("No applications are available in the configured sources yet.")
             color: page.colors.secondaryText
             font.pixelSize: 12
             wrapMode: Text.Wrap
@@ -858,73 +683,68 @@ GridLayout {
         id: appEntries
         onItemAdded: Qt.callLater(page.revealApp)
         model: page.appIds
-        delegate: Controls.ExtensionEntry {
-            id: appCard
-            visible: page.selectedCategory === 0
-            required property var modelData
-            readonly property var app: (page.appById && page.appById[modelData]) || ({ id: modelData, name: "" })
-            readonly property bool cardLocked: page.manualCheckTarget === "apps" || page.catalogBusy || (!!(page.store && page.store.anyBusy) && !app.busy)
-            readonly property bool blocked: !!(page.store && page.store.anyBusy) || page.manualCheckTarget === "apps" || page.catalogBusy
-            readonly property bool checkingStatus: !app.statusKnown && !page.appEnvironmentError(app)
-            enabled: !cardLocked
-            opacity: cardLocked ? 0.65 : 1.0
-            Behavior on opacity { NumberAnimation { duration: 150 } }
-            readonly property bool canUpdate: !!app.installed && !!app.managed && !!app.updateAvailable
-            readonly property var detailsDialog: appDetailsDialog
-            objectName: app.id + "Entry"
-            Layout.fillWidth: true
-            Layout.preferredWidth: page.entryWidth
-            Layout.minimumWidth: 0
-            Layout.alignment: Qt.AlignTop
-            colors: page.colors
-            title: page.localText(app.nameLocales, I18n.tr(app.name))
-            category: I18n.tr("App")
-            description: (app.busy && app.stage !== "status"
-                    ? page.appStage(app.stage) + " · "
-                    : app.updateAvailable ? I18n.tr("Update available") + " · " : "")
-                + page.localText(app.descriptionLocales, I18n.tr(app.description || ""))
-            iconName: app.iconName || "grid"
-            iconSource: app.iconSource || ""
-            iconInset: 0
-            actionObjectName: app.id + "Action"
-            actionLoading: (!!app.busy && app.stage !== "status") || checkingStatus
-            actionText: (app.busy && app.stage === "check-update") || checkingStatus
-                ? I18n.tr("Checking…")
-                : app.busy && app.stage !== "status"
-                ? I18n.tr("Working…")
-                : canUpdate ? I18n.tr("Update")
-                : app.installed ? I18n.tr("Open") : I18n.tr("Install")
-            actionEnabled: !blocked && !!app.statusKnown && (!!app.installed || (app.available !== false && (app.catalogApproved !== false || !!(page.store && page.store.testMode))))
-            actionAvailable: !blocked && !!page.store && !page.store.hasActiveMutation
-                && !!app.statusKnown && (!!app.installed || (app.available !== false && (app.catalogApproved !== false || !!(page.store && page.store.testMode))))
-            onActivated: {
-                if (canUpdate) page.requestPlan(app, true);
-                else if (app.installed) page.store.open(app.id);
-                else page.requestPlan(app, false);
-            }
-            onDetailsRequested: page.openAppDetails(appCard.app.id)
+        delegate: AppCard { visible: page.selectedCategory === 0 }
+    }
+
+    component AppCard: Controls.ExtensionEntry {
+        id: appCard
+        required property var modelData
+        readonly property var app: (page.appById && page.appById[modelData]) || ({ id: modelData, name: "" })
+        readonly property bool cardLocked: page.catalogBusy || (!!(page.store && page.store.anyBusy) && !app.busy)
+        readonly property bool blocked: !!(page.store && page.store.anyBusy) || page.catalogBusy
+        readonly property bool checkingStatus: !app.statusKnown && !page.appEnvironmentError(app)
+        enabled: !cardLocked
+        opacity: cardLocked ? 0.65 : 1.0
+        Behavior on opacity { NumberAnimation { duration: 150 } }
+        readonly property bool canUpdate: !!app.installed && !!app.managed
+            && (app.testPackage ? app.canCheckUpdates : app.updateAvailable)
+        readonly property var detailsDialog: appDetailsDialog
+        objectName: app.id + "Entry"
+        Layout.fillWidth: true
+        Layout.preferredWidth: page.entryWidth
+        Layout.minimumWidth: 0
+        Layout.alignment: Qt.AlignTop
+        colors: page.colors
+        title: page.localText(app.nameLocales, I18n.tr(app.name))
+        category: I18n.tr("App")
+        description: (app.busy && app.stage !== "status"
+                ? page.appStage(app.stage) + " · "
+                : app.updateAvailable ? I18n.tr("Update available") + " · " : "")
+            + (app.testPackage ? I18n.tr("Version %1").arg(app.catalogVersion)
+                : page.localText(app.descriptionLocales, I18n.tr(app.description || "")))
+        iconName: app.iconName || "grid"
+        iconSource: app.iconSource || ""
+        iconInset: 0
+        actionObjectName: app.id + "Action"
+        actionLoading: (!!app.busy && app.stage !== "status") || checkingStatus
+        actionText: (app.busy && app.stage === "check-update") || checkingStatus
+            ? I18n.tr("Checking…")
+            : app.busy && app.stage !== "status"
+            ? I18n.tr("Working…")
+            : canUpdate ? (app.testPackage ? I18n.tr("Try upgrade") : I18n.tr("Update"))
+            : app.installed ? I18n.tr("Open") : app.testPackage ? I18n.tr("Try install") : I18n.tr("Install")
+        actionEnabled: !blocked && !!app.statusKnown && (!!app.installed || (app.available !== false && app.catalogApproved !== false))
+        actionAvailable: !blocked && !!page.store && !page.store.hasActiveMutation
+            && !!app.statusKnown && (!!app.installed || (app.available !== false && app.catalogApproved !== false))
+        onActivated: {
+            if (canUpdate) page.requestPlan(app, true);
+            else if (app.installed) page.store.open(app.id);
+            else page.requestPlan(app, false);
         }
+        onDetailsRequested: page.openAppDetails(appCard.app.id)
     }
 
     RowLayout {
-        visible: page.selectedCategory === 2 && page.widgetIds.length === 0
+        visible: page.selectedCategory === 2 && page.widgetIds.length === 0 && !manualUpdateProgress.visible
         Layout.columnSpan: 2
         Layout.fillWidth: true
         Layout.topMargin: 8
         spacing: 8
-        Controls.LoadingSpinner {
-            visible: page.catalogBusy
-            running: page.catalogBusy
-            size: 12
-            color: page.accentColor
-        }
         Text {
             objectName: "widgetCatalogEmpty"
             textFormat: Text.PlainText
             Layout.fillWidth: true
-            text: page.catalogBusy
-                ? I18n.tr("Checking…")
-                : I18n.tr("No plugins are available in the configured sources yet.")
+            text: I18n.tr("No plugins are available in the configured sources yet.")
             color: page.colors.secondaryText
             font.pixelSize: 12
             wrapMode: Text.Wrap
@@ -933,19 +753,19 @@ GridLayout {
 
     Repeater {
         id: widgetEntries
-        model: page.widgetIds
+        model: page.selectedCategory === 2 ? page.widgetIds : []
         delegate: Controls.ExtensionEntry {
             id: widgetCard
             visible: page.selectedCategory === 2
             required property var modelData
             readonly property var widget: (page.widgetById && page.widgetById[modelData]) || ({ id: modelData, name: "" })
-            readonly property bool cardLocked: page.manualCheckTarget === "plugins" || page.catalogBusy || (!!(page.store && page.store.anyBusy) && !widget.busy)
-            readonly property bool blocked: !!(page.store && page.store.anyBusy) || page.manualCheckTarget === "plugins" || page.catalogBusy
+            readonly property bool cardLocked: page.catalogBusy || (!!(page.store && page.store.anyBusy) && !widget.busy)
+            readonly property bool blocked: !!(page.store && page.store.anyBusy) || page.catalogBusy
             enabled: !cardLocked
             opacity: cardLocked ? 0.65 : 1.0
             Behavior on opacity { NumberAnimation { duration: 150 } }
             readonly property bool canUpdate: !!widget.installed && !!widget.managed && !!widget.updateAvailable
-            readonly property bool canInstall: !widget.installed && widget.available !== false && (widget.catalogApproved !== false || !!(page.store && page.store.testMode))
+            readonly property bool canInstall: !widget.installed && widget.available !== false && widget.catalogApproved !== false
             readonly property var detailsDialog: widgetDetailsDialog
             objectName: widget.id + "WidgetEntry"
             Layout.fillWidth: true
@@ -987,6 +807,113 @@ GridLayout {
         mode: "widget"
         colors: page.colors
         page: page
+    }
+
+    Platform.FileDialog {
+        id: widgetArchiveDialog
+        title: I18n.tr("Choose a plugin archive")
+        fileMode: Platform.FileDialog.OpenFile
+        nameFilters: [I18n.tr("Plugin archives (*.tgz *.tar.gz)")]
+        onAccepted: widgetImportDialog.inspect(selectedFile)
+    }
+
+    SettingsDialogBase {
+        id: widgetImportDialog
+        objectName: "widgetImportDialog"
+        property var info: ({})
+        property string errorCode: ""
+        property bool working: false
+        width: Math.min(420, parent ? parent.width - 32 : 420)
+        colors: page.colors
+        title: info.exists ? I18n.tr("Replace existing plugin?") : I18n.tr("Import plugin")
+        closePolicy: working ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        function inspect(file) {
+            info = ({});
+            errorCode = "";
+            working = true;
+            open();
+            if (!page.store.prepareWidgetImport(file)) {
+                working = false;
+                errorCode = "BUSY";
+            }
+        }
+
+        onClosed: if (page.store) page.store.discardWidgetImport()
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                textFormat: Text.PlainText
+                text: widgetImportDialog.info.appId
+                    ? widgetImportDialog.info.name + "\n" + widgetImportDialog.info.appId + " · " + widgetImportDialog.info.version
+                    : widgetImportDialog.working ? I18n.tr("Checking plugin archive…") : ""
+                color: page.colors.primaryText
+                wrapMode: Text.Wrap
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: widgetImportDialog.info.exists === true
+                textFormat: Text.PlainText
+                text: I18n.tr("A plugin with this ID already exists. Replacing it keeps your desktop layout and plugin settings.")
+                color: page.colors.secondaryText
+                wrapMode: Text.Wrap
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                textFormat: Text.PlainText
+                text: widgetImportDialog.errorCode ? page.appError(widgetImportDialog.errorCode) : ""
+                color: page.errorColor
+                wrapMode: Text.Wrap
+            }
+        }
+        footer: Item {
+            implicitHeight: 56
+            RowLayout {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
+                Controls.SettingsTextButton {
+                    label: I18n.tr("Cancel")
+                    colors: page.colors
+                    enabled: !widgetImportDialog.working
+                    onClicked: widgetImportDialog.reject()
+                }
+                Controls.SettingsTextButton {
+                    objectName: "confirmWidgetImport"
+                    label: widgetImportDialog.info.exists ? I18n.tr("Replace") : I18n.tr("Import")
+                    colors: page.colors
+                    emphasized: true
+                    loading: widgetImportDialog.working
+                    enabled: !widgetImportDialog.working && !!widgetImportDialog.info.appId && !widgetImportDialog.errorCode
+                    onClicked: {
+                        widgetImportDialog.working = true;
+                        if (!page.store.confirmWidgetImport(!!widgetImportDialog.info.exists)) {
+                            widgetImportDialog.working = false;
+                            widgetImportDialog.errorCode = "BUSY";
+                        }
+                    }
+                }
+            }
+        }
+        Connections {
+            target: page.store
+            ignoreUnknownSignals: true
+            function onWidgetImportPrepared(info) {
+                if (!widgetImportDialog.visible) {
+                    page.store.discardWidgetImport();
+                    return;
+                }
+                widgetImportDialog.working = false;
+                widgetImportDialog.info = info;
+                widgetImportDialog.errorCode = info.code || "";
+            }
+            function onWidgetImportFinished(code) {
+                widgetImportDialog.working = false;
+                widgetImportDialog.errorCode = code;
+                if (!code) widgetImportDialog.accept();
+            }
+        }
     }
 
     FlatpakPlanDialog {
@@ -1040,9 +967,13 @@ GridLayout {
         objectName: "widgetUninstallDialog"
         property string widgetId: ""
         property string widgetName: ""
+        property var cleanupIds: []
+        property bool cleaning: false
+        property bool cleanupFailed: false
         colors: page.colors
         width: Math.min(380, parent ? parent.width - 32 : 380)
         title: I18n.tr("Uninstall %1?").arg(widgetName)
+        closePolicy: cleaning ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
         footer: Item {
             implicitHeight: 58
             RowLayout {
@@ -1053,25 +984,68 @@ GridLayout {
                     colors: page.colors
                     implicitHeight: 30
                     cornerRadius: 15
+                    enabled: !widgetUninstallDialog.cleaning
                     onClicked: widgetUninstallDialog.reject()
                 }
                 Controls.SettingsTextButton {
+                    objectName: "confirmWidgetUninstall"
                     label: I18n.tr("Uninstall")
                     colors: page.colors
+                    enabled: !widgetUninstallDialog.cleaning
+                    loading: widgetUninstallDialog.cleaning
                     implicitHeight: 30
                     cornerRadius: 15
                     emphasized: true
-                    onClicked: widgetUninstallDialog.accept()
+                    onClicked: {
+                        if (!clearWidgetData.checked) {
+                            widgetUninstallDialog.accept();
+                            return;
+                        }
+                        widgetUninstallDialog.cleanupFailed = false;
+                        widgetUninstallDialog.cleaning = true;
+                        page.bridge.clearImportedWidgetData(widgetUninstallDialog.cleanupIds);
+                    }
                 }
             }
         }
         onAccepted: if (page.store) page.store.uninstallWidget(widgetId)
-        contentItem: Text {
-            textFormat: Text.PlainText
-            text: I18n.tr("The plugin will be removed from your user widget directory. Your desktop layout records remain safe.")
-            color: page.colors.primaryText
-            font.pixelSize: 12
-            wrapMode: Text.Wrap
+        Connections {
+            target: page.bridge
+            ignoreUnknownSignals: true
+            function onImportedWidgetDataCleared(success) {
+                if (!widgetUninstallDialog.cleaning) return;
+                widgetUninstallDialog.cleaning = false;
+                if (success) widgetUninstallDialog.accept();
+                else widgetUninstallDialog.cleanupFailed = true;
+            }
+        }
+        contentItem: ColumnLayout {
+            Text {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: clearWidgetData.checked
+                    ? I18n.tr("The plugin, its desktop placements, and its settings will be removed.")
+                    : I18n.tr("The plugin will be removed from your user widget directory. Your desktop layout records remain safe.")
+                color: page.colors.primaryText
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+            Basic.CheckBox {
+                id: clearWidgetData
+                objectName: "clearImportedWidgetData"
+                visible: widgetUninstallDialog.cleanupIds.length > 0 && !!page.bridge
+                    && typeof page.bridge.clearImportedWidgetData === "function"
+                enabled: !widgetUninstallDialog.cleaning
+                text: I18n.tr("Also remove desktop placements and settings")
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: widgetUninstallDialog.cleanupFailed
+                text: I18n.tr("Could not clear plugin data. Make sure the Shell is running and try again.")
+                textFormat: Text.PlainText
+                color: page.errorColor
+                wrapMode: Text.Wrap
+            }
         }
     }
 }

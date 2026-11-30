@@ -78,6 +78,7 @@ ApplicationWindow {
     property bool confirmed: false
     property bool hiddenOnce: false
     Components.TaskCompletionNotifications {}
+    Component.onCompleted: appStore.refreshApps()
     function revealRequestedApp() {}
     onVisibleChanged: {
         if (visible && hiddenOnce) {

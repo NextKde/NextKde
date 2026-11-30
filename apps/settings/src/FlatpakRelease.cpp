@@ -7,6 +7,7 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -20,6 +21,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QUrl>
+#include <QXmlStreamReader>
 #include <limits>
 
 #pragma push_macro("signals")
@@ -127,8 +129,9 @@ public:
                     }
                 };
                 QObject::connect(reply, &QNetworkReply::readyRead, &loop, consume);
-                QObject::connect(reply, &QNetworkReply::downloadProgress, &loop, [&](qint64 done, qint64) {
-                    if (!path.isEmpty() && expected > 0) progress("Downloading Flatpak bundle", int(qMin<qint64>(99, done * 100 / expected)));
+                QObject::connect(reply, &QNetworkReply::downloadProgress, &loop, [&](qint64 done, qint64 total) {
+                    const auto size = expected > 0 ? expected : total;
+                    if (!path.isEmpty() && size > 0) progress("Downloading Flatpak bundle", int(qMin<qint64>(99, done * 100 / size)));
                 });
                 QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
                 QObject::connect(&poll, &QTimer::timeout, &loop, [&] {
@@ -285,6 +288,123 @@ QVariantMap parseManifest(const QString& appId, const QString& arch, const QByte
     result["arch"] = arch; result["branch"] = "stable";
     return result;
 }
+QString fileDigest(QFile& file, const FlatpakRelease::Cancelled& cancelled)
+{
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    while (!file.atEnd()) {
+        checkCancelled(cancelled);
+        hash.addData(file.read(128 * 1024));
+        if (file.error() != QFileDevice::NoError) fail("INTEGRITY_FAILED", "Cannot read complete Flatpak bundle.");
+    }
+    return QString::fromLatin1(hash.result().toHex());
+}
+
+QString bundledVersion(FlatpakBundleRef* bundle)
+{
+    g_autoptr(GBytes) compressed = flatpak_bundle_ref_get_appstream(bundle);
+    if (!compressed) return {};
+    g_autoptr(GInputStream) input = g_memory_input_stream_new_from_bytes(compressed);
+    g_autoptr(GZlibDecompressor) gzip = g_zlib_decompressor_new(G_ZLIB_COMPRESSOR_FORMAT_GZIP);
+    g_autoptr(GInputStream) stream = g_converter_input_stream_new(input, G_CONVERTER(gzip));
+    QByteArray bytes;
+    char buffer[8192];
+    while (bytes.size() <= metadataLimit) {
+        const auto count = g_input_stream_read(stream, buffer, sizeof(buffer), nullptr, nullptr);
+        if (count < 0) return {};
+        if (count == 0) break;
+        bytes.append(buffer, qsizetype(count));
+    }
+    if (bytes.size() > metadataLimit) return {};
+    QXmlStreamReader xml(bytes);
+    xml.setEntityExpansionLimit(1024);
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (xml.tokenType() == QXmlStreamReader::DTD) return {};
+        if (xml.isStartElement() && xml.name() == QLatin1String("releases")) {
+            if (!xml.readNextStartElement() || xml.name() != QLatin1String("release")) return {};
+            return xml.attributes().value(QLatin1String("version")).toString();
+        }
+    }
+    return {};
+}
+
+QVariantMap inspectTestBundle(const QString& appId, const QString& arch, const QString& version,
+    const QString& path, qint64 size)
+{
+    g_autoptr(GFile) file = g_file_new_for_path(path.toUtf8().constData());
+    g_autoptr(FlatpakBundleRef) bundle = flatpak_bundle_ref_new(file, nullptr);
+    if (!bundle) fail("INTEGRITY_FAILED", "Cannot inspect the test Flatpak bundle.");
+    auto* ref = FLATPAK_REF(bundle);
+    g_autofree char* origin = flatpak_bundle_ref_get_origin(bundle);
+    g_autofree char* runtimeRepo = flatpak_bundle_ref_get_runtime_repo_url(bundle);
+    const auto commit = QString::fromUtf8(flatpak_ref_get_commit(ref));
+    if (flatpak_ref_get_kind(ref) != FLATPAK_REF_KIND_APP || QString::fromUtf8(flatpak_ref_get_name(ref)) != appId
+        || QString::fromUtf8(flatpak_ref_get_arch(ref)) != arch || QString::fromUtf8(flatpak_ref_get_branch(ref)) != "stable"
+        || (origin && *origin) || (runtimeRepo && *runtimeRepo) || !matches("^[0-9a-f]{64}$", commit))
+        fail("FLATPAK_UNTRUSTED", "The test bundle must match the app ID, native architecture and stable branch, with no embedded repository.");
+    const auto appStreamVersion = bundledVersion(bundle);
+    if (!appStreamVersion.isEmpty() && appStreamVersion != version)
+        fail("TEST_PACKAGE_VERSION_MISMATCH", "The test package version does not match the bundle's AppStream version.");
+
+    g_autoptr(GBytes) metadata = flatpak_bundle_ref_get_metadata(bundle);
+    gsize metadataSize = 0;
+    const auto* data = metadata ? static_cast<const char*>(g_bytes_get_data(metadata, &metadataSize)) : nullptr;
+    g_autoptr(GKeyFile) keys = g_key_file_new();
+    if (!data || metadataSize > metadataLimit || !g_key_file_load_from_data(keys, data, metadataSize, G_KEY_FILE_NONE, nullptr))
+        fail("INVALID_RELEASE", "The test bundle has no valid Flatpak application metadata.");
+    g_autofree char* runtimeValue = g_key_file_get_string(keys, "Application", "runtime", nullptr);
+    auto runtime = QString::fromUtf8(runtimeValue);
+    if (!runtime.startsWith("runtime/")) runtime.prepend("runtime/");
+    static const QRegularExpression runtimePattern("^runtime/[A-Za-z0-9.\\-]+/[A-Za-z0-9_\\-]+/[A-Za-z0-9_.\\-]+$");
+    if (!runtimePattern.match(runtime).hasMatch())
+        fail("INVALID_RELEASE", "The test bundle has no valid runtime ref.");
+
+    g_auto(GStrv) groups = g_key_file_get_groups(keys, nullptr);
+    QStringList extensionRefs;
+    for (auto group = groups; group && *group; ++group) {
+        const auto section = QString::fromUtf8(*group);
+        if (!section.startsWith("Extension ") || g_key_file_get_boolean(keys, *group, "autodelete", nullptr)) continue;
+        auto extension = section.mid(10);
+        if (!extension.startsWith("runtime/")) extension = "runtime/" + extension + '/' + arch + "/stable";
+        if (!runtimePattern.match(extension).hasMatch() || extensionRefs.size() >= 128)
+            fail("INVALID_RELEASE", "The test bundle contains invalid extension metadata.");
+        extensionRefs.append(extension);
+    }
+    extensionRefs.sort();
+    QVariantList extensions;
+    for (const auto& extension : extensionRefs) extensions.append(QVariantMap{{"ref", extension}});
+    const auto metadataDigest = QCryptographicHash::hash(QByteArrayView(data, qsizetype(metadataSize)), QCryptographicHash::Sha256).toHex();
+    return {{"schemaVersion", 2}, {"version", version}, {"arch", arch}, {"branch", "stable"},
+        {"ref", "app/" + appId + '/' + arch + "/stable"}, {"commit", commit}, {"size", size},
+        {"installedSize", qulonglong(flatpak_bundle_ref_get_installed_size(bundle))},
+        {"metadataSha256", QString::fromLatin1(metadataDigest)}, {"runtime", QVariantMap{{"ref", runtime}}},
+        {"requiredExtensions", extensions}};
+}
+
+QString cachedTestBundle(const QString& repository, const QVariantMap& release, const FlatpakRelease::Cancelled& cancelled,
+    const FlatpakRelease::Progress& progress)
+{
+    const auto root = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/kos-settings/flatpak";
+    if (!QDir::isAbsolutePath(root) || !QDir().mkpath(root))
+        fail("PERMISSION_DENIED", "Cannot create the private test bundle directory.");
+    const auto path = root + "/test-package.flatpak";
+    QFile file(path);
+    const auto digest = release.value("sha256").toString();
+    progress("Verifying Flatpak bundle digest", -1);
+    if (file.open(QIODevice::ReadOnly) && file.size() > 0 && file.size() <= bundleLimit && fileDigest(file, cancelled) == digest)
+        return path;
+    file.close();
+    Download client(repository, cancelled, progress, 30 * 60 * 1000);
+    client.fetch(QUrl(release.value("url").toString()), bundleLimit, path);
+    progress("Verifying Flatpak bundle digest", -1);
+    if (!file.open(QIODevice::ReadOnly) || fileDigest(file, cancelled) != digest) {
+        file.close();
+        QFile::remove(path);
+        fail("INTEGRITY_FAILED", "The test bundle SHA-256 does not match the imported configuration.");
+    }
+    return path;
+}
+
 }
 
 namespace FlatpakRelease {
@@ -313,9 +433,13 @@ QVariantMap checkedDiscovery(const QString& appId, const QVariantMap& discovery,
     const auto manifest = QByteArray::fromBase64(discovery.value("manifest").toByteArray());
     const auto signature = QByteArray::fromBase64(discovery.value("signature").toByteArray());
     const auto pinned = entry.value("release").toMap();
-    const bool preview = AppCatalog::testMode();
-    if (!preview && (pinned.isEmpty() || manifest != QByteArray::fromBase64(pinned.value("manifest").toByteArray())
-        || signature != QByteArray::fromBase64(pinned.value("signature").toByteArray())))
+    if (entry.value("testMode").toBool()) {
+        for (const auto& key : {"version", "url", "sha256"})
+            if (discovery.value(key) != pinned.value(key)) fail("CATALOG_CHANGED", "The imported test package changed. Prepare a new plan.");
+        return discovery;
+    }
+    if (pinned.isEmpty() || manifest != QByteArray::fromBase64(pinned.value("manifest").toByteArray())
+        || signature != QByteArray::fromBase64(pinned.value("signature").toByteArray()))
         fail("CATALOG_CHANGED", "Release data does not match the approved catalog version.");
     if (!publicKeys(appId).isEmpty() && !verify(appId, manifest, signature, cancelled))
         fail("FLATPAK_UNTRUSTED", "The configured developer signature is invalid.");
@@ -353,68 +477,34 @@ QVariantMap discover(const QString& appId, const QString& arch, const Cancelled&
         const auto app = IndependentAppRegistry::find(appId);
         if (!app || !configured(appId)) fail("BUNDLE_KEY_MISSING", "The application is unavailable in the current trusted catalog.");
         const auto pinned = app->entry.value("release").toMap();
-        const bool preview = AppCatalog::testMode();
-        if (!preview) {
-            checkCancelled(cancelled);
-            if (pinned.isEmpty()) fail("RELEASE_UNAVAILABLE", "No version has been approved in this catalog.");
-            const auto manifest = QByteArray::fromBase64(pinned.value("manifest").toByteArray());
-            const auto signature = QByteArray::fromBase64(pinned.value("signature").toByteArray());
-            auto result = parseManifest(appId, arch, manifest);
-            const auto version = result.value("version").toString();
-            if (pinned.value("version").toString() != version || pinned.value("tag").toString() != "v" + version
-                || (!AppCatalog::testMode() && version.contains('-')))
-                fail("INVALID_RELEASE", "Catalog version does not match its release manifest.");
-            if (!publicKeys(appId).isEmpty() && !verify(appId, manifest, signature, cancelled))
-                fail("FLATPAK_UNTRUSTED", "The configured developer signature is invalid.");
-            result["url"] = "https://github.com/" + app->repository + "/releases/download/" + pinned.value("tag").toString() + '/' + result.value("asset").toString();
-            result["manifest"] = manifest.toBase64(); result["signature"] = signature.toBase64();
-            result["manifestSha256"] = QString::fromLatin1(QCryptographicHash::hash(manifest, QCryptographicHash::Sha256).toHex());
+        checkCancelled(cancelled);
+        if (app->entry.value("testMode").toBool()) {
+            const auto version = pinned.value("version").toString();
+            QList<qulonglong> parts;
+            if (!versionParts(version, parts)) fail("INVALID_RELEASE", "The test package version is invalid.");
+            const auto path = cachedTestBundle(app->repository, pinned, cancelled, progress);
+            auto result = inspectTestBundle(appId, arch, version, path, QFileInfo(path).size());
+            result["url"] = pinned.value("url");
+            result["sha256"] = pinned.value("sha256");
             result["catalogEntryDigest"] = AppCatalog::entryDigest(app->entry);
-            result["sourceId"] = app->entry.value("sourceId"); result["developerVerified"] = !publicKeys(appId).isEmpty();
+            result["sourceId"] = app->entry.value("sourceId");
+            result["testPackage"] = true;
             return result;
         }
-        Download client(app->repository, cancelled, progress, 90000);
-        const auto selectedTag = AppCatalog::testMode() ? app->entry.value("releaseTag").toString() : QString();
-        const auto endpoint = selectedTag.isEmpty() ? "/releases/latest" : "/releases/tags/" + selectedTag;
-        const auto response = client.fetch(QUrl("https://api.github.com/repos/" + client.repo + endpoint), metadataLimit);
-        QJsonParseError error;
-        const auto release = QJsonDocument::fromJson(response, &error).object();
-        const auto tag = release.value("tag_name").toString();
-        QList<qulonglong> parts;
-        if (error.error != QJsonParseError::NoError || release.value("draft").toBool(true)
-            || (selectedTag.isEmpty() && (release.value("prerelease").toBool(true) || tag.contains('-')))
-            || (!selectedTag.isEmpty() && tag != selectedTag)
-            || !tag.startsWith('v') || !versionParts(tag.mid(1), parts))
-            fail("INVALID_RELEASE", "Expected a published vX.Y.Z GitHub release, or a selected test prerelease.");
-        const auto attachment = [&](const QString& name) {
-            QJsonObject found;
-            int count = 0;
-            for (const auto& value : release.value("assets").toArray()) {
-                const auto asset = value.toObject();
-                if (asset.value("name").toString() == name) { found = asset; ++count; }
-            }
-            const auto expected = "https://github.com/" + client.repo + "/releases/download/" + tag + '/' + name;
-            if (count != 1 || found.value("browser_download_url").toString() != expected)
-                fail("RELEASE_UNAVAILABLE", "The release is missing a unique required Flatpak attachment.");
-            return QUrl(expected);
-        };
-        const auto manifestName = app->manifest;
-        const auto manifest = client.fetch(attachment(manifestName), metadataLimit);
-        QByteArray signature;
-        if (!publicKeys(appId).isEmpty()) {
-            signature = client.fetch(attachment(manifestName + ".sig"), 65536);
-            progress("Verifying developer signature", -1);
-            if (!verify(appId, manifest, signature, cancelled))
-                fail("FLATPAK_UNTRUSTED", "The configured developer signature is invalid.");
-        }
+        if (pinned.isEmpty()) fail("RELEASE_UNAVAILABLE", "No version has been approved in this catalog.");
+        const auto manifest = QByteArray::fromBase64(pinned.value("manifest").toByteArray());
+        const auto signature = QByteArray::fromBase64(pinned.value("signature").toByteArray());
         auto result = parseManifest(appId, arch, manifest);
-        if (result.value("version").toString() != tag.mid(1)) fail("INVALID_RELEASE", "Release version does not match the GitHub release tag.");
-        result["url"] = attachment(result.value("asset").toString()).toString();
+        const auto version = result.value("version").toString();
+        if (pinned.value("version").toString() != version || pinned.value("tag").toString() != "v" + version || version.contains('-'))
+            fail("INVALID_RELEASE", "Catalog version does not match its release manifest.");
+        if (!publicKeys(appId).isEmpty() && !verify(appId, manifest, signature, cancelled))
+            fail("FLATPAK_UNTRUSTED", "The configured developer signature is invalid.");
+        result["url"] = "https://github.com/" + app->repository + "/releases/download/" + pinned.value("tag").toString() + '/' + result.value("asset").toString();
         result["manifest"] = manifest.toBase64(); result["signature"] = signature.toBase64();
         result["manifestSha256"] = QString::fromLatin1(QCryptographicHash::hash(manifest, QCryptographicHash::Sha256).toHex());
         result["catalogEntryDigest"] = AppCatalog::entryDigest(app->entry);
-        result["sourceId"] = app->entry.value("sourceId");
-        result["developerVerified"] = !signature.isEmpty();
+        result["sourceId"] = app->entry.value("sourceId"); result["developerVerified"] = !publicKeys(appId).isEmpty();
         return result;
     } catch (const Failure& failure) { return {{"code", failure.code}, {"message", failure.message}}; }
 }
@@ -426,9 +516,15 @@ QVariantMap validateDownloaded(const QString& appId, const QVariantMap& discover
         QFile file(path);
         if (!QDir::isAbsolutePath(path) || !file.open(QIODevice::ReadOnly)
             || file.size() != releaseData.value("size").toLongLong()) fail("INTEGRITY_FAILED", "Cannot read the complete downloaded bundle.");
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        while (!file.atEnd()) { checkCancelled(cancelled); hash.addData(file.read(128 * 1024)); if (file.error() != QFileDevice::NoError) fail("INTEGRITY_FAILED", "Cannot read complete Flatpak bundle."); }
-        if (QString::fromLatin1(hash.result().toHex()) != releaseData.value("sha256").toString()) fail("INTEGRITY_FAILED", "Flatpak bundle digest does not match its GitHub release.");
+        if (fileDigest(file, cancelled) != releaseData.value("sha256").toString())
+            fail("INTEGRITY_FAILED", "Flatpak bundle digest does not match the selected package.");
+        if (AppCatalog::find(appId).value("testMode").toBool()) {
+            const auto inspected = inspectTestBundle(appId, releaseData.value("arch").toString(),
+                releaseData.value("version").toString(), path, file.size());
+            for (auto it = inspected.cbegin(); it != inspected.cend(); ++it)
+                if (releaseData.value(it.key()) != it.value()) fail("PLAN_CHANGED", "The test bundle no longer matches its installation plan.");
+            return {};
+        }
         auto* bundleFile = g_file_new_for_path(path.toUtf8().constData());
         GError* bundleError = nullptr;
         auto* bundle = flatpak_bundle_ref_new(bundleFile, &bundleError);
@@ -470,6 +566,8 @@ QVariantMap download(const QString& appId, const QVariantMap& discovery, const Q
         const auto app = IndependentAppRegistry::find(appId);
         if (!app || !QDir::isAbsolutePath(directory)) fail("INVALID_RELEASE", "Invalid application or private download directory.");
         const auto releaseData = checkedDiscovery(appId, discovery, cancelled);
+        if (app->entry.value("testMode").toBool())
+            return {{"path", cachedTestBundle(app->repository, releaseData, cancelled, progress)}};
         const auto expectedUrl = "https://github.com/" + app->repository
             + "/releases/download/v" + releaseData.value("version").toString() + '/' + releaseData.value("asset").toString();
         if (discovery.value("url").toString() != expectedUrl) fail("UNTRUSTED_URL", "Unexpected Flatpak attachment URL.");
@@ -479,9 +577,8 @@ QVariantMap download(const QString& appId, const QVariantMap& discovery, const Q
         progress("Verifying Flatpak bundle digest", -1);
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly)) fail("PERMISSION_DENIED", "Cannot read downloaded bundle.");
-        QCryptographicHash hash(QCryptographicHash::Sha256);
-        while (!file.atEnd()) { checkCancelled(cancelled); hash.addData(file.read(128 * 1024)); if (file.error() != QFileDevice::NoError) fail("INTEGRITY_FAILED", "Cannot read complete Flatpak bundle."); }
-        if (QString::fromLatin1(hash.result().toHex()) != releaseData.value("sha256").toString()) fail("INTEGRITY_FAILED", "Flatpak bundle digest does not match its GitHub release.");
+        if (fileDigest(file, cancelled) != releaseData.value("sha256").toString())
+            fail("INTEGRITY_FAILED", "Flatpak bundle digest does not match its GitHub release.");
         return {{"path", path}};
     } catch (const Failure& failure) { return {{"code", failure.code}, {"message", failure.message}}; }
 }

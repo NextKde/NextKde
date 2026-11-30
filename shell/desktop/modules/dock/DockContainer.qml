@@ -193,7 +193,7 @@ Item {
         for (const id of ConfigService.infoCardOrder) {
             const pkg = visibleDockPackages.find(item => DockInfoCardOrder.cardIdOf(item) === id)
             if (pkg)
-                total += vertical ? 2 : Math.max(2, Math.min(4, Number(pkg.dockUnits) || 4))
+                total += vertical ? 2 : 4
         }
         return total
     }
