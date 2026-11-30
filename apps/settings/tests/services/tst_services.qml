@@ -156,23 +156,22 @@ TestCase {
         fakeStore.catalogBusy = true
         fakeStore.catalogFetching = true
         const page = createTemporaryObject(factory, this, {store: fakeStore})
-        const progress = findChild(page, "manualAppUpdateProgress")
         const check = findChild(page, "appsCheckAllUpdates")
-        verify(progress)
         verify(check)
-        verify(!progress.visible)
+        verify(!page.manualUpdateInProgress)
 
         fakeStore.catalogBusy = false
         fakeStore.catalogFetching = false
         fakeStore.changed()
         check.clicked()
-        verify(progress.visible)
+        verify(page.manualUpdateInProgress)
         verify(findChild(page, "calculatorEntry").visible)
 
         fakeStore.catalogBusy = false
         fakeStore.catalogFetching = false
         fakeStore.changed()
-        verify(!progress.visible)
+        verify(page.manualUpdateInProgress, "a fast check leaves time to render progress")
+        tryVerify(() => !page.manualUpdateInProgress)
     }
 
     function test_app_list_entry_refreshes_only_local_installation_state() {
@@ -198,21 +197,20 @@ TestCase {
     function test_plugin_check_has_its_own_progress_and_error() {
         const page = createTemporaryObject(factory, this, {store: fakeStore, selectedCategory: 2})
         const button = findChild(page, "widgetCatalogRefresh")
-        const progress = findChild(page, "manualWidgetUpdateProgress")
         compare(button.label, "Check for updates")
-        verify(!progress.visible)
+        verify(!page.manualUpdateInProgress)
         button.clicked()
         compare(fakeStore.widgetChecks, 1)
         compare(fakeStore.catalogRequests, 0)
         verify(button.loading)
-        verify(progress.visible)
+        verify(page.manualUpdateInProgress)
 
         fakeStore.catalogBusy = false
         fakeStore.catalogFetching = false
         fakeStore.checkingWidgetUpdates = false
         fakeStore.widgetCatalogError = "GitHub release request failed"
         fakeStore.changed()
-        verify(!progress.visible)
+        tryVerify(() => !page.manualUpdateInProgress)
         verify(!button.loading)
         verify(findChild(page, "catalogErrorBanner").visible)
         page.selectedCategory = 0

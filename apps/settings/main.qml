@@ -801,7 +801,7 @@ ApplicationWindow {
             Flickable {
                 id: pageScroll
                 opacity: pageMotion.progress
-                enabled: pageMotion.interactive
+                enabled: pageMotion.interactive && !catalogUpdateMask.visible
                 transform: Translate { x: Foundation.AppTheme.reduceMotion ? 0 : 12 * (1 - pageMotion.progress) }
                 objectName: "settings-page-scroll"
                 anchors.fill: parent
@@ -1047,8 +1047,41 @@ ApplicationWindow {
                 }
 
                 // 设置页正文：浏览器式惯性滚动。禁用态（页面切换动画期间
-                // enabled: pageMotion.interactive）会连同 wheel 一起失效。
+                // 页面切换或手动更新期间连同 wheel 一起禁用。
                 Foundation.KosKineticScroll { flickable: pageScroll }
+            }
+
+            Rectangle {
+                id: catalogUpdateMask
+                objectName: "catalogUpdateMask"
+                anchors.fill: pageScroll
+                visible: servicesPage.visible && !!servicesPage.item?.manualUpdateInProgress
+                color: Qt.rgba(theme.contentSurface.r, theme.contentSurface.g, theme.contentSurface.b, 0.82)
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.AllButtons
+                    onWheel: wheel => wheel.accepted = true
+                }
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 10
+
+                    SettingsControls.LoadingSpinner {
+                        Layout.alignment: Qt.AlignHCenter
+                        running: catalogUpdateMask.visible
+                        size: 24
+                        color: theme.accent
+                    }
+                    Text {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: I18n.tr("Checking for updates…")
+                        textFormat: Text.PlainText
+                        color: theme.primaryText
+                        font.pixelSize: 13
+                    }
+                }
             }
         }
 
