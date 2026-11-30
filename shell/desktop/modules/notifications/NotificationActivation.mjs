@@ -110,6 +110,19 @@ export function planClick(notification, windows, resolvedDesktopId = "") {
     return { kind: "none", desktopId: "", windowId: "" };
 }
 
+// These desktop clients use their default action to navigate inside a
+// running window after KWin restores it.
+export function opensConversation(notification) {
+    const id = token(notification?.desktopEntry || notification?.hints?.["desktop-entry"]
+        || notification?.hints?.desktopEntry);
+    if (id) {
+        return ["chatgpt", "antigravity", "google-antigravity",
+            "claude", "claude-desktop", "com.anthropic.claude"].includes(id);
+    }
+    const name = token(notification?.appName);
+    return ["antigravity", "google antigravity", "claude", "claude desktop"].includes(name);
+}
+
 export function defaultAction(notification) {
     // Notification.actions is a QML sequence, not necessarily a JS Array.
     const actions = notification?.actions;

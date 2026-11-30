@@ -43,8 +43,19 @@ QtObject {
     }
 
     function _fallback() {
+        _dispatchDefault(Activation.defaultAction(notification))
+    }
+
+    function _finishFocused() {
+        const action = _operation?.openConversation ? Activation.defaultAction(notification) : null
+        if (action)
+            _dispatchDefault(action)
+        else
+            _finish(true)
+    }
+
+    function _dispatchDefault(action) {
         const source = notification
-        const action = Activation.defaultAction(source)
         // invoke() can synchronously remove/replace the notification. Stop
         // listening first, and deliver only the original source to the card.
         cancel()
@@ -84,7 +95,7 @@ QtObject {
             return
         }
         if (_isFocused(record)) {
-            _finish(true)
+            _finishFocused()
             return
         }
         const generation = _generation
@@ -129,7 +140,7 @@ QtObject {
             if (!record)
                 _fallback()
             else if (_isFocused(record))
-                _finish(true)
+                _finishFocused()
         }
     }
 
@@ -150,6 +161,8 @@ QtObject {
         }
         const plan = Activation.planClick(notification, _windows(), desktopId)
         if (plan.kind === "activate") {
+            // A cold launch keeps the existing single-action flow.
+            _operation.openConversation = Activation.opensConversation(notification)
             _activate(plan.windowId)
         } else if (plan.kind === "launch") {
             _desktopId = plan.desktopId
