@@ -19,12 +19,14 @@ inline bool isWorkerMutation(const QString& action)
 class FlatpakAppsClient final : public QObject {
     Q_OBJECT
 public:
-    explicit FlatpakAppsClient(QObject* parent = nullptr, bool polling = true);
+    explicit FlatpakAppsClient(QObject* parent = nullptr, bool development = false);
     ~FlatpakAppsClient() override;
     void refresh();
     void releaseIdleWorker();
     QVariantMap state(const QString& appId) const;
+    QVariantMap state(const QString& appId, const QVariantMap& catalogEntry) const;
     bool querying() const { return !m_requestId.isEmpty() || !m_queue.isEmpty(); }
+    bool flatpakMissing() const { return m_lastCode == QLatin1String("FLATPAK_NOT_INSTALLED"); }
     bool busy() const { return !m_activeId.isEmpty() && m_activeAction != "inventory"; }
     bool hasActiveMutation() const { return busy() && (isWorkerMutation(m_activeAction) || m_activeAction.startsWith("prepare-")); }
     bool uninstall(const QString& appId);
@@ -49,12 +51,14 @@ private:
     void startNext();
     void finish(int exitCode, QProcess::ExitStatus status);
     void failActive(const QString& code, const QString& message);
+    const bool m_development;
     QProcess m_process;
-    QTimer m_refreshTimer, m_deadline, m_killTimer;
+    QTimer m_deadline, m_killTimer;
     QVariantMap m_states;
     QStringList m_queue;
     QString m_activeId, m_activeAction, m_lastStatus, m_lastCode, m_requestId;
     QString m_planId, m_forcedCode, m_forcedMessage;
+    QString m_inventoryError;
     QByteArray m_stdout;
     bool m_cancelRequested = false;
     bool m_workerResponded = false;

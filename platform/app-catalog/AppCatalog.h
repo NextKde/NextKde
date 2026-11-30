@@ -13,25 +13,28 @@
 namespace AppCatalog {
 using Cancelled = std::function<bool()>;
 bool testMode();
-QString contextToken();
-QString setTestMode(bool enabled);
-QString selectSourceRelease(const QString& id, const QString& repository, const QString& tag);
-QString selectAppRelease(const QString& appId, const QString& repository, const QString& tag);
-QString selectWidgetRelease(const QString& widgetId, const QString& repository, const QString& tag);
-QVariantMap releaseChoices(const QString& repository);
+inline constexpr auto developmentEnvironment = "KOS_FLATPAK_DEVELOPMENT";
+bool developmentEnabled();
+QString contextToken(bool development = testMode());
+QString contextLockPath(bool development = testMode());
+QString setDevelopmentEnabled(bool enabled);
+QString saveTestPackage(const QVariantMap& fields);
 bool releaseTag(const QString& tag);
 QString validateUpdate(const QVariantMap& candidate, const QVariantMap& previous, const QString& sourceId);
 QString validateWidgetUpdate(const QVariantMap& candidate, const QVariantMap& previous, const QString& sourceId);
-QVariantList apps();
-QVariantMap find(const QString& id);
+QVariantList apps(bool development = testMode());
+QVariantMap find(const QString& id, bool development = testMode());
 QVariantList widgets();
 QVariantMap findWidget(const QString& id);
-QVariantList sources();
 bool needsRefresh(const QVariantMap& catalog, const QVariantMap& state, const QDateTime& now);
-QString refresh(const Cancelled& cancelled = [] { return false; }, bool ifNeeded = false);
-QString addSource(const QString& id, const QString& repository,
-                  const QString& fingerprint, const QString& publicKeyFile);
-QString removeSource(const QString& id);
+struct RefreshResult {
+    QString appError;
+    QString widgetError;
+};
+RefreshResult refreshCatalog(const Cancelled& cancelled, bool ifNeeded,
+                             const std::function<void()>& onCatalogFetch, bool widgetsOnly = false);
+QString refresh(const Cancelled& cancelled = [] { return false; }, bool ifNeeded = false,
+                const std::function<void()>& onCatalogFetch = {});
 bool verify(const QByteArray& bytes, const QByteArray& signature,
             const QByteArray& keys, const QString& fingerprint);
 bool githubRepository(const QString& repository);

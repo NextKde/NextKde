@@ -21,7 +21,7 @@ public:
     bool hasActiveMutation() const { return busy() && isAppMutation(m_action); }
     void refresh();
     QVariantMap state(const QString& appId) const;
-    bool querying() const { return m_watcher.isRunning(); }
+    bool querying() const { return bool(m_cancellation); }
     bool busy() const { return !m_activeId.isEmpty(); }
     bool uninstall(const QString& appId);
     bool checkUpdates(const QString& appId);
@@ -45,13 +45,14 @@ private:
     struct Inventory {
         QVariantMap apps;
         QString error;
+        QString errorCode;
     };
     bool deploy(const QString& appId, bool installing, const QVariantMap& authorizedPlan = {});
     bool beginOperation(const QString& appId, const QString& action, int timeout);
     void reportProgress();
     QFutureWatcher<Inventory> m_watcher;
     QFutureWatcher<QVariantMap> m_transaction;
-    QTimer m_refreshTimer, m_deadline, m_transactionDeadline, m_progressTimer;
+    QTimer m_deadline, m_transactionDeadline, m_progressTimer;
     QElapsedTimer m_elapsed;
     QFile m_log;
     QVariantMap m_progress;
@@ -60,5 +61,5 @@ private:
     Inventory m_inventory;
     QVariantMap m_updates, m_checkedInstallation;
     QString m_activeId, m_action, m_targetCommit, m_transactionCode, m_transactionMessage;
-    bool m_verifying = false, m_timedOut = false;
+    bool m_inventoryReady = false, m_verifying = false, m_timedOut = false;
 };

@@ -13,41 +13,51 @@ TestCase {
         id: bridge
         property int starts: 0
         property int stops: 0
+        property var cleanedIds: []
         signal wallpaperSnapshotChanged(var state)
+        signal importedWidgetDataCleared(bool success)
         function wallpaperSnapshot() {}
         function inspectSpatialService() {}
         function initializeSpatialService() { starts++ }
         function disableSpatialService() { stops++ }
+        function clearImportedWidgetData(ids) { cleanedIds = ids }
     }
     QtObject {
         id: fakeStore
         property var music: ({available: true, installed: false, busy: false})
         property var apps: []
         property var widgets: []
-        property var sources: []
         property var updateStatus: ({})
         property int updateCount: 0
         property int widgetUpdateCount: 0
-        property bool testMode: false
-        property bool releasesBusy: false
-        property var releases: ({releases: [{tag: "v1.0.0-rc.1", prerelease: true}]})
-        property string releaseRepository: ""
-        property string releaseTag: ""
-        function setTestMode(enabled) { testMode = enabled; changed(); return "" }
-        function loadReleases(repository) { releaseRepository = repository }
-        function selectSourceRelease(id, repository, tag) { lastId = id; releaseRepository = repository; releaseTag = tag; return "" }
-        function selectAppRelease(id, repository, tag) { lastId = id; releaseRepository = repository; releaseTag = tag; return "" }
-        function selectWidgetRelease(id, repository, tag) { lastId = id; releaseRepository = repository; releaseTag = tag; return "" }
+        property bool developmentEnabled: false
+        property var developmentApps: []
+        function setDevelopmentEnabled(enabled) {
+            developmentEnabled = enabled
+            changed()
+            return ""
+        }
+        function saveDevelopmentApp(configuration) {
+            developmentApps = [appState("test:" + configuration.appId, {testPackage: true,
+                name: configuration.name, catalogVersion: configuration.version, installed: false})]
+            changed()
+            return ""
+        }
         property bool catalogBusy: false
+        property bool catalogFetching: false
+        property bool checkingWidgetUpdates: false
+        property bool flatpakMissing: false
         property string catalogError: ""
+        property string widgetCatalogError: ""
         property bool automaticUpdates: true
         property bool updateNotifications: true
         property bool anyBusy: false
         property bool hasActiveMutation: false
         property int refreshes: 0
         property int widgetRefreshes: 0
+        property int appRefreshes: 0
         property int catalogRequests: 0
-        function ensureCatalogFresh() { catalogRequests++ }
+        property int widgetChecks: 0
         property string lastId: ""
         property int checks: 0
         property int updates: 0
@@ -62,8 +72,22 @@ TestCase {
         property int widgetRemovals: 0
         property int widgetCancellations: 0
         signal changed()
+        function checkAllUpdates() {
+            catalogRequests++
+            catalogBusy = true
+            catalogFetching = true
+            changed()
+        }
+        function checkWidgetUpdates() {
+            widgetChecks++
+            checkingWidgetUpdates = true
+            catalogBusy = true
+            catalogFetching = true
+            changed()
+        }
         function confirmPlan(id, planId) { confirmations++; lastId = id; confirmedPlan = planId }
         function refresh() { refreshes++ }
+        function refreshApps() { appRefreshes++ }
         function refreshWidgets() { widgetRefreshes++ }
         function install(id) { installs++; lastId = id || "kmusic" }
         function open(id) { opens++; lastId = id || "kmusic" }
@@ -74,9 +98,18 @@ TestCase {
         function installWidget(id) { widgetInstalls++; lastId = id }
         function updateWidget(id) { widgetUpdates++; lastId = id }
         function uninstallWidget(id) { widgetRemovals++; lastId = id }
+        property var importedIds: []
+        function importedWidgetIds(id) { return importedIds }
+        property bool importReplace: false
+        signal widgetImportPrepared(var info)
+        signal widgetImportFinished(string code)
+        function prepareWidgetImport(file) { return true }
+        function confirmWidgetImport(replace) { importReplace = replace; return true }
+        function discardWidgetImport() {}
         function cancelWidget(id) { widgetCancellations++; lastId = id }
-        function openRepository() {}
-        function openWidgetRepository() {}
+        property string openedRepository: ""
+        function openRepository(id) { openedRepository = id }
+        function openWidgetRepository(id) { openedRepository = id }
         function openLog() {}
     }
     Component {
@@ -89,17 +122,28 @@ TestCase {
         }
     }
     function init() {
-        fakeStore.testMode = false
-        fakeStore.releaseTag = ""
+        fakeStore.developmentEnabled = false
+        fakeStore.developmentApps = []
         bridge.starts = 0
         bridge.stops = 0
+        bridge.cleanedIds = []
+        fakeStore.importedIds = []
+        fakeStore.importReplace = false
         I18n.language = "en"
         fakeStore.music = {available: true, installed: false, busy: false}
         fakeStore.installs = fakeStore.opens = fakeStore.removals = fakeStore.cancellations = 0
         fakeStore.confirmations = 0; fakeStore.confirmedPlan = ""
         fakeStore.hasActiveMutation = false
         fakeStore.catalogBusy = false
+        fakeStore.catalogFetching = false
+        fakeStore.catalogError = ""
+        fakeStore.widgetCatalogError = ""
+        fakeStore.checkingWidgetUpdates = false
+        fakeStore.widgetChecks = 0
+        fakeStore.flatpakMissing = false
         fakeStore.catalogRequests = 0
+        fakeStore.appRefreshes = 0
+        fakeStore.openedRepository = ""
         fakeStore.apps = []; fakeStore.widgets = []; fakeStore.widgetUpdateCount = 0
         fakeStore.anyBusy = false; fakeStore.lastId = ""; fakeStore.checks = fakeStore.updates = 0
         fakeStore.widgetInstalls = fakeStore.widgetUpdates = fakeStore.widgetRemovals = fakeStore.widgetCancellations = 0
@@ -107,22 +151,100 @@ TestCase {
     }
     function snapshot(state) { bridge.wallpaperSnapshotChanged({spatialResources: state}) }
 
-    function test_cached_page_stays_visible_during_catalog_refresh() {
+    function test_app_catalog_shows_progress_only_for_manual_checks() {
+        fakeStore.apps = [appState("calculator")]
         fakeStore.catalogBusy = true
+        fakeStore.catalogFetching = true
+        const page = createTemporaryObject(factory, this, {store: fakeStore})
+        const progress = findChild(page, "manualAppUpdateProgress")
+        const check = findChild(page, "appsCheckAllUpdates")
+        verify(progress)
+        verify(check)
+        verify(!progress.visible)
+
+        fakeStore.catalogBusy = false
+        fakeStore.catalogFetching = false
+        fakeStore.changed()
+        check.clicked()
+        verify(progress.visible)
+        verify(findChild(page, "calculatorEntry").visible)
+
+        fakeStore.catalogBusy = false
+        fakeStore.catalogFetching = false
+        fakeStore.changed()
+        verify(!progress.visible)
+    }
+
+    function test_app_list_entry_refreshes_only_local_installation_state() {
         const page = createTemporaryObject(factory, this, {store: fakeStore})
         verify(page)
-        tryVerify(() => fakeStore.catalogRequests > 0)
+        tryCompare(fakeStore, "appRefreshes", 1)
         verify(page.visible)
         verify(page.enabled)
-        page.selectedCategory = 1
-        compare(page.selectedCategory, 1)
+        page.selectedCategory = 2
+        tryCompare(fakeStore, "widgetRefreshes", 1)
+        compare(fakeStore.widgetChecks, 0)
+        compare(fakeStore.appRefreshes, 1)
+        page.selectedCategory = 0
+        tryCompare(fakeStore, "appRefreshes", 2)
         page.visible = false
         wait(10)
-        const requests = fakeStore.catalogRequests
-        page.ensureCatalogFresh()
-        compare(fakeStore.catalogRequests, requests)
+        compare(fakeStore.appRefreshes, 2)
         page.visible = true
-        tryVerify(() => fakeStore.catalogRequests > requests)
+        tryCompare(fakeStore, "appRefreshes", 3)
+        compare(fakeStore.catalogRequests, 0)
+    }
+
+    function test_plugin_check_has_its_own_progress_and_error() {
+        const page = createTemporaryObject(factory, this, {store: fakeStore, selectedCategory: 2})
+        const button = findChild(page, "widgetCatalogRefresh")
+        const progress = findChild(page, "manualWidgetUpdateProgress")
+        compare(button.label, "Check for updates")
+        verify(!progress.visible)
+        button.clicked()
+        compare(fakeStore.widgetChecks, 1)
+        compare(fakeStore.catalogRequests, 0)
+        verify(button.loading)
+        verify(progress.visible)
+
+        fakeStore.catalogBusy = false
+        fakeStore.catalogFetching = false
+        fakeStore.checkingWidgetUpdates = false
+        fakeStore.widgetCatalogError = "GitHub release request failed"
+        fakeStore.changed()
+        verify(!progress.visible)
+        verify(!button.loading)
+        verify(findChild(page, "catalogErrorBanner").visible)
+        page.selectedCategory = 0
+        verify(!findChild(page, "catalogErrorBanner").visible)
+    }
+
+    function test_local_plugin_replace_and_uninstall_with_data_cleanup() {
+        const page = createTemporaryObject(factory, this, {store: fakeStore, bridge: bridge, selectedCategory: 2})
+        const importer = findChild(page, "widgetImportDialog")
+        importer.inspect("file:///tmp/plugin.tgz")
+        fakeStore.widgetImportPrepared({appId: "org.example.Widget", name: "Clock", version: "1.0.1", exists: true})
+        tryCompare(importer, "opened", true)
+        const confirm = findChild(importer.footer, "confirmWidgetImport")
+        compare(confirm.label, "Replace")
+        confirm.clicked()
+        verify(fakeStore.importReplace)
+        fakeStore.widgetImportFinished("")
+        tryVerify(() => !importer.visible)
+
+        fakeStore.importedIds = ["org.example.Widget"]
+        page.openWidgetUninstall("org.example.Widget", "Clock")
+        const uninstall = findChild(page, "widgetUninstallDialog")
+        tryCompare(uninstall, "opened", true)
+        const cleanup = findChild(uninstall.contentItem, "clearImportedWidgetData")
+        verify(cleanup.visible)
+        verify(!cleanup.checked)
+        cleanup.checked = true
+        findChild(uninstall.footer, "confirmWidgetUninstall").clicked()
+        compare(bridge.cleanedIds, ["org.example.Widget"])
+        compare(fakeStore.widgetRemovals, 0)
+        bridge.importedWidgetDataCleared(true)
+        compare(fakeStore.widgetRemovals, 1)
     }
 
     function test_catalog_translation_fallback() {
@@ -131,47 +253,60 @@ TestCase {
         const names = {en: "Notes", "zh-CN": "笔记", "pt-BR": "Notas"}
         I18n.language = "pt-BR"
         compare(page.localText(names, "Legacy"), "Notas")
-        compare(page.catalogMessage("example: Catalog signature is invalid"), "example: A assinatura do catálogo é inválida")
+        compare(page.catalogMessage("example: Catalog signature is invalid"), "A assinatura do catálogo é inválida")
         I18n.language = "zh-CN"
         compare(page.localText(names, "Legacy"), "笔记")
         compare(page.catalogMessage("Catalog signature is invalid"), "目录签名无效")
-        compare(page.catalogMessage("nextkde: GitHub release request failed"), "nextkde: 无法连接到 GitHub，请检查网络连接后重试。")
+        compare(page.catalogMessage("nextkde: GitHub release request failed"), "无法连接到 GitHub，请检查网络连接后重试。")
+        fakeStore.catalogError = "nextkde: unknown backend error\nnextkde (widgets): another unknown backend error"
+        compare(findChild(page, "catalogErrorText").text, "无法刷新应用目录，请查看日志。")
+        compare(page.developmentError("Invalid test package ID, name, icon, version or SHA-256"),
+            "测试包的应用 ID、名称、图标、版本或 SHA-256 无效")
+        compare(page.developmentError("unexpected backend response"), "操作失败，请查看日志。")
         compare(page.localText({en: "Third-party notes"}, "Legacy"), "Third-party notes")
         I18n.language = "en"
         compare(page.localText(names, "Legacy"), "Notes")
-        compare(page.catalogMessage("nextkde: GitHub release request failed"), "nextkde: Could not connect to GitHub. Check your network connection and try again.")
+        compare(page.catalogMessage("nextkde: GitHub release request failed"), "Could not connect to GitHub. Check your network connection and try again.")
+        compare(findChild(page, "catalogErrorText").text, "Could not refresh the app catalog. View the log for details.")
     }
 
-    function test_developer_mode_preserves_app_ids_and_translates() {
-        const page = createTemporaryObject(factory, this, {bridge: bridge, store: fakeStore})
+    function test_developer_mode_keeps_official_apps_and_adds_from_form() {
+        fakeStore.apps = [appState("calendar")]
+        const page = createTemporaryObject(factory, this, {store: fakeStore, openSourcesOnCompleted: true})
         verify(page)
-        const toggle = findChild(page, "catalogTestModeButton")
-        verify(toggle)
+        const settings = findChild(page, "appUpdateSettingsDialog")
+        tryCompare(settings, "opened", true)
+        const toggle = findChild(page, "localDevelopmentToggle")
+        compare(toggle.label, "Turn on")
         toggle.clicked()
-        wait(50)
-        const confirm = findChild(page, "catalogTestModeConfirm")
-        verify(confirm)
-        confirm.clicked()
-        compare(fakeStore.testMode, true)
-        const banner = findChild(page, "catalogTestModeBanner")
-        I18n.language = "zh-CN"
-        verify(banner.text.indexOf("原应用 ID") >= 0)
-        I18n.language = "pt-BR"
-        verify(banner.text.indexOf("IDs originais") >= 0)
-        page.chooseRelease("app", "org.example.Notes", "Example/Notes", "v1.0.0-rc.1")
-        wait(50)
-        compare(fakeStore.releaseRepository, "Example/Notes")
-        const save = findChild(page, "catalogReleaseSave")
-        verify(save)
-        save.clicked()
-        compare(fakeStore.lastId, "org.example.Notes")
-        compare(fakeStore.releaseTag, "v1.0.0-rc.1")
-        compare(fakeStore.removals, 0)
-        toggle.clicked()
-        wait(50)
-        confirm.clicked()
-        compare(fakeStore.testMode, false)
-        compare(fakeStore.removals, 0)
+        verify(fakeStore.developmentEnabled)
+        compare(toggle.label, "Turn off")
+        settings.close()
+        tryCompare(settings, "opened", false)
+        verify(findChild(page, "developmentModeBanner").visible)
+        verify(findChild(page, "developmentAppsEmpty").visible)
+        verify(findChild(page, "calendarEntry").visible)
+        findChild(page, "addDevelopmentApp").clicked()
+        const form = findChild(page, "developmentAppDialog")
+        tryCompare(form, "opened", true)
+        findChild(form.contentItem, "developerAppName").text = "Notes"
+        findChild(form.contentItem, "developerAppId").text = "org.example.Notes"
+        findChild(form.contentItem, "developerAppVersion").text = "1.0.0"
+        findChild(form.contentItem, "developerAppReleaseUrl").text = "https://github.com/Example/Notes/releases/download/v1.0.0/notes.flatpak"
+        findChild(form.contentItem, "developerAppSha256").text = "a".repeat(64)
+        form.iconFile = "file:///tmp/notes.png"
+        findChild(form.footer, "saveDevelopmentApp").clicked()
+        tryCompare(form, "opened", false)
+        verify(!findChild(page, "developmentAppsEmpty").visible)
+        verify(findChild(page, "calendarEntry").visible)
+        const action = findChild(page, "test:org.example.NotesAction")
+        verify(action)
+        tryCompare(action, "text", "Try install")
+        action.clicked()
+        compare(fakeStore.installs, 1)
+        fakeStore.setDevelopmentEnabled(false)
+        verify(!findChild(page, "developmentModeBanner").visible)
+        verify(findChild(page, "calendarEntry").visible)
     }
 
     function test_action_waits_for_backend() {
@@ -213,8 +348,12 @@ TestCase {
         snapshot({available: true, checking: true})
         compare(action.enabled, false)
         snapshot({available: true, enabled: false, error: "Download failed"})
-        compare(findChild(page, "spatialServiceError").text, "Download failed")
+        compare(findChild(page, "spatialServiceError").text, "Download failed. Check your connection and try again.")
         verify(findChild(page, "spatialServiceError").visible, "download errors remain visible after busy ends")
+        snapshot({available: true, enabled: false, error: "Raw spatial backend exception"})
+        I18n.language = "zh-CN"
+        compare(findChild(page, "spatialServiceError").text, "空间壁纸服务未能完成操作，请重试。")
+        I18n.language = "en"
         verify(action.enabled)
         verify(waitForRendering(page))
         mouseClick(action, action.width / 2, action.height / 2)
@@ -293,8 +432,7 @@ TestCase {
         const open = findChild(dialog.contentItem, "calculatorDetailsAction");
         mouseClick(open, open.width / 2, open.height / 2);
         compare(fakeStore.opens, 2);
-        const close = findChild(dialog.footer, "calculatorDetailsClose");
-        mouseClick(close, close.width / 2, close.height / 2);
+        mouseClick(page, 4, 4);
         tryCompare(dialog, "visible", false);
         title.forceActiveFocus();
         keyClick(Qt.Key_Space);
@@ -306,12 +444,25 @@ TestCase {
         page.visible = false;
         tryCompare(dialog, "visible", false, 1000, "navigation closes the overlay");
     }
-    function test_details_version_check_and_install_confirmation() {
-        fakeStore.apps = [appState("calculator", {installed:false, latestVersion:""})];
+    function test_details_repository_and_install_confirmation() {
+        const repository = "https://github.com/NextKde/kos-calculator";
+        fakeStore.apps = [appState("calculator", {installed:false, latestVersion:"", repository:repository})];
         const page = createTemporaryObject(factory, this, {store:fakeStore});
         const dialog = appDetails(page, "calculator");
-        compare(fakeStore.checks, 1);
+        compare(fakeStore.checks, 0);
+        verify(!findChild(dialog.contentItem, "calculatorCheckUpdates"));
+        fakeStore.catalogBusy = true;
+        fakeStore.changed();
+        fakeStore.catalogBusy = false;
+        fakeStore.changed();
+        compare(fakeStore.checks, 0);
+        const link = findChild(dialog.contentItem, "calculatorRepositoryLink");
+        verify(link.visible);
+        compare(link.text, repository);
+        mouseClick(link, link.width / 2, link.height / 2);
+        compare(fakeStore.openedRepository, "calculator");
         fakeStore.apps = [appState("calculator", {installed:false, latestVersion:"2.0"})];
+        verify(!link.visible);
         const action = findChild(dialog.contentItem, "calculatorDetailsAction");
         mouseClick(action, action.width / 2, action.height / 2);
         compare(fakeStore.installs, 1);
@@ -328,7 +479,7 @@ TestCase {
         dialog.close();
         fakeStore.apps = [appState("calculator", {latestVersion:"", backend:"flatpak-unavailable"})];
         appDetails(page, "calculator");
-        compare(fakeStore.checks, 1, "unavailable publisher does not request updates");
+        compare(fakeStore.checks, 0, "unavailable publisher does not request updates");
     }
     function test_details_layout_data() {
         return [
@@ -351,8 +502,6 @@ TestCase {
         verify(dialog.height <= height - 32);
         verify(dialog.width <= width - 32);
         verify(dialog.contentItem.contentHeight > dialog.contentItem.height, "long details can scroll");
-        const close = findChild(dialog.footer, "calculatorDetailsClose");
-        verify(close.visible);
         verify(waitForRendering(page));
         grabImage(dialog.contentItem.parent).save("extensions-details-" + data.tag + ".png");
         const cancel = findChild(dialog.contentItem, "calculatorActionSecondary");
@@ -390,14 +539,15 @@ TestCase {
         findChild(page, "weatherAction").clicked(); compare(fakeStore.lastId, "weather"); compare(fakeStore.opens, 1);
         compare(findChild(page, "listenfreeAction").text, "Update");
         findChild(page, "listenfreeAction").clicked(); compare(fakeStore.lastId, "listenfree"); compare(fakeStore.updates, 1);
-        appControl(page, "calculator", "CheckUpdates").clicked(); compare(fakeStore.lastId, "calculator"); compare(fakeStore.checks, 1);
-        appControl(page, "listenfree", "Update").clicked(); compare(fakeStore.lastId, "listenfree"); compare(fakeStore.updates, 2);
+        const update = appControl(page, "listenfree", "DetailsAction");
+        compare(update.text, "Update");
+        update.clicked(); compare(fakeStore.lastId, "listenfree"); compare(fakeStore.updates, 2);
         appControl(page, "weather", "ActionSecondary").clicked();
         const dialog = findChild(page, "appUninstallDialog"); verify(dialog.visible); compare(fakeStore.removals, 0);
         dialog.accept(); compare(fakeStore.lastId, "weather"); compare(fakeStore.removals, 1);
         fakeStore.anyBusy = true;
         compare(findChild(page, "calendarAction").enabled, false);
-        compare(appControl(page, "calculator", "CheckUpdates").enabled, false);
+        compare(appControl(page, "calculator", "DetailsAction").enabled, false);
         fakeStore.apps = [appState("calendar", {busy: true, stage: "build"}), appState("calculator")];
         tryCompare(appControl(page, "calendar", "Status"), "text", "Building from source…");
         appControl(page, "calendar", "ActionSecondary").clicked(); compare(fakeStore.lastId, "calendar"); compare(fakeStore.cancellations, 1);
@@ -410,7 +560,7 @@ TestCase {
         compare(findChild(page, "weatherAction").text, "Open"); verify(findChild(page, "weatherAction").enabled);
         compare(appControl(page, "calculator", "Error").visible, false);
         compare(appControl(page, "calculator", "ActionSecondary").visible, false);
-        compare(appControl(page, "calculator", "Update").visible, false);
+        compare(appControl(page, "calculator", "DetailsAction").text, "Open");
         verify(appControl(page, "calculator", "Status").text.indexOf("Installed outside Settings") === 0);
         compare(appControl(page, "weather", "Version").text, "Installed: 1.0 · Latest: 2.0");
     }
@@ -477,18 +627,54 @@ TestCase {
         fakeStore.changed();
         compare(findChild(page, "flatpakPlanDialog").visible, false);
     }
+    function test_busy_catalog_explains_unknown_installation_without_duplicate_error() {
+        I18n.language = "zh-CN";
+        fakeStore.apps = [appState("calendar", {statusKnown: false, catalogApproved: true,
+            code: "FLATPAK_UNAVAILABLE", message: "The application state is unknown or conflicts with another installation.",
+            flatpak: {known: false, error: "Application source configuration is busy"}})];
+        const page = createTemporaryObject(factory, this, {store: fakeStore});
+        const status = appControl(page, "calendar", "Status");
+        const error = appControl(page, "calendar", "Error");
+        compare(status.text, "应用目录正在使用中，请稍后重试。");
+        verify(!error.visible);
+
+        fakeStore.apps = [appState("calendar", {code: "FLATPAK_UNAVAILABLE", message: "Internal worker detail"})];
+        fakeStore.changed();
+        verify(error.visible);
+        compare(error.text, "Flatpak 无法确认此应用的安装状态。请检查安装后重试。");
+        fakeStore.apps = [appState("calendar", {code: "FLATPAK_FAILED", message: "Raw Flatpak failure"})];
+        fakeStore.changed();
+        compare(error.text, "Flatpak 未能完成操作，请查看日志。");
+        I18n.language = "pt-BR";
+        compare(error.text, "O Flatpak não conseguiu concluir a operação. Consulte o log para mais detalhes.");
+        fakeStore.apps = [appState("calendar", {code: "UNKNOWN_FAILURE", message: "Internal worker detail"})];
+        fakeStore.changed();
+        compare(error.text, "A operação falhou. Consulte o log para mais detalhes.");
+    }
     function test_missing_flatpak_shows_actionable_error_and_retry() {
         I18n.language = "zh-CN";
+        const page = createTemporaryObject(factory, this, {store: fakeStore});
+        const banner = findChild(page, "flatpakMissingBanner");
+        verify(banner);
+        verify(!banner.visible);
+        fakeStore.flatpakMissing = true;
+        fakeStore.changed();
+        verify(banner.visible);
+        verify(findChild(banner, "flatpakMissingText").text.indexOf("未安装 Flatpak") === 0);
+
         fakeStore.apps = [appState("calculator", {installed: false, available: false, statusKnown: false,
             flatpak: {known: false, error: "missing", errorCode: "FLATPAK_NOT_INSTALLED"}})];
-        const page = createTemporaryObject(factory, this, {store: fakeStore});
+        fakeStore.changed();
         verify(appControl(page, "calculator", "Status").text.indexOf("未安装 Flatpak") === 0);
         verify(!findChild(page, "calculatorAction").enabled);
         const before = fakeStore.refreshes;
         appControl(page, "calculator", "RecheckEnvironment").clicked();
         compare(fakeStore.refreshes, before + 1);
+        fakeStore.flatpakMissing = false;
+        fakeStore.changed();
+        verify(!banner.visible);
     }
-    function test_plugins_tab_install_update_uninstall_and_release_selection() {
+    function test_plugins_tab_install_update_and_uninstall() {
         fakeStore.widgets = [{
             id: "clock",
             appId: "org.nextkde.example.clock",
@@ -533,6 +719,7 @@ TestCase {
             version: "1.0.0",
             latestVersion: "1.1.0",
             catalogVersion: "1.1.0",
+            invalidReason: "Raw widget validation error",
             updateAvailable: true
         }];
         fakeStore.widgetUpdateCount = 1;
@@ -541,20 +728,17 @@ TestCase {
         action.clicked();
         compare(fakeStore.widgetUpdates, 1);
 
-        // Details dialog -> Uninstall confirmation + testMode Release selector.
+        // Details dialog opens the uninstall confirmation.
         const widgetDetails = findChild(page, "clockWidgetEntry").detailsDialog;
         widgetDetails.open();
         tryCompare(widgetDetails, "opened", true);
-        fakeStore.testMode = true;
-        fakeStore.changed();
-        findChild(widgetDetails.contentItem, "clockWidgetSelectRelease").clicked();
-        wait(50);
-        const releaseDialog = findChild(page, "catalogReleaseDialog");
-        findChild(releaseDialog.contentItem, "catalogReleaseTag").text = "v1.0.0-rc.1";
-        findChild(page, "catalogReleaseSave").clicked();
-        compare(fakeStore.lastId, "org.nextkde.example.clock");
-        compare(fakeStore.releaseTag, "v1.0.0-rc.1");
-
+        verify(!findChild(widgetDetails.contentItem, "clockWidgetUpdate"));
+        const detailsUpdate = findChild(widgetDetails.contentItem, "clockWidgetDetailsAction");
+        compare(detailsUpdate.text, "Update");
+        detailsUpdate.clicked();
+        compare(fakeStore.widgetUpdates, 2);
+        I18n.language = "zh-CN";
+        compare(findChild(widgetDetails.contentItem, "clockWidgetError").text, "已安装的插件未通过校验，请查看日志。");
         findChild(widgetDetails.contentItem, "clockWidgetActionSecondary").clicked();
         const dialog = findChild(page, "widgetUninstallDialog");
         verify(dialog.visible);
@@ -598,14 +782,19 @@ TestCase {
         const pluginsRefresh = findChild(page, "widgetCatalogRefresh");
         verify(appsCheck);
         verify(pluginsRefresh);
+        compare(appsCheck.loading, false);
+        compare(appsCheck.label, "Check all updates");
+        fakeStore.catalogFetching = true;
         compare(appsCheck.loading, true);
+        compare(appsCheck.label, "Checking for updates…");
         compare(appsCheck.enabled, false);
         compare(appsCheck.hoverEnabled, false);
-        compare(pluginsRefresh.loading, true);
+        compare(pluginsRefresh.loading, false);
         compare(pluginsRefresh.enabled, false);
         compare(pluginsRefresh.hoverEnabled, false);
 
         fakeStore.catalogBusy = false;
+        fakeStore.catalogFetching = false;
         fakeStore.apps = [appState("calculator", {statusKnown: false, busy: false})];
         fakeStore.changed();
         const unknownEntry = findChild(page, "calculatorEntry");

@@ -109,7 +109,7 @@ void AppUpdateAgent::finish()
         const auto candidate = update.value("version").toString() + ':' + update.value("commit").toString();
         if (m_notified.value(id).toString() != candidate) { ++count; m_notificationCandidates[id] = candidate; }
     }
-    AppCatalog::writeState("update-status", {{"running", false}, {"finishedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
+    AppCatalog::writeState("update-status", {{"running", false}, {"finishedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {"error", m_errors.join('\n')}});
     if (count && !AppCatalog::testMode() && AppCatalog::readState("preferences").value("updateNotifications", true).toBool())
         m_notifications.sendUpdates(count);

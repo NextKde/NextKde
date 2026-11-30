@@ -930,7 +930,8 @@ ApplicationWindow {
                         id: servicesPage
                         Layout.fillWidth: true
                         active: window.displayedPage === 9
-                        visible: active
+                        asynchronous: true
+                        visible: active && status === Loader.Ready
                         sourceComponent: Pages.ServicesSettingsPage {
                             openSourcesOnCompleted: window.requestedSources
                             onSourcesOpened: window.requestedSources = false
