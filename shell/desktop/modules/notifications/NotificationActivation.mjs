@@ -32,6 +32,20 @@ export function desktopIdOf(notification) {
     return String(notification?.desktopEntry || "").trim().replace(/\.desktop$/i, "");
 }
 
+// The id of an installed entry a click may launch, or "" when there is none.
+//
+// A NoDisplay entry is a background service describing itself, not an
+// application: kdeconnectd, kded6, DrKonqi, Discover's update notifier, the
+// desktop portal. Their notifications carry exactly that entry, and launching
+// it starts a second copy of the daemon -- which opens no window, so the click
+// used to sit waiting for one for the whole launch timeout while the banner
+// stayed frozen on screen.
+export function launchableEntryId(entry) {
+    if (!entry || entry.noDisplay === true)
+        return "";
+    return String(entry.id || "").trim();
+}
+
 // Every value the notification offers that can name the sending application,
 // strongest first.
 export function identityCandidates(notification) {

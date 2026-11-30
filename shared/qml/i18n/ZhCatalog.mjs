@@ -709,6 +709,7 @@ export const catalog = {
     "Switch failed": "切换失败",
     "Requires KDE power management and lock screen services": "需要 KDE 电源管理和锁屏服务",
     "Blocks automatic sleep, screen lock and suspend; turning it off restores power saving": "阻止自动熄屏、锁屏和睡眠；关闭后恢复省电设置",
+    "Silences banners and sounds; new notifications still go to the list": "不弹出横幅、不播放提示音；新通知仍会进入通知列表",
     "Display Brightness": "显示亮度",
     "No brightness device": "无亮度设备",
     "Sound": "声音",

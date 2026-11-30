@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { desktopIdOf, identityCandidates, matchWindow, planClick } from "./NotificationActivation.mjs";
+import { desktopIdOf, identityCandidates, launchableEntryId, matchWindow, planClick } from "./NotificationActivation.mjs";
 
 const window = (windowId, fields = {}) => Object.assign({
     windowId, desktopId: "", rawAppId: "", name: "", title: "", minimized: false
@@ -85,6 +85,25 @@ assert.deepEqual(
 assert.deepEqual(planClick({ appName: "Some tray app", actions: [] }, []),
     { kind: "none", desktopId: "", windowId: "" });
 assert.deepEqual(planClick(null, []), { kind: "none", desktopId: "", windowId: "" });
+
+// ── background services: their own NoDisplay entry is never launched ──
+assert.equal(launchableEntryId({ id: "org.kde.dolphin", noDisplay: false }), "org.kde.dolphin");
+assert.equal(launchableEntryId({ id: "brave-browser" }), "brave-browser");
+assert.equal(launchableEntryId({ id: "org.kde.kdeconnect.daemon", noDisplay: true }), "",
+    "a daemon's notification must not start a second copy of the daemon");
+assert.equal(launchableEntryId(null), "");
+assert.equal(launchableEntryId({ noDisplay: false }), "");
+// With no launchable entry, a phone notification relayed by KDE Connect has
+// nothing to open: the click must report that instead of waiting for a window.
+assert.deepEqual(
+    planClick({ desktopEntry: "org.kde.kdeconnect.daemon", appName: "KDE Connect",
+        actions: [{ identifier: "inline-reply" }] }, [],
+        launchableEntryId({ id: "org.kde.kdeconnect.daemon", noDisplay: true })),
+    { kind: "none", desktopId: "", windowId: "" });
+// A daemon that does publish a default action still gets it invoked.
+assert.equal(planClick({ desktopEntry: "org.kde.discover.notifier",
+    actions: [{ identifier: "default" }] }, [],
+    launchableEntryId({ id: "org.kde.discover.notifier", noDisplay: true })).kind, "defaultAction");
 
 console.log("Notification activation: identity, matching and plan tests passed");
 

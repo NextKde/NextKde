@@ -541,6 +541,7 @@ export const catalog = {
     "Switch failed": "Falha ao alternar",
     "Requires KDE power management and lock screen services": "Requer os serviços de gerenciamento de energia e de bloqueio de tela do KDE",
     "Blocks automatic sleep, screen lock and suspend; turning it off restores power saving": "Impede a suspensão automática, o bloqueio de tela e a hibernação; desativar restaura a economia de energia",
+    "Silences banners and sounds; new notifications still go to the list": "Silencia banners e sons; novas notificações continuam indo para a lista",
     "Display Brightness": "Brilho da tela",
     "No brightness device": "Nenhum dispositivo de brilho",
     "Sound": "Som",
