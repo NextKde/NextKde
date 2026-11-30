@@ -493,7 +493,7 @@ TestCase {
         fakeStore.apps = [appState("calculator", {name:"Calculator", description:"A desktop calculator",
             backend:"flatpak", scope:"user", origin:"github", bundleManaged:true, canCheckUpdates:true,
             code:"RATE_LIMITED", busy:true, stage:"download", progress:0.5, elapsedSeconds:12,
-            dependencies:Array.from({length:12}, (_, index) => "Required component " + (index + 1))})];
+            dependencies:Array.from({length:32}, (_, index) => "Required component " + (index + 1))})];
         const page = createTemporaryObject(factory, this, {store:fakeStore,
             colors:{dark:data.dark, card:data.dark?"#222222":"#ffffff", primaryText:data.dark?"#ffffff":"#1c1c1e",
                 secondaryText:data.dark?"#aaaaaa":"#6d6d72", accent:Qt.rgba(0,122/255,1,1)}});
