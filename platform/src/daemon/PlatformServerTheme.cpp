@@ -3,18 +3,59 @@
 #include "PlatformProcess.h"
 #include "../windowanimation/NativeGenie.h"
 #include "../windowanimation/AnimationTask.h"
+#include "KdeThemeCatalog.h"
 
 #include <QByteArray>
 #include <QDBusInterface>
+#include <QFileInfo>
+#include <QFutureWatcher>
+#include <QJsonArray>
 #include <QList>
 #include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QUrl>
+#include <QtConcurrentRun>
 #include <functional>
 
 namespace KosPlatform {
 using namespace Detail;
+
+// Converts a catalog theme into the IPC payload shared by every
+// theme.custom-* response.
+static QJsonObject themePayload(const KdeThemeCatalog::Theme &theme)
+{
+    return QJsonObject{
+        {QStringLiteral("kind"), theme.kind == KdeThemeCatalog::ThemeKind::IconTheme
+            ? QStringLiteral("icon") : QStringLiteral("lookandfeel")},
+        {QStringLiteral("id"), theme.id},
+        {QStringLiteral("name"), theme.name},
+        {QStringLiteral("preview"), theme.preview},
+    };
+}
+
+void PlatformServer::runThemeJob(QLocalSocket *socket, const QJsonObject &request,
+                                 const QString &errorCode,
+                                 std::function<std::pair<QJsonObject, QString>()> job,
+                                 std::function<void()> onFinished)
+{
+    const QPointer<QLocalSocket> guardedSocket(socket);
+    auto *watcher = new QFutureWatcher<std::pair<QJsonObject, QString>>(this);
+    connect(watcher, &QFutureWatcher<std::pair<QJsonObject, QString>>::finished, this,
+            [this, watcher, guardedSocket, request, errorCode, onFinished]() {
+        watcher->deleteLater();
+        const auto result = watcher->result();
+        if (result.second.isEmpty())
+            respond(guardedSocket.data(), request, true, result.first);
+        else
+            respond(guardedSocket.data(), request, false, {}, errorCode,
+                    result.second, true);
+        if (onFinished)
+            onFinished();
+    });
+    watcher->setFuture(QtConcurrent::run(&m_themePool, std::move(job)));
+}
 
 void PlatformServer::applySystemTheme(QLocalSocket *socket,
                                       const QJsonObject &request, bool dark)
@@ -244,6 +285,111 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
             }
         }
         applySystemTheme(socket, request, !currentlyDark);
+        return true;
+    }
+    if (op == QStringLiteral("theme.custom-installed")) {
+        runThemeJob(socket, request, QStringLiteral("theme-list-failed"), []() {
+            QString error;
+            const QVariantList themes = KdeThemeCatalog::installedThemes();
+            QJsonArray array;
+            for (const auto &value : themes)
+                array.append(QJsonObject::fromVariantMap(value.toMap()));
+            return std::make_pair(
+                QJsonObject{{QStringLiteral("themes"), array}}, error);
+        });
+        return true;
+    }
+    if (op == QStringLiteral("theme.custom-install")) {
+        // Only one download+install may run at a time: kpackagetool6 and the
+        // archive extraction are not re-entrant, and a racing worker could
+        // overwrite the same package id mid-install.
+        if (m_themeInstallPending) {
+            respond(socket, request, false, {}, QStringLiteral("busy"),
+                    QStringLiteral("主题安装正在进行"), true);
+            return true;
+        }
+        const QString source = payload.value(QStringLiteral("source")).toString();
+        std::function<std::pair<QJsonObject, QString>()> job;
+        if (source == QStringLiteral("url")) {
+            const QUrl url(payload.value(QStringLiteral("url")).toString());
+            if (!KdeThemeCatalog::trustedUrl(url)) {
+                respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
+                        QStringLiteral("不受信任的下载地址"), false);
+                return true;
+            }
+            job = [url]() {
+                QString error;
+                const auto theme = KdeThemeCatalog::installFromUrl(url, &error);
+                return std::make_pair(themePayload(theme), error);
+            };
+        } else if (source == QStringLiteral("file")) {
+            const QString path = payload.value(QStringLiteral("path")).toString();
+            if (path.isEmpty() || !QFileInfo::exists(path)) {
+                respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
+                        QStringLiteral("本地主题文件不存在"), false);
+                return true;
+            }
+            job = [path]() {
+                QString error;
+                const auto theme = KdeThemeCatalog::installFromFile(path, &error);
+                return std::make_pair(themePayload(theme), error);
+            };
+        } else {
+            respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
+                    QStringLiteral("未知的导入来源"), false);
+            return true;
+        }
+        m_themeInstallPending = true;
+        runThemeJob(socket, request, QStringLiteral("theme-install-failed"),
+                    std::move(job), [this] { m_themeInstallPending = false; });
+        return true;
+    }
+    if (op == QStringLiteral("theme.custom-apply")) {
+        const QString kind = payload.value(QStringLiteral("kind")).toString();
+        const QString id = payload.value(QStringLiteral("id")).toString();
+        KdeThemeCatalog::ThemeKind themeKind;
+        if (kind == QStringLiteral("icon"))
+            themeKind = KdeThemeCatalog::ThemeKind::IconTheme;
+        else if (kind == QStringLiteral("lookandfeel"))
+            themeKind = KdeThemeCatalog::ThemeKind::LookAndFeel;
+        else {
+            respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
+                    QStringLiteral("无效的主题类型"), false);
+            return true;
+        }
+        if (id.isEmpty()) {
+            respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
+                    QStringLiteral("无效的主题 ID"), false);
+            return true;
+        }
+        // Default ON: KOS keeps its own window controls/effects when applying
+        // a global theme; the user can opt out so the theme's own style wins.
+        const bool preserveEffects =
+            payload.value(QStringLiteral("preserveEffects")).toBool(true);
+        runThemeJob(socket, request, QStringLiteral("theme-apply-failed"),
+                    [themeKind, id, preserveEffects]() {
+            QString error;
+            const bool ok = KdeThemeCatalog::applyTheme(
+                themeKind, id, &error, preserveEffects);
+            return std::make_pair(
+                QJsonObject{{QStringLiteral("applied"), ok}}, error);
+        });
+        return true;
+    }
+    if (op == QStringLiteral("theme.custom-preserve-effects")) {
+        // The preserve-effects toggle changed: re-state only the currently
+        // applied global theme's window decoration (never the whole theme, so
+        // separately chosen icon/color overrides stay put).
+        const bool preserveEffects =
+            payload.value(QStringLiteral("preserveEffects")).toBool(true);
+        runThemeJob(socket, request, QStringLiteral("theme-apply-failed"),
+                    [preserveEffects]() {
+            QString error;
+            const bool ok = KdeThemeCatalog::reapplyDecorationForCurrentTheme(
+                preserveEffects, &error);
+            return std::make_pair(
+                QJsonObject{{QStringLiteral("applied"), ok}}, error);
+        });
         return true;
     }
     return false;

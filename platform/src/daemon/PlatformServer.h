@@ -21,6 +21,7 @@
 
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace KosPlatform {
 
@@ -62,6 +63,10 @@ private slots:
 
 private:
     bool m_animationSyncPending = false;
+    // Guards theme.custom-install: only one download+install may run at a
+    // time, and a second request is answered busy(retryable) instead of
+    // spawning a racing worker.
+    bool m_themeInstallPending = false;
     void handleRequest(QLocalSocket *socket, const QJsonObject &request);
     void respond(QLocalSocket *socket, const QJsonObject &request,
                  bool ok, const QJsonObject &result = {},
@@ -168,6 +173,16 @@ private:
     bool handleBluetoothOperation(QLocalSocket *socket, const QJsonObject &request);
     bool handleDisplayOperation(QLocalSocket *socket, const QJsonObject &request);
     bool handleThemeOperation(QLocalSocket *socket, const QJsonObject &request);
+    // Runs a KdeThemeCatalog job (list/install/apply) on the theme pool, off
+    // the socket event loop, so a download or kpackagetool6 invocation cannot
+    // stall every other client. `job` returns the success payload plus an
+    // error string; an empty error means success (responded with `errorCode`
+    // and the message otherwise). `onFinished` runs on the socket loop after
+    // the response, for releasing per-request busy guards.
+    void runThemeJob(QLocalSocket *socket, const QJsonObject &request,
+                     const QString &errorCode,
+                     std::function<std::pair<QJsonObject, QString>()> job,
+                     std::function<void()> onFinished = {});
     bool handleDesktopOperation(QLocalSocket *socket, const QJsonObject &request);
     bool handleTrayOperation(QLocalSocket *socket, const QJsonObject &request);
     bool handleStateOperation(QLocalSocket *socket, const QJsonObject &request);
@@ -248,6 +263,10 @@ private:
     // here off the socket event loop. Declared last so ~QThreadPool waits for
     // in-flight workers (bounded calls) before members go away.
     QThreadPool m_dbusPool;
+    // Theme catalog work (downloads, kpackagetool6, archive extraction) runs
+    // here off the socket event loop. Declared last so ~QThreadPool waits for
+    // in-flight installs before the platform server's other state is torn down.
+    QThreadPool m_themePool;
 #ifdef KOS_SPATIAL_ENABLED
     // Starts the optional AI worker only for AI requests. Kept last so its
     // child process is stopped before the platform server's other state is
