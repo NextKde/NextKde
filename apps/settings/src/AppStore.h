@@ -6,7 +6,6 @@
 #include "WidgetPackages.h"
 #include "AppCatalog.h"
 #include <QFileSystemWatcher>
-#include <QFutureWatcher>
 
 // One process owns each operation, independently of the lifetime of its QML page.
 class AppStore final : public QObject {
@@ -32,16 +31,16 @@ class AppStore final : public QObject {
 public:
     explicit AppStore(QObject* parent = nullptr);
     ~AppStore() override;
-    bool startUpdateAgent(bool checkNow = false);
+    bool startUpdateAgent();
     bool developmentEnabled() const;
     QVariantList developmentApps() const;
     Q_INVOKABLE QString setDevelopmentEnabled(bool enabled);
     Q_INVOKABLE QString saveDevelopmentApp(const QVariantMap& configuration);
     QString catalogError() const { return m_catalogError; }
     QString widgetCatalogError() const { return m_widgetCatalogError; }
-    bool checkingWidgetUpdates() const { return m_checkingWidgetUpdates; }
-    bool catalogBusy() const { return m_catalogBusy; }
-    bool catalogFetching() const { return catalogBusy() && !m_scanningInstalledUpdates && m_catalogRefresh.progressValue() == 1; }
+    bool checkingWidgetUpdates() const { return m_widgetRequest != 0; }
+    bool catalogBusy() const { return m_appRequest != 0 || m_widgetRequest != 0 || !m_joinedCheck.isEmpty(); }
+    bool catalogFetching() const;
     bool automaticUpdates() const;
     void setAutomaticUpdates(bool enabled);
     bool updateNotifications() const;
@@ -90,14 +89,13 @@ signals:
     void widgetImportPrepared(const QVariantMap& info);
     void widgetImportFinished(const QString& code);
 private:
-    void startCatalogCheck(bool widgetsOnly);
+    void requestInventory();
+    void agentStateChanged();
     IndependentApps& appsFor(const QString& id);
     IndependentApps m_independent, m_development;
     WidgetPackages m_widgets;
-    QFutureWatcher<AppCatalog::RefreshResult> m_catalogRefresh;
     QFileSystemWatcher m_updateFiles;
-    bool m_catalogBusy = false;
-    bool m_checkingWidgetUpdates = false;
-    bool m_scanningInstalledUpdates = false;
-    QString m_catalogError, m_widgetCatalogError, m_lastBackgroundCheck;
+    qint64 m_appRequest = 0, m_widgetRequest = 0;
+    QVariantMap m_agentStatus;
+    QString m_joinedCheck, m_catalogError, m_widgetCatalogError;
 };

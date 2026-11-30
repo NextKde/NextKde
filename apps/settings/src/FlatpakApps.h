@@ -19,7 +19,8 @@ public:
     explicit FlatpakApps(QObject* parent = nullptr);
     ~FlatpakApps() override;
     bool hasActiveMutation() const { return busy() && isAppMutation(m_action); }
-    void refresh();
+    void refresh(bool scanUpdates = false);
+    QStringList scanErrors() const { return m_inventory.scanErrors; }
     QVariantMap state(const QString& appId) const;
     bool querying() const { return bool(m_cancellation); }
     bool busy() const { return !m_activeId.isEmpty(); }
@@ -46,6 +47,8 @@ private:
         QVariantMap apps;
         QString error;
         QString errorCode;
+        QVariantMap updates;
+        QStringList scanErrors;
     };
     bool deploy(const QString& appId, bool installing, const QVariantMap& authorizedPlan = {});
     bool beginOperation(const QString& appId, const QString& action, int timeout);

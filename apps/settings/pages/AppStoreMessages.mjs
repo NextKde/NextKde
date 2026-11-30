@@ -16,7 +16,8 @@ function catalogErrorKey(text) {
         return "The app catalog data is incomplete. Try again later.";
     case "Source refresh is already running":
     case "Invalid source configuration":
-    case "Could not check all installed applications.":
+    case "Could not start the background app check.":
+    case "Could not read installed applications.":
     case "Catalog signature is invalid":
     case "Catalog rollback or reused sequence":
     case "Catalog expired":

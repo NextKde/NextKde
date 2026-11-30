@@ -1,7 +1,6 @@
 #include "AppUpdateAgent.h"
 #include "AppCatalog.h"
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QDir>
 #include <QLockFile>
 #include <QSslConfiguration>
@@ -12,7 +11,7 @@ int main(int argc, char** argv)
     app.setApplicationName("kos-app-update-agent");
     QDir().mkpath(AppCatalog::stateDirectory());
     const bool requested = app.arguments().contains("--check-now");
-    if (requested && !AppCatalog::writeState("check-request", {{"timestamp", QDateTime::currentMSecsSinceEpoch()}})) return 1;
+    if (requested && !AppCatalog::requestRefresh("check-request")) return 1;
     QLockFile lock(AppCatalog::stateDirectory() + "/update-agent.lock");
     if (!lock.tryLock(0)) return requested ? 0 : 1;
 #ifndef QT_NO_SSL
@@ -21,6 +20,6 @@ int main(int argc, char** argv)
     (void)QSslConfiguration::defaultConfiguration();
 #endif
     AppUpdateAgent agent;
-    if (requested) agent.requestCheck();
+    agent.startMonitoring();
     return app.exec();
 }

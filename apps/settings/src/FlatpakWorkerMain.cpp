@@ -11,6 +11,7 @@
 #include <QFile>
 #include <QFileDevice>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QJsonObject>
@@ -34,6 +35,7 @@ bool requestPending = false;
 bool confirmRechecking = false;
 bool settingUpSource = false;
 bool sourceSetupAttempted = false;
+bool inventoryRequest() { return action == "inventory" || action == "scan-updates"; }
 bool preparingPlan() { return action == "prepare-install" || action == "prepare-update"; }
 bool installingPlan() { return action == "prepare-install"; }
 QHash<QString, QVariantMap> plans;
@@ -116,7 +118,8 @@ QJsonObject inventoryResult(FlatpakApps& backend)
     }
     const auto first = backend.state((IndependentAppRegistry::apps().isEmpty() ? QString() : IndependentAppRegistry::apps().first().appId));
     return {{"known", first.value("known").toBool()}, {"error", first.value("error").toString()},
-        {"apps", apps}};
+        {"errorCode", first.value("errorCode").toString()},
+        {"scanErrors", QJsonArray::fromStringList(backend.scanErrors())}, {"apps", apps}};
 }
 
 int inventoryOnce(int argc, char** argv)
@@ -170,8 +173,8 @@ bool dispatch(FlatpakApps& backend, const QJsonObject& request)
     appId = request.value("appId").toString();
     requestPending = true;
     sourceSetupAttempted = false;
-    if (action == "inventory") {
-        backend.refresh();
+    if (inventoryRequest()) {
+        backend.refresh(action == "scan-updates");
         return true;
     }
     const auto app = IndependentAppRegistry::find(appId);
@@ -254,7 +257,7 @@ int main(int argc, char** argv)
     loadPersistedPlans();
     FlatpakApps backend;
     QObject::connect(&backend, &FlatpakApps::changed, &application, [&] {
-        if (requestPending && action == "inventory" && !backend.querying()) {
+        if (requestPending && inventoryRequest() && !backend.querying()) {
             send(response("result", {{"appId", ""}, {"result", inventoryResult(backend)}}));
             requestPending = false; requestId.clear(); appId.clear(); action.clear();
             return;

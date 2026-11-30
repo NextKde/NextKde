@@ -1,28 +1,38 @@
 #pragma once
+#include "AppCatalog.h"
 #include "FlatpakAppsClient.h"
 #include "TaskNotifications.h"
+#include <QFileSystemWatcher>
 #include <QFutureWatcher>
 #include <QTimer>
 
-// Session service: metadata only. Never downloads bundles or confirms plans.
+// Owns session-wide app inventory and catalog refreshes.
 class AppUpdateAgent final : public QObject {
     Q_OBJECT
 public:
     explicit AppUpdateAgent(QObject* parent = nullptr);
-    void requestCheck();
+    void startMonitoring();
 private:
     friend class AppUpdateAgentTest;
+    enum class Pass { Idle, Apps, Widgets, Inventory };
     void tick();
-    void start();
-    void next();
+    void start(Pass pass);
+    void startInventory();
+    void inventoryFinished();
+    void publishInventory(FlatpakAppsClient& client, bool development);
     void finish();
+    void notifyUpdates();
     FlatpakAppsClient m_client;
+    FlatpakAppsClient m_development{this, true};
     TaskNotifications m_notifications;
-    QFutureWatcher<QString> m_refresh;
+    QFutureWatcher<AppCatalog::RefreshResult> m_catalogRefresh;
+    QFileSystemWatcher m_requests;
     QTimer m_timer;
-    QStringList m_pending, m_errors;
-    QVariantMap m_notified, m_notificationCandidates;
-    QString m_active, m_scanContext;
-    bool m_running = false, m_waitingInventory = false, m_manual = false;
-    qint64 m_nextCheck = 0, m_lastRequest = 0;
+    QVariantMap m_status, m_notified, m_notificationCandidates;
+    QString m_inventoryError, m_developmentContext;
+    Pass m_pass = Pass::Idle;
+    bool m_waitingInventory = false;
+    bool m_waitingDevelopment = false;
+    int m_inventoryRetries = 0;
+    qint64 m_nextCheck = 0, m_nextInventory = 0, m_inventoryRequest = 0;
 };

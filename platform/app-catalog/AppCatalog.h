@@ -42,6 +42,7 @@ bool githubUrl(const QUrl& url, const QString& repository, bool redirected);
 QByteArray fetch(const QUrl& url, const QString& repository, qint64 limit,
                  QString* error, const Cancelled& cancelled = [] { return false; });
 QVariantMap readState(const QString& name);
+qint64 requestRefresh(const QString& name);
 bool writeState(const QString& name, const QVariantMap& value);
 QVariantMap receipt(const QString& appId);
 bool recordInstallation(const QString& appId, const QVariantMap& installation);
