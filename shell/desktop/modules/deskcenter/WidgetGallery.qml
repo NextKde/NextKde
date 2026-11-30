@@ -869,8 +869,7 @@ Rectangle {
                         required property string modelData
                         required property int index
                         readonly property var pkgEntry: dockWidgetsPanel.dockPackageMap[modelData] ?? null
-                        readonly property int units: pkgEntry
-                            ? Math.max(2, Math.min(4, Number(pkgEntry.dockUnits) || 4)) : 3
+                        readonly property int units: 4
                         readonly property bool active: ConfigService.infoCardOrder.indexOf(modelData) >= 0
                         readonly property int activeIndex: ConfigService.infoCardOrder.indexOf(modelData)
                         property real dragOffset: 0
@@ -879,7 +878,7 @@ Rectangle {
                             else ConfigService.addInfoCard(dockCard.modelData, ConfigService.infoCardOrder.length)
                         }
 
-                        width: Math.max(156, units * 46 + 24)
+                        width: 208
                         height: 110
                         radius: 16
                         z: dockReorderDrag.active ? 10 : 0

@@ -33,6 +33,18 @@ ApplicationWindow {
     Binding { target: Demo.AppTheme; property: "reduceTransparency"; value: Foundation.AppTheme.reduceTransparency }
     Binding { target: Demo.ControlForm; property: "materialForm"; value: !window.liquidEnabled }
 
+    // Pages load lazily, so the window cannot wait for the appearance page to
+    // publish "Reduce motion". Read the same snapshot here so the settings
+    // window itself stops animating from the first frame.
+    readonly property var appearanceBridge: typeof settingsBridge !== "undefined" ? settingsBridge : null
+    Connections {
+        target: window.appearanceBridge
+        enabled: target !== null
+        function onAppearanceSnapshotChanged(state) {
+            Foundation.AppTheme.reduceMotion = !!(state && state.reduceMotion);
+        }
+    }
+
     // 永远无边框(CSD):顶部 30px 保留带承载拖拽/双击最大化/窗口按钮。
     // 按钮有两层:右上的自绘简单按钮(常驻、永远可点),以及 kos-bridge
     // 在 KOS 装饰器选中时盖印在完全相同位置上的不透明面板(其 KWin 输入
@@ -72,6 +84,8 @@ ApplicationWindow {
         pageHistory = currentPage === 14 ? [1, 14] : [currentPage]
         historyIndex = pageHistory.length - 1
         navigationReady = true
+        if (window.appearanceBridge)
+            window.appearanceBridge.appearanceSnapshot()
     }
     onCurrentPageChanged: {
         if (!navigationReady || restoringHistory)
@@ -916,7 +930,8 @@ ApplicationWindow {
                         id: servicesPage
                         Layout.fillWidth: true
                         active: window.displayedPage === 9
-                        visible: active
+                        asynchronous: true
+                        visible: active && status === Loader.Ready
                         sourceComponent: Pages.ServicesSettingsPage {
                             openSourcesOnCompleted: window.requestedSources
                             onSourcesOpened: window.requestedSources = false

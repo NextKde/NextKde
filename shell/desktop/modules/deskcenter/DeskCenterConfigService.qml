@@ -11,6 +11,7 @@ QtObject {
     id: service
 
     signal instanceConfigChanged(string instanceId)
+    signal packageInstancesRemoved(var ids)
 
     property int revision: 0
     property var projectedPositions: ({})
@@ -239,6 +240,20 @@ QtObject {
         if (configRemoved)
             instanceConfigChanged(String(instanceId))
         return changed
+    }
+
+    function removePackageInstances(widgetIds) {
+        const names = new Set(widgetIds)
+        const removed = []
+        const all = parsedInstances()
+        for (const output of Object.keys(all)) {
+            if (!Array.isArray(all[output])) continue
+            for (const record of all[output]) {
+                if (!validInstanceRecord(record) || !names.has(record.packageId)) continue
+                if (removeInstance(output, record.id)) removed.push(record.id)
+            }
+        }
+        if (removed.length) packageInstancesRemoved(removed)
     }
 
     function _ensureInstanceConfigs() {

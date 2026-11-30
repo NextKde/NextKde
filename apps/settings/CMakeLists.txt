@@ -15,6 +15,7 @@ if(NOT TARGET kos_demo_ui)
 endif()
 
 find_package(Fontconfig REQUIRED)
+find_package(LibArchive REQUIRED)
 find_package(KF6Config REQUIRED)
 find_package(KF6KCMUtils REQUIRED)
 find_package(KF6KIO REQUIRED)
@@ -82,6 +83,8 @@ qt_add_executable(kos-settings
     src/SettingsBridge.h
     src/SettingsBridge.cpp
     src/SettingsBridgeDesktop.cpp
+    src/KWinPluginAbi.cpp
+    src/KWinPluginAbi.h
     src/SettingsBridgeAppearance.cpp
     src/SettingsBridgeWallpaper.cpp
     src/SettingsBridgeScheduling.cpp
@@ -128,6 +131,7 @@ target_link_libraries(kos-settings PRIVATE
     KF6::Service
     Qt6::Network
     Qt6::Concurrent
+    LibArchive::LibArchive
 )
 
 # Development host: released packages will embed or install this QML tree.
@@ -147,7 +151,7 @@ file(GLOB SETTINGS_RUNTIME_QML CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.
 install(FILES ${SETTINGS_RUNTIME_QML} DESTINATION share/kos/settings)
 install(DIRECTORY icons app-store DESTINATION share/kos/settings)
 install(DIRECTORY pages components DESTINATION share/kos/settings
-    FILES_MATCHING PATTERN "*.qml")
+    FILES_MATCHING PATTERN "*.qml" PATTERN "*.mjs")
 
 if(BUILD_TESTING)
     add_executable(kos-wallpaper-gradient-test tests/wallpaper/gradient.cpp)
@@ -156,7 +160,7 @@ if(BUILD_TESTING)
     set_tests_properties(kos-settings.wallpaper-gradient PROPERTIES LABELS logic TIMEOUT 20)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
     add_executable(kos-app-catalog-test tests/store/catalog.cpp)
-    target_link_libraries(kos-app-catalog-test PRIVATE kos-app-catalog Qt6::Test Qt6::Network)
+    target_link_libraries(kos-app-catalog-test PRIVATE kos-app-catalog-fixtures Qt6::Test Qt6::Network)
     add_test(NAME kos-settings.app-catalog COMMAND kos-app-catalog-test)
     set_tests_properties(kos-settings.app-catalog PROPERTIES LABELS logic TIMEOUT 120)
     find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session REQUIRED)
@@ -213,7 +217,7 @@ if(BUILD_TESTING)
     if(TARGET kos-flatpak-apps)
         add_executable(kos-flatpak-release-test tests/store/flatpak_release.cpp)
         target_include_directories(kos-flatpak-release-test PRIVATE src)
-        target_link_libraries(kos-flatpak-release-test PRIVATE Qt6::Core Qt6::Network Qt6::Test PkgConfig::FLATPAK kos-app-catalog)
+        target_link_libraries(kos-flatpak-release-test PRIVATE Qt6::Core Qt6::Network Qt6::Test PkgConfig::FLATPAK kos-app-catalog-fixtures)
         add_test(NAME kos-settings.flatpak-release COMMAND kos-flatpak-release-test)
         set_tests_properties(kos-settings.flatpak-release PROPERTIES
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. LABELS logic TIMEOUT 30)
@@ -230,7 +234,7 @@ if(BUILD_TESTING)
         src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/src/daemon)
     target_link_libraries(kos-independent-apps-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network
-        Qt6::Test Qt6::Concurrent KF6::KIOGui KF6::Service kos-flatpak-client)
+        Qt6::Test Qt6::Concurrent KF6::KIOGui KF6::Service kos-flatpak-client LibArchive::LibArchive)
     add_test(NAME kos-settings.independent-apps COMMAND kos-independent-apps-test)
     set_tests_properties(kos-settings.independent-apps PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. LABELS logic TIMEOUT 30)
@@ -244,7 +248,7 @@ if(BUILD_TESTING)
         src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/src/daemon)
     target_link_libraries(kos-widget-store-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network
-        Qt6::Test Qt6::Concurrent kos-app-catalog)
+        Qt6::Test Qt6::Concurrent kos-app-catalog LibArchive::LibArchive)
     add_test(NAME kos-settings.widget-store COMMAND kos-widget-store-test)
     set_tests_properties(kos-settings.widget-store PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. LABELS logic TIMEOUT 30)
@@ -270,6 +274,15 @@ if(BUILD_TESTING)
     target_link_libraries(kos-settings-update-status-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME kos-settings.update-status COMMAND kos-settings-update-status-test)
     set_tests_properties(kos-settings.update-status PROPERTIES LABELS logic TIMEOUT 20)
+
+    add_executable(kos-settings-kwin-abi-test
+        tests/backend/KWinPluginAbiTest.cpp
+        src/KWinPluginAbi.cpp
+        src/KWinPluginAbi.h)
+    target_include_directories(kos-settings-kwin-abi-test PRIVATE src)
+    target_link_libraries(kos-settings-kwin-abi-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME kos-settings.kwin-plugin-abi COMMAND kos-settings-kwin-abi-test)
+    set_tests_properties(kos-settings.kwin-plugin-abi PROPERTIES LABELS logic TIMEOUT 15)
 
     add_executable(kos-power-settings-test
         tests/power/backend.cpp

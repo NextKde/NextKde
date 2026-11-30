@@ -318,8 +318,12 @@ bool approvedBundleInstallation(FlatpakInstallation* installation, FlatpakInstal
     if (keys.isEmpty()) {
         const auto record = AppCatalog::receipt(appId);
         const auto entry = AppCatalog::find(appId);
-        return record.value("entry").toMap().value("testMode").toBool() == entry.value("testMode").toBool()
-            && record.value("sourceId") == entry.value("sourceId")
+        const bool sameSource = record.value("sourceId") == entry.value("sourceId")
+            && record.value("entry").toMap().value("testMode").toBool() == entry.value("testMode").toBool();
+        const bool testingOfficialUpgrade = entry.value("sourceId") == QLatin1String("local-test")
+            && record.value("sourceId") == QLatin1String("nextkde")
+            && !record.value("entry").toMap().value("testMode").toBool();
+        return (sameSource || testingOfficialUpgrade)
             && record.value("repository") == entry.value("repository")
             && record.value("commit").toString() == QString::fromUtf8(flatpak_ref_get_commit(FLATPAK_REF(installed)))
             && record.value("arch").toString() == QString::fromUtf8(flatpak_ref_get_arch(FLATPAK_REF(installed)))
@@ -747,7 +751,8 @@ QVariantMap FlatpakApps::executeDeployment(const QVariantMap& request, const std
             const auto entry = catalogEntry;
             if (!AppCatalog::recordInstallation(appId, {{"entry", entry}, {"sourceId", entry.value("sourceId")},
                 {"repository", entry.value("repository")}, {"commit", target}, {"sha256", discovery.value("sha256")},
-                {"arch", selected.value("arch")}, {"origin", QString::fromUtf8(flatpak_installed_ref_get_origin(deployed))}}))
+                {"arch", selected.value("arch")}, {"version", discovery.value("version")},
+                {"origin", QString::fromUtf8(flatpak_installed_ref_get_origin(deployed))}}))
                 result["code"] = "RECEIPT_WRITE_FAILED";
         }
         if (deployed) g_object_unref(deployed);
@@ -823,10 +828,16 @@ FlatpakApps::FlatpakApps(QObject* parent) : QObject(parent)
     connect(&m_watcher, &QFutureWatcher<Inventory>::finished, this, [this] {
         m_deadline.stop();
         const auto result = m_watcher.result();
+        m_inventoryReady = true;
         // Failed enumeration must not pretend that every app was uninstalled.
         if (result.error.isEmpty()) m_inventory = result;
-        else m_inventory.error = result.error;
+        else {
+            m_inventory.scanErrors.clear();
+            m_inventory.error = result.error;
+            m_inventory.errorCode = result.errorCode;
+        }
         m_cancellation.reset();
+        if (!result.updates.isEmpty()) m_updates = result.updates;
         for (auto it = m_updates.begin(); it != m_updates.end();) {
             const auto entries = m_inventory.apps.value(it.key()).toList();
             const auto update = it.value().toMap();
@@ -914,10 +925,6 @@ FlatpakApps::FlatpakApps(QObject* parent) : QObject(parent)
     });
     m_progressTimer.setInterval(250);
     connect(&m_progressTimer, &QTimer::timeout, this, &FlatpakApps::reportProgress);
-    m_refreshTimer.setInterval(5000);
-    connect(&m_refreshTimer, &QTimer::timeout, this, &FlatpakApps::refresh);
-    m_refreshTimer.start();
-    QTimer::singleShot(0, this, &FlatpakApps::refresh);
 }
 
 FlatpakApps::~FlatpakApps()
@@ -932,7 +939,7 @@ FlatpakApps::~FlatpakApps()
 bool FlatpakApps::beginOperation(const QString& appId, const QString& action, int timeout)
 {
     QDir().mkpath(AppCatalog::stateDirectory());
-    auto context = std::make_shared<QLockFile>(AppCatalog::stateDirectory() + "/context.lock");
+    auto context = std::make_shared<QLockFile>(AppCatalog::contextLockPath());
     if (!context->tryLock(0)) return false;
     const auto root = qEnvironmentVariable("XDG_STATE_HOME", QDir::homePath() + "/.local/state") + "/kos-settings/app-store";
     if (!QDir::isAbsolutePath(root) || !QDir().mkpath(root)) return false;
@@ -982,7 +989,7 @@ QVariantMap FlatpakApps::state(const QString& appId) const
     const bool installed = installations.size() == 1
         && update.value("installation").toMap() == installations.first().toMap();
     if (!m_inventory.error.isEmpty() || (!candidate && !installed)) update.clear();
-    const bool known = m_inventory.error.isEmpty() && !querying();
+    const bool known = m_inventoryReady && m_inventory.error.isEmpty() && !querying();
     const bool canDiscover = known && FlatpakRelease::configured(appId)
         && (installations.isEmpty()
             || (installations.size() == 1 && installations.first().toMap().value("bundleManaged").toBool()));
@@ -990,7 +997,7 @@ QVariantMap FlatpakApps::state(const QString& appId) const
             {"canDiscover", canDiscover}, {"publisherConfigured", FlatpakRelease::configured(appId)},
             {"canInstall", !querying() && canDiscover && candidate && update.value("available").toBool()},
             {"known", known},
-            {"error", m_inventory.error}, {"querying", querying()},
+            {"error", m_inventory.error}, {"errorCode", m_inventory.errorCode}, {"querying", querying()},
             {"diskSpace", m_logAppId == appId ? m_progress.value("diskSpace").toMap() : QVariantMap{}},
             {"progressState", m_logAppId == appId ? m_progress : QVariantMap{}},
             {"logPath", m_logAppId == appId ? m_logPath : QString()},
@@ -1077,6 +1084,23 @@ bool FlatpakApps::setupRuntimeSource(const QString& appId)
     return true;
 }
 
+namespace {
+QVariantMap compareUpdate(QVariantMap result, const QVariantMap& selected)
+{
+    if (result.contains("code")) return result;
+    if (!selected.isEmpty()) {
+        bool valid = false;
+        const int order = FlatpakRelease::compareVersions(result.value("version").toString(), selected.value("version").toString(), &valid);
+        if (result.value("testPackage").toBool() && valid && order <= 0)
+            return QVariantMap{{"code", "TEST_PACKAGE_NOT_NEWER"}, {"message", "Import a newer test package to try an upgrade."}};
+        if (!valid || order < 0 || (order == 0 && result.value("commit") != selected.value("commit")))
+            return QVariantMap{{"code", "VERSION_CONFLICT"}, {"message", "The signed release would downgrade or replace an existing version; automatic deployment was refused."}};
+    }
+    result["available"] = selected.isEmpty() || result.value("commit") != selected.value("commit");
+    return result;
+}
+}
+
 bool FlatpakApps::checkUpdates(const QString& appId)
 {
     if (!IndependentAppRegistry::find(appId) || busy() || querying() || !m_inventory.error.isEmpty()
@@ -1085,7 +1109,7 @@ bool FlatpakApps::checkUpdates(const QString& appId)
     if (installations.size() > 1) return false;
     const auto selected = installations.isEmpty() ? QVariantMap{} : installations.first().toMap();
     if (!selected.isEmpty() && !selected.value("bundleManaged").toBool()) return false;
-    if (!beginOperation(appId, "check-update", 90000)) return false;
+    if (!beginOperation(appId, "check-update", AppCatalog::testMode() ? 35 * 60 * 1000 : 90000)) return false;
     m_checkedInstallation = selected;
     m_updates.remove(appId);
     const auto cancellation = m_transactionCancellation;
@@ -1095,15 +1119,7 @@ bool FlatpakApps::checkUpdates(const QString& appId)
             [cancellation](const QString& status, int progress) {
                 std::lock_guard lock(cancellation->mutex); cancellation->status = status; cancellation->progress = progress;
             });
-        if (result.contains("code")) return result;
-        if (!selected.isEmpty()) {
-            bool valid = false;
-            const int order = FlatpakRelease::compareVersions(result.value("version").toString(), selected.value("version").toString(), &valid);
-            if (!valid || order < 0 || (order == 0 && result.value("commit") != selected.value("commit")))
-                return QVariantMap{{"code", "VERSION_CONFLICT"}, {"message", "The signed release would downgrade or replace an existing version; automatic deployment was refused."}};
-        }
-        result["available"] = selected.isEmpty() || result.value("commit") != selected.value("commit");
-        return result;
+        return compareUpdate(std::move(result), selected);
     }));
     emit changed();
     return true;
@@ -1126,12 +1142,14 @@ QVariantMap FlatpakApps::makePlan(const QString& appId, bool installing, QVarian
         || (!installing && !selected.value("bundleManaged").toBool())) return {};
     const auto snapshotJson = QJsonDocument::fromVariant(installations).toJson(QJsonDocument::Compact);
     const auto snapshot = QString::fromLatin1(QCryptographicHash::hash(snapshotJson, QCryptographicHash::Sha256).toHex());
+    const bool testPackage = discovery.value("testPackage").toBool();
+    const auto downloadBytes = testPackage ? QVariant::fromValue<qlonglong>(0) : discovery.value("size");
     QVariantList operations;
     operations.append(QVariantMap{{"role", "application"}, {"ref", discovery.value("ref")},
         {"commit", discovery.value("commit")}, {"action", installing ? "install" : "update"},
-        {"remote", ""}, {"sourceUrl", "signed-github-release"},
-        {"downloadBytes", discovery.value("size")}, {"installedBytes", discovery.value("installedSize")},
-        {"sizeKnown", true}, {"sizeSource", "signed-release-bundle"}});
+        {"remote", ""}, {"sourceUrl", testPackage ? "local-test-package" : "signed-github-release"},
+        {"downloadBytes", downloadBytes}, {"installedBytes", discovery.value("installedSize")},
+        {"sizeKnown", true}, {"sizeSource", testPackage ? "verified-test-bundle" : "signed-release-bundle"}});
     const auto runtimeRef = discovery.value("runtime").toMap().value("ref").toString();
     auto* user = flatpak_installation_new_user(nullptr, nullptr);
     if (!user) return {};
@@ -1159,8 +1177,9 @@ QVariantMap FlatpakApps::makePlan(const QString& appId, bool installing, QVarian
         {"releaseSource", discovery.value("url")}, {"sourceTrust", FlatpakRelease::fingerprints(appId)},
         {"inventorySnapshot", snapshot}, {"selected", selected}, {"runtime", runtime},
         {"requiredExtensions", extensions}, {"operationSet", canonical}, {"operationSetDigest", operationDigest},
-        {"downloadBytes", discovery.value("size")}, {"installedBytes", installedSize},
-        {"installedSizeKnown", installedSize.isValid()}, {"sizeSource", "signed-release-and-flatpak-remote-ref"},
+        {"downloadBytes", downloadBytes}, {"installedBytes", installedSize},
+        {"installedSizeKnown", installedSize.isValid()},
+        {"sizeSource", testPackage ? "verified-test-bundle" : "signed-release-and-flatpak-remote-ref"},
         {"expiresAt", QDateTime::currentDateTimeUtc().addSecs(15 * 60).toString(Qt::ISODateWithMs)},
         {"discovery", discovery}};
 }
@@ -1257,24 +1276,28 @@ void FlatpakApps::cancel()
     }
 }
 
-void FlatpakApps::refresh()
+void FlatpakApps::refresh(bool scanUpdates)
 {
-    if (m_watcher.isRunning() || (busy() && !m_verifying)) return;
+    if (querying() || (busy() && !m_verifying)) return;
     m_cancellation = std::make_shared<Cancellation>();
     m_cancellation->context = m_contextLock;
     const auto cancellation = m_cancellation;
-    m_deadline.start();
+    m_deadline.start(scanUpdates ? 85000 : 10000);
     const bool ownsContext = bool(m_contextLock);
-    m_watcher.setFuture(QtConcurrent::run([cancellation, ownsContext] {
+    m_watcher.setFuture(QtConcurrent::run([cancellation, ownsContext, scanUpdates] {
         Inventory result;
         QDir().mkpath(AppCatalog::stateDirectory());
-        QLockFile context(AppCatalog::stateDirectory() + "/context.lock");
+        QLockFile context(AppCatalog::contextLockPath());
         // Calendar and Weather inspections launch separate inventory workers.
         // Give another short inventory time to release the shared context lock
         // instead of making simultaneous read-only polls fail each other.
         // This wait stays on the worker thread and below the query deadline;
         // long-running source changes still leave installation state unknown.
-        if (!ownsContext && !context.tryLock(1000)) { result.error = "Application source configuration is busy"; return result; }
+        if (!ownsContext && !context.tryLock(1000)) {
+            result.error = "Application source configuration is busy";
+            result.errorCode = "CATALOG_BUSY";
+            return result;
+        }
         QStringList ids;
         for (const auto& app : IndependentAppRegistry::apps()) {
             ids.append(app.appId);
@@ -1341,6 +1364,10 @@ void FlatpakApps::refresh()
                 source["error"] = remoteMessage;
                 // Missing policy or key inspection failure remains unapproved.
                 if (!source.contains("approved")) source["approved"] = false;
+                const bool bundleManaged = isUser && approvedBundleInstallation(installation, installed, cancellation->value);
+                auto version = QString::fromUtf8(flatpak_installed_ref_get_appdata_version(installed));
+                if (bundleManaged && version.isEmpty() && AppCatalog::testMode())
+                    version = AppCatalog::receipt(id).value("version").toString();
                 entries.append(QVariantMap{{"scope", isUser ? "user" : "system"},
                     {"installationId", installationId}, {"installation", installationPath},
                     {"installationPath", installationPath}, {"id", id},
@@ -1349,9 +1376,9 @@ void FlatpakApps::refresh()
                     {"branch", QString::fromUtf8(flatpak_ref_get_branch(ref))},
                     {"arch", QString::fromUtf8(flatpak_ref_get_arch(ref))},
                     {"commit", QString::fromUtf8(flatpak_ref_get_commit(ref))},
-                    {"version", QString::fromUtf8(flatpak_installed_ref_get_appdata_version(installed))},
+                    {"version", version},
                     {"origin", origin}, {"source", source},
-                    {"bundleManaged", isUser && approvedBundleInstallation(installation, installed, cancellation->value)}});
+                    {"bundleManaged", bundleManaged}});
                 if (isUser && AppCatalog::receipt(id).isEmpty()) {
                     const auto entry = AppCatalog::find(id);
                     // Remember only the listing identity for pre-existing installs.
@@ -1368,6 +1395,32 @@ void FlatpakApps::refresh()
             g_ptr_array_unref(refs);
         }
         g_ptr_array_unref(installations);
+        if (!scanUpdates || AppCatalog::testMode() || !result.error.isEmpty()) return result;
+
+        // Compare the verified catalog with one installation snapshot. The
+        // comparison is read-only and must not take a deployment/context lock.
+        if (!ownsContext) context.unlock();
+        const auto cancelled = [cancellation] { return bool(g_cancellable_is_cancelled(cancellation->value)); };
+        const auto arch = QString::fromUtf8(flatpak_get_default_arch());
+        for (const auto& entry : AppCatalog::apps()) {
+            if (cancelled()) { result.error = "Application update check timed out"; break; }
+            const auto app = entry.toMap();
+            if (!app.value("active").toBool() || app.value("format") != "flatpak"
+                || app.value("release").toMap().isEmpty()) continue;
+            const auto id = app.value("appId").toString();
+            const auto installed = result.apps.value(id).toList();
+            if (installed.size() != 1 || !installed.first().toMap().value("bundleManaged").toBool()) continue;
+            const auto selected = installed.first().toMap();
+            const auto update = compareUpdate(FlatpakRelease::discover(id, arch, cancelled, {}), selected);
+            if (update.contains("code")) {
+                result.scanErrors.append(id + ": " + update.value("code").toString()
+                    + " " + update.value("message").toString());
+                continue;
+            }
+            result.updates.insert(id, QVariantMap{{"version", update.value("version")},
+                {"commit", update.value("commit")}, {"available", update.value("available")},
+                {"catalogEntryDigest", update.value("catalogEntryDigest")}, {"installation", selected}});
+        }
         return result;
     }));
 }

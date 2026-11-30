@@ -3,12 +3,9 @@
 #include "IndependentApps.h"
 #include <QDir>
 #include <QFile>
+#include <QLockFile>
 #include <QTemporaryDir>
 #include <QtTest>
-#include <QNetworkProxy>
-#include <QTcpServer>
-#include <QTcpSocket>
-#include <QTimer>
 #include <QScopeGuard>
 
 class IndependentAppsTest : public QObject {
@@ -21,49 +18,89 @@ class IndependentAppsTest : public QObject {
         return {};
     }
 private slots:
-    void pageRefreshDoesNotBlockOrDiscardCachedApps()
+    void normalModeUsesOnlyTheOfficialSource()
     {
         QTemporaryDir config;
+        QVERIFY(config.isValid());
         const auto oldConfig = qgetenv("XDG_CONFIG_HOME");
-        const auto oldProxy = QNetworkProxy::applicationProxy();
         const auto restore = qScopeGuard([&] {
             if (oldConfig.isNull()) qunsetenv("XDG_CONFIG_HOME"); else qputenv("XDG_CONFIG_HOME", oldConfig);
-            QNetworkProxy::setApplicationProxy(oldProxy);
         });
         qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
-        QTcpServer proxy;
-        QVERIFY(proxy.listen(QHostAddress::LocalHost));
-        QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", proxy.serverPort()));
-        int requests = 0, heartbeats = 0;
-        connect(&proxy, &QTcpServer::newConnection, this, [&] {
-            auto socket = proxy.nextPendingConnection();
-            ++requests;
-            QTimer::singleShot(300, socket, [socket] {
-                socket->write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                socket->disconnectFromHost();
-            });
-        });
-        QTimer heartbeat;
-        heartbeat.setInterval(10);
-        connect(&heartbeat, &QTimer::timeout, this, [&] { ++heartbeats; });
-        heartbeat.start();
+        QVERIFY(QDir().mkpath(config.filePath("kos-settings")));
+        QFile legacy(config.filePath("kos-settings/app-sources.json"));
+        QVERIFY(legacy.open(QIODevice::WriteOnly));
+        const QByteArray previous = R"({"sources":[{"id":"custom","repository":"Example/catalog"}]})";
+        QCOMPARE(legacy.write(previous), previous.size());
+        legacy.close();
+
+        QVERIFY(!AppCatalog::testMode());
+        const auto calendar = AppCatalog::find("org.nextks.calendar");
+        QCOMPARE(calendar.value("sourceId").toString(), QString("nextkde"));
+
+        QVERIFY(legacy.open(QIODevice::ReadOnly));
+        QCOMPARE(legacy.readAll(), previous);
+        QVERIFY(!QFile::exists(config.filePath("kos-settings/app-sources-test.json")));
+    }
+    void manualCheckSignalsAgentAndJoinsExistingPass()
+    {
+        QVERIFY(QDir().mkpath(AppCatalog::stateDirectory()));
+        QLockFile agent(AppCatalog::stateDirectory() + "/update-agent.lock");
+        QVERIFY(agent.tryLock(0));
         AppStore store;
         const auto count = store.apps().size();
-        QVERIFY(count > 0);
-        QElapsedTimer elapsed; elapsed.start();
-        store.ensureCatalogFresh();
-        store.ensureCatalogFresh();
-        QVERIFY(elapsed.elapsed() < 100);
-        QTRY_VERIFY_WITH_TIMEOUT(requests > 0, 3000);
-        QTRY_VERIFY_WITH_TIMEOUT(!store.catalogBusy(), 5000);
-        QVERIFY(heartbeats >= 5);
+        store.refreshApps();
+        QVERIFY(!store.catalogBusy());
+        QVERIFY(AppCatalog::readState("check-request").isEmpty());
+        store.checkAllUpdates();
+        const auto request = AppCatalog::readState("check-request");
+        QVERIFY(request.value("timestamp").toLongLong() > 0);
+        store.checkAllUpdates();
+        QCOMPARE(AppCatalog::readState("check-request"), request);
+        QVERIFY(store.catalogBusy());
+        QVERIFY(AppCatalog::writeState("update-status", {{"running", true}, {"fetching", true},
+            {"startedAt", "2026-11-30T07:00:00.000Z"}}));
+        QTRY_VERIFY(store.catalogFetching());
+        AppStore anotherView;
+        anotherView.checkAllUpdates();
+        QVERIFY(anotherView.catalogBusy());
+        QCOMPARE(AppCatalog::readState("check-request"), request);
+        QVERIFY(AppCatalog::writeState("update-status", {{"running", false},
+            {"completedCheck", request.value("timestamp")}, {"finishedAt", "2026-11-30T07:00:01.000Z"}}));
+        QTRY_VERIFY(!store.catalogBusy());
+        QTRY_VERIFY(!anotherView.catalogBusy());
         QCOMPARE(store.apps().size(), count);
-        // The worker can finish before its queued completion updates the UI.
-        QTRY_VERIFY_WITH_TIMEOUT(!store.catalogError().isEmpty(), 5000);
-        const auto firstRequests = requests;
-        store.ensureCatalogFresh();
-        QTRY_VERIFY_WITH_TIMEOUT(!store.catalogBusy(), 3000);
-        QCOMPARE(requests, firstRequests); // The page timer cannot cause a retry storm.
+    }
+    void pluginCheckSignalsOnlyPluginRefresh()
+    {
+        QVERIFY(QDir().mkpath(AppCatalog::stateDirectory()));
+        QLockFile agent(AppCatalog::stateDirectory() + "/update-agent.lock");
+        QVERIFY(agent.tryLock(0));
+        AppStore store;
+        store.checkWidgetUpdates();
+        QVERIFY(store.checkingWidgetUpdates());
+        QVERIFY(AppCatalog::readState("check-request").isEmpty());
+        QVERIFY(AppCatalog::readState("inventory-request").isEmpty());
+        const auto request = AppCatalog::readState("widget-check-request");
+        QVERIFY(request.value("timestamp").toLongLong() > 0);
+        QVERIFY(AppCatalog::writeState("update-status", {{"completedWidgetCheck", request.value("timestamp")}}));
+        QTRY_VERIFY(!store.checkingWidgetUpdates());
+    }
+    void backgroundCompletionUpdatesTheViewWithoutRequestingInventory()
+    {
+        const auto oldPath = qgetenv("PATH");
+        const auto restore = qScopeGuard([&] { qputenv("PATH", oldPath); });
+        qputenv("PATH", "/nonexistent-kos-flatpak-fixture");
+        AppStore store;
+        QSignalSpy changed(&store, &AppStore::changed);
+        QVERIFY(AppCatalog::writeState("update-status", {{"running", true}}));
+        QTest::qWait(40);
+        QVERIFY(!store.catalogBusy());
+        changed.clear();
+        QVERIFY(AppCatalog::writeState("update-status", {{"running", false}, {"finishedAt", "2026-11-30T07:00:00.000Z"}}));
+        QTRY_VERIFY(!changed.isEmpty());
+        QVERIFY(!store.catalogBusy());
+        QVERIFY(!store.flatpakMissing());
     }
     void closePolicyUsesFlatpakWorkerState()
     {
@@ -83,7 +120,11 @@ private slots:
         QVERIFY(!store.busy());
         QVERIFY(!store.hasActiveMutation());
     }
-    void init() { QVERIFY(temporary.isValid()); oldState = qgetenv("XDG_STATE_HOME"); qputenv("XDG_STATE_HOME", (temporary.path()+"/state").toUtf8()); }
+    void init() {
+        QVERIFY(temporary.isValid());
+        oldState = qgetenv("XDG_STATE_HOME");
+        qputenv("XDG_STATE_HOME", temporary.filePath(QString::fromLatin1(QTest::currentTestFunction())).toUtf8());
+    }
     void cleanup() { if (oldState.isNull()) qunsetenv("XDG_STATE_HOME"); else qputenv("XDG_STATE_HOME", oldState); }
     void registryAndLegacyFacade()
     {
@@ -117,10 +158,11 @@ private slots:
         QVERIFY(state(store, "calculator").value("statusKnown").toBool());
         const auto oldPath = qgetenv("PATH");
         qputenv("PATH", "/nonexistent-kos-flatpak-fixture");
-        store.refresh();
+        client.refresh();
         QTRY_VERIFY_WITH_TIMEOUT(!client.querying(), 4000);
         qputenv("PATH", oldPath);
         QCOMPARE(client.state(appId).value("errorCode").toString(), "FLATPAK_NOT_INSTALLED");
+        QVERIFY(store.flatpakMissing());
         QVERIFY(!state(store, "calculator").value("statusKnown").toBool());
         QVERIFY(!state(store, "calculator").value("managed").toBool());
         QVERIFY(client.plan(appId).isEmpty());
@@ -128,6 +170,19 @@ private slots:
         client.m_states[appId] = QVariantMap{{"known", true}, {"installations", installed}};
         QVERIFY(state(store, "calculator").value("statusKnown").toBool());
         QCOMPARE(state(store, "calculator").value("code").toString(), "");
+    }
+    void cachedInventoryAppearsWithoutAWorker()
+    {
+        AppStore store;
+        QVERIFY(!store.music().value("statusKnown").toBool());
+        const QVariantMap installation{{"scope", "user"}, {"version", "0.1.0"}, {"bundleManaged", true}};
+        const QVariantMap app{{"known", true}, {"canDiscover", true}, {"installations", QVariantList{installation}}};
+        QVERIFY(AppCatalog::writeState("app-inventory", {{"context", "normal"}, {"revision", "one"},
+            {"apps", QVariantMap{{"org.nextkde.KMusic", app}}}}));
+        QVERIFY(AppCatalog::writeState("update-status", {{"inventoryRevision", "one"}}));
+        QTRY_VERIFY(store.music().value("installed").toBool());
+        QCOMPARE(store.music().value("version").toString(), "0.1.0");
+        QVERIFY(!store.catalogBusy());
     }
     void installationFailureSurvivesInventoryRefresh()
     {

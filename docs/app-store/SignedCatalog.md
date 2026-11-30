@@ -16,7 +16,7 @@ Read the [submission guide](https://github.com/NextKde/appCatalog#submit-an-appl
 | --- | --- |
 | `platform/app-catalog` | Sources, signature verification, atomic cache, sequence/expiry checks and installation receipts; no installer commands |
 | `IndependentAppRegistry` / `IndependentApps` | Adapt supported entries into Settings inventory and lifecycle actions |
-| `FlatpakRelease` | Read the approved embedded release manifest without network discovery; use GitHub discovery only in test mode |
+| `FlatpakRelease` | Read the approved embedded manifest or inspect the bundle named in a local test configuration |
 | `FlatpakApps` | Verify SHA-256, metadata, commit, architecture, runtime plan and installation ownership; perform the transaction |
 | `kos-app-update-agent` | Check metadata in the user session, persist results and notify about updates |
 | `ServicesSettingsPage` | Catalog sources, update controls, translated names/descriptions and installed-app actions |
@@ -31,15 +31,7 @@ Catalog signatures are mandatory and checked against a pinned full OpenPGP prima
 
 Deployment binds to the catalog entry digest and actual installation snapshot, rechecked at confirmation/deployment. Receipts record repository, source, architecture, commit, origin, package hash and entry. An unsigned existing installation must match a client receipt to be eligible for managed updates; unknown installations are not adopted. Mutations use a cross-process lock. Runtime sources remain governed by a separate pinned policy; app catalogs do not authorize arbitrary runtime repositories.
 
-## Third-party sources
-
-In **Manage application sources**, enter a unique source ID, GitHub `owner/repository`, binary exported `.gpg` key file and full fingerprint, then explicitly trust the source. Its signed `sourceId` must match. The stable Release must contain `catalog.json` and `catalog.json.sig`. Confirm the fingerprint through an independently trusted channel.
-
-Duplicate app IDs across sources are conflicts, not replacements. Removing a source preserves installed-app receipts and rollback history. Re-adding the same trust identity can reuse that history. Automatic root-key rotation is not implemented; a replacement third-party key needs a new source ID and explicit trust.
-
-A successful uninstall removes the installation receipt after confirming that no user installation remains. Failed or uncertain removals retain it. Catalog rollback history is retained, so uninstalling cannot reset a source's sequence checks.
-
-Configuration: `XDG_CONFIG_HOME/kos-settings/app-sources.json`. Snapshots, receipts and update state: `XDG_STATE_HOME/kos-settings/app-catalog` (defaults to `~/.local/state/kos-settings/app-catalog`).
+An app withdrawal preserves the installation receipt and catalog rollback history. A successful uninstall removes the receipt after confirming that no user installation remains. Failed or uncertain removals retain it. Snapshots, receipts and update state are stored in `XDG_STATE_HOME/kos-settings/app-catalog` (defaults to `~/.local/state/kos-settings/app-catalog`).
 
 ## Update checks and languages
 
@@ -57,13 +49,15 @@ Build and test only in a development VM or CI. Cover wrong/missing signatures, r
 
 ## Developer testing
 
-[Developer test mode](DeveloperTesting.md) provides separate source/cache configuration and explicit published GitHub Release selection, including prereleases. App IDs, installations and data remain shared; exit never restores or uninstalls applications. Normal mode uses only directory-approved Releases.
+[Local development mode](DeveloperTesting.md) can be used to try a specific Flatpak bundle before submission. Exiting the test keeps installations and data. Normal mode uses directory-approved Releases.
 
 ## Approved versions and repository artwork
 
 Schema 2 adds `release` (`version`, `tag`, original manifest and optional developer signature encoded in Base64) and optional `icon` (`url`, `sha256`, `size`). `release: null` explicitly means no approved compatible package. Per-architecture package names, hashes, sizes, commits, metadata and dependencies come from the embedded manifest. An expired/unverified directory cannot authorize installation, and confirmation rechecks the exact embedded bytes against the current entry.
 
-Opening Applications and services displays cached entries immediately and schedules a worker-thread refresh. Missing/expired catalogs, pre-upgrade schema-1 caches and catalogs not successfully checked for 30 minutes are refreshed; fresh catalogs only fetch missing or invalid icons. While the page is visible, it checks again every minute, with a persistent per-source one-minute retry limit. Network errors preserve the verified cache and placeholders. This page refresh is independent of the six-hour application-update schedule and does not run in developer test mode.
+Opening the application list displays the cached catalog and reads the local Flatpak inventory once. Settings updates the installation state when an installation or removal completes. Check all updates and the scheduled background check refresh the catalog and compare installed versions. Settings observes completed background results while the window is open. Network errors preserve the verified cache and placeholders.
+
+Check for updates on the Plugins tab refreshes the official plugin catalog and compares it with local plugin metadata and installation records. Scheduled checks also refresh the plugin catalog.
 
 Artwork is submitted as `icons/<appId>.png` in the catalog repository, with licenses/attribution. Publishing pins a full Git commit in its raw GitHub URL. Only this source repository's PNGs are fetched, with 512 KiB/1024-pixel limits, SHA-256 checks, no redirects and a bounded refresh budget. Verified images are cached under `app-catalog/icons/`. On a directory update, each application retains its last verified local image until its replacement is downloaded and validated; failed or slow downloads do not clear existing artwork. This display history persists across restarts, is scoped to the source configuration and application ID, and never participates in download URLs, approved versions or installation authorization. A placeholder is used only when neither current nor retained artwork is valid. Normal Settings cards use catalog artwork for official and third-party apps alike.
 

@@ -74,7 +74,7 @@ sudo dnf install \
   git python3 cmake ninja-build gcc-c++ golang curl patchelf pkgconf-pkg-config gettext \
   quickshell extra-cmake-modules \
   wayland-devel wayland-protocols-devel libxkbcommon-devel \
-  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools-devel qt6-qttranslations qt6-qtquick3d-devel \
+  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools qt6-qttools-devel qt6-qttranslations qt6-qtquick3d-devel \
   qt6-qtsvg-devel qt6-qtwayland-devel qt6-qtimageformats qt6-qt5compat-devel \
   qt6-qtbase-private-devel \
   kf6-kwindowsystem-devel kf6-kiconthemes-devel kf6-kglobalaccel-devel \
@@ -86,7 +86,8 @@ sudo dnf install \
 ```
 
 Qt base/QPA private headers ship in `qt6-qtbase-private-devel`; QuickPrivate ships in
-`qt6-qtdeclarative-devel`. Fedora uses a
+`qt6-qtdeclarative-devel`. `qt6-qttools` provides `qdbus-qt6`, which `kosctl` and Stage Manager
+resolve automatically on Fedora (where `qdbus6` is not shipped). Fedora uses a
 single `libxcb-devel`, unlike Debian's split extension packages. Clipboard history also needs
 `wl-clipboard` and `cliphist` (`sudo dnf install wl-clipboard cliphist`); `doctor` warns when they
 are missing.
@@ -95,6 +96,51 @@ Fedora package availability does not guarantee Quickshell 0.3.x. Check the versi
 by `kosctl doctor`; if the repository package is older, use a compatible 0.3.x build from
 an appropriate source as described above. This dependency helper does not upgrade a
 source-installed Quickshell or certify desktop runtime compatibility.
+
+### Fedora 45 (community-contributed)
+
+Fedora 45 ships Quickshell 0.2.1, which is older than the required 0.3.x. The Shell then fails
+to load its configuration (`Non-existent attached object` in `StatusTooltip.qml`) and
+`kos-shell.service` restarts continuously, so the screen alternates between a loading screen
+and the desktop. Install a 0.3.x build from the
+[`errornointernet/quickshell`](https://copr.fedorainfracloud.org/coprs/errornointernet/quickshell/)
+COPR before installing KOS:
+
+```sh
+sudo dnf copr enable -y errornointernet/quickshell
+sudo dnf upgrade -y quickshell        # 0.2.1 -> 0.3.2
+qs --version                          # must report 0.3.x
+```
+
+`dnf install quickshell` reports the package as already installed and leaves 0.2.1 in place;
+`dnf upgrade` selects the COPR build. `quickshell-git` is the alternative when a development
+build is required (`sudo dnf install -y --allowerasing quickshell-git`).
+
+The Fedora 44 package list above applies, but Fedora 45 also needs `fontconfig-devel` and
+`fcitx5-devel`; `kosctl doctor` reports them as missing on a fresh KDE edition:
+
+```sh
+sudo dnf install fontconfig-devel fcitx5-devel
+```
+
+Then install the desktop:
+
+```sh
+git clone --depth 1 https://github.com/NextKde/NextKde.git
+cd NextKde
+./tools/kosctl update
+./tools/kosctl doctor
+./tools/kosctl install
+./tools/kosctl start
+```
+
+Log out and back in so KWin loads the new effects and decoration. If the Shell had been
+crash-looping, `systemctl --user reset-failed kos-shell` clears the failed unit state before
+`start`.
+
+The installation and first start above were exercised on Fedora 45 (KDE Plasma Desktop) with
+Plasma 6.8.3, KWin 6.8.3, Qt 6.11.2 and Quickshell 0.3.2 from the COPR. This community recipe
+is not official Fedora runtime acceptance.
 
 ### openSUSE Tumbleweed (community-contributed)
 
@@ -111,7 +157,7 @@ sudo zypper install \
   quickshell \
   git python313 cmake ninja gcc-c++ go curl patchelf \
   pkgconf-pkg-config gettext-tools \
-  flatpak-devel libostree-devel fcitx5-devel \
+  flatpak-devel libostree-devel fcitx5-devel libarchive-devel \
   qt6-base-common-devel qt6-declarative-devel qt6-declarative-imports \
   qt6-tools-devel qt6-linguist-devel qt6-translations \
   qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats opencv-devel \
@@ -282,3 +328,20 @@ the source checkout may already be updated; check the log and retry before loggi
 Core uninstall stops/removes managed files/units and restores Plasma's previous ShellPackage.
 Personal state is retained; logout/login or reboot to restore the session. Optional standalone apps
 are separate. NixOS uses [declarative flake installation](nixos-quickstart.md), not source updates in store.
+
+### Rebuilding KWin plugins after a system KWin upgrade
+
+KWin effect plugins embed the exact KWin ABI version (`EffectPluginFactory<version>`). After a
+distribution upgrade changes KWin (for example `6.7.5` → `6.8.3`), KWin refuses previously built
+`glass`, `kos_bridge`, `kos_context_menu_input`, `kos_dock_window_animation`, and `stageanim13`
+plugins, leaving rounded corners and liquid glass disabled until rebuilt.
+
+`./tools/kosctl doctor`, `./tools/kosctl start`, and **Settings → Integration Status** report the
+mismatch between installed plugin ABI and the system KWin version. To recover, make sure KWin
+development packages match the upgraded KWin, then rebuild and reinstall:
+
+```sh
+./tools/kosctl install
+```
+
+Log out and log back in (or reboot) so KWin loads the rebuilt plugins.
