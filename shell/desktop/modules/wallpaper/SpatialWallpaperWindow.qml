@@ -59,31 +59,89 @@ PanelWindow {
     property real pointerX: 0
     property real pointerY: 0
 
-    ThemeWallpaperLayer {
+    // Edit-mode canvas. DeskCenterWindow zooms the desktop (widgets, file
+    // icons) into the free area beside the floating left-side widget gallery
+    // and publishes that animated transform through DesktopEditCanvasService.
+    // This surface must apply the exact same transform, otherwise the
+    // wallpaper keeps filling the screen and the zoomed desktop floats over a
+    // full-bleed image instead of reading as one scaled canvas.
+    readonly property bool editCanvasActive:
+        DesktopEditCanvasService.screenName === (root.screen?.name ?? "")
+        && (DesktopEditCanvasService.scale !== 1
+            || DesktopEditCanvasService.x !== 0 || DesktopEditCanvasService.y !== 0)
+    readonly property real editCanvasScale:
+        root.editCanvasActive ? DesktopEditCanvasService.scale : 1
+    readonly property real editCanvasX:
+        root.editCanvasActive ? DesktopEditCanvasService.x : 0
+    readonly property real editCanvasY:
+        root.editCanvasActive ? DesktopEditCanvasService.y : 0
+
+    // KDE's edit mode keeps the wallpaper bright inside the zoomed canvas and
+    // darkens the rest of the screen. A flat dim surface is cheaper than
+    // capturing a second wallpaper and reads the same behind the canvas edge.
+    Rectangle {
+        id: editCanvasBackdrop
         anchors.fill: parent
-        targetScreen: root.screen
+        visible: opacity > 0
+        opacity: root.editCanvasActive ? 1 : 0
+        gradient: Gradient {
+            GradientStop {
+                position: 0.0
+                color: AppearanceTokens.isDarkTheme
+                    ? Qt.lighter(AppearanceTokens.colors.background, 1.35)
+                    : Qt.darker(AppearanceTokens.colors.background, 1.06)
+            }
+            GradientStop {
+                position: 1.0
+                color: AppearanceTokens.isDarkTheme
+                    ? Qt.darker(AppearanceTokens.colors.background, 0.8)
+                    : Qt.darker(AppearanceTokens.colors.background, 1.14)
+            }
+        }
+        Behavior on opacity {
+            enabled: !AppTheme.reduceMotion
+            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic }
+        }
     }
 
-    WallpaperImageLayer {
-        id: ordinaryWallpaper
-        anchors.fill: parent
-        targetScreen: root.screen
-        previewTarget: WallpaperPreviewService.active
-        source: ThemeWallpaperService.active ? ""
-            : WallpaperPreviewService.active ? WallpaperPreviewService.image
-            : WallpaperService.takeoverEnabled ? WallpaperService.wallpaperUrl : ""
-        fitMode: WallpaperService.fitMode
-        transition: WallpaperService.transition
-        visible: !ThemeWallpaperService.active && (WallpaperPreviewService.active || WallpaperService.takeoverEnabled) && ordinaryWallpaper.ready
-            && wallpaperLayer.opacity < 1
-    }
+    // Everything painted here is the desktop itself, so it zooms as one item.
+    // Its size stays the window size; only the transform changes, which keeps
+    // the layers' own layout/pointer math identical at rest.
+    Item {
+        id: wallpaperCanvas
+        width: root.width
+        height: root.height
+        transformOrigin: Item.TopLeft
+        scale: root.editCanvasScale
+        x: root.editCanvasX
+        y: root.editCanvasY
 
-    DepthWallpaperLayer {
-        id: wallpaperLayer
-        anchors.fill: parent
-        targetScreen: root.screen
-        pointerX: root.pointerX
-        pointerY: root.pointerY
+        ThemeWallpaperLayer {
+            anchors.fill: parent
+            targetScreen: root.screen
+        }
+
+        WallpaperImageLayer {
+            id: ordinaryWallpaper
+            anchors.fill: parent
+            targetScreen: root.screen
+            previewTarget: WallpaperPreviewService.active
+            source: ThemeWallpaperService.active ? ""
+                : WallpaperPreviewService.active ? WallpaperPreviewService.image
+                : WallpaperService.takeoverEnabled ? WallpaperService.wallpaperUrl : ""
+            fitMode: WallpaperService.fitMode
+            transition: WallpaperService.transition
+            visible: !ThemeWallpaperService.active && (WallpaperPreviewService.active || WallpaperService.takeoverEnabled) && ordinaryWallpaper.ready
+                && wallpaperLayer.opacity < 1
+        }
+
+        DepthWallpaperLayer {
+            id: wallpaperLayer
+            anchors.fill: parent
+            targetScreen: root.screen
+            pointerX: root.pointerX
+            pointerY: root.pointerY
+        }
     }
 
     IpcHandler {

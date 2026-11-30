@@ -88,8 +88,12 @@ PanelWindow {
                 const card = widgetRepeater.itemAt(i)
                 if (!card || !card.visible) continue
                 const point = card.mapToItem(desktopCoordinates, 0, 0)
+                // The top-left mapping already carries the edit-mode zoom;
+                // the spans need it applied explicitly.
+                const zoom = desktopContent.scale
                 rectangles.push({x: Math.round(point.x), y: Math.round(point.y),
-                    width: Math.round(card.width * card.scale), height: Math.round(card.height * card.scale)})
+                    width: Math.round(card.width * card.scale * zoom),
+                    height: Math.round(card.height * card.scale * zoom)})
             }
             if (JSON.stringify(root.spatialWidgetRects) !== JSON.stringify(rectangles))
                 root.spatialWidgetRects = rectangles
@@ -158,21 +162,35 @@ PanelWindow {
     // monitor's DeskCenterWindow would fight over the one shared singleton.
     readonly property bool isGalleryHost:
         root.screen?.name === ScreenLifecycle.activeScreen?.name
-    // Bottom-center-floating geometry positioned above the Dock so the Dock
-    // stays visible underneath, published for WidgetGalleryWindow to consume
-    // instead of being read directly off a child item.
+    // KDE widget-explorer layout: a floating sidebar between the top bar and
+    // the Dock, with a margin and rounded corners on every side. The desktop
+    // is what gives way -- edit mode scales the whole desktop content into
+    // the free area beside it (see desktopContent below), so the panel never
+    // covers a card or a desktop icon. (A side dock keeps its reserved strip,
+    // so only then does the panel start at leftInset.) Published for
+    // WidgetGalleryWindow to consume instead of being read directly off a
+    // child item.
+    readonly property bool leftDockReserved: ConfigService.position === "left"
+        && ConfigService.visibilityMode === "always"
     readonly property real _dockEdgeMargin: ConfigService.dockStyle === "taskbar"
         ? 0 : Math.max(4, Math.round(AppLauncherService.dockHeight * 0.12))
     readonly property real galleryBottomInset: ConfigService.position === "bottom"
         && AppLauncherService.dockHeight > 0
-        ? AppLauncherService.dockHeight + _dockEdgeMargin + 12
-        : 16
-    readonly property real galleryWidth: Math.max(1, Math.min(940, root.width - root.leftInset - root.rightInset))
+        ? AppLauncherService.dockHeight + _dockEdgeMargin
+        : 0
+    // Breathing room between the panel and the screen edges / Dock. The panel
+    // floats instead of touching them, so its rounded frame stays visible.
+    readonly property real galleryMargin: 12
+    readonly property real galleryWidth: Math.max(1,
+        Math.min(440, Math.max(360, root.width * 0.32),
+            root.width - root.leftInset - root.rightInset - root.galleryMargin * 2))
+    readonly property real galleryX:
+        (root.leftDockReserved ? root.leftInset : 0) + root.galleryMargin
+    // topInset already clears the top bar, so the panel starts below the bar
+    // rather than at the screen's top edge.
+    readonly property real galleryY: root.topInset + root.galleryMargin
     readonly property real galleryHeight: Math.max(180,
-        Math.min(510, root.height - root.topInset - 24 - root.galleryBottomInset))
-    readonly property real galleryX: root.leftInset + (root.width - root.leftInset - root.rightInset - galleryWidth) / 2
-    readonly property real galleryY: Math.max(root.topInset + 24,
-        root.height - root.galleryBottomInset - galleryHeight)
+        root.height - root.galleryY - root.galleryBottomInset - root.galleryMargin)
     property var activeDragCard: null
     // The loaded grouped content, if the card is on screen. Its own editor is
     // the only visible rename surface while the normal icon field is hidden.
@@ -717,6 +735,32 @@ PanelWindow {
         }
     }
 
+    // The wallpaper is a separate surface (SpatialWallpaperWindow), so the
+    // same edit-mode zoom has to be applied there for wallpaper and desktop
+    // content to read as one scaled canvas. Publishing the *animated*
+    // desktopContent values (not editScale/restingX/restingY) keeps the two
+    // windows frame-locked on a single animation.
+    Binding {
+        target: DesktopEditCanvasService
+        when: root.isGalleryHost
+        property: "screenName"; value: root.screen?.name ?? ""
+    }
+    Binding {
+        target: DesktopEditCanvasService
+        when: root.isGalleryHost
+        property: "scale"; value: desktopContent.scale
+    }
+    Binding {
+        target: DesktopEditCanvasService
+        when: root.isGalleryHost
+        property: "x"; value: desktopContent.x
+    }
+    Binding {
+        target: DesktopEditCanvasService
+        when: root.isGalleryHost
+        property: "y"; value: desktopContent.y
+    }
+
     ContextMenu {
         id: widgetContextMenu
         capsuleReveal: true
@@ -751,6 +795,103 @@ PanelWindow {
         acceptedButtons: Qt.LeftButton | Qt.RightButton
         onPressed: widgetContextMenu.hide()
     }
+
+    // Position/size saves replace widgetDefinitions. Keep delegate identity
+    // Keep delegates keyed by instance ID across placement and size changes.
+    readonly property var visibleWidgetIds:
+        root.screen?.name === ScreenLifecycle.activeScreen?.name
+            ? root.widgetDefinitions.map(widget => widget.id) : []
+    onVisibleWidgetIdsChanged: syncWidgetModel()
+
+    ListModel {
+        id: desktopWidgetModel
+        Component.onCompleted: root.syncWidgetModel()
+    }
+
+    function syncWidgetModel() {
+        if (!desktopWidgetModel) return
+        const ids = root.visibleWidgetIds
+        for (let index = desktopWidgetModel.count - 1; index >= 0; --index) {
+            if (ids.indexOf(desktopWidgetModel.get(index).widgetId) < 0)
+                desktopWidgetModel.remove(index)
+        }
+        for (let target = 0; target < ids.length; ++target) {
+            let current = -1
+            for (let index = target; index < desktopWidgetModel.count; ++index) {
+                if (desktopWidgetModel.get(index).widgetId === ids[target]) {
+                    current = index
+                    break
+                }
+            }
+            if (current < 0)
+                desktopWidgetModel.insert(target, { widgetId: ids[target] })
+            else if (current !== target)
+                desktopWidgetModel.move(current, target, 1)
+        }
+    }
+
+    // Edit mode zooms the whole desktop (widgets, file icons and, through
+    // DesktopEditCanvasService, the separate wallpaper surface) into the
+    // free area beside the floating left-side gallery: KDE's "Add Widgets"
+    // behaviour, where the desktop gives way instead of being covered. At
+    // rest the container is an identity wrapper (scale 1, x/y 0), so the
+    // normal desktop is pixel-identical.
+    Item {
+        id: desktopContent
+        objectName: "desktop-content"
+        z: 1
+        width: root.width
+        height: root.height
+        transformOrigin: Item.TopLeft
+
+        // Visual gap between the panel and the scaled canvas. Part of it is
+        // eaten by the scaled left inset (the canvas includes the wallpaper
+        // that runs under the panel at rest), so keep it generous -- KDE's
+        // explorer leaves a comparable strip of background around the canvas.
+        readonly property real _galleryGap: 56
+        // Breathing room on the screen's right edge. The canvas is the whole
+        // scaled window, so its right edge already extends past the usable
+        // desktop by the scaled right inset; without this extra gap that
+        // lands within a few pixels of the screen edge and the canvas reads
+        // as bleeding off-screen instead of floating on the backdrop.
+        readonly property real _canvasRightGap: 24
+        // Strip left for the desktop once the docked panel has taken its edge.
+        readonly property real freeLeft: root.galleryX + root.galleryWidth + _galleryGap
+        readonly property real freeWidth: Math.max(1,
+            root.width - root.rightInset - freeLeft - _canvasRightGap)
+        readonly property real contentWidth: Math.max(1,
+            root.width - root.leftInset - root.rightInset)
+        readonly property real contentHeight: Math.max(1,
+            root.height - root.topInset - root.bottomInset)
+        // Fit the desktop's usable width into that strip. The floor keeps the
+        // desktop readable on very narrow screens; the file field may then
+        // reach under the panel's right edge, but cards stay clear.
+        readonly property real editScale: Math.max(0.4,
+            Math.min(1, freeWidth / contentWidth))
+        // transformOrigin is the container's top-left, so a local point p
+        // lands at x + p * scale. Put the scaled content's own origin
+        // (leftInset, topInset) at the free strip's left edge, centred
+        // vertically in the usable height.
+        readonly property real restingX: freeLeft - editScale * root.leftInset
+        readonly property real restingY: root.topInset
+            + (contentHeight - contentHeight * editScale) / 2
+            - editScale * root.topInset
+        scale: root.editMode ? editScale : 1
+        x: root.editMode ? restingX : 0
+        y: root.editMode ? restingY : 0
+        // Reduced-motion hosts get the state change without the zoom.
+        Behavior on scale {
+            enabled: !AppTheme.reduceMotion
+            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic }
+        }
+        Behavior on x {
+            enabled: !AppTheme.reduceMotion
+            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic }
+        }
+        Behavior on y {
+            enabled: !AppTheme.reduceMotion
+            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic }
+        }
 
     Rectangle {
         id: widgetDropPreview
@@ -795,40 +936,6 @@ PanelWindow {
                     : AppearanceTokens.motion.fastDuration * 0.6
                 easing.type: Easing.OutCubic
             }
-        }
-    }
-
-    // Position/size saves replace widgetDefinitions. Keep delegate identity
-    // Keep delegates keyed by instance ID across placement and size changes.
-    readonly property var visibleWidgetIds:
-        root.screen?.name === ScreenLifecycle.activeScreen?.name
-            ? root.widgetDefinitions.map(widget => widget.id) : []
-    onVisibleWidgetIdsChanged: syncWidgetModel()
-
-    ListModel {
-        id: desktopWidgetModel
-        Component.onCompleted: root.syncWidgetModel()
-    }
-
-    function syncWidgetModel() {
-        if (!desktopWidgetModel) return
-        const ids = root.visibleWidgetIds
-        for (let index = desktopWidgetModel.count - 1; index >= 0; --index) {
-            if (ids.indexOf(desktopWidgetModel.get(index).widgetId) < 0)
-                desktopWidgetModel.remove(index)
-        }
-        for (let target = 0; target < ids.length; ++target) {
-            let current = -1
-            for (let index = target; index < desktopWidgetModel.count; ++index) {
-                if (desktopWidgetModel.get(index).widgetId === ids[target]) {
-                    current = index
-                    break
-                }
-            }
-            if (current < 0)
-                desktopWidgetModel.insert(target, { widgetId: ids[target] })
-            else if (current !== target)
-                desktopWidgetModel.move(current, target, 1)
         }
     }
 
@@ -1252,6 +1359,7 @@ PanelWindow {
                 id: resizeHandle
                 z: 80
                 visible: root.editMode && !(card.modelData.sizes && card.modelData.sizes.length <= 1)
+                sceneScale: desktopContent.scale
                 anchors { right: parent.right; bottom: parent.bottom; margins: 5 }
                 cellSize: root.cellSize
                 gap: root.gap
@@ -1316,8 +1424,11 @@ PanelWindow {
                     }
                     onContextMenuRequested: function(entry, x, y) {
                         desktopFileGrid.setSelectedPaths(entry?.path ? [entry.path] : [])
+                        // The signal carries scene coordinates; the menu anchor
+                        // lives in the file field, which edit mode scales and
+                        // offsets with the rest of the desktop.
                         desktopFileGrid.showMenu(entry,
-                            Qt.point(x - desktopFileGrid.x, y - desktopFileGrid.y))
+                            desktopFileGrid.mapFromItem(null, x, y))
                     }
                     Component.onCompleted: root.groupsContentItem = this
                     Component.onDestruction: if (root.groupsContentItem === this) root.groupsContentItem = null
@@ -2295,8 +2406,10 @@ PanelWindow {
                     // interfere with the platform menu's dismissal path.
                     desktopFileGrid.setSelectedPaths([])
                     desktopFileGrid.contextEntry = null
+                    // Same contract as every other caller: the anchor is in the
+                    // file field's own (possibly zoomed) coordinates.
                     desktopFileGrid.showMenu(null,
-                        desktopBackgroundPointer.mapToItem(root, mouse.x, mouse.y))
+                        desktopFileGrid.gridPoint(desktopBackgroundPointer, mouse))
                     return
                 }
                 desktopContextMenu.hide()
@@ -2624,6 +2737,8 @@ PanelWindow {
             }
             Keys.onEscapePressed: openWithMotion.close()
         }
+
+    }
 
     }
 }

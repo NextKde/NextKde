@@ -13,6 +13,9 @@ Item {
     property real gap: 10
     property real cardWidth: parent.width
     property real cardHeight: parent.height
+    // The desktop zooms out in edit mode; pointer deltas are measured in the
+    // scene, so a 1 px drag on screen is only 1/sceneScale px of card size.
+    property real sceneScale: 1
     property color ink: "white"
     property bool resizing: false
     property bool previewAllowed: true
@@ -96,8 +99,12 @@ Item {
             // The pointer is mapped to the scene, so the preview keeps tracking
             // while the card's own spring animation moves this handle around.
             const point = mapToItem(null, mouse.x, mouse.y)
-            const width = handle.startWidth + point.x - handle.startPoint.x
-            const height = handle.startHeight + point.y - handle.startPoint.y
+            // Convert the on-screen delta back into card pixels, so the
+            // preview edge stays under the pointer even while the desktop is
+            // zoomed out for edit mode.
+            const scale = handle.sceneScale > 0 ? handle.sceneScale : 1
+            const width = handle.startWidth + (point.x - handle.startPoint.x) / scale
+            const height = handle.startHeight + (point.y - handle.startPoint.y) / scale
             handle.applySpan(width, height)
         }
         onReleased: {

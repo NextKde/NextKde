@@ -70,10 +70,11 @@ PanelWindow {
         id: gallery
         objectName: "widget-gallery-panel"
         property real baseY: root.targetY
-        x: root.targetX
-        // Rises gently into its resting position above the Dock while opening,
-        // and sinks back down as it fades out on close.
-        y: gallery.baseY + (1 - root.openProgress) * 24
+        x: root.targetX - (1 - root.openProgress) * 24
+        // The panel floats just inside the left edge, so it slides in from
+        // outside that edge (KDE's Add Widgets feel) rather than rising from
+        // the Dock.
+        y: gallery.baseY
         opacity: root.openProgress
         width: root.targetWidth
         height: root.targetHeight

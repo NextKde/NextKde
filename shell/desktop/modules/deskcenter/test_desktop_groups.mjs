@@ -68,6 +68,9 @@ const view = qml('DesktopGroupsContent.qml');
 const deskwidget = qml('DeskWidgetCard.qml');
 const memberIcon = qml('DesktopGroupMemberIcon.qml');
 const config = qml('DeskCenterConfigService.qml');
+const gallery = qml('WidgetGallery.qml');
+const galleryService = qml('WidgetGalleryService.qml');
+const galleryWindow = qml('WidgetGalleryWindow.qml');
 const layout = qml('WidgetLayout.mjs');
 const qmldir = qml('qmldir');
 
@@ -108,6 +111,67 @@ assert.match(deskcenter, /DesktopGroupsContent \{/);
 assert.match(deskcenter, /WidgetGalleryService\.show\(root\.screen\)/);
 assert.match(deskcenter, /readonly property real galleryX:/);
 assert.match(deskcenter, /readonly property real galleryY:/);
+// Edit mode gives the desktop away instead of covering it with the panel:
+// the gallery floats between the top bar and the Dock, with a margin on
+// every side, and the whole desktop container zooms clear of it. The
+// catalog search lives in that sidebar rather than in a separate edit
+// toolbar, which was removed. The wallpaper is a separate surface, so the
+// animated transform is mirrored through DesktopEditCanvasService.
+assert.match(deskcenter, /objectName: "desktop-content"/,
+    'edit mode needs one container for the whole desktop');
+assert.match(deskcenter, /readonly property real editScale:/);
+assert.match(deskcenter, /scale: root\.editMode \? editScale : 1/);
+assert.match(deskcenter, /sceneScale: desktopContent\.scale/);
+assert.ok(!deskcenter.includes('desktop-edit-toolbar'),
+    'the extra edit bar is gone; the gallery sidebar is the only edit chrome');
+assert.match(gallery, /objectName: "widget-gallery-search"/,
+    'the catalog search lives in the gallery sidebar');
+assert.match(gallery, /onTextChanged: root\.query = text/,
+    'typing in the sidebar search filters the catalog');
+assert.match(gallery,
+    /function begin\(\) \{\s*if \(!visible\) return\s*[\s\S]*?search\.forceActiveFocus\(\)/,
+    'opening the gallery focuses its search box');
+assert.match(gallery,
+    /anchors \{ top: search\.bottom; topMargin: 8; bottom: parent\.bottom \}/,
+    'the category list starts below the search box');
+assert.ok(!galleryService.includes('searchQuery'),
+    'the gallery owns its search text; no cross-window query is needed');
+assert.ok(!galleryWindow.includes('query: WidgetGalleryService'),
+    'the gallery window no longer forwards a toolbar query');
+assert.match(deskcenter, /target: DesktopEditCanvasService/);
+assert.match(deskcenter, /property: "scale"; value: desktopContent\.scale/,
+    'the wallpaper follows the animated desktop transform');
+// The old dim/frame treatment is gone: the scaled wallpaper canvas marks the
+// desktop edge now.
+assert.ok(!deskcenter.includes('import QtQuick.Shapes'));
+assert.ok(!deskcenter.includes('edit-canvas-scrim'));
+assert.ok(!deskcenter.includes('edit-canvas-frame'));
+// The gallery is KDE's floating widget explorer: it keeps a margin from the
+// screen's left edge, starts below the top bar and ends above the Dock, and
+// its frame is rounded on all four corners.
+assert.match(deskcenter, /readonly property real galleryMargin: 12/);
+assert.match(deskcenter,
+    /readonly property real galleryX:\s*\(root\.leftDockReserved \? root\.leftInset : 0\) \+ root\.galleryMargin/);
+assert.match(deskcenter,
+    /readonly property real galleryY: root\.topInset \+ root\.galleryMargin/);
+assert.match(deskcenter,
+    /readonly property real galleryHeight: Math\.max\(180,\s*root\.height - root\.galleryY - root\.galleryBottomInset - root\.galleryMargin\)/);
+const galleryQml = qml('WidgetGallery.qml');
+assert.match(galleryQml,
+    /readonly property real cornerRadius: Math\.min\(\s*AppearanceTokens\.surface\.pick/,
+    'the floating explorer is rounded on all four corners');
+const commonQmldir = readFileSync(
+    new URL('../common/qmldir', import.meta.url), 'utf8');
+assert.match(commonQmldir,
+    /singleton DesktopEditCanvasService 1\.0 DesktopEditCanvasService\.qml/);
+// The wallpaper lives in its own surface, so it must consume that transform
+// or the zoomed desktop would float over an unscaled full-screen wallpaper.
+const spatialWallpaper = readFileSync(
+    new URL('../wallpaper/SpatialWallpaperWindow.qml', import.meta.url), 'utf8');
+assert.match(spatialWallpaper, /id: wallpaperCanvas/);
+assert.match(spatialWallpaper, /scale: root\.editCanvasScale/);
+assert.match(spatialWallpaper, /DesktopEditCanvasService\.screenName/);
+assert.match(spatialWallpaper, /id: editCanvasBackdrop/);
 
 assert.ok(!deskcenter.includes('DesktopGroupsView'),
     'the standalone view is replaced by the widget content');
@@ -216,5 +280,38 @@ assert.ok(!closeBody.includes('searchQuery = ""'),
     'closing the bubble must not clear the active filter');
 assert.match(view, /onEditingChanged/);
 assert.match(deskwidget, /property bool allowColorArtwork: true/);
+
+// ── Category picker ──
+// The gallery docks to the left of the desktop, so the compact ComboBox is the
+// normal category picker: it carries the same glass language as the sidebar
+// list, keeps an activatable ItemDelegate (ComboBox wires each delegate's
+// clicked() to activate the item), and its popup stays inside the panel so the
+// overlay's input mask never lets a click fall through.
+assert.match(gallery, /objectName: "widget-gallery-category-select"/);
+assert.match(gallery, /delegate: Controls\.ItemDelegate \{/,
+    'ComboBox activation needs an AbstractButton delegate');
+assert.match(gallery, /onActivated: root\.selectedCategory = currentValue/);
+assert.match(gallery, /function syncIndex\(\)/,
+    'setModel() resets currentIndex, so the picker re-derives it');
+assert.match(gallery, /model: compactCategories\.delegateModel/);
+assert.match(gallery, /currentIndex: compactCategories\.highlightedIndex/);
+assert.match(gallery,
+    /Math\.min\(contentItem\.implicitHeight \+ topPadding \+ bottomPadding, available\)/,
+    'the option popup is clamped to the panel height');
+assert.match(gallery, /name: "chevron_down"/);
+// KDE's explorer keeps the search and the category filter on one row: the
+// picker anchors to the right edge and the search takes the width left over.
+assert.match(gallery, /anchors \{ top: parent\.top; right: parent\.right \}/,
+    'the category picker sits at the end of the search row');
+assert.match(gallery,
+    /Math\.max\(1, parent\.width - compactCategories\.width - 8\)/,
+    'the search shares its row with the category picker');
+assert.match(gallery, /name: "funnel"/,
+    'the category picker reads as a filter menu');
+assert.match(gallery, /name: "search\.query"/,
+    'the search box carries a magnifier glyph');
+assert.match(gallery,
+    /height: root\.compact \? 32 : parent\.height - footer\.height - 28/,
+    'the compact search/filter row is one control tall');
 
 console.log('DESKTOP_GROUPS_PASS');

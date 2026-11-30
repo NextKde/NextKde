@@ -46,6 +46,7 @@ singleton IconAppearanceService 1.0 IconAppearanceService.qml
 singleton AppearanceTokens 1.0 AppearanceTokens.qml
 singleton GlassBackdrop 1.0 GlassBackdrop.qml
 singleton ScreenLifecycle 1.0 ScreenLifecycle.qml
+singleton DesktopEditCanvasService 1.0 DesktopEditCanvasService.qml
 
 MediaControlButton 1.0 MediaControlButton.qml
 

@@ -85,6 +85,9 @@ Rectangle {
     radius: 0
     color: "transparent"
     clip: true
+    // The explorer floats between the top bar and the Dock, so all four
+    // corners are rounded like the shell's other floating panels; clamping
+    // keeps it capsule-shaped when minimized.
     readonly property real cornerRadius: Math.min(
         AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 28), width / 2, height / 2)
     readonly property var blurRegion: glass.blurRegion || null
@@ -123,6 +126,8 @@ Rectangle {
     Keys.onEscapePressed: root.done()
     function begin() {
         if (!visible) return
+        // Focus the catalog search so the user can type a filter right away;
+        // it also keeps Escape bubbling to the panel (dismiss editing).
         search.forceActiveFocus()
     }
     function sizeName(size) {
@@ -210,13 +215,23 @@ Rectangle {
         visible: !root.minimized
         x: 14; y: 14
         width: root.compact ? parent.width - 28 : Math.min(190, parent.width * 0.24)
-        height: root.compact ? 88 : parent.height - footer.height - 28
+        // KDE's widget explorer puts the catalog search and the category
+        // picker on one row: the search takes the remaining width and the
+        // picker sits against the right edge.
+        height: root.compact ? 32 : parent.height - footer.height - 28
         Controls.TextField {
             id: search
             objectName: "widget-gallery-search"
-            width: root.compact ? parent.width - 40 : parent.width
+            width: root.compact
+                ? Math.max(1, parent.width - compactCategories.width - 8)
+                : parent.width
             height: 32
+            padding: 0
+            leftPadding: 29
+            rightPadding: 10
+            verticalAlignment: TextInput.AlignVCenter
             placeholderText: I18n.tr("Search Widgets")
+            placeholderTextColor: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.45)
             selectByMouse: true
             font.pixelSize: 12
             color: root.ink
@@ -227,21 +242,195 @@ Rectangle {
                 border.width: search.activeFocus ? 2 : 1
                 border.color: search.activeFocus ? "#007aff" : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.13)
             }
+            BundledIcon {
+                x: 9
+                anchors.verticalCenter: parent.verticalCenter
+                name: "search.query"
+                size: 14
+                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
+            }
             Keys.onDownPressed: {
                 if (root.compact) compactCategories.forceActiveFocus()
                 else categoriesList.forceActiveFocus()
             }
         }
+        // Measured label width keeps the picker exactly wide enough for the
+        // active category, without binding to the contentItem's own geometry
+        // (which may not exist yet while the control is being constructed).
+        TextMetrics {
+            id: categoryLabelMetrics
+            font.pixelSize: 12
+            text: root.currentCategoryTitle
+        }
+        // The gallery floats at the left edge of the desktop, so wide-mode is
+        // the exception and this ComboBox is the normal category picker.
+        // Give it the same glass language as the sidebar list it replaces,
+        // including the option popup.
         Controls.ComboBox {
             id: compactCategories
+            objectName: "widget-gallery-category-select"
             visible: root.compact
-            anchors { top: search.bottom; topMargin: 8 }
-            width: parent.width
+            anchors { top: parent.top; right: parent.right }
+            width: root.compact
+                ? 12 + 13 + 6 + Math.ceil(categoryLabelMetrics.advanceWidth) + 30
+                : parent.width
             height: 32
             model: root.categories
             textRole: "name"
             valueRole: "id"
+            leftPadding: 12
+            rightPadding: 30
+            topPadding: 0
+            bottomPadding: 0
+            // QQuickComboBoxPrivate::setModel() resets currentIndex to 0 on
+            // every model assignment, so binding currentIndex would fight the
+            // control. Re-derive it from the category the gallery selected.
+            function syncIndex() {
+                for (let i = 0; i < root.categories.length; ++i) {
+                    if (root.categories[i].id === root.selectedCategory) {
+                        if (compactCategories.currentIndex !== i)
+                            compactCategories.currentIndex = i
+                        return
+                    }
+                }
+                if (compactCategories.currentIndex !== 0)
+                    compactCategories.currentIndex = 0
+            }
+            Component.onCompleted: compactCategories.syncIndex()
+            onModelChanged: compactCategories.syncIndex()
+            Connections {
+                target: root
+                function onSelectedCategoryChanged() { compactCategories.syncIndex() }
+            }
+            // Set from the popup's own visible state: `popup` is a deferred
+            // property, so reading it from the field's background binding
+            // could force it into existence at the wrong point.
+            property bool menuOpen: false
             onActivated: root.selectedCategory = currentValue
+            // KDE's filter menu: a funnel glyph, the active category and the
+            // chevron indicator. The funnel makes the control read as a filter
+            // next to the plain search box.
+            contentItem: Row {
+                id: compactCategoryLabel
+                spacing: 6
+                BundledIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "funnel"
+                    size: 13
+                    color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.6)
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.currentCategoryTitle
+                    textFormat: Text.PlainText
+                    color: root.ink
+                    font.pixelSize: 12
+                    elide: Text.ElideRight
+                }
+            }
+            indicator: BundledIcon {
+                x: compactCategories.width - width - 11
+                y: (compactCategories.height - height) / 2
+                name: "chevron_down"
+                size: 12
+                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.55)
+            }
+            background: Rectangle {
+                radius: 9
+                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b,
+                    compactCategories.menuOpen || compactCategories.pressed ? 0.10
+                        : compactCategories.hovered ? 0.07 : 0.05)
+                border.width: compactCategories.activeFocus || compactCategories.menuOpen ? 2 : 1
+                border.color: compactCategories.activeFocus || compactCategories.menuOpen
+                    ? "#007aff" : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.13)
+            }
+            // Must stay an AbstractButton (ItemDelegate): the control connects
+            // each delegate's `clicked` to activate the item and close the
+            // popup. A plain Item + MouseArea would never select anything.
+            delegate: Controls.ItemDelegate {
+                id: categoryOption
+                required property var model
+                required property int index
+                objectName: "widget-gallery-category-option"
+                width: ListView.view ? ListView.view.width : compactCategories.width
+                height: 32
+                padding: 0
+                hoverEnabled: true
+                highlighted: compactCategories.highlightedIndex === index
+                    || root.selectedCategory === String(model.id ?? "")
+                contentItem: Item {
+                    Row {
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            verticalCenter: parent.verticalCenter
+                            leftMargin: 6
+                            rightMargin: 6
+                        }
+                        spacing: 8
+                        BundledIcon {
+                            visible: !!categoryOption.model.icon
+                            name: categoryOption.model.icon
+                            size: 16
+                            color: root.ink
+                        }
+                        Text {
+                            width: parent.width - (categoryOption.model.icon ? 24 : 0)
+                            height: 16
+                            verticalAlignment: Text.AlignVCenter
+                            text: String(categoryOption.model.name ?? "")
+                            textFormat: Text.PlainText
+                            font.pixelSize: 12
+                            color: root.ink
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+                background: Rectangle {
+                    radius: 7
+                    color: categoryOption.highlighted
+                        ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.10)
+                        : categoryOption.hovered
+                            ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.05) : "transparent"
+                }
+            }
+            popup: Controls.Popup {
+                id: categoryPopup
+                objectName: "widget-gallery-category-popup"
+                y: compactCategories.height + 6
+                width: compactCategories.width
+                padding: 6
+                topMargin: 6
+                bottomMargin: 6
+                // The overlay surface only accepts input inside the gallery
+                // rect (WidgetGalleryWindow's mask), so the popup must never
+                // grow past the panel's bottom edge.
+                height: {
+                    const fieldBottom = compactCategories.mapToItem(
+                        root, 0, compactCategories.height + 6).y
+                    const available = Math.max(96, root.height - fieldBottom - 12)
+                    return Math.min(contentItem.implicitHeight + topPadding + bottomPadding, available)
+                }
+                onVisibleChanged: compactCategories.menuOpen = visible
+                background: Rectangle {
+                    radius: 12
+                    color: AppearanceTokens.isDarkTheme
+                        ? Qt.rgba(0.14, 0.14, 0.16, 0.97) : Qt.rgba(0.98, 0.98, 0.99, 0.98)
+                    border.width: 1
+                    border.color: AppearanceTokens.isDarkTheme
+                        ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.10)
+                }
+                contentItem: ListView {
+                    objectName: "widget-gallery-category-options"
+                    clip: true
+                    implicitHeight: contentHeight
+                    model: compactCategories.delegateModel
+                    currentIndex: compactCategories.highlightedIndex
+                    highlightMoveDuration: 0
+                    boundsBehavior: Flickable.StopAtBounds
+                    Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
+                }
+            }
         }
         ListView {
             id: categoriesList

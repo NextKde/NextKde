@@ -23,6 +23,8 @@ ShellRoot {
     property var combinations: []
     property real holdStartedAt: 0
     property int gestureStage: 0
+    property int layoutStage: 0
+    property int layoutWaitTicks: 0
     property var catcher: null
     property int revealRequests: 0
     property int revealRequestsBeforeEditing: 0
@@ -106,6 +108,110 @@ ShellRoot {
         case 9:
             check(test.revealRequests === test.revealRequestsBeforeEditing + 1,
                 "plain desktop click outside editing still toggles show-desktop")
+            break
+        }
+    }
+
+    // Entering widget editing follows KDE's widget explorer: the panel floats
+    // between the top bar and the Dock with a margin on every side, and the
+    // whole desktop (icons, widgets and the separate wallpaper surface through
+    // DesktopEditCanvasService) zooms into the free area beside it. There is
+    // no separate edit toolbar; the panel carries the catalog search.
+    // Leaving restores the resting layout.
+    function runWidgetLayoutStage() {
+        const content = find(desktop.contentItem, "desktop-content")
+        switch (test.layoutStage) {
+        case 0:
+            check(!!content, "desktop content container found")
+            check(find(desktop.contentItem, "desktop-edit-toolbar") === null,
+                "the separate edit toolbar is gone")
+            check(desktop.galleryX === (desktop.leftDockReserved ? desktop.leftInset : 0)
+                    + desktop.galleryMargin,
+                "the widget gallery keeps a margin from the screen's left edge")
+            check(desktop.galleryY === desktop.topInset + desktop.galleryMargin,
+                "the gallery starts below the top bar, not at the screen edge")
+            check(desktop.galleryWidth > 0 && desktop.galleryWidth <= 440,
+                "the floating gallery keeps its panel width")
+            check(desktop.galleryHeight === desktop.height - desktop.galleryY
+                    - desktop.galleryBottomInset - desktop.galleryMargin,
+                "the gallery leaves a gap above the dock")
+            desktop.enterWidgetEditMode()
+            // Let the zoom/slide animations settle before measuring.
+            driver.interval = AppearanceTokens.motion.normalDuration + 300
+            test.layoutStage = 1
+            break
+        case 1: {
+            check(desktop.editMode, "layout checks run while editing")
+            // The zoom is animated, and its first tick can lag the timer that
+            // scheduled this check (mapping the gallery's Overlay surface
+            // stalls the frame loop on a software-rendered compositor), so
+            // wait for the resting geometry instead of a fixed delay. The
+            // wait must be exact: the slow OutCubic tail stays within half a
+            // pixel of the target for its last frames, and a loose tolerance
+            // would measure mid-animation.
+            const settled = content.scale === content.editScale
+                && content.x === content.restingX
+                && content.y === content.restingY
+            if (!settled) {
+                check(++test.layoutWaitTicks < 60,
+                    "the edit-mode zoom settles: scale=" + content.scale
+                        + " editScale=" + content.editScale + " x=" + content.x
+                        + " restingX=" + content.restingX + " y=" + content.y
+                        + " restingY=" + content.restingY)
+                driver.interval = 100
+                return
+            }
+            check(content.scale < 1, "edit mode zooms the desktop out")
+            check(content.x > 0, "edit mode slides the desktop clear of the panel")
+            // The wallpaper lives in another window; it must apply the very
+            // same animated transform, or the scaled desktop would float over
+            // an unscaled wallpaper.
+            check(DesktopEditCanvasService.screenName === desktop.screen.name
+                    && DesktopEditCanvasService.scale === content.scale
+                    && DesktopEditCanvasService.x === content.x
+                    && DesktopEditCanvasService.y === content.y,
+                "the wallpaper surface follows the animated canvas transform")
+            // The panel's right edge must sit left of the zoomed desktop's own
+            // usable left edge, so it can never cover a card or a desktop icon.
+            const zoomedLeft = content.x + content.scale * desktop.leftInset
+            check(desktop.galleryX + desktop.galleryWidth <= zoomedLeft + 0.5,
+                "the widget panel stays left of the zoomed desktop: panel right="
+                    + (desktop.galleryX + desktop.galleryWidth) + " zoomed left="
+                    + zoomedLeft + " x=" + content.x + " scale=" + content.scale
+                    + " editScale=" + content.editScale + " leftInset="
+                    + desktop.leftInset)
+            check(content.x + content.scale * desktop.width
+                    <= desktop.width + 0.5,
+                "the zoomed desktop still fits inside the screen")
+            desktop.leaveWidgetEditMode()
+            test.layoutWaitTicks = 0
+            driver.interval = 100
+            test.layoutStage = 2
+            break
+        }
+        case 2:
+            check(!desktop.editMode, "layout checks leave editing")
+            // Same exact-value wait as entering: the restore animation ends on
+            // the binding's own 1/0/0 values.
+            if (content.scale !== 1 || content.x !== 0 || content.y !== 0
+                    || DesktopEditCanvasService.scale !== 1
+                    || DesktopEditCanvasService.x !== 0
+                    || DesktopEditCanvasService.y !== 0) {
+                check(++test.layoutWaitTicks < 60,
+                    "leaving editing restores the desktop's resting geometry: scale="
+                        + content.scale + " x=" + content.x + " y=" + content.y
+                        + " wallpaperScale=" + DesktopEditCanvasService.scale)
+                driver.interval = 100
+                return
+            }
+            check(content.scale === 1 && content.x === 0 && content.y === 0,
+                "leaving editing restores the desktop's resting geometry")
+            check(DesktopEditCanvasService.scale === 1
+                    && DesktopEditCanvasService.x === 0
+                    && DesktopEditCanvasService.y === 0,
+                "leaving editing restores the wallpaper transform")
+            driver.interval = 120
+            test.layoutStage = 3
             break
         }
     }
@@ -236,6 +342,10 @@ ShellRoot {
                         "parked macos package restores automatically when switching back from material")
                     if (test.gestureStage < 10) {
                         runWidgetEditGestureStage(test.gestureStage++)
+                        return
+                    }
+                    if (test.layoutStage < 3) {
+                        runWidgetLayoutStage()
                         return
                     }
                     AppearanceConfigService.updateWidgetStyle("color")
