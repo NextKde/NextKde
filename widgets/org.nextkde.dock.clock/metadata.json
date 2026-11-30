@@ -5,7 +5,8 @@
   "category": "clock",
   "i18n": {
     "en": { "name": "Clock", "description": "Time and date card for the Dock." },
-    "zh-CN": { "name": "时钟", "description": "Dock 上的时间与日期卡片，悬停查看日出日落。" }
+    "zh-CN": { "name": "时钟", "description": "Dock 上的时间与日期卡片，悬停查看日出日落。" },
+    "pt-BR": { "name": "Relógio", "description": "Cartão de hora e data para a Dock." }
   },
   "version": "1.0.0",
   "sdkVersion": 1,

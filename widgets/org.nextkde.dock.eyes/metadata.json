@@ -14,6 +14,11 @@
       "name": "灵动小伴",
       "description": "扒在 Dock 边追鼠标探头的小角色，带动态台词气泡、音乐律动条、CPU 脉冲与 20-20-20 护眼倒计时。",
       "categoryName": "实用工具"
+    },
+    "pt-BR": {
+      "name": "Dock Buddy",
+      "description": "Companheiro que espia da Dock e segue o cursor, com humores reativos, balão de fala, equalizador de música, pulso da CPU e cuidado com os olhos 20-20-20.",
+      "categoryName": "Utilitários"
     }
   },
   "version": "1.1.0",
