@@ -184,12 +184,16 @@ if(BUILD_TESTING)
         src/CustomThemeIpcClient.cpp src/CustomThemeIpcClient.h)
     target_include_directories(kos-custom-theme-ipc-test PRIVATE src)
     target_link_libraries(kos-custom-theme-ipc-test PRIVATE Qt6::Core Qt6::Network)
-    add_dependencies(kos-custom-theme-ipc-test kos-platform)
-    add_test(NAME kos-settings.custom-theme-ipc
-        COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:kos-custom-theme-ipc-test>
-            $<TARGET_FILE:kos-platform>)
-    set_tests_properties(kos-settings.custom-theme-ipc PROPERTIES
-        LABELS platform TIMEOUT 60)
+    # Subdirectory configurations build the Settings tests without the platform
+    # daemon, so the end-to-end test only exists where the daemon target does.
+    if(TARGET kos-platform)
+        add_dependencies(kos-custom-theme-ipc-test kos-platform)
+        add_test(NAME kos-settings.custom-theme-ipc
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:kos-custom-theme-ipc-test>
+                $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-settings.custom-theme-ipc PROPERTIES
+            LABELS platform TIMEOUT 60)
+    endif()
     find_program(XVFB_RUN_EXECUTABLE xvfb-run)
     add_executable(kos-settings-fonts-test tests/backend/FontsTest.cpp src/FontSettings.cpp src/FontSettings.h)
     target_include_directories(kos-settings-fonts-test PRIVATE src)
