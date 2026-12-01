@@ -42,9 +42,10 @@ QtObject {
 
     // execDetached exemption (R12): deep-link argv is `entry.command` -- the
     // argv the desktop entry already declares -- plus app-owned arguments.
-    // The daemon's application.launch op accepts only {desktopId, urls}; it
-    // cannot append arbitrary argv, so a whitelist would mean either a new
-    // contract op or hardcoding each app's deep-link flags in the daemon.
+    // The daemon's application.launch op accepts only {desktopId, urls,
+    // newWindow}; it cannot append arbitrary argv, so a whitelist would mean
+    // either a new contract op or hardcoding each app's deep-link flags in the
+    // daemon.
     // This is a direct argv exec (no shell), kept until the deep-link surface
     // is redesigned around URLs.
     function _executeCommandDirect(command, appId) {
@@ -66,6 +67,21 @@ QtObject {
     // replaces entries on every catalogue rescan.
     // onFinished reports launch acceptance/failure, not window activation.
     function launch(application, onFinished) {
+        return _launch(application, onFinished, false)
+    }
+
+    // Opens an additional window for an application that may already have
+    // one. The daemon prefers the entry's own new-window action and starts a
+    // real new process for D-Bus-activatable entries, whose Activate call
+    // would only raise the window that already exists. An entry that declares
+    // a single main window still decides for itself: no generic mechanism can
+    // force a second window out of it.
+    // onFinished reports launch acceptance/failure, not window creation.
+    function launchNewWindow(application, onFinished) {
+        return _launch(application, onFinished, true)
+    }
+
+    function _launch(application, onFinished, newWindow) {
         const provided = application && typeof application.execute === "function"
             ? application : null
         const appId = String(provided?.id ?? application?.desktopId
@@ -93,18 +109,22 @@ QtObject {
             if (onFinished) onFinished(accepted)
             return accepted
         }
-        return _requestDaemonLaunch(appId, onFinished)
+        return _requestDaemonLaunch(appId, onFinished, newWindow)
     }
 
-    // The daemon op accepts only {desktopId, urls}, so it still works when the
-    // entry could not be resolved -- for example it was uninstalled between the
-    // catalogue snapshot and the click. Only the direct argv fallback needs a
-    // live entry.
-    function _requestDaemonLaunch(appId, onFinished) {
-        PlatformClient.request("application.launch", {
+    // The daemon op accepts only {desktopId, urls, newWindow}, so it still
+    // works when the entry could not be resolved -- for example it was
+    // uninstalled between the catalogue snapshot and the click. Only the
+    // direct argv fallback needs a live entry.
+    function _requestDaemonLaunch(appId, onFinished, newWindow) {
+        const payload = {
             desktopId: appId,
             urls: []
-        }, function(response) {
+        }
+        // Omitted for a normal launch so the common request keeps its shape.
+        if (newWindow)
+            payload.newWindow = true
+        PlatformClient.request("application.launch", payload, function(response) {
             if (!response.ok) {
                 // DesktopEntries may have rescanned while the daemon request
                 // was pending. Resolve at use time instead of capturing a
@@ -127,7 +147,8 @@ QtObject {
             }
             if (onFinished) onFinished(true)
         })
-        console.log("[AppAction] platform launch app=" + appId)
+        console.log("[AppAction] platform launch app=" + appId
+                    + (newWindow ? " new-window" : ""))
         return true
     }
 
