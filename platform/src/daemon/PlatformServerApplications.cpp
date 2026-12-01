@@ -1,4 +1,5 @@
 #include "PlatformServer.h"
+#include "NewWindowLaunch.h"
 
 #include <KIO/ApplicationLauncherJob>
 #include <KService>
@@ -147,7 +148,7 @@ bool PlatformServer::handleApplication(QLocalSocket *socket,
                 exec += QLatin1Char(' ') + KShell::quoteArg(escaped);
             }
             service->setExec(exec);
-            launchDesktopService(guarded.data(), request, service, {}, key);
+            launchDesktopService(guarded.data(), request, service, {}, false, key);
         });
         watcher->setFuture(QtConcurrent::run([key, control] { return IndependentAppWidgets::snapshot(key, control); }));
         return true;
@@ -199,13 +200,20 @@ bool PlatformServer::handleApplication(QLocalSocket *socket,
         urls.append(url);
     }
 
-    launchDesktopService(socket, request, service, urls);
+    const QJsonValue newWindowValue = payload.value(QStringLiteral("newWindow"));
+    if (!newWindowValue.isUndefined() && !newWindowValue.isBool()) {
+        respond(socket, request, false, {}, QStringLiteral("invalid-new-window"),
+                QStringLiteral("应用新窗口参数无效"), false);
+        return true;
+    }
+
+    launchDesktopService(socket, request, service, urls, newWindowValue.toBool());
     return true;
 }
 
 void PlatformServer::launchDesktopService(QLocalSocket *socket, const QJsonObject &request,
                                           const KService::Ptr &service, const QList<QUrl> &urls,
-                                          const QString &widgetKey)
+                                          bool newWindow, const QString &widgetKey)
 {
     if (!service || !service->isApplication()) {
         m_widgetOpening.remove(widgetKey);
@@ -213,8 +221,17 @@ void PlatformServer::launchDesktopService(QLocalSocket *socket, const QJsonObjec
                 QStringLiteral("应用启动器无效"), false);
         return;
     }
-    auto *job = new KIO::ApplicationLauncherJob(service, this);
-    job->setUrls(urls);
+    KJob *job = nullptr;
+    if (newWindow) {
+        const NewWindowLaunch::Plan plan = NewWindowLaunch::plan(
+            service, urls, NewWindowLaunch::desktopFileLaunchAllowed(service));
+        job = NewWindowLaunch::createJob(plan, service, this);
+    }
+    if (!job) {
+        auto *launcher = new KIO::ApplicationLauncherJob(service, this);
+        launcher->setUrls(urls);
+        job = launcher;
+    }
     connect(job, &QObject::destroyed, this, [this, widgetKey] {
         m_widgetOpening.remove(widgetKey);
     });
@@ -229,12 +246,9 @@ void PlatformServer::launchDesktopService(QLocalSocket *socket, const QJsonObjec
                     true);
             return;
         }
-        QJsonArray pids;
-        for (const qint64 pid : job->pids())
-            pids.append(pid);
         respond(guardedSocket.data(), request, true,
                 QJsonObject{{QStringLiteral("started"), true},
-                            {QStringLiteral("pids"), pids}});
+                            {QStringLiteral("pids"), NewWindowLaunch::launchedPids(job)}});
     });
     job->start();
 }

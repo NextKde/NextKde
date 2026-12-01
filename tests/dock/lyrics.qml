@@ -8,6 +8,9 @@ TestCase {
     function init() {
         player.canControl = true
         otherPlayer.canControl = true
+        player.trackTitle = ""
+        otherPlayer.trackTitle = ""
+        otherPlayer.trackArtist = ""
     }
     function cleanup() {
         MediaService._playerRefs = []
@@ -21,6 +24,11 @@ TestCase {
             { tag: "playing-before-controllable-paused", a: 1, b: 2, ca: false, cb: true, expected: 0 },
             { tag: "paused-before-controllable-stopped", a: 2, b: 0, ca: false, cb: true, expected: 0 },
             { tag: "both-controllable-stable-name", a: 1, b: 1, ca: true, cb: true, expected: 0 },
+            { tag: "playing-title-versus-bluetooth-proxy", a: 1, b: 1, ca: true, cb: true, tb: "Track", expected: 1 },
+            { tag: "paused-artist-versus-proxy", a: 2, b: 2, ca: true, cb: true, artistB: "Artist", expected: 1 },
+            { tag: "controllable-before-readonly-title", a: 1, b: 1, ca: true, cb: false, tb: "Track", expected: 0 },
+            { tag: "playing-before-paused-title", a: 1, b: 2, ca: true, cb: true, tb: "Track", expected: 0 },
+            { tag: "both-have-titles-stable-name", a: 1, b: 1, ca: true, cb: true, ta: "A", tb: "B", expected: 0 },
             { tag: "both-readonly-stable-name", a: 1, b: 1, ca: false, cb: false, expected: 0 },
             { tag: "controllable-name-first", a: 1, b: 1, ca: true, cb: false, expected: 0 }
         ]
@@ -33,6 +41,9 @@ TestCase {
         otherPlayer.isPlaying = data.b === 1
         player.canControl = data.ca
         otherPlayer.canControl = data.cb
+        player.trackTitle = data.ta ?? ""
+        otherPlayer.trackTitle = data.tb ?? ""
+        otherPlayer.trackArtist = data.artistB ?? ""
         for (const refs of [[otherPlayer, player], [player, otherPlayer]]) {
             MediaService._playerRefs = refs
             MediaService._updateActivePlayer()

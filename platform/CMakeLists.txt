@@ -49,6 +49,8 @@ set(kos_platform_sources
     src/daemon/PlatformProcess.cpp
     src/daemon/PlatformServerAppMenu.cpp
     src/daemon/PlatformServerApplications.cpp
+    src/daemon/NewWindowLaunch.cpp
+    src/daemon/NewWindowLaunch.h
     src/daemon/IndependentAppWidgets.cpp
     src/daemon/IndependentAppWidgets.h
     src/daemon/WidgetPackageIndex.cpp
@@ -105,6 +107,17 @@ if(BUILD_TESTING)
     add_test(NAME kos-platform.independent-app-widgets COMMAND kos-independent-app-widgets-test)
     set_tests_properties(kos-platform.independent-app-widgets PROPERTIES
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} LABELS "platform;data" TIMEOUT 30)
+
+    qt_add_executable(kos-new-window-launch-test
+        tests/test_new_window_launch.cpp
+        src/daemon/NewWindowLaunch.cpp
+        src/daemon/NewWindowLaunch.h)
+    target_include_directories(kos-new-window-launch-test PRIVATE src/daemon)
+    target_link_libraries(kos-new-window-launch-test PRIVATE
+        Qt6::Core Qt6::Test KF6::ConfigCore KF6::KIOGui KF6::Service)
+    add_test(NAME kos-platform.new-window-launch COMMAND kos-new-window-launch-test)
+    set_tests_properties(kos-platform.new-window-launch PROPERTIES
+        LABELS "platform;applications" TIMEOUT 30)
 
     qt_add_executable(kos-widget-package-index-test
         tests/test_widget_package_index.cpp src/daemon/WidgetPackageIndex.cpp)

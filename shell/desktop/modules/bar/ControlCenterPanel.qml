@@ -139,11 +139,15 @@ PersistentPanelWindow {
 
     // The target screen (the bar's output). Cards live on the same screen.
     readonly property var targetScreen: ScreenLifecycle.activeScreen
-    // Keep the main controls compact. The sound page needs its original
+    // Keep the main controls compact: they end with the sound slider
+    // (386 + 57) and the 20px margin. The sound page needs its original
     // 420px card plus both 20px margins; keep that room through its outgoing
     // transition so neither the card nor its compositor blur is clipped.
+    readonly property int mainControlsHeight: 463
+    readonly property int soundPageHeight: 460
     readonly property int controlAreaHeight: requestedPage === "sound"
-        || displayedSubmenu === "sound" || outgoingPage === "sound" ? 460 : 411
+        || displayedSubmenu === "sound" || outgoingPage === "sound"
+        ? Math.max(mainControlsHeight, soundPageHeight) : mainControlsHeight
     // A fixed compositor envelope prevents window/texture reallocations while
     // the deck unfolds. Empty envelope space is click-through. Compact outputs
     // scroll the original-size controls instead of shrinking text and buttons.
@@ -158,12 +162,15 @@ PersistentPanelWindow {
     readonly property real historyHeight: historyShown ? notificationHistory.desiredHeight : 0
     readonly property real naturalContentHeight: controlAreaHeight
         + (historyShown ? notificationHistory.height + historyLayoutAdjustment : 0)
-    readonly property int controlCenterHeight: Math.min(availableHeight, 460 + 560 + 12)
+    readonly property int controlCenterHeight: Math.min(availableHeight,
+        Math.max(mainControlsHeight, soundPageHeight) + 560 + 12)
     readonly property int controlCenterWidth: Math.max(296, Math.min(336, (targetScreen?.width ?? 1920) - 24))
     readonly property real controlsWidth: controlCenterWidth - 40
     readonly property real connectivityWidth: Math.round((controlsWidth - 8) * 137 / 288)
     readonly property real mediaWidth: controlsWidth - connectivityWidth - 8
+    // Quick actions: four tiles across the row, as tall as the old squares.
     readonly property real quickControlWidth: (controlsWidth - 36) / 5
+    readonly property real quickTileWidth: (controlsWidth - 27) / 4
     readonly property real halfControlWidth: (controlsWidth - 8) / 2
     readonly property real canvasOffsetY: panelCanvas.y
     Item {
@@ -347,12 +354,12 @@ PersistentPanelWindow {
     readonly property var submenuSourceRects: ({
         "wifi":       Qt.rect(20, 20 + mainControlsOffsetY, connectivityWidth, 59),
         "bluetooth":  Qt.rect(20, 87 + mainControlsOffsetY, connectivityWidth, 59),
-        "brightness": Qt.rect(20, 269 + mainControlsOffsetY, controlsWidth, 57),
-        "sound":      Qt.rect(20, 334 + mainControlsOffsetY, controlsWidth, 57),
-        // Power/session sheet returns to the power-key capsule (slotCard3:
-        // offsetRight 142, offsetTop 155, 52x52) so it morphs back into the
-        // button it was opened from exactly like the Wi-Fi/BT pills.
-        "session":    Qt.rect(20 + 2 * (quickControlWidth + 9), 155 + mainControlsOffsetY, quickControlWidth, quickControlWidth)
+        "brightness": Qt.rect(20, 321 + mainControlsOffsetY, controlsWidth, 57),
+        "sound":      Qt.rect(20, 386 + mainControlsOffsetY, controlsWidth, 57),
+        // Power/session sheet returns to the power-key capsule (slotCard3,
+        // the third quick-action tile at offsetTop 155) so it morphs back into
+        // the button it was opened from exactly like the Wi-Fi/BT pills.
+        "session":    Qt.rect(20 + 2 * (quickTileWidth + 9), 155 + mainControlsOffsetY, quickTileWidth, quickControlWidth)
     })
 
     // 0 when a page is at full size, 1 when it has fully collapsed onto its
@@ -394,7 +401,7 @@ PersistentPanelWindow {
             slotCard1.backdropVisible ? slotCard1.blurRegion : emptyRegion,
             slotCard2.backdropVisible ? slotCard2.blurRegion : emptyRegion,
             slotCard3.backdropVisible ? slotCard3.blurRegion : emptyRegion,
-            slotCard4.backdropVisible ? slotCard4.blurRegion : emptyRegion,
+            dndCard.backdropVisible ? dndCard.blurRegion : emptyRegion,
             slotCard5.backdropVisible ? slotCard5.blurRegion : emptyRegion,
             slotCard6.backdropVisible ? slotCard6.blurRegion : emptyRegion,
             slotCard7.backdropVisible ? slotCard7.blurRegion : emptyRegion,
@@ -807,9 +814,9 @@ PersistentPanelWindow {
         }
         coordinator: coordinator
         offsetTop: 155 + panel.mainControlsOffsetY
-        offsetRight: 20 + 4 * (panel.quickControlWidth + 9)
+        offsetRight: 20 + 3 * (panel.quickTileWidth + 9)
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 26)
-        cardWidth: panel.quickControlWidth
+        cardWidth: panel.quickTileWidth
         cardHeight: panel.quickControlWidth
 
         cardScale: screenshotPointer.pressed ? 0.91 : (screenshotPointer.containsMouse ? 1.06 : 1.0)
@@ -843,9 +850,9 @@ PersistentPanelWindow {
         }
         coordinator: coordinator
         offsetTop: 155 + panel.mainControlsOffsetY
-        offsetRight: 20 + 3 * (panel.quickControlWidth + 9)
+        offsetRight: 20 + 2 * (panel.quickTileWidth + 9)
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 26)
-        cardWidth: panel.quickControlWidth
+        cardWidth: panel.quickTileWidth
         cardHeight: panel.quickControlWidth
 
         cardScale: themePointer.pressed ? 0.91 : (themePointer.containsMouse ? 1.06 : 1.0)
@@ -887,9 +894,9 @@ PersistentPanelWindow {
         }
         coordinator: coordinator
         offsetTop: 155 + panel.mainControlsOffsetY
-        offsetRight: 20 + 2 * (panel.quickControlWidth + 9)
+        offsetRight: 20 + 1 * (panel.quickTileWidth + 9)
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 26)
-        cardWidth: panel.quickControlWidth
+        cardWidth: panel.quickTileWidth
         cardHeight: panel.quickControlWidth
 
         cardScale: powerPointer.pressed ? 0.91 : (powerPointer.containsMouse ? 1.06 : 1.0)
@@ -921,45 +928,19 @@ PersistentPanelWindow {
     }
 
     // ── Card 7: Do Not Disturb ───────────────────────────────────────
-    ControlCenterCard {
-        id: slotCard4
-        ControlCenterSelection {
-            pointer: dndPointer
-            cornerRadius: slotCard4.cardRadius
-            selected: ControlCenterService.doNotDisturbEnabled
-        }
+    // A labelled row of its own under the quick actions: as an unlabelled
+    // moon beside Night Light it was not recognisable as Do Not Disturb.
+    ControlParts.DoNotDisturbCard {
+        id: dndCard
         coordinator: coordinator
-        offsetTop: 155 + panel.mainControlsOffsetY
-        offsetRight: 20 + 1 * (panel.quickControlWidth + 9)
-        cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 26)
-        cardWidth: panel.quickControlWidth
-        cardHeight: panel.quickControlWidth
-
-        cardScale: dndPointer.pressed ? 0.91 : (dndPointer.containsMouse ? 1.06 : 1.0)
-        Behavior on cardScale { NumberAnimation { duration: AppearanceTokens.motion.fast.duration; easing.type: AppearanceTokens.motion.enterCurve } }
-        Rectangle {
-            anchors.fill: parent
-            radius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 26)
-            color: ThemeService.isDark ? Qt.rgba(0.04, 0.52, 1.0, 0.28) : Qt.rgba(0.04, 0.52, 1.0, 0.18)
-            opacity: ControlCenterService.doNotDisturbEnabled ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve } }
-        }
-        BundledIcon {
-            anchors.centerIn: parent
-            width: 22
-            height: 22
-            name: "controlCenter.doNotDisturb"
-
-            color: ControlCenterService.doNotDisturbEnabled
-                    ? "#0a84ff" : ThemeService.foregroundColor
-        }
-        MouseArea {
-            id: dndPointer
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: ControlCenterService.toggleDoNotDisturb()
-        }
+        offsetTop: 217 + panel.mainControlsOffsetY
+        offsetRight: 20
+        cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
+        cardWidth: panel.controlsWidth
+        cardHeight: 44
+        blurStrength: panel.effectiveBlur
+        liquidStrength: panel.effectiveLiquid
+        service: ControlCenterService
     }
 
     // ── Card 8: Night Light ──────────────────────────────────────────
@@ -974,7 +955,7 @@ PersistentPanelWindow {
         offsetTop: 155 + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 26)
-        cardWidth: panel.quickControlWidth
+        cardWidth: panel.quickTileWidth
         cardHeight: panel.quickControlWidth
 
         cardScale: nightLightPointer.pressed ? 0.91 : (nightLightPointer.containsMouse ? 1.06 : 1.0)
@@ -1007,7 +988,7 @@ PersistentPanelWindow {
     ControlParts.StageModeCard {
         id: stageModeCard
         coordinator: coordinator
-        offsetTop: 217 + panel.mainControlsOffsetY
+        offsetTop: 269 + panel.mainControlsOffsetY
         offsetRight: 20 + panel.halfControlWidth + 8
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.halfControlWidth
@@ -1021,7 +1002,7 @@ PersistentPanelWindow {
     ControlParts.KeepAwakeCard {
         id: keepAwakeCard
         coordinator: coordinator
-        offsetTop: 217 + panel.mainControlsOffsetY
+        offsetTop: 269 + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.halfControlWidth
@@ -1035,7 +1016,7 @@ PersistentPanelWindow {
     ControlParts.BrightnessCard {
         id: slotCard6
         coordinator: coordinator
-        offsetTop: 269 + panel.mainControlsOffsetY
+        offsetTop: 321 + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.controlsWidth
@@ -1053,7 +1034,7 @@ PersistentPanelWindow {
     ControlParts.SoundCard {
         id: slotCard7
         coordinator: coordinator
-        offsetTop: 334 + panel.mainControlsOffsetY
+        offsetTop: 386 + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.controlsWidth
