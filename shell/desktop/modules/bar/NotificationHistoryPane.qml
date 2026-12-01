@@ -6,6 +6,7 @@ import qs.desktop.modules.notifications
 import qs.desktop.modules.dock
 import "../../../shared/qml/i18n"
 import "../../../Kos/Ui"
+import "../notifications/NotificationActivation.mjs" as Activation
 
 // A deck of independent cards, not a glass panel containing ordinary rows.
 // One stable model preserves the first three delegates while the viewport
@@ -83,9 +84,12 @@ Item {
     function invokeHistoryAction(painted, identifier) {
         if (NotificationHistoryService.invokeAction(painted.notifId, identifier))
             return
-        const entry = AppPresentationService.entryFor(painted.desktopEntry)
-        if (entry && entry.id)
-            DockModelService.launchApp(String(entry.id), function() {}, function() { return true })
+        // A background service's own NoDisplay entry is not an app to open:
+        // launching it would only start a second copy of the daemon.
+        const desktopId = Activation.launchableEntryId(
+            AppPresentationService.entryFor(painted.desktopEntry))
+        if (desktopId)
+            DockModelService.launchApp(desktopId, function() {}, function() { return true })
     }
     property bool modelReady: false
     ListModel { id: displayedRows }

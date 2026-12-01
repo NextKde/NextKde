@@ -79,7 +79,7 @@ Item {
         NumberAnimation { duration: AppTheme.motionNormal; easing.type: AppearanceTokens.motion.enterCurve }
     }
     clip: true
-    enabled: interactive
+    enabled: interactive && !leaving
     activeFocusOnTab: canExpand && backdropVisible
     Accessible.role: Accessible.Button
     Accessible.name: appName + (showPreview ? I18n.tr(", %1").arg(summary) : I18n.tr(", notification received"))
@@ -89,6 +89,46 @@ Item {
     signal removeRequested(int key)
     signal detailsRequested(bool expanded)
     signal actionActivated(string identifier)
+
+    // ---- swipe to remove ----
+    // Dragging the card sideways removes it like its close button: past a
+    // third of the card, or thrown, it slides out toward that side and then
+    // asks to be removed; otherwise it settles back. Vertical drags stay the
+    // list's, for scrolling.
+    property bool swiping: false
+    // Sliding out after a swipe; the removal request follows the slide.
+    property bool leaving: false
+    function swipeAway(direction) {
+        swiping = false
+        leaving = true
+        const distance = card.width + 24
+        swipeOut.to = (direction < 0 ? -1 : 1) * distance
+        swipeOut.duration = AppTheme.reduceMotion ? 0
+            : Math.max(AppearanceTokens.motion.fast.duration,
+                Math.round(AppearanceTokens.motion.slow.duration
+                    * Math.min(1, Math.abs(swipeOut.to - card.x) / distance)))
+        swipeOut.start()
+    }
+    function settleBack() {
+        swiping = false
+        if (card.x !== 0 && !leaving)
+            settle.start()
+    }
+    NumberAnimation {
+        id: swipeOut
+        target: card
+        property: "x"
+        easing.type: AppearanceTokens.motion.exitCurve
+        onFinished: card.removeRequested(card.historyKey)
+    }
+    NumberAnimation {
+        id: settle
+        target: card
+        property: "x"
+        to: 0
+        duration: AppTheme.reduceMotion ? 0 : AppearanceTokens.motion.base.duration
+        easing.type: AppearanceTokens.motion.settleCurve
+    }
 
     Item {
         id: nativeOutline
@@ -122,6 +162,77 @@ Item {
         border.color: card.ink
     }
     HoverHandler { id: hover }
+    // Taps expand the details; horizontal drags swipe the card away. One
+    // area for both, declared under the close button and the action rows so
+    // they keep their own presses. It holds on to the pointer only once a
+    // swipe has started -- before that, a vertical drag still scrolls the list.
+    MouseArea {
+        id: swipeArea
+        objectName: "notification-history-swipe-area"
+        anchors.fill: parent
+        cursorShape: card.swiping ? Qt.ClosedHandCursor
+            : card.canExpand ? Qt.PointingHandCursor : Qt.ArrowCursor
+        preventStealing: card.swiping
+        // Scene coordinates: the area moves with the card it drags.
+        property real pressX: 0
+        property real pressY: 0
+        property real lastX: 0
+        property real lastTime: 0
+        property real velocity: 0
+        property bool moved: false
+        onPressed: mouse => {
+            const scene = mapToItem(null, mouse.x, mouse.y)
+            pressX = lastX = scene.x
+            pressY = scene.y
+            lastTime = Date.now()
+            velocity = 0
+            moved = false
+        }
+        onPositionChanged: mouse => {
+            const scene = mapToItem(null, mouse.x, mouse.y)
+            const dx = scene.x - pressX
+            const dy = scene.y - pressY
+            const threshold = Qt.styleHints.startDragDistance
+            if (Math.abs(dx) >= threshold || Math.abs(dy) >= threshold)
+                moved = true
+            if (!card.swiping) {
+                if (Math.abs(dx) < threshold || Math.abs(dx) < Math.abs(dy))
+                    return
+                settle.stop()
+                card.swiping = true
+            }
+            const now = Date.now()
+            const step = (scene.x - lastX) / Math.max(1, now - lastTime)
+            velocity = velocity * 0.6 + step * 0.4
+            lastX = scene.x
+            lastTime = now
+            card.x = dx
+        }
+        onReleased: {
+            if (!card.swiping)
+                return
+            const travelled = Math.abs(card.x)
+            const thrown = Math.abs(velocity) > 0.6
+                && Math.sign(velocity) === Math.sign(card.x) && travelled > 24
+            if (travelled > card.width * 0.35 || thrown)
+                card.swipeAway(card.x)
+            else
+                card.settleBack()
+        }
+        onCanceled: {
+            if (card.swiping)
+                card.settleBack()
+        }
+        onClicked: mouse => {
+            if (moved || !card.canExpand)
+                return
+            // The close button's corner and the action rows answer for
+            // themselves; everywhere else a tap toggles the details.
+            if ((mouse.x < card.width - 46 || mouse.y > 38)
+                    && mouse.y < (actionRows.visible ? actionRows.y - 6 : Infinity))
+                card.detailsRequested(!card.detailsExpanded)
+        }
+    }
     Rectangle { x: 16; y: 12; width: 22; height: 22; radius: 7; color: card.ink; opacity: 0.08 }
     NotificationSourceIcon {
         x: 19; y: 15
@@ -201,15 +312,6 @@ Item {
                 textColor: card.ink
                 onActivated: card.actionActivated(modelData.identifier || "")
             }
-        }
-    }
-    TapHandler {
-        enabled: card.canExpand && card.interactive
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onTapped: eventPoint => {
-            if ((eventPoint.position.x < card.width - 46 || eventPoint.position.y > 38)
-                && eventPoint.position.y < (actionRows.visible ? actionRows.y - 6 : Infinity))
-                card.detailsRequested(!card.detailsExpanded)
         }
     }
     AbstractButton {

@@ -20,6 +20,11 @@ QtObject {
     property var _operation: null
 
     signal finished(var source, bool success)
+    // The click had nothing to act on: no window of the sender, no
+    // launchable application and no default action. Typical for background
+    // services (KDE Connect relaying a phone, kded, DrKonqi), whose only
+    // identity is their own NoDisplay entry.
+    signal nothingToOpen(var source)
 
     onNotificationChanged: cancel()
     Component.onDestruction: cancel()
@@ -155,16 +160,24 @@ QtObject {
         _operation = { active: true, launchPending: true }
         // Resolve a live installed entry; never retain its QObject across an
         // async launch or accept a synthetic AppIdentityService desktop id.
+        // The strongest identity that names an installed entry decides: when
+        // that entry is a background service's own NoDisplay entry, there is
+        // nothing to launch, and weaker hints (an icon, a display name) must
+        // not substitute some other application for it.
         let desktopId = ""
         for (const hint of Activation.identityCandidates(notification)) {
             const entry = lookupEntry(hint)
-            if (entry?.id) {
-                desktopId = String(entry.id)
+            if (entry) {
+                desktopId = Activation.launchableEntryId(entry)
                 break
             }
         }
         const plan = Activation.planClick(notification, _windows(), desktopId)
-        if (plan.kind === "activate") {
+        if (plan.kind === "none") {
+            const source = notification
+            cancel()
+            nothingToOpen(source)
+        } else if (plan.kind === "activate") {
             _activate(plan.windowId)
         } else if (plan.kind === "launch") {
             _desktopId = plan.desktopId
