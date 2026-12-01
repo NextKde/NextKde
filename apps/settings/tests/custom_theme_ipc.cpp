@@ -184,19 +184,16 @@ int main(int argc, char **argv)
         require(decoration == QStringLiteral("kos_decoration"),
                 "global theme apply stripped KOS window decoration");
 
-        // lookandfeeltool only writes configuration while a Plasma session is running;
-        // in a headless runner it exits successfully without changing anything,
-        // so the assertions that depend on it taking effect are skipped there
-        // and still exercise the switch on a real desktop.
-        const bool sessionApplied = runConfig(QStringLiteral("kreadconfig6"), {
-            QStringLiteral("--file"), QStringLiteral("kdeglobals"),
-            QStringLiteral("--group"), QStringLiteral("KDE"),
-            QStringLiteral("--key"), QStringLiteral("LookAndFeelPackage") })
-            == QStringLiteral("org.kde.testipc.desktop");
+        // lookandfeeltool records the selected package but only rewrites kwinrc while
+        // a Plasma session is running. In a headless runner the expectations
+        // that need that side effect are skipped, and still run on a real
+        // desktop where the switch is actually exercised.
+        const bool plasmaSession = QFileInfo::exists(QString::fromLocal8Bit(
+            qgetenv("XDG_RUNTIME_DIR")) + QStringLiteral("/plasma-workspace"));
 
         // ── preserveEffects=false opts out: the theme's own decoration wins
         // (no restore), which is what the Settings toggle offers.
-        if (sessionApplied) {
+        if (plasmaSession) {
             auto appliedRaw = request(client, QStringLiteral("theme.custom-apply"),
                 { { QStringLiteral("kind"), QStringLiteral("lookandfeel") },
                   { QStringLiteral("id"), QStringLiteral("org.kde.testipc.desktop") },
@@ -209,6 +206,16 @@ int main(int argc, char **argv)
             require(rawDecoration == QStringLiteral("org.kde.breeze"),
                     "preserveEffects=false must let the theme's decoration win");
         }
+
+        // ── Record the fixture as the applied package explicitly. The toggle paths
+        // read it back from kdeglobals, and a headless lookandfeeltool may stop
+        // short of writing it, which would make those assertions
+        // environment-bound instead of testing the code.
+        runConfig(QStringLiteral("kwriteconfig6"), {
+            QStringLiteral("--file"), QStringLiteral("kdeglobals"),
+            QStringLiteral("--group"), QStringLiteral("KDE"),
+            QStringLiteral("--key"), QStringLiteral("LookAndFeelPackage"),
+            QStringLiteral("org.kde.testipc.desktop") });
 
         // ── theme.custom-preserve-effects re-states only the decoration for
         // the active theme: back ON restores KOS's controls, back OFF returns
@@ -223,17 +230,15 @@ int main(int argc, char **argv)
         require(onDecoration == QStringLiteral("kos_decoration"),
                 "preserve-effects toggle on must restore KOS decoration");
 
-        if (sessionApplied) {
-            auto preserveOff = request(client, QStringLiteral("theme.custom-preserve-effects"),
-                { { QStringLiteral("preserveEffects"), false } });
-            require(preserveOff.ok, "theme.custom-preserve-effects (off) failed");
-            const QString offDecoration = runConfig(QStringLiteral("kreadconfig6"),
-                { QStringLiteral("--file"), QStringLiteral("kwinrc"),
-                  QStringLiteral("--group"), QStringLiteral("org.kde.kdecoration2"),
-                  QStringLiteral("--key"), QStringLiteral("library") });
-            require(offDecoration == QStringLiteral("org.kde.breeze"),
-                    "preserve-effects toggle off must apply the theme's decoration");
-        }
+        auto preserveOff = request(client, QStringLiteral("theme.custom-preserve-effects"),
+            { { QStringLiteral("preserveEffects"), false } });
+        require(preserveOff.ok, "theme.custom-preserve-effects (off) failed");
+        const QString offDecoration = runConfig(QStringLiteral("kreadconfig6"),
+            { QStringLiteral("--file"), QStringLiteral("kwinrc"),
+              QStringLiteral("--group"), QStringLiteral("org.kde.kdecoration2"),
+              QStringLiteral("--key"), QStringLiteral("library") });
+        require(offDecoration == QStringLiteral("org.kde.breeze"),
+                "preserve-effects toggle off must apply the theme's decoration");
 
         daemon.kill();
         daemon.waitForFinished();
