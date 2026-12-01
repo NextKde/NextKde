@@ -10,7 +10,7 @@
 // AppCatalog namespace: no QML, no sockets, no UI. Callers (the platform
 // daemon) translate these results into IPC responses.
 //
-// Two package kinds are supported, both installed into the user's KDE data
+// Three package kinds are supported, all installed into the user's KDE data
 // directories (no root):
 //   - Plasma/LookAndFeel  : a global theme (colors, icons, cursors, window
 //                           decoration, wallpaper, layout), installed by
@@ -20,6 +20,10 @@
 //                           installed by copying the directory into
 //                           ~/.local/share/icons/ and applied by rewriting the
 //                           Icons section of kdeglobals.
+//   - XCursorTheme        : a cursor set only. Installed by copying the
+//                           directory into ~/.icons/ (XCursor's user root) and
+//                           applied by rewriting the Icons/cursorTheme key of
+//                           kdeglobals.
 //
 // Archives may come from a local file or a GitHub release asset. Only
 // trusted GitHub release URLs are accepted for remote installs.
@@ -29,6 +33,7 @@ namespace KdeThemeCatalog {
 enum class ThemeKind {
     LookAndFeel,
     IconTheme,
+    CursorTheme,
 };
 
 // Result of an install or a listing entry.
@@ -56,16 +61,16 @@ Theme installFromFile(const QString& archivePath, QString* error);
 // theme, or an empty result with *error set.
 Theme installFromUrl(const QUrl& assetUrl, QString* error);
 
-// Lists every installed look-and-feel and icon theme in the user's KDE data
-// directories, each with its preview path when one exists.
+// Lists every installed look-and-feel, icon and cursor theme in the user's
+// KDE data directories, each with its preview path when one exists.
 QVariantList installedThemes();
 
 // Applies an installed theme. LookAndFeel themes go through lookandfeeltool
-// (colors, icons, cursors, decoration, wallpaper, layout); IconTheme themes
-// rewrite the Icons/Theme key in kdeglobals. preserveBuiltinEffects keeps
-// KOS's own window controls when a global theme's defaults would otherwise
-// override the decoration (see applyTheme). Returns false with *error set on
-// failure.
+// (colors, icons, cursors, decoration, wallpaper, layout); IconTheme and
+// CursorTheme themes rewrite the Icons/Theme and Icons/cursorTheme keys in
+// kdeglobals. preserveBuiltinEffects keeps KOS's own window controls when a
+// global theme's defaults would otherwise override the decoration (see
+// applyTheme). Returns false with *error set on failure.
 bool applyTheme(ThemeKind kind, const QString& id, QString* error,
                 bool preserveBuiltinEffects = true);
 

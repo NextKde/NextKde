@@ -291,7 +291,8 @@ Item {
         function customThemeSnapshot() {
             return [
                 {kind: "lookandfeel", id: "org.kde.a.desktop", name: "Theme A", preview: "", current: false},
-                {kind: "icon", id: "mystery", name: "Mystery", preview: "", current: true}
+                {kind: "icon", id: "mystery", name: "Mystery", preview: "", current: true},
+                {kind: "cursor", id: "whitecursors", name: "White Cursors", preview: "", current: false}
             ]
         }
         function test_custom_theme_snapshot_populates_grid() {
@@ -302,22 +303,24 @@ Item {
             tryVerify(() => tiles.count === 0)
 
             customThemeBridge.customThemeSnapshotChanged(customThemeSnapshot())
-            tryVerify(() => tiles.count === 2)
-            verify(section.themes.length === 2)
+            tryVerify(() => tiles.count === 3)
+            verify(section.themes.length === 3)
             verify(section.themes[0].kind === "lookandfeel")
             verify(section.themes[1].current === true)
+            verify(section.themes[2].kind === "cursor")
             verify(grid.visible)
 
-            // The applied tile is selected; the other is not.
+            // The applied tile is selected; the others are not.
             verify(tiles.itemAt(1).selected)
             verify(!tiles.itemAt(0).selected)
+            verify(!tiles.itemAt(2).selected)
         }
         function test_custom_theme_tile_apply_routes_to_bridge() {
             const section = makeCustomThemeSection()
             customThemeBridge.calls = []
             customThemeBridge.customThemeSnapshotChanged(customThemeSnapshot())
             const tiles = findChild(section, "customThemeTiles")
-            tryVerify(() => tiles.count === 2)
+            tryVerify(() => tiles.count === 3)
 
             const firstTile = tiles.itemAt(0)
             verify(firstTile !== null)

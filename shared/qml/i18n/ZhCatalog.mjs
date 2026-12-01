@@ -2020,10 +2020,11 @@ export const catalog = {
     // 自定义主题（CustomThemeSection）。
     "Custom theme": "自定义主题",
     "Installed KDE themes": "已安装的 KDE 主题",
-    "Global themes restyle the whole desktop; icon themes replace the icon set only.": "全局主题会重塑整个桌面外观；图标主题仅替换图标集。",
-    "The checkmark marks the currently applied theme: one for the global theme and one for the icon theme.": "对勾标记当前已应用的主题：全局主题一个、图标主题一个。",
+    "Global themes restyle the whole desktop; icon themes replace the icon set, cursor themes the pointer.": "全局主题会重塑整个桌面外观；图标主题仅替换图标集，光标主题替换指针。",
+    "The checkmark marks the currently applied theme: one for the global theme, one for the icon theme and one for the cursor theme.": "对勾标记当前已应用的主题：全局主题一个、图标主题一个、光标主题一个。",
     "Global theme": "全局主题",
     "Icon theme": "图标主题",
+    "Cursor theme": "光标主题",
     "Loading installed themes…": "正在加载已安装的主题…",
     "No custom KDE themes installed yet.": "尚未安装自定义 KDE 主题。",
     "Enter a GitHub release asset URL first.": "请先输入 GitHub Release 资源下载链接。",

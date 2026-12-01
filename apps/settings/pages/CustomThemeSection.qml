@@ -144,7 +144,7 @@ ColumnLayout {
         Demo.SettingsItem {
             title: I18n.tr("Installed KDE themes")
             description: I18n.tr(
-                "Global themes restyle the whole desktop; icon themes replace the icon set only.")
+                "Global themes restyle the whole desktop; icon themes replace the icon set, cursor themes the pointer.")
             separator: false
         }
 
@@ -170,9 +170,9 @@ ColumnLayout {
         }
 
         // ── Theme grid ─────────────────────────────────────────────
-        // A short caption so the two independent "current" markers (one for the
-        // global theme, one for the icon theme) are not mistaken for a single
-        // selection gone wrong.
+        // A short caption so the independent "current" markers (one per kind:
+        // global, icon, cursor) are not mistaken for a single selection gone
+        // wrong.
         Text {
             objectName: "customThemeCurrentMarkerCaption"
             Layout.fillWidth: true
@@ -180,7 +180,7 @@ ColumnLayout {
             Layout.rightMargin: 16
             Layout.bottomMargin: 2
             text: I18n.tr(
-                "The checkmark marks the currently applied theme: one for the global theme and one for the icon theme.")
+                "The checkmark marks the currently applied theme: one for the global theme, one for the icon theme and one for the cursor theme.")
             color: customTheme.colors.secondaryText
             font.pixelSize: 10
             wrapMode: Text.Wrap
@@ -209,7 +209,9 @@ ColumnLayout {
                     previewPath: String(modelData.preview || "")
                     title: String(modelData.name || modelData.id || "")
                     detail: modelData.kind === "icon"
-                        ? I18n.tr("Icon theme") : I18n.tr("Global theme")
+                        ? I18n.tr("Icon theme")
+                        : modelData.kind === "cursor"
+                            ? I18n.tr("Cursor theme") : I18n.tr("Global theme")
                     accent: customTheme.colors.accent
                     textColor: customTheme.colors.primaryText
                     secondaryColor: customTheme.colors.secondaryText
