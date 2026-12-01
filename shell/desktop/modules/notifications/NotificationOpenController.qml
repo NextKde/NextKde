@@ -47,7 +47,11 @@ QtObject {
     }
 
     function _finishFocused() {
-        const action = _operation?.openConversation ? Activation.defaultAction(notification) : null
+        // Once the sender's window is confirmed focused, let the notification
+        // act for itself: the app can navigate inside the window it now owns
+        // instead of being asked to open one. Notifications without a default
+        // action simply complete with the focus handoff.
+        const action = Activation.defaultAction(notification)
         if (action)
             _dispatchDefault(action)
         else
@@ -161,8 +165,6 @@ QtObject {
         }
         const plan = Activation.planClick(notification, _windows(), desktopId)
         if (plan.kind === "activate") {
-            // A cold launch keeps the existing single-action flow.
-            _operation.openConversation = Activation.opensConversation(notification)
             _activate(plan.windowId)
         } else if (plan.kind === "launch") {
             _desktopId = plan.desktopId

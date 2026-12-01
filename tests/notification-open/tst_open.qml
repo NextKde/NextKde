@@ -105,31 +105,13 @@ TestCase {
         compare(windows.requests.length, 0)
         verify(results[0].success)
     }
-    function test_conversation_action_data() {
-        return [
-            { tag: "antigravity-desktop-entry", id: "google-antigravity.desktop", name: "Google Antigravity",
-                sourceId: "antigravity", hint: "", expected: 1 },
-            { tag: "antigravity-name", id: "google-antigravity.desktop", name: "Google Antigravity",
-                sourceId: "", hint: "", expected: 1 },
-            { tag: "claude-desktop-hint", id: "com.anthropic.Claude.desktop", name: "Claude",
-                sourceId: "", hint: "com.anthropic.Claude.desktop", expected: 1 },
-            { tag: "codex-desktop-entry", id: "chatgpt.desktop", name: "ChatGPT",
-                sourceId: "chatgpt.desktop", hint: "", expected: 1 },
-            { tag: "ordinary-sender", id: "installed.desktop", name: "App",
-                sourceId: "installed.desktop", hint: "", expected: 0 },
-            { tag: "explicit-unrelated-id", id: "installed.desktop", name: "Claude",
-                sourceId: "installed.desktop", hint: "", expected: 0 }
-        ]
-    }
-
-    function test_conversation_action(data) {
-        const source = notice(true)
-        source.desktopEntry = data.sourceId
-        source.appName = data.name
-        source.hints = { "desktop-entry": data.hint }
-        controller.notification = source
+    function test_default_action_dispatches_after_confirmed_focus() {
+        // Every sender, not a curated list: once the matched window really
+        // owns focus, the notification's default action may navigate inside
+        // that window. Optimistic activation and repeated window updates must
+        // not dispatch it more than once.
+        controller.notification = notice(true)
         const window = record(false, true)
-        window.identity = { desktopId: data.id, name: data.name }
         windows.publish([window])
         controller.open()
         compare(windows.requests.length, 1)
@@ -142,7 +124,7 @@ TestCase {
         window.toplevel.focusConfirmed = true
         windows.publish([window])
         windows.publish([window])
-        compare(defaults, data.expected)
+        compare(defaults, 1)
         compare(results.length, 1)
         verify(results[0].success)
     }
