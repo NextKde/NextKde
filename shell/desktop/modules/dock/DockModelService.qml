@@ -464,7 +464,7 @@ QtObject {
         // catalogue rescan, which is what made a stored entry dangle.
         const identity = AppIdentityService.resolve(appId);
         console.log("[DockModel] launch new window instance app=" + identity.desktopId);
-        AppActionService.launch(identity);
+        AppActionService.launchNewWindow(identity);
     }
 
     function activateWindow(windowId) {

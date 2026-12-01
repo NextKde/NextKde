@@ -16,6 +16,7 @@ ShellRoot {
     property real launcherClosedAt: 0
     property var launcherFrame: null
     property var launcherLayout: null
+    property var launcherSearch: null
     property real stableLayoutWidth: 0
     property real stableLayoutHeight: 0
     readonly property var launcherVariants: [
@@ -429,7 +430,9 @@ ShellRoot {
                     AppLauncherService.dockHeight = 60
                     launcherFrame = findItem(launcher.contentItem, "launcher-motion-frame")
                     launcherLayout = findItem(launcher.contentItem, "launcher-stable-layout")
-                    check(launcherFrame !== null && launcherLayout !== null, "launcher frame loads")
+                    launcherSearch = findItem(launcherFrame, "launcher-search")
+                    check(launcherFrame !== null && launcherLayout !== null && launcherSearch !== null,
+                        "launcher frame and search load")
                     launcher.open = true
                     interval = 65
                     break
@@ -439,6 +442,8 @@ ShellRoot {
                     checkLauncherFrame()
                     check(launcherFrame.y > 0 && launcherFrame.y < AppLauncherConfigService.motionDistance,
                         "opening slides the complete launcher panel up from below")
+                    check(launcherSearch.enabled && launcherSearch.focus,
+                        "search takes keyboard focus during the entrance animation")
                     interval = 350
                     break
                 case 20:
@@ -460,20 +465,25 @@ ShellRoot {
                     launcher.open = true
                     check(launcherFrame.y === savedProgress, "reopening preserves the current panel position")
                     checkLauncherFrame()
-                    interval = 330
+                    interval = 65
                     break
                 case 22:
+                    check(launcherSearch.enabled && launcherSearch.focus,
+                        "search takes keyboard focus during a quick reopen")
+                    interval = 265
+                    break
+                case 23:
                     check(launcherFrame.width === stableLayoutWidth
                         && launcherFrame.height === stableLayoutHeight, "reopening restores full panel size")
                     launcher.open = false
                     launcherClosedAt = Date.now()
                     interval = 350
                     break
-                case 23:
+                case 24:
                     // VM render-thread jobs can start later than GUI timers.
                     // Keep a finite deadline while checking the actual lifetime.
                     if (launcher.panelVisible && Date.now() - launcherClosedAt < 2000) {
-                        test.stage = 23
+                        test.stage = 24
                         interval = 50
                         break
                     }
@@ -487,17 +497,17 @@ ShellRoot {
                         interval = 40
                     }
                     break
-                case 24:
+                case 25:
                     notificationGroups.groupsModel.append({groupKey: "first", count: 1, collapsed: true})
                     notificationGroups.groupsModel.append({groupKey: "second", count: 1, collapsed: true})
                     interval = 280
                     break
-                case 25:
+                case 26:
                     checkNotificationGlass(2)
                     notifications.visibleCards.find(card => card.groupKey === "first").close(false)
                     interval = 80
                     break
-                case 26:
+                case 27:
                     checkNotificationGlass(2)
                     check(notificationGroups.groupsModel.count === 1, "dismiss removes the model row immediately")
                     check(notifications.visibleCards.some(card => card.removing && card.x > 0),
@@ -505,28 +515,28 @@ ShellRoot {
                     check(notifications.mask.regions.length === 1, "departing card releases its input region")
                     interval = 600
                     break
-                case 27:
+                case 28:
                     checkNotificationGlass(1)
                     notifications.visibleCards[0].close(true)
                     interval = 80
                     break
-                case 28:
+                case 29:
                     checkNotificationGlass(1)
                     check(notificationGroups.groupsModel.count === 0 && notifications.mask.regions.length === 0,
                         "last notification keeps its exiting blur without blocking input")
                     notificationGroups.groupsModel.append({groupKey: "replacement", count: 1, collapsed: true})
                     interval = 50
                     break
-                case 29:
+                case 30:
                     checkNotificationGlass(2)
                     interval = 600
                     break
-                case 30:
+                case 31:
                     checkNotificationGlass(1)
                     notifications.visibleCards[0].close(false)
                     interval = 650
                     break
-                case 31:
+                case 32:
                     check(notifications.visibleCards.length === 0 && notifications.BackgroundEffect.blurRegion === null,
                         "notification blur is released only after the last delegate exits")
                     console.log("POPUP_MOTION_PASS")

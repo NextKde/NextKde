@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Wayland
 import QtQuick
+import QtQml.Models
 import qs.desktop.modules.applauncher
 import qs.desktop.modules.dock
 import qs.desktop.modules.common
@@ -348,9 +349,8 @@ PanelWindow {
         visible: false
     }
 
-    // A stable input rectangle covers the maximum hover envelope. Idle input
-    // is still limited to the glass; while magnifying, elevated artwork remains
-    // interactive. Never derive this sensor's origin from the live glass width.
+    // Give hover tracking a stable envelope. The compositor input mask
+    // below uses each transformed icon's bounds within that envelope.
     Item {
         id: dockHoverRegion
         readonly property real spread: (dockContainer.magnificationRadius * 4 / 3
@@ -368,13 +368,29 @@ PanelWindow {
         height: root.vertical ? dockContainer.restingComputedWidth + spread
             : dockContainer.height + root.hoverHeadroom
     }
-    Item {
-        id: hoverHitRegion
-        x: dockHoverRegion.x
-        y: dockHoverRegion.y
-        width: dockContainer.pointerInside && hide.revealProgress > 0 ? dockHoverRegion.width : 0
-        height: dockContainer.pointerInside && hide.revealProgress > 0 ? dockHoverRegion.height : 0
-        visible: false
+    Instantiator {
+        id: magnifiedHitRegions
+        property var activeRegions: []
+        readonly property var entries: hide.revealProgress > 0 && dockWrapper.opacity > 0.05
+            ? dockContainer.magnifiedHitEntries : []
+        model: entries.length
+        delegate: Region {
+            required property int index
+            readonly property rect bounds: {
+                const entry = magnifiedHitRegions.entries[index]
+                if (!entry)
+                    return Qt.rect(0, 0, 0, 0)
+                // The layout entry is republished as each icon moves or scales.
+                const icon = entry.item
+                return icon.mapToItem(root.contentItem, Qt.rect(0, 0, icon.width, icon.height))
+            }
+            x: Math.ceil(bounds.x)
+            y: Math.ceil(bounds.y)
+            width: Math.max(0, Math.floor(bounds.x + bounds.width) - x)
+            height: Math.max(0, Math.floor(bounds.y + bounds.height) - y)
+        }
+        onObjectAdded: (index, object) => activeRegions = activeRegions.concat(object)
+        onObjectRemoved: (index, object) => activeRegions = activeRegions.filter(region => region !== object)
     }
 
     // White Home Indicator + pointer hit target, parked at the true screen edge.
@@ -411,12 +427,11 @@ PanelWindow {
         }
     }
 
-    // Shape the input region to the moving dock glass + the reveal handle hit
-    // target (union). Everything else in this transparent surface passes clicks
-    // through. In "always" mode the handle target collapses to zero.
+    // Pixels outside the glass, magnified icon slots and reveal handle
+    // go to the window behind the Dock.
+    Region { id: glassInput; item: dockHitRegion }
+    Region { id: revealInput; item: revealHandle.hitTarget }
     mask: Region {
-        Region { item: dockHitRegion }
-        Region { item: hoverHitRegion }
-        Region { item: revealHandle.hitTarget }
+        regions: [glassInput, revealInput].concat(magnifiedHitRegions.activeRegions)
     }
 }

@@ -17,7 +17,7 @@ The wire contract remains [platform.v1](../shared/contracts/platform.v1.md).
 
 | Files under `platform/src/daemon/` | Responsibility |
 | --- | --- |
-| `PlatformServerApplications.cpp`, `PlatformServerFiles.cpp` | KDE application launch and file operations |
+| `PlatformServerApplications.cpp`, `NewWindowLaunch.*`, `PlatformServerFiles.cpp` | KDE application launch and file operations |
 | `PlatformServerWindows.cpp`, `PlatformServerAppMenu.cpp` | KWin commands, input bridge and application menus |
 | `PlatformServerClipboard.cpp`, `PlatformServerClipboardPins.cpp` | Clipboard/history/preview requests and persistent pins |
 | `PlatformServerNetwork.cpp` | Network payload validation, cache keys and worker completion |
@@ -140,7 +140,7 @@ operation list and examples live in
 
 | Module | Operations | Implementation boundary |
 | --- | --- | --- |
-| `applications` | launch installed desktop entries with optional URLs | KDE `KService` + `KIO::ApplicationLauncherJob`; desktop-entry parsing, activation and process grouping remain KDE-owned |
+| `applications` | launch installed desktop entries with optional URLs, including `newWindow` requests | KDE `KService` + `KIO::ApplicationLauncherJob`; new-window requests use an exact entry action or `KIO::DesktopExecParser` + `KIO::CommandLauncherJob` for D-Bus-only entries. Desktop-entry parsing, activation and process grouping remain KDE-owned |
 | `clipboard` | `clipboard.set/read/save-image`, history watch/list/copy/delete/clear | Qt `QClipboard`, Wayland MIME ownership, `wl-paste` fallback for foreign file/image selections, platform-supervised cliphist |
 | `files` | open, copy, launch, transfer, trash, Trash state/empty, Open-With | Qt file APIs, KDE application launch jobs and `gio` for file operations |
 | `kwin` | snapshots, activation, desktops, thumbnails, Dock animation tickets | KWin script + internal D-Bus |

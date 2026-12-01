@@ -1,4 +1,5 @@
 import QtQuick
+import QtTest
 import Quickshell
 import qs.desktop.modules.dock
 import qs.desktop.modules.common
@@ -11,6 +12,35 @@ ShellRoot {
         position: "bottom"; visible: true
         Component.onCompleted: { testContainer.width = 900; testContainer.height = 56 }
     }
+    TestEvent { id: events }
+
+    function checkMagnifiedInput(dock) {
+        const container = dock.testContainer
+        const icon = container.hitIcon
+        icon.x = 120
+        icon.y = -12
+        dock.testController.revealProgress = 1
+        container.magnifiedHitEntries = [{item: icon}]
+        const regions = dock.testMask.regions
+        const point = icon.mapToItem(dock.contentItem, 20, 3)
+        function contains(region, x, y) {
+            const bounds = region.item
+                ? region.item.mapToItem(dock.contentItem, Qt.rect(0, 0, region.item.width, region.item.height))
+                : region;
+            return x >= bounds.x && x < bounds.x + bounds.width
+                && y >= bounds.y && y < bounds.y + bounds.height
+        }
+        check(point.y < dock.restY, "probe point is above the Dock glass")
+        check(regions.length === 3 && contains(regions[2], point.x, point.y),
+            "magnified slot receives input above the glass")
+        check(!Array.from(regions).some(region => contains(region, point.x + 80, point.y)),
+            "transparent space beside magnified slots stays outside the mask")
+        events.mouseClick(dock.contentItem, point.x, point.y, Qt.LeftButton, Qt.NoModifier, 0)
+        check(container.iconClicks === 1, "the transformed icon receives the click")
+        container.magnifiedHitEntries = []
+        check(dock.testMask.regions.length === 2, "resting mask drops magnified slots")
+    }
+
     function check(condition, message) {
         if (!condition) throw new Error(message)
     }
@@ -67,6 +97,7 @@ ShellRoot {
                     check(dock.testPill.visible && dock.testRegions.regions.length === 2,
                         edge + " revealing restores the glass during the animation")
                 }
+                checkMagnifiedInput(bottomDock)
                 ConfigService.dockStyle = "taskbar"
                 check(leftDock.edgeMargin === 0 && leftDock.workspaceMargin === 0
                     && leftDock.exclusiveZone === 56, "taskbar keeps its flush edge reservation")

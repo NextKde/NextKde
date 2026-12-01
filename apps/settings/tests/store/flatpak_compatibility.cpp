@@ -17,7 +17,6 @@ private slots:
         QLockFile context(AppCatalog::stateDirectory() + "/context.lock");
         QVERIFY(context.tryLock(0));
         FlatpakApps backend;
-        backend.m_refreshTimer.stop();
         // changed() is emitted by the same handler that publishes the
         // inventory, so waiting on it cannot race with the state read the way
         // querying() does (the future turns idle before that handler runs).
@@ -40,13 +39,13 @@ private slots:
         QLockFile context(AppCatalog::stateDirectory() + "/context.lock");
         QVERIFY(context.tryLock(0));
         FlatpakApps backend;
-        backend.m_refreshTimer.stop();
         QSignalSpy changed(&backend, &FlatpakApps::changed);
         backend.refresh();
         QTRY_COMPARE_WITH_TIMEOUT(changed.size(), 1, 3000);
         const auto state = backend.state("org.nextks.calendar");
         QVERIFY(!state.value("known").toBool());
         QCOMPARE(state.value("error").toString(), "Application source configuration is busy");
+        QCOMPARE(state.value("errorCode").toString(), "CATALOG_BUSY");
         QVERIFY(context.isLocked());
     }
     void closePolicyDistinguishesDiscoveryFromTransactions()
@@ -70,6 +69,7 @@ private slots:
         if (FlatpakCompatibility::checkBundleCleanup().isEmpty())
             QSKIP("This library has the upstream fix; rejection is exercised on unpatched installations.");
         FlatpakApps backend;
+        backend.refresh();
         QTRY_VERIFY_WITH_TIMEOUT(!backend.querying() && backend.state("org.nextks.calendar").value("known").toBool(), 4000);
         backend.m_updates["org.nextks.calendar"] = QVariantMap{
             {"version", "0.2.0"}, {"commit", QString(64, 'a')}, {"arch", "x86_64"},

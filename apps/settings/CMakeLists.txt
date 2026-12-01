@@ -15,6 +15,7 @@ if(NOT TARGET kos_demo_ui)
 endif()
 
 find_package(Fontconfig REQUIRED)
+find_package(LibArchive REQUIRED)
 find_package(KF6Config REQUIRED)
 find_package(KF6KCMUtils REQUIRED)
 find_package(KF6KIO REQUIRED)
@@ -130,6 +131,7 @@ target_link_libraries(kos-settings PRIVATE
     KF6::Service
     Qt6::Network
     Qt6::Concurrent
+    LibArchive::LibArchive
 )
 
 # Development host: released packages will embed or install this QML tree.
@@ -158,7 +160,7 @@ if(BUILD_TESTING)
     set_tests_properties(kos-settings.wallpaper-gradient PROPERTIES LABELS logic TIMEOUT 20)
     find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
     add_executable(kos-app-catalog-test tests/store/catalog.cpp)
-    target_link_libraries(kos-app-catalog-test PRIVATE kos-app-catalog Qt6::Test Qt6::Network)
+    target_link_libraries(kos-app-catalog-test PRIVATE kos-app-catalog-fixtures Qt6::Test Qt6::Network)
     add_test(NAME kos-settings.app-catalog COMMAND kos-app-catalog-test)
     set_tests_properties(kos-settings.app-catalog PROPERTIES LABELS logic TIMEOUT 120)
     find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session REQUIRED)
@@ -215,7 +217,7 @@ if(BUILD_TESTING)
     if(TARGET kos-flatpak-apps)
         add_executable(kos-flatpak-release-test tests/store/flatpak_release.cpp)
         target_include_directories(kos-flatpak-release-test PRIVATE src)
-        target_link_libraries(kos-flatpak-release-test PRIVATE Qt6::Core Qt6::Network Qt6::Test PkgConfig::FLATPAK kos-app-catalog)
+        target_link_libraries(kos-flatpak-release-test PRIVATE Qt6::Core Qt6::Network Qt6::Test PkgConfig::FLATPAK kos-app-catalog-fixtures)
         add_test(NAME kos-settings.flatpak-release COMMAND kos-flatpak-release-test)
         set_tests_properties(kos-settings.flatpak-release PROPERTIES
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. LABELS logic TIMEOUT 30)
@@ -232,7 +234,7 @@ if(BUILD_TESTING)
         src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/src/daemon)
     target_link_libraries(kos-independent-apps-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network
-        Qt6::Test Qt6::Concurrent KF6::KIOGui KF6::Service kos-flatpak-client)
+        Qt6::Test Qt6::Concurrent KF6::KIOGui KF6::Service kos-flatpak-client LibArchive::LibArchive)
     add_test(NAME kos-settings.independent-apps COMMAND kos-independent-apps-test)
     set_tests_properties(kos-settings.independent-apps PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. LABELS logic TIMEOUT 30)
@@ -246,7 +248,7 @@ if(BUILD_TESTING)
         src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/src/daemon)
     target_link_libraries(kos-widget-store-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network
-        Qt6::Test Qt6::Concurrent kos-app-catalog)
+        Qt6::Test Qt6::Concurrent kos-app-catalog LibArchive::LibArchive)
     add_test(NAME kos-settings.widget-store COMMAND kos-widget-store-test)
     set_tests_properties(kos-settings.widget-store PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. LABELS logic TIMEOUT 30)

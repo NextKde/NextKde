@@ -883,6 +883,15 @@ Item {
         target: "desktop"
         function toggle(): void { WindowService.toggleShowDesktop() }
         function show(): void { WindowService.toggleShowDesktop() }
+        function clearImportedWidgetData(ids: string): string {
+            try {
+                const list = JSON.parse(ids)
+                if (!Array.isArray(list) || !list.length || !list.every(id => typeof id === "string" && id.length > 0))
+                    return "invalid"
+                DeskCenterConfigService.removePackageInstances(list)
+                return "ok"
+            } catch (_) { return "failed" }
+        }
     }
     NotificationCenter {
         id: notificationCenter

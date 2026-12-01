@@ -193,7 +193,7 @@ Item {
         for (const id of ConfigService.infoCardOrder) {
             const pkg = visibleDockPackages.find(item => DockInfoCardOrder.cardIdOf(item) === id)
             if (pkg)
-                total += vertical ? 2 : Math.max(2, Math.min(4, Number(pkg.dockUnits) || 4))
+                total += vertical ? 2 : 4
         }
         return total
     }
@@ -502,6 +502,8 @@ Item {
     function hoverFor(item) {
         return hoveredApp === item
     }
+    readonly property var magnifiedHitEntries: _hoverLayout.entries.filter(entry =>
+        entry.scale > 1 && entry.item.visible && entry.item.interactive)
     readonly property real hoverSpreadTotal: _hoverLayout.total
     readonly property real hoverGlassShift: fillsAvailableLength ? 0 : _hoverLayout.shift
     HoverHandler {
