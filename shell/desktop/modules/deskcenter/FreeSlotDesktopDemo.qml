@@ -16,6 +16,9 @@ Item {
     property real validY: 0
     property real validWidth: width
     property real validHeight: height
+    // Scene-to-local factor for pointer translations when the host scales
+    // this surface for edit mode.
+    property real sceneScale: 1
     property real baseCellWidth: 112
     property real baseCellHeight: 114
     property string density: "comfortable"
@@ -1385,7 +1388,10 @@ Item {
                     }
                     onActiveTranslationChanged: {
                         if (active) {
-                            root.groupDragOffset = activeTranslation
+                            const scale = root.sceneScale > 0 ? root.sceneScale : 1
+                            root.groupDragOffset = Qt.point(
+                                activeTranslation.x / scale,
+                                activeTranslation.y / scale)
                             root.dragCenter = root.mapFromItem(dragVisual,
                                 dragVisual.width / 2, dragVisual.height / 2)
                             // Before the native drag starts this preserves the

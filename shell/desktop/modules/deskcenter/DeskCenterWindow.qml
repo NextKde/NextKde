@@ -16,6 +16,7 @@ import qs.desktop.modules.stage
 import "../../../Kos/Ui"
 import "WidgetLayout.mjs" as WidgetLayout
 import "DesktopGridMetrics.mjs" as DesktopGridMetrics
+import "DesktopEditCanvas.mjs" as DesktopEditCanvas
 import "WidgetGalleryDiagnostics.mjs" as WidgetDiagnostics
 import "WidgetLocalization.mjs" as WidgetLocalization
 
@@ -844,53 +845,46 @@ PanelWindow {
         height: root.height
         transformOrigin: Item.TopLeft
 
-        // Visual gap between the panel and the scaled canvas. Part of it is
-        // eaten by the scaled left inset (the canvas includes the wallpaper
-        // that runs under the panel at rest), so keep it generous -- KDE's
-        // explorer leaves a comparable strip of background around the canvas.
-        readonly property real _galleryGap: 56
-        // Breathing room on the screen's right edge. The canvas is the whole
-        // scaled window, so its right edge already extends past the usable
-        // desktop by the scaled right inset; without this extra gap that
-        // lands within a few pixels of the screen edge and the canvas reads
-        // as bleeding off-screen instead of floating on the backdrop.
-        readonly property real _canvasRightGap: 24
-        // Strip left for the desktop once the docked panel has taken its edge.
-        readonly property real freeLeft: root.galleryX + root.galleryWidth + _galleryGap
-        readonly property real freeWidth: Math.max(1,
-            root.width - root.rightInset - freeLeft - _canvasRightGap)
-        readonly property real contentWidth: Math.max(1,
-            root.width - root.leftInset - root.rightInset)
-        readonly property real contentHeight: Math.max(1,
-            root.height - root.topInset - root.bottomInset)
-        // Fit the desktop's usable width into that strip. The floor keeps the
-        // desktop readable on very narrow screens; the file field may then
-        // reach under the panel's right edge, but cards stay clear.
-        readonly property real editScale: Math.max(0.4,
-            Math.min(1, freeWidth / contentWidth))
+        // The gallery gap leaves a strip of backdrop around the scaled
+        // canvas, and the right gap keeps its edge off the screen. On narrow
+        // outputs the scale has no floor: staying inside the free strip is
+        // more important than a fixed readability minimum.
+        readonly property var editCanvas: DesktopEditCanvas.editCanvasGeometry({
+            width: root.width,
+            height: root.height,
+            topInset: root.topInset,
+            bottomInset: root.bottomInset,
+            leftInset: root.leftInset,
+            rightInset: root.rightInset,
+            galleryX: root.galleryX,
+            galleryWidth: root.galleryWidth
+        })
+        readonly property real freeLeft: editCanvas.freeLeft
+        readonly property real freeWidth: editCanvas.freeWidth
+        readonly property real contentWidth: editCanvas.contentWidth
+        readonly property real contentHeight: editCanvas.contentHeight
+        readonly property real editScale: editCanvas.scale
         // transformOrigin is the container's top-left, so a local point p
         // lands at x + p * scale. Put the scaled content's own origin
         // (leftInset, topInset) at the free strip's left edge, centred
         // vertically in the usable height.
-        readonly property real restingX: freeLeft - editScale * root.leftInset
-        readonly property real restingY: root.topInset
-            + (contentHeight - contentHeight * editScale) / 2
-            - editScale * root.topInset
+        readonly property real restingX: editCanvas.x
+        readonly property real restingY: editCanvas.y
         scale: root.editMode ? editScale : 1
         x: root.editMode ? restingX : 0
         y: root.editMode ? restingY : 0
         // Reduced-motion hosts get the state change without the zoom.
         Behavior on scale {
             enabled: !AppTheme.reduceMotion
-            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: AppearanceTokens.motion.settleCurve }
         }
         Behavior on x {
             enabled: !AppTheme.reduceMotion
-            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: AppearanceTokens.motion.settleCurve }
         }
         Behavior on y {
             enabled: !AppTheme.reduceMotion
-            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: AppearanceTokens.motion.settleCurve }
         }
 
     Rectangle {
@@ -1160,8 +1154,13 @@ PanelWindow {
                 onActiveTranslationChanged: {
                     if (!active)
                         return
-                    card.dragOffsetX = activeTranslation.x
-                    card.dragOffsetY = activeTranslation.y
+                    // DragHandler translations are in scene coordinates.
+                    // Convert them back to the zoomed canvas's local pixels so
+                    // the card still tracks the pointer while edit mode has
+                    // scaled the whole desktop down.
+                    const scale = desktopContent.scale > 0 ? desktopContent.scale : 1
+                    card.dragOffsetX = activeTranslation.x / scale
+                    card.dragOffsetY = activeTranslation.y / scale
                 }
                 onActiveChanged: {
                     if (active) {
@@ -1663,8 +1662,13 @@ PanelWindow {
                 const handler = desktopFileGrid.reorderActiveHandler
                 if (sourcePath === "" || !handler)
                     return
-                const offsetX = handler.activeTranslation.x
-                const offsetY = handler.activeTranslation.y
+                // Reorder hit-testing works in desktop-file-grid pixels, but
+                // DragHandler reports scene pixels. Undo the edit-mode zoom
+                // before adding the press point or the pointer and the icons
+                // drift apart on a scaled desktop.
+                const scale = desktopContent.scale > 0 ? desktopContent.scale : 1
+                const offsetX = handler.activeTranslation.x / scale
+                const offsetY = handler.activeTranslation.y / scale
                 desktopFileGrid.reorderPointerX = desktopFileGrid.reorderPressPointerX + offsetX
                 desktopFileGrid.reorderPointerY = desktopFileGrid.reorderPressPointerY + offsetY
                 if (desktopFileGrid.reorderDragEntryCount > 1) {
@@ -2490,6 +2494,7 @@ PanelWindow {
             y: -desktopFileGrid.y
             width: root.width
             height: root.height
+            sceneScale: desktopContent.scale
             validX: desktopFileGrid.x
             validY: desktopFileGrid.y
             validWidth: desktopFileGrid.width

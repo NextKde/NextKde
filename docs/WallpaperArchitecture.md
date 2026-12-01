@@ -22,6 +22,18 @@ owns the theme host contract. This document owns runtime orchestration.
   integration and accent metadata. Settings uses `wallpaper-settings` IPC, then platform operations
   `wallpaper.plasma.*` and `wallpaper.preview.desktop`. QML never calls Plasma D-Bus or inference directly.
 
+## Desktop edit transform
+
+The desktop edit gallery floats along the left edge, and DeskCenter scales its widget
+and file content into the free strip beside it instead of hiding that content behind
+the panel. `DesktopEditCanvas.mjs` owns the geometry, including a scale capped at 1
+with no fixed floor, so narrow outputs shrink as far as the remaining width requires.
+DeskCenter publishes the animated scale/x/y through `DesktopEditCanvasService`;
+`SpatialWallpaperWindow.qml` applies the same transform to the wallpaper canvas so
+both surfaces read as one moving desktop. Leaving edit mode restores scale 1 and
+x/y 0, with reduced-motion hosts switching without the zoom animation. See
+[desktop edit canvas](DesktopIcons.md#desktop-edit-canvas).
+
 ## Takeover and capability checks
 
 Takeover is explicit. After every output image and palette are ready, platform backs up per-output

@@ -16,6 +16,15 @@
 - `WallpaperColorSource.qml` 取原图调色，`PlasmaWallpaperAdapter` 管 Plasma 和强调色元数据。
   Settings 经 `wallpaper-settings` → 平台 `wallpaper.plasma.*`、`wallpaper.preview.desktop`；QML 不直调 Plasma D-Bus/推理。
 
+## 桌面编辑变换
+
+桌面编辑模式的组件面板浮在屏幕左侧，DeskCenter 将组件和文件内容缩放到面板旁的可用区域，
+而不是把它们藏在面板后面。`DesktopEditCanvas.mjs` 统一计算几何；缩放上限为 1，且不再有
+固定最小比例，窄屏会按实际剩余宽度缩小。DeskCenter 通过 `DesktopEditCanvasService` 发布
+动画中的 scale/x/y，`SpatialWallpaperWindow.qml` 对壁纸画布应用相同变换，使两个表面看起来
+是同一张正在移动的桌面。退出编辑模式恢复 scale 1、x/y 0；启用减少动态效果时直接切换，
+不播放缩放动画。详见[桌面编辑画布](DesktopIcons.zh-CN.md#桌面编辑画布)。
+
 ## 接管和能力检查
 
 显式接管，各输出图像/调色就绪后，平台先备份逐屏原图到 `~/.local/share/kos/plasma-wallpaper-backup.json`，再设置小黑白占位图。

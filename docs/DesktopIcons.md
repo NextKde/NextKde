@@ -175,6 +175,26 @@ In a VM, verify native Overview and desktop grid with Plasma-owned and Shell-own
 wallpapers, multiple outputs, Show Desktop, desktop close/move shortcuts, and widget
 glass before and after leaving Overview. Source/SDK checks do not establish visual acceptance.
 
+## Desktop edit canvas
+
+Entering desktop edit mode opens the widget gallery as a floating panel along the
+left edge. Instead of covering the desktop, the desktop gives way: widget cards and
+file icons live under `desktopContent` in `DeskCenterWindow.qml`, which scales down
+and moves into the free strip to the right of the gallery. Drag deltas are converted
+back to canvas-local pixels, so widget movement and file reordering stay under the
+pointer.
+
+`DesktopEditCanvas.mjs` owns the geometry: the gallery gap, right-edge margin, usable
+area, content size, scale and resting x/y. The scale is capped at 1 and has no fixed
+minimum; narrow outputs use whatever width remains beside the panel rather than
+overflowing the screen. Leaving edit mode animates the container back to scale 1 and
+x/y 0, so the normal desktop is pixel-aligned at rest.
+
+The wallpaper is a separate surface. `DeskCenterWindow.qml` publishes the animated
+scale/x/y through `DesktopEditCanvasService`, and `SpatialWallpaperWindow.qml`
+applies the same transform to its wallpaper canvas, so both surfaces read as one
+zooming desktop. Reduced-motion hosts switch without the zoom animation.
+
 ## Widget placement and resizing
 
 In desktop edit mode, drag a widget to a free grid rectangle or use its bottom-right

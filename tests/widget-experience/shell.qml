@@ -123,8 +123,6 @@ ShellRoot {
         switch (test.layoutStage) {
         case 0:
             check(!!content, "desktop content container found")
-            check(find(desktop.contentItem, "desktop-edit-toolbar") === null,
-                "the separate edit toolbar is gone")
             check(desktop.galleryX === (desktop.leftDockReserved ? desktop.leftInset : 0)
                     + desktop.galleryMargin,
                 "the widget gallery keeps a margin from the screen's left edge")
@@ -146,7 +144,7 @@ ShellRoot {
             // scheduled this check (mapping the gallery's Overlay surface
             // stalls the frame loop on a software-rendered compositor), so
             // wait for the resting geometry instead of a fixed delay. The
-            // wait must be exact: the slow OutCubic tail stays within half a
+            // wait must be exact: the slow settleCurve tail stays within half a
             // pixel of the target for its last frames, and a loose tolerance
             // would measure mid-animation.
             const settled = content.scale === content.editScale

@@ -2,6 +2,101 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CATEGORY_ORDER, buildGroups, categoryOf, iconName, labelKey }
     from './DesktopGroups.mjs';
+import { editCanvasGeometry } from './DesktopEditCanvas.mjs';
+
+function assertClose(actual, expected, message) {
+    assert.ok(Math.abs(actual - expected) < 1e-9,
+        `${message}: ${actual} != ${expected}`);
+}
+
+// Return the complete brace-delimited QML block containing the marker. QML
+// comments and string literals can contain braces, so a simple indexOf() for
+// the next closing brace is not enough.
+function qmlBlock(source, marker) {
+    const markerIndex = source.indexOf(marker);
+    assert.ok(markerIndex >= 0, `${marker} not found`);
+    const start = source.lastIndexOf('{', markerIndex);
+    assert.ok(start >= 0, `${marker} has no opening brace`);
+    let depth = 0;
+    let quote = null;
+    let escaped = false;
+    let lineComment = false;
+    let blockComment = false;
+    for (let index = start; index < source.length; ++index) {
+        const character = source[index];
+        const next = source[index + 1];
+        if (lineComment) {
+            if (character === '\n') lineComment = false;
+            continue;
+        }
+        if (blockComment) {
+            if (character === '*' && next === '/') {
+                blockComment = false;
+                ++index;
+            }
+            continue;
+        }
+        if (quote !== null) {
+            if (escaped) escaped = false;
+            else if (character === '\\') escaped = true;
+            else if (character === quote) quote = null;
+            continue;
+        }
+        if (character === '/' && next === '/') {
+            lineComment = true;
+            ++index;
+        } else if (character === '/' && next === '*') {
+            blockComment = true;
+            ++index;
+        } else if (character === '"' || character === "'") {
+            quote = character;
+        } else if (character === '{') {
+            ++depth;
+        } else if (character === '}' && --depth === 0) {
+            return source.slice(start, index + 1);
+        }
+    }
+    return null;
+}
+
+// ── Edit-mode canvas geometry ──
+// The floating gallery owns the left edge; the whole desktop is scaled into
+// the strip that remains and must stay clear of the output's right edge.
+const normalCanvas = editCanvasGeometry({
+    width: 1920, height: 1080,
+    topInset: 32, bottomInset: 72, leftInset: 0, rightInset: 0,
+    galleryX: 12, galleryWidth: 320
+});
+assert.equal(normalCanvas.freeLeft, 388);
+assert.equal(normalCanvas.freeWidth, 1508);
+assert.equal(normalCanvas.contentWidth, 1920);
+assert.equal(normalCanvas.contentHeight, 976);
+assertClose(normalCanvas.scale, 1508 / 1920, 'normal edit scale');
+assertClose(normalCanvas.x, 388, 'normal edit x');
+assertClose(normalCanvas.y + 32 * normalCanvas.scale,
+    32 + (976 - 976 * normalCanvas.scale) / 2,
+    'the desktop stays vertically centred');
+assert.ok(normalCanvas.x + normalCanvas.contentWidth * normalCanvas.scale <= 1920,
+    'the scaled desktop stays inside the output');
+
+// A 640px-wide output used to hit the 0.4 readability floor and spill under
+// the gallery. The free strip wins now: no floor, and the right gap survives.
+const narrowCanvas = editCanvasGeometry({
+    width: 640, height: 480,
+    topInset: 0, bottomInset: 0, leftInset: 0, rightInset: 0,
+    galleryX: 12, galleryWidth: 360
+});
+assert.equal(narrowCanvas.freeLeft, 428);
+assert.equal(narrowCanvas.freeWidth, 188);
+assert.ok(narrowCanvas.scale < 0.4,
+    'narrow outputs must scale below the old readability floor');
+assertClose(narrowCanvas.scale, 188 / 640, 'narrow edit scale');
+assertClose(narrowCanvas.x + 640 * narrowCanvas.scale,
+    narrowCanvas.freeLeft + narrowCanvas.freeWidth,
+    'the scaled right edge lands inside the free strip');
+assertClose(narrowCanvas.x + narrowCanvas.contentWidth * narrowCanvas.scale,
+    616, 'the right-edge gap is preserved');
+assert.ok(narrowCanvas.x + narrowCanvas.contentWidth * narrowCanvas.scale <= 640);
 
 // The four preset categories and their fixed display order.
 assert.deepEqual(CATEGORY_ORDER, ['shortcuts', 'pictures', 'folders', 'files']);
@@ -73,6 +168,7 @@ const galleryService = qml('WidgetGalleryService.qml');
 const galleryWindow = qml('WidgetGalleryWindow.qml');
 const layout = qml('WidgetLayout.mjs');
 const qmldir = qml('qmldir');
+const freeSlotDesktop = qml('FreeSlotDesktopDemo.qml');
 
 assert.match(service, /property string groupSelectedCategory: "shortcuts"/);
 assert.match(service, /function setGroupSelectedCategory\(category\)/);
@@ -115,15 +211,78 @@ assert.match(deskcenter, /readonly property real galleryY:/);
 // the gallery floats between the top bar and the Dock, with a margin on
 // every side, and the whole desktop container zooms clear of it. The
 // catalog search lives in that sidebar rather than in a separate edit
-// toolbar, which was removed. The wallpaper is a separate surface, so the
-// animated transform is mirrored through DesktopEditCanvasService.
+// toolbar. The wallpaper is a separate surface, so the animated transform is
+// mirrored through DesktopEditCanvasService.
 assert.match(deskcenter, /objectName: "desktop-content"/,
     'edit mode needs one container for the whole desktop');
-assert.match(deskcenter, /readonly property real editScale:/);
-assert.match(deskcenter, /scale: root\.editMode \? editScale : 1/);
-assert.match(deskcenter, /sceneScale: desktopContent\.scale/);
-assert.ok(!deskcenter.includes('desktop-edit-toolbar'),
-    'the extra edit bar is gone; the gallery sidebar is the only edit chrome');
+assert.match(deskcenter, /import "DesktopEditCanvas\.mjs" as DesktopEditCanvas/);
+assert.match(deskcenter, /DesktopEditCanvas\.editCanvasGeometry\(\{/,
+    'the edit transform comes from the shared geometry helper');
+assert.match(deskcenter, /readonly property real editScale: editCanvas\.scale/);
+assert.match(deskcenter, /scale: root\.editMode \? editScale : 1/,
+    'leaving edit mode restores the identity scale');
+assert.match(deskcenter, /x: root\.editMode \? restingX : 0/);
+assert.match(deskcenter, /y: root\.editMode \? restingY : 0/);
+assert.ok(!deskcenter.includes('Math.max(0.4'),
+    'narrow outputs must be allowed below the old readability floor');
+// The zoom wrapper must contain both desktop surfaces, or one of them would
+// stay behind at full size while the other shrinks.
+const contentBlock = qmlBlock(deskcenter, 'id: desktopContent');
+assert.ok(contentBlock, 'desktop content wrapper not found');
+assert.match(contentBlock, /id: desktopFileGrid/);
+assert.match(contentBlock, /id: freeSlotDesktop/);
+assert.match(deskcenter, /sceneScale: desktopContent\.scale/,
+    'free-slot drags convert scene translations back to canvas pixels');
+
+// DragHandler.activeTranslation is reported in scene coordinates. Inside the
+// zoomed desktop it must be converted to canvas-local pixels before it becomes
+// a card or reorder offset, or the pointer and the dragged content drift apart.
+const cardOffsetStart = deskcenter.indexOf('card.dragOffsetX = activeTranslation.x');
+assert.ok(cardOffsetStart >= 0, 'widget drag handler not found');
+const cardHandlerStart =
+    deskcenter.lastIndexOf('onActiveTranslationChanged', cardOffsetStart);
+assert.ok(cardHandlerStart >= 0);
+const cardDragBlock = deskcenter.slice(cardHandlerStart, cardOffsetStart + 200);
+assert.match(cardDragBlock,
+    /const scale = desktopContent\.scale > 0 \? desktopContent\.scale : 1/);
+assert.match(cardDragBlock,
+    /card\.dragOffsetX = activeTranslation\.x \/ scale/);
+assert.match(cardDragBlock,
+    /card\.dragOffsetY = activeTranslation\.y \/ scale/);
+
+const reorderOffsetStart =
+    deskcenter.indexOf('const offsetX = handler.activeTranslation.x');
+assert.ok(reorderOffsetStart >= 0, 'file reorder drag handler not found');
+const reorderHandlerStart =
+    deskcenter.lastIndexOf('onActiveTranslationChanged', reorderOffsetStart);
+assert.ok(reorderHandlerStart >= 0);
+const reorderDragBlock = deskcenter.slice(reorderHandlerStart,
+    reorderOffsetStart + 300);
+assert.match(reorderDragBlock,
+    /const scale = desktopContent\.scale > 0 \? desktopContent\.scale : 1/);
+assert.match(reorderDragBlock,
+    /const offsetX = handler\.activeTranslation\.x \/ scale/);
+assert.match(reorderDragBlock,
+    /const offsetY = handler\.activeTranslation\.y \/ scale/);
+assert.match(reorderDragBlock,
+    /reorderPointerX = desktopFileGrid\.reorderPressPointerX \+ offsetX/,
+    'the converted offset is not scaled a second time');
+
+const groupOffsetStart =
+    freeSlotDesktop.indexOf('root.groupDragOffset = Qt.point(');
+assert.ok(groupOffsetStart >= 0, 'free-slot group drag handler not found');
+const groupHandlerStart =
+    freeSlotDesktop.lastIndexOf('onActiveTranslationChanged', groupOffsetStart);
+assert.ok(groupHandlerStart >= 0);
+const groupDragBlock = freeSlotDesktop.slice(groupHandlerStart,
+    groupOffsetStart + 250);
+assert.match(groupDragBlock,
+    /const scale = root\.sceneScale > 0 \? root\.sceneScale : 1/);
+assert.match(groupDragBlock, /activeTranslation\.x \/ scale/);
+assert.match(groupDragBlock, /activeTranslation\.y \/ scale/);
+assert.match(groupDragBlock, /root\.dragCenter = root\.mapFromItem\(dragVisual/,
+    'mapFromItem already returns canvas-local coordinates');
+
 assert.match(gallery, /objectName: "widget-gallery-search"/,
     'the catalog search lives in the gallery sidebar');
 assert.match(gallery, /onTextChanged: root\.query = text/,
@@ -172,6 +331,28 @@ assert.match(spatialWallpaper, /id: wallpaperCanvas/);
 assert.match(spatialWallpaper, /scale: root\.editCanvasScale/);
 assert.match(spatialWallpaper, /DesktopEditCanvasService\.screenName/);
 assert.match(spatialWallpaper, /id: editCanvasBackdrop/);
+
+// The edit transform and the dim backdrop settle on the shared curve rather
+// than leaving one side of the two-surface animation on OutCubic.
+const canvasAnimationStart =
+    deskcenter.indexOf('readonly property var editCanvas');
+const canvasAnimationEnd =
+    deskcenter.indexOf('id: widgetDropPreview', canvasAnimationStart);
+assert.ok(canvasAnimationStart >= 0 && canvasAnimationEnd > canvasAnimationStart);
+const canvasAnimation =
+    deskcenter.slice(canvasAnimationStart, canvasAnimationEnd);
+assert.match(canvasAnimation, /Behavior on scale \{[\s\S]*?settleCurve/);
+assert.match(canvasAnimation, /Behavior on x \{[\s\S]*?settleCurve/);
+assert.match(canvasAnimation, /Behavior on y \{[\s\S]*?settleCurve/);
+assert.ok(!canvasAnimation.includes('Easing.OutCubic'),
+    'the edit canvas no longer uses OutCubic');
+const backdropStart = spatialWallpaper.indexOf('id: editCanvasBackdrop');
+const backdropEnd = spatialWallpaper.indexOf('id: wallpaperCanvas');
+assert.ok(backdropStart >= 0 && backdropEnd > backdropStart);
+const backdropBlock = spatialWallpaper.slice(backdropStart, backdropEnd);
+assert.match(backdropBlock, /settleCurve/);
+assert.ok(!backdropBlock.includes('Easing.OutCubic'),
+    'the edit backdrop follows the same settle curve');
 
 assert.ok(!deskcenter.includes('DesktopGroupsView'),
     'the standalone view is replaced by the widget content');

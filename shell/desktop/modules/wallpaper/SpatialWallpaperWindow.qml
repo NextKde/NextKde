@@ -100,7 +100,7 @@ PanelWindow {
         }
         Behavior on opacity {
             enabled: !AppTheme.reduceMotion
-            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: AppearanceTokens.motion.settleCurve }
         }
     }
 
