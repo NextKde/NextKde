@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CustomThemeIpcClient.h"
 #include "SettingsProbeTasks.h"
 #include "ShellIpcClient.h"
 #include "WallpaperLibrary.h"
@@ -20,6 +21,17 @@ class SettingsBridge final : public QObject {
     Q_PROPERTY(bool developmentBannerDismissed READ isDevelopmentBannerDismissed WRITE
             setDevelopmentBannerDismissed NOTIFY bannerDismissedChanged)
     Q_PROPERTY(QString savedLanguage READ savedLanguage CONSTANT)
+    // Whether applying a global theme keeps KOS's own window controls and
+    // built-in effects (default true). Persisted so the CustomThemeSection
+    // toggle survives restarts.
+    Q_PROPERTY(bool customThemePreserveEffects READ customThemePreserveEffects WRITE
+            setCustomThemePreserveEffects NOTIFY customThemePreserveEffectsChanged)
+    // Outcome of a custom theme import / apply. Kept out of lastError on purpose:
+    // that property is shared with the Shell appearance path and read by every
+    // settings page, so a theme failure would surface as a banner in unrelated
+    // sections.
+    Q_PROPERTY(QString customThemeError READ customThemeError NOTIFY
+            customThemeErrorChanged)
 
 public:
     Q_INVOKABLE void launchSystemSettings();
@@ -37,6 +49,9 @@ public:
     void setSourceTreeEntry(bool value);
     bool isDevelopmentBannerDismissed() const;
     void setDevelopmentBannerDismissed(bool dismissed);
+    bool customThemePreserveEffects() const;
+    void setCustomThemePreserveEffects(bool preserve);
+    QString customThemeError() const;
     Q_INVOKABLE void dockSnapshot();
     Q_INVOKABLE void wallpaperSnapshot();
     Q_INVOKABLE QStringList wallpaperCatalog() const;
@@ -145,6 +160,11 @@ public:
     Q_INVOKABLE void updateLauncherProfileFontWeight(const QString& mode, const QString& weight);
     Q_INVOKABLE void resetLauncherLayoutProfile(const QString& mode);
     Q_INVOKABLE void applySystemAppearance(bool dark);
+    Q_INVOKABLE void customThemeSnapshot();
+    Q_INVOKABLE void installCustomThemeUrl(const QString& url);
+    Q_INVOKABLE void installCustomThemeFile(const QString& path);
+    Q_INVOKABLE void applyCustomTheme(const QString& kind, const QString& id);
+    Q_INVOKABLE void removeCustomTheme(const QString& kind, const QString& id);
     Q_INVOKABLE void integrationSnapshot();
     Q_INVOKABLE void setInputMethodEnabled(bool enabled);
     Q_INVOKABLE void setInputMethodPresentation(const QVariantMap& patch);
@@ -174,6 +194,15 @@ signals:
     void glassDebugSnapshotChanged(const QVariantList& controls, const QString& presetStyle);
     void integrationSnapshotChanged(const QVariantMap& snapshot);
     void systemAppearanceApplied(bool accepted);
+    // Theme catalog results: the installed-themes grid, a completed install,
+    // and the result of applying a theme. Errors surface through
+    // customThemeError (see that property's note on lastError).
+    void customThemeSnapshotChanged(const QVariantList& themes);
+    void customThemeInstallFinished(const QVariantMap& theme);
+    void customThemeApplied(bool applied);
+    void customThemeRemoved(bool removed);
+    void customThemePreserveEffectsChanged();
+    void customThemeErrorChanged();
     // 后台缩略图生成完毕;页面收到后重新求值瓦片缩略图绑定,下次直接命中缓存。
     void wallpaperThumbnailChanged();
     void galleryImportProgress(int imported);
@@ -245,17 +274,24 @@ private:
     void handleReply(RequestKind kind, const QString& payload);
     void failKind(RequestKind kind);
     void setLastError(const QString& error);
+    void setCustomThemeError(const QString& error);
 
     void sendShellRequest(const QString& target, const QStringList& arguments,
         const QString& fallbackError, RequestKind kind);
 
     ShellIpcClient m_shellClient;
     WallpaperLibrary m_wallpaperLibrary;
+    // Theme catalog operations go straight to the platform daemon (see
+    // CustomThemeIpcClient); the Shell's IpcHandler endpoints are synchronous
+    // and cannot return an asynchronous platform reply.
+    CustomThemeIpcClient m_platformThemeClient;
     bool m_dockBusy = false;
     QList<DockRequest> m_dockQueue;
     bool m_wallpaperBusy = false;
     QList<QStringList> m_wallpaperQueue;
     QString m_lastError;
+    // Outcome of the most recent custom theme operation (see customThemeError).
+    QString m_customThemeError;
     // Snapshot of the Shell's persisted UI language, taken before the window
     // loads (see savedLanguage()).
     QString m_savedLanguage;

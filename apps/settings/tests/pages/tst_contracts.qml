@@ -32,6 +32,24 @@ Item {
     SignalSpy { id: seedSpy; signalName: "materialSeedObserved" }
     SignalSpy { id: settingSpy; signalName: "settingRequested" }
 
+    // Stub bridge for CustomThemeSection: records calls, exposes the same
+    // snapshot/finished signals the real SettingsBridge emits.
+    QtObject {
+        id: customThemeBridge
+        property string lastError: ""
+        property string customThemeError: ""
+        property var calls: []
+        property bool customThemePreserveEffects: true
+        signal customThemeSnapshotChanged(var themes)
+        signal customThemeInstallFinished(var theme)
+        signal customThemeApplied(bool applied)
+        // lastErrorChanged is the auto notify for the lastError property.
+        function customThemeSnapshot() { calls = calls.concat(["snapshot"]) }
+        function applyCustomTheme(kind, id) { calls = calls.concat([{apply: [kind, id]}]) }
+        function installCustomThemeUrl(url) { calls = calls.concat([{url: url}]) }
+        function installCustomThemeFile(path) { calls = calls.concat([{file: path}]) }
+    }
+
     QtObject {
         id: candidateBridge
         property string lastError: ""
@@ -77,9 +95,9 @@ Item {
         function test_isolated_load_data() {
             return ["FgSchedSettingsPage", "IntegrationStatusPage", "DockSettingsPage",
                     "DisplaySettingsPage", "FontSettingsPage", "GlassDebugPage", "WidgetAppearanceSection",
-                    "IconAppearanceSection", "WindowAnimationSettingsPage", "ThemeSettingsPage",
-                    "BarSettingsPage", "ShortcutsSettingsPage", "LauncherSettingsPage",
-                    "ResourceSchedulingSettings", "AboutSettingsPage"]
+                    "IconAppearanceSection", "CustomThemeSection", "WindowAnimationSettingsPage",
+                    "ThemeSettingsPage", "BarSettingsPage", "ShortcutsSettingsPage",
+                    "LauncherSettingsPage", "ResourceSchedulingSettings", "AboutSettingsPage"]
                 .map(name => ({tag: name, name: name}))
         }
 
@@ -162,7 +180,8 @@ Item {
         function test_trailing_alignment_data() {
             const pages = ["ThemeSettingsPage", "DisplaySettingsPage", "FontSettingsPage", "DockSettingsPage",
                 "BarSettingsPage", "LauncherSettingsPage", "WindowAnimationSettingsPage",
-                "IconAppearanceSection", "WidgetAppearanceSection", "GlassDebugPage",
+                "IconAppearanceSection", "WidgetAppearanceSection", "CustomThemeSection",
+                "GlassDebugPage",
                 "FgSchedSettingsPage", "ResourceSchedulingSettings", "ShortcutsSettingsPage",
                 "IntegrationStatusPage", "PowerSettingsPage", "NotificationsSettingsPage",
                 "WallpaperSettingsPage", "ServicesSettingsPage", "AboutSettingsPage"]
@@ -262,6 +281,167 @@ Item {
             compare(page.errorText, "")
             compare(page.animationStyle, "spread")
             compare(style.currentIndex, 1)
+        }
+        function makeCustomThemeSection() {
+            const section = makePage("CustomThemeSection")
+            section.bridge = customThemeBridge
+            section.suppressInitialRequest = true
+            return section
+        }
+        function customThemeSnapshot() {
+            return [
+                {kind: "lookandfeel", id: "org.kde.a.desktop", name: "Theme A", preview: "", current: false},
+                {kind: "icon", id: "mystery", name: "Mystery", preview: "", current: true}
+            ]
+        }
+        function test_custom_theme_snapshot_populates_grid() {
+            const section = makeCustomThemeSection()
+            const grid = findChild(section, "customThemeGrid")
+            const tiles = findChild(section, "customThemeTiles")
+            verify(grid !== null && tiles !== null)
+            tryVerify(() => tiles.count === 0)
+
+            customThemeBridge.customThemeSnapshotChanged(customThemeSnapshot())
+            tryVerify(() => tiles.count === 2)
+            verify(section.themes.length === 2)
+            verify(section.themes[0].kind === "lookandfeel")
+            verify(section.themes[1].current === true)
+            verify(grid.visible)
+
+            // The applied tile is selected; the other is not.
+            verify(tiles.itemAt(1).selected)
+            verify(!tiles.itemAt(0).selected)
+        }
+        function test_custom_theme_tile_apply_routes_to_bridge() {
+            const section = makeCustomThemeSection()
+            customThemeBridge.calls = []
+            customThemeBridge.customThemeSnapshotChanged(customThemeSnapshot())
+            const tiles = findChild(section, "customThemeTiles")
+            tryVerify(() => tiles.count === 2)
+
+            const firstTile = tiles.itemAt(0)
+            verify(firstTile !== null)
+            firstTile.activated()
+            compare(customThemeBridge.calls, [{apply: ["lookandfeel", "org.kde.a.desktop"]}])
+            compare(section.errorText, "")
+
+            // Applying (true) re-lists so the applied highlight moves.
+            customThemeBridge.calls = []
+            customThemeBridge.customThemeApplied(true)
+            compare(customThemeBridge.calls, ["snapshot"])
+        }
+        function test_custom_theme_url_import_and_busy() {
+            const section = makeCustomThemeSection()
+            customThemeBridge.calls = []
+            const urlField = findChild(section, "customThemeUrlField")
+            const urlImport = findChild(section, "customThemeUrlImport")
+            verify(urlField !== null && urlImport !== null)
+            verify(!urlImport.enabled, "import disabled until a URL is typed")
+
+            // Empty URL: rejected with a message, no bridge call.
+            urlImport.clicked()
+            compare(customThemeBridge.calls, [])
+            verify(section.errorText.length > 0)
+            compare(section.installing, false)
+
+            // Typing a URL enables the row and starts the install.
+            urlField.text = "https://github.com/u/r/releases/download/v1/t.tar.gz"
+            verify(urlImport.enabled)
+            urlImport.clicked()
+            compare(section.installing, true)
+            compare(customThemeBridge.calls,
+                [{url: "https://github.com/u/r/releases/download/v1/t.tar.gz"}])
+            verify(!urlImport.enabled)
+            verify(!urlField.enabled)
+
+            // Completion clears the busy state and the field, and re-lists.
+            customThemeBridge.calls = []
+            customThemeBridge.customThemeInstallFinished({id: "org.kde.a.desktop"})
+            compare(section.installing, false)
+            compare(urlField.text, "")
+            compare(urlField.enabled, true)
+            compare(customThemeBridge.calls, ["snapshot"])
+        }
+        function test_custom_theme_url_import_rejects_bad_bridge() {
+            const section = makePage("CustomThemeSection")
+            section.suppressInitialRequest = true
+            const urlField = findChild(section, "customThemeUrlField")
+            urlField.text = "https://github.com/u/r/releases/download/v1/t.tar.gz"
+            // No bridge: the import is a no-op, no error thrown.
+            section.startUrlImport()
+            compare(section.installing, false)
+            compare(section.errorText, "")
+        }
+        function test_custom_theme_local_path_conversion() {
+            const section = makeCustomThemeSection()
+            customThemeBridge.calls = []
+            compare(section.localPathFromUrl("file:///home/u/theme%20v1.tar.gz"),
+                "/home/u/theme v1.tar.gz")
+            compare(section.localPathFromUrl("/plain/path/theme.tar.gz"),
+                "/plain/path/theme.tar.gz")
+            section.startFileImport("/home/u/theme.tar.gz")
+            compare(section.installing, true)
+            compare(customThemeBridge.calls, [{file: "/home/u/theme.tar.gz"}])
+        }
+        function test_custom_theme_error_surfaces_and_clears_busy() {
+            const section = makeCustomThemeSection()
+            customThemeBridge.calls = []
+            const urlField = findChild(section, "customThemeUrlField")
+            urlField.text = "https://github.com/u/r/releases/download/v1/t.tar.gz"
+            section.startUrlImport()
+            compare(section.installing, true)
+
+            customThemeBridge.customThemeError = "theme-install-failed: 无法下载主题"
+            customThemeBridge.customThemeErrorChanged()
+            compare(section.errorText, "theme-install-failed: 无法下载主题")
+            compare(section.installing, false)
+
+            // The error is channelled by its own property: a failure on the
+            // shared lastError must not surface as a banner in this section
+            // (it previously did, and also duplicated into unrelated pages).
+            section.errorText = ""
+            customThemeBridge.lastError = "unrelated shell failure"
+            customThemeBridge.lastErrorChanged()
+            compare(section.errorText, "")
+
+            // A later snapshot clears the error (apply path resets it).
+            customThemeBridge.lastError = ""
+            section.applyTheme({kind: "icon", id: "mystery"})
+            compare(section.errorText, "")
+        }
+        function test_custom_theme_preserve_effects_toggle() {
+            const section = makeCustomThemeSection()
+            customThemeBridge.calls = []
+            customThemeBridge.customThemePreserveEffects = true
+            const toggle = findChild(section, "customThemePreserveEffectsSwitch")
+            verify(toggle !== null, "preserve-effects switch present")
+            verify(toggle.visible, "toggle row visible")
+            // Default ON: the bridge stub defaults to preserving KOS effects.
+            compare(toggle.checked, true)
+
+            // Toggling off writes through to the bridge property.
+            toggle.toggled(false)
+            compare(customThemeBridge.customThemePreserveEffects, false)
+            compare(toggle.checked, false)
+
+            // Toggling back on restores it.
+            toggle.toggled(true)
+            compare(customThemeBridge.customThemePreserveEffects, true)
+            compare(toggle.checked, true)
+        }
+        function test_custom_theme_current_marker_caption() {
+            const section = makeCustomThemeSection()
+            const caption = findChild(section, "customThemeCurrentMarkerCaption")
+            const grid = findChild(section, "customThemeGrid")
+            verify(caption !== null, "current-marker caption present")
+            verify(grid !== null, "grid present")
+            verify(caption.text.length > 0, "caption carries explanatory text")
+            // The caption precedes the grid in the same layout, so it reads as
+            // the grid's legend regardless of the translated wording.
+            const captionIndex = caption.parent.children.indexOf(caption)
+            const gridIndex = caption.parent.children.indexOf(grid)
+            verify(captionIndex >= 0 && gridIndex >= 0, "both in the same layout")
+            verify(captionIndex < gridIndex, "caption precedes the grid")
         }
         function test_settingsDropdowns(data) {
             const page = makePage(data.name)

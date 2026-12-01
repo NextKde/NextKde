@@ -7,6 +7,9 @@ function(add_kos_app_catalog target resource)
 endfunction()
 
 add_kos_app_catalog(kos-app-catalog catalog)
+# The custom-theme catalog lives alongside the app catalog. Added via
+# target_sources so the fixtures library below does not compile it.
+target_sources(kos-app-catalog PRIVATE KdeThemeCatalog.cpp KdeThemeCatalog.h)
 if(BUILD_TESTING)
     add_kos_app_catalog(kos-app-catalog-fixtures catalog_fixtures)
     target_compile_definitions(kos-app-catalog-fixtures PRIVATE KOS_APP_CATALOG_TEST_FIXTURES)

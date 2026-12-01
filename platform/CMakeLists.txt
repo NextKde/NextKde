@@ -132,6 +132,13 @@ if(BUILD_TESTING)
     add_test(NAME kos-platform.status-panel-data COMMAND kos-status-panel-data-test)
     set_tests_properties(kos-platform.status-panel-data PROPERTIES LABELS "platform;data")
 
+    qt_add_executable(kos-kde-theme-catalog-test tests/test_kde_theme_catalog.cpp)
+    target_include_directories(kos-kde-theme-catalog-test PRIVATE app-catalog)
+    target_link_libraries(kos-kde-theme-catalog-test PRIVATE Qt6::Core kos-app-catalog)
+    add_test(NAME kos-platform.kde-theme-catalog COMMAND kos-kde-theme-catalog-test)
+    set_tests_properties(kos-platform.kde-theme-catalog PROPERTIES
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} LABELS "platform" TIMEOUT 120)
+
     qt_add_executable(kos-power-profiles-bus-test
         tests/test_power_profiles_bus.cpp
         src/daemon/PlatformDbus.cpp

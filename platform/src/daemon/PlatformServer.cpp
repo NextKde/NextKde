@@ -135,6 +135,12 @@ PlatformServer::PlatformServer(QObject *parent)
     // here; a dedicated pool keeps them from queueing behind file.copy work
     // (and vice versa).
     m_dbusPool.setMaxThreadCount(2);
+    // Every theme job mutates the same package directories and the same
+    // kwinrc/kdeglobals keys: a download+install, a lookandfeeltool apply and
+    // a preserve-effects re-state must not run concurrently, or two writers
+    // can interleave into one config file. One worker serialises them; extra
+    // requests queue off the socket loop instead of racing.
+    m_themePool.setMaxThreadCount(1);
     initKimpanelBridge();
     m_widgetPackageWatcher = new WidgetPackageIndex::WidgetPackageWatcher(this);
     connect(m_widgetPackageWatcher, &WidgetPackageIndex::WidgetPackageWatcher::snapshotChanged,
