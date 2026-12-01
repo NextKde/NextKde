@@ -1,6 +1,7 @@
 #include "SettingsBridge.h"
 
 #include <QDir>
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QThread>
@@ -36,6 +37,18 @@ SettingsBridge::SettingsBridge(QObject* parent)
 }
 
 SettingsBridge::~SettingsBridge() = default;
+
+void SettingsBridge::clearImportedWidgetData(const QStringList& widgetIds)
+{
+    const auto ids = QJsonArray::fromStringList(widgetIds);
+    m_shellClient.request("desktop", {"clearImportedWidgetData",
+        QString::fromUtf8(QJsonDocument(ids).toJson(QJsonDocument::Compact))},
+        "Could not clear imported widget data", [this](const ShellIpcClient::Result& result) {
+            const bool success = result.error.isEmpty() && result.payload.trimmed() == "ok";
+            if (!success) qWarning() << "Widget data cleanup:" << result.error;
+            emit importedWidgetDataCleared(success);
+        });
+}
 
 QString SettingsBridge::lastError() const { return m_lastError; }
 

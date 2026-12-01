@@ -782,6 +782,14 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
             property real magnificationRadius: 60; property real hoverGlassShift: 0
             readonly property real computedDockHeight: Math.min(width, height)
             readonly property real restingComputedWidth: width
+            property var magnifiedHitEntries: []
+            property alias hitIcon: hitIcon
+            property int iconClicks: 0
+            Item {
+                id: hitIcon
+                width: 40; height: 40; scale: 1.5
+                MouseArea { anchors.fill: parent; onClicked: hitIcon.parent.iconClicks++ }
+            }
             function closeStatusCollectionOutside(x, y) {}
             property var draggedPinnedLoader: null; property real pillRadius: 28
             readonly property real surfaceRadius: ConfigService.dockStyle === "taskbar" ? 0 : pillRadius
@@ -816,13 +824,16 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
                 join(directory, "desktop/modules/dock/DockMagnification.mjs"));
             const glass = readFileSync(join(repository, "tests/dock/fixtures/LiquidGlassPanel.qml"), "utf8")
                 .replace("import QtQuick", "import QtQuick\nimport Quickshell")
-                .replace("property var blurRegion: null", "property Region blurRegion: Region {}");
+                .replace("property var blurRegion: null",
+                    "property Region blurRegion: Region {}; property int pointerEffects: 0; property real materialOpacity: 1");
             module("common", {
                 LiquidGlassPanel: glass,
+                StartupReveal: object("property real dockProgress: 1; property real dockOffset: 0"),
                 AppearanceTokens: object(`property var surface: ({ usesKwinBlur: true, usesBackdrop: true })
                     property var glass: ({ ambientMultiplier: 1 })`),
                 AppearanceConfigService: object(`property real effectiveDockBlur: 1
-                    property real effectiveDockLiquid: 1; property bool barIntegratedWithDock: false`),
+                    property real effectiveDockLiquid: 1; property bool barIntegratedWithDock: false
+                    function pointerEffectsFor(scope) { return 0 }`),
                 WorkspaceLayoutService: object(`property bool dockReserved: true
                     property real workspaceGap: 0
                     function updateDock(screen, position, rect, margin, reserved) {
@@ -848,7 +859,7 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
             assert.equal(result.status, 0, output);
             assert.doesNotMatch(output, /FAIL |ReferenceError|TypeError|Binding loop|is not a type|Cannot assign|Unable to assign/, output);
             assert.match(output, /DOCK_SURFACE_PASS/, output);
-            console.log("Dock surface: proportional side margins, workspace reservation and hidden/shown glass declarations passed");
+            console.log("Dock surface: workspace reservation, glass declarations and magnified pointer input passed");
         } finally {
             rmSync(directory, { recursive: true, force: true });
         }
