@@ -68,6 +68,11 @@ ShellRoot {
         const found = desktop.widgetInstances.find(item => item.packageId === packageId)
         return found ? found.id : ""
     }
+    function sceneScale() {
+        const content = find(desktop.contentItem, "desktop-content")
+        check(content !== null, "desktop content canvas exists")
+        return content.scale > 0 ? content.scale : 1
+    }
     Timer {
         interval: 350; running: true; repeat: true
         onTriggered: {
@@ -220,14 +225,17 @@ ShellRoot {
                         }
                         const start = card.mapToItem(desktop.contentItem, card.width / 2, card.height / 2)
                         const step = desktop.cellSize + desktop.gap
+                        const scale = sceneScale()
+                        check(scale < 1, "edit mode scales the desktop canvas")
+                        const sceneStep = step * scale
                         const settle = 0.2
                         const deltaX = target.column - card.placement.column
                         const deltaY = target.row - card.placement.row
                         releasePoint = Qt.point(
                             start.x + (deltaX === 0 ? 0
-                                : (Math.abs(deltaX) - settle) * Math.sign(deltaX)) * step,
+                                : (Math.abs(deltaX) - settle) * Math.sign(deltaX)) * sceneStep,
                             start.y + (deltaY === 0 ? 0
-                                : (Math.abs(deltaY) - settle) * Math.sign(deltaY)) * step)
+                                : (Math.abs(deltaY) - settle) * Math.sign(deltaY)) * sceneStep)
                         events.mousePress(card, card.width / 2, card.height / 2, Qt.LeftButton, Qt.NoModifier, 5)
                         events.mouseMove(desktop.contentItem, start.x + 25, start.y, 10, Qt.LeftButton, Qt.NoModifier)
                         stage = 7
@@ -290,11 +298,12 @@ ShellRoot {
                         const handle = find(card, "widget-resize-handle")
                         const pointer = find(card, "widget-resize-pointer")
                         const start = pointer.mapToItem(desktop.contentItem, pointer.width / 2, pointer.height / 2)
+                        const sceneStep = (desktop.cellSize + desktop.gap) * sceneScale()
                         events.mousePress(pointer, pointer.width / 2, pointer.height / 2, Qt.LeftButton, Qt.NoModifier, 5)
-                        events.mouseMove(desktop.contentItem, start.x + desktop.cellSize + desktop.gap,
+                        events.mouseMove(desktop.contentItem, start.x + sceneStep,
                             start.y, 20, Qt.LeftButton, Qt.NoModifier)
                         check(!handle.previewAllowed, "right-edge resize is rejected")
-                        events.mouseRelease(desktop.contentItem, start.x + desktop.cellSize + desktop.gap,
+                        events.mouseRelease(desktop.contentItem, start.x + sceneStep,
                             start.y, Qt.LeftButton, Qt.NoModifier, 5)
                         check(DeskCenterConfigService.spanFor(test.primaryId).join() === savedSpan.join(),
                             "rejected resize does not save")
@@ -324,8 +333,9 @@ ShellRoot {
                     const committedRows = card.displayRows
                     test.committedBeforeResize = [committedColumns, committedRows]
                     const travel = 0.55
-                    releasePoint = Qt.point(start.x + (target[0] - committedColumns) * step * travel,
-                        start.y + (target[1] - committedRows) * step * travel)
+                    const sceneStep = step * sceneScale()
+                    releasePoint = Qt.point(start.x + (target[0] - committedColumns) * sceneStep * travel,
+                        start.y + (target[1] - committedRows) * sceneStep * travel)
                     events.mousePress(pointer, pointer.width / 2, pointer.height / 2, Qt.LeftButton, Qt.NoModifier, 5)
                     check(handle.resizing, "corner press starts resize " + target)
                     check(handle.previewColumns === committedColumns && handle.previewRows === committedRows,
