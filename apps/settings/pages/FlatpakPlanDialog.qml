@@ -143,7 +143,7 @@ SettingsDialogBase {
                 }
             }
             Text {
-                visible: !!(page && page.store && page.store.testMode)
+                visible: !!(planDialog.plan.discovery && planDialog.plan.discovery.testPackage)
                 objectName: "testInstallWarning"
                 Layout.fillWidth: true
                 textFormat: Text.PlainText

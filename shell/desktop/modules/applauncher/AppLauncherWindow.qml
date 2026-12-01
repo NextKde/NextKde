@@ -39,6 +39,7 @@ PanelWindow {
     // depends on the backing surface and would form a binding loop here.
     property bool outputAvailable: false
     readonly property bool panelVisible: popupMotion.mapped && (AppLauncherService.dockWidth > 0 || isFullscreenMode || isCenterMode)
+    readonly property bool inputActive: open && panelVisible
     // GridView delegates (icons, folder 3x3 previews, labels) dominate the
     // launcher's heap cost, and the model bindings below kept them alive
     // indefinitely: closing only hid the window while the fullscreen pagers
@@ -164,11 +165,8 @@ PanelWindow {
         id: popupMotion
         target: launcherContent
         onSettledOpenChanged: {
-            if (settledOpen) {
-                searchFocusTimer.restart();
-                if (root.applicationsDirty)
-                    applicationCatalogRefresh.restart();
-            }
+            if (settledOpen && root.applicationsDirty)
+                applicationCatalogRefresh.restart();
         }
     }
     onScreenChanged: console.log("[AppLauncherWindow] screen changed=" + !!screen)
@@ -521,8 +519,12 @@ PanelWindow {
 
     function closeHiddenApps() {
         hiddenAppsOpen = false;
-        // Hand the keyboard back to search once the modal barrier is gone.
-        searchFocusTimer.restart();
+        Qt.callLater(root.focusSearch);
+    }
+
+    function focusSearch() {
+        if (inputActive && !externalDialogOpen && !editingApplication && searchBar.enabled)
+            searchBar.forceActiveFocus();
     }
 
     // Restoring the last app leaves nothing to list, so the panel retires
@@ -1014,7 +1016,6 @@ PanelWindow {
             keyboardSelectionActive = false;
             contentAlive = true;
         } else {
-            searchFocusTimer.stop();
             if (root.applicationsDirty)
                 applicationCatalogRefresh.restart();
             contentGraceTimer.restart();
@@ -1031,8 +1032,8 @@ PanelWindow {
     mask: Region {
         x: 0
         y: 0
-        width: root.open && root.panelVisible ? root.width : 0
-        height: root.open && root.panelVisible ? root.height : 0
+        width: root.inputActive ? root.width : 0
+        height: root.inputActive ? root.height : 0
     }
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
@@ -1042,15 +1043,10 @@ PanelWindow {
     // The closing card remains visible only as an animation; it must not
     // continue to capture keyboard input after Escape or a click on Dock.
     focusable: root.open && !externalDialogOpen
-    Timer {
-        id: searchFocusTimer
-        // Give the compositor endpoint frame room before focus/IME scene updates.
-        interval: 80
-        repeat: false
-        onTriggered: {
-            if (root.open && popupMotion.interactive && !root.externalDialogOpen)
-                searchBar.forceActiveFocus();
-        }
+    onInputActiveChanged: {
+        // Let the search field's inherited enabled and visible state settle.
+        if (inputActive)
+            Qt.callLater(root.focusSearch);
     }
     Timer {
         id: contentGraceTimer
@@ -1318,6 +1314,17 @@ PanelWindow {
             }
         }
 
+        // Keyboard search is available while the entrance animation plays.
+        // Keep pointer input off the moving controls until they settle.
+        MouseArea {
+            anchors.fill: launcherCard
+            z: 1
+            visible: root.inputActive && !popupMotion.interactive
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            onWheel: wheel => wheel.accepted = true
+        }
+
         Item {
             id: launcherCard
             objectName: "launcher-motion-frame"
@@ -1327,9 +1334,7 @@ PanelWindow {
                 ? (1 - popupMotion.geometryProgress) * AppLauncherConfigService.motionDistance
                 : 0
             visible: root.panelVisible
-            // Defer input until the tile jobs finish so clicks and hover
-            // cannot interrupt the entrance motion.
-            enabled: popupMotion.interactive
+            enabled: root.open
             // Content layout and clipping stay independent of the backdrop.
             clip: false
 
@@ -1521,6 +1526,7 @@ PanelWindow {
 
                                     LiquidControls.LiquidTextField {
                                         id: searchBar
+                                        objectName: "launcher-search"
                                         renderType: searchEntrance.scale === 1
                                             ? TextInput.NativeRendering : TextInput.QtRendering
                                         anchors.fill: parent

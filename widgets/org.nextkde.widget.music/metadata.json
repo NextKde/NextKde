@@ -72,6 +72,46 @@
       "defaultSize": [1, 1],
       "widgetEntry": "material/CloverWidget.qml",
       "snapshotEntry": "Snapshot.qml"
+    },
+    {
+      "id": "org.nextkde.widget.music.macos.cd",
+      "name": "Music · CD",
+      "description": "Spinning album CD player card.",
+      "i18n": {
+        "en": {
+          "name": "Music · CD",
+          "description": "Spinning album CD player card."
+        },
+        "zh-CN": {
+          "name": "音乐控制 · 唱片",
+          "description": "旋转专辑唱片风格的音乐播放卡片。"
+        }
+      },
+      "style": "macos",
+      "sizes": [[1, 1], [2, 2]],
+      "defaultSize": [1, 1],
+      "widgetEntry": "macos/CdWidget.qml",
+      "snapshotEntry": "Snapshot.qml"
+    },
+    {
+      "id": "org.nextkde.widget.music.material.cd",
+      "name": "Music · CD",
+      "description": "Spinning album CD player card.",
+      "i18n": {
+        "en": {
+          "name": "Music · CD",
+          "description": "Spinning album CD player card."
+        },
+        "zh-CN": {
+          "name": "音乐控制 · 唱片",
+          "description": "旋转专辑唱片风格的音乐播放卡片。"
+        }
+      },
+      "style": "material",
+      "sizes": [[1, 1], [2, 2]],
+      "defaultSize": [1, 1],
+      "widgetEntry": "material/CdWidget.qml",
+      "snapshotEntry": "Snapshot.qml"
     }
   ]
 }

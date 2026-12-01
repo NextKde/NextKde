@@ -96,6 +96,52 @@ private slots:
         QCOMPARE(WidgetPackages::compareSemver("2.0.0", "1.99.99"), 1);
     }
 
+    void importTgzChecksIdentityAndCanReplaceAndUninstall()
+    {
+        const QString id = "org.example.ImportedWidget";
+        QTemporaryDir src;
+        QVERIFY(src.isValid());
+        WidgetPackages packages;
+        QSignalSpy prepared(&packages, &WidgetPackages::importPrepared);
+        QSignalSpy installed(&packages, &WidgetPackages::importFinished);
+        QVERIFY(createValidWidgetSource(src.filePath("plugin"), id, "1.0.0"));
+        const auto path = src.filePath("plugin.tgz");
+        QVERIFY(!packTarGz(src.path(), "plugin", path).isEmpty());
+        QVERIFY(packages.prepareImport(QUrl::fromLocalFile(path)));
+        QTRY_COMPARE(prepared.size(), 1);
+        auto info = prepared.takeFirst().first().toMap();
+        QCOMPARE(info.value("appId").toString(), id);
+        QVERIFY(!info.value("exists").toBool());
+        QVERIFY(packages.confirmImport(false));
+        QTRY_COMPARE(installed.size(), 1);
+        QVERIFY(installed.takeFirst().first().toString().isEmpty());
+        QCOMPARE(packages.widgets().size(), 1);
+        QVERIFY(packages.widgets().first().toMap().value("localImport").toBool());
+        QCOMPARE(AppCatalog::widgetReceipt(id).value("version").toString(), "1.0.0");
+
+        QVERIFY(createValidWidgetSource(src.filePath("plugin"), id, "1.1.0"));
+        QVERIFY(!packTarGz(src.path(), "plugin", path).isEmpty());
+        QVERIFY(packages.prepareImport(QUrl::fromLocalFile(path)));
+        QTRY_COMPARE(prepared.size(), 1);
+        info = prepared.takeFirst().first().toMap();
+        QVERIFY(info.value("exists").toBool());
+        QVERIFY(!packages.confirmImport(false));
+        QCOMPARE(AppCatalog::widgetReceipt(id).value("version").toString(), "1.0.0");
+        QVERIFY(packages.confirmImport(true));
+        QTRY_COMPARE(installed.size(), 1);
+        QCOMPARE(installed.takeFirst().first().toString(), QString());
+        QCOMPARE(packages.widgets().size(), 1);
+        QCOMPARE(AppCatalog::widgetReceipt(id).value("version").toString(), "1.1.0");
+        QCOMPARE(packages.importedWidgetIds(id), QStringList{id});
+
+        QSignalSpy removed(&packages, &WidgetPackages::taskFinished);
+        packages.perform(id, "uninstall");
+        QTRY_COMPARE(removed.size(), 1);
+        QVERIFY(removed.first().at(1).toString().isEmpty());
+        QVERIFY(AppCatalog::widgetReceipt(id).isEmpty());
+        QVERIFY(packages.widgets().isEmpty());
+    }
+
     void deployUpdateAndRemoveTarGzAndZip()
     {
         QTemporaryDir src;

@@ -4,6 +4,7 @@
 #include <QDBusMessage>
 #include <QDBusVirtualObject>
 #include <QTemporaryDir>
+#include <QPromise>
 #include <QtTest>
 
 class UpdateNotifications final : public QDBusVirtualObject {
@@ -35,7 +36,7 @@ class AppUpdateAgentTest final : public QObject {
                 {"installation", installation}, {"catalogEntryDigest", AppCatalog::entryDigest(AppCatalog::find(id))}}}};
     }
 private slots:
-    void modeChangeClearsClientPlan() {
+    void developmentModeKeepsTheOfficialClientPlan() {
         AppUpdateAgent agent;
         candidate(agent);
         QVERIFY(!agent.m_client.state(id).contains("plan"));
@@ -44,26 +45,11 @@ private slots:
             {"catalogEntryDigest", AppCatalog::entryDigest(AppCatalog::find(id))}};
         agent.m_client.m_states[id] = state;
         QCOMPARE(agent.m_client.state(id).value("plan").toMap().value("planId").toString(), QString("fixture"));
-        QCOMPARE(AppCatalog::setTestMode(true), QString());
-        QVERIFY(!agent.m_client.state(id).contains("plan"));
-        QCOMPARE(AppCatalog::setTestMode(false), QString());
-        QVERIFY(!agent.m_client.state(id).contains("plan"));
-    }
-    void testModePausesScheduledChecks() {
-        QCOMPARE(AppCatalog::setTestMode(true), QString());
-        QVERIFY(AppCatalog::writeState("check-request", {{"timestamp", 123}}));
-        QCOMPARE(AppCatalog::setTestMode(false), QString());
-        AppUpdateAgent agent;
-        QCOMPARE(AppCatalog::setTestMode(true), QString());
-        agent.m_nextCheck = 0;
-        agent.tick();
-        QVERIFY(!agent.m_running);
-        QCOMPARE(AppCatalog::readState("check-request").value("timestamp").toInt(), 0);
-        agent.requestCheck();
-        QVERIFY(agent.m_running);
-        QTRY_VERIFY_WITH_TIMEOUT(!agent.m_running, 15000);
-        QVERIFY(!AppCatalog::readState("update-status").value("finishedAt").toString().isEmpty());
-        QCOMPARE(AppCatalog::setTestMode(false), QString());
+        QCOMPARE(AppCatalog::setDevelopmentEnabled(true), QString());
+        QVERIFY(!AppCatalog::testMode());
+        QCOMPARE(agent.m_client.state(id).value("plan").toMap().value("planId").toString(), QString("fixture"));
+        QCOMPARE(AppCatalog::setDevelopmentEnabled(false), QString());
+        QCOMPARE(agent.m_client.state(id).value("plan").toMap().value("planId").toString(), QString("fixture"));
     }
     void initTestCase() {
         QVERIFY(profile.isValid());
@@ -80,7 +66,7 @@ private slots:
         {
             AppUpdateAgent agent;
             candidate(agent);
-            agent.finish();
+            agent.notifyUpdates();
             QVERIFY(AppCatalog::readState("notified").isEmpty());
             QTRY_COMPARE(notifications.requests, 1);
             QTRY_VERIFY(!AppCatalog::readState("notified").value(id).toString().isEmpty());
@@ -89,7 +75,7 @@ private slots:
         }
         AppUpdateAgent restarted;
         candidate(restarted);
-        restarted.finish();
+        restarted.notifyUpdates();
         QTest::qWait(100);
         QCOMPARE(notifications.requests, 1);
     }
@@ -97,26 +83,45 @@ private slots:
         QVERIFY(AppCatalog::writeState("preferences", {{"updateNotifications", false}}));
         AppUpdateAgent agent;
         candidate(agent);
-        agent.finish();
+        agent.notifyUpdates();
         QTest::qWait(100);
         QCOMPARE(notifications.requests, 0);
         QVERIFY(AppCatalog::readState("notified").isEmpty());
         QVERIFY(AppCatalog::writeState("preferences", {{"updateNotifications", true}}));
-        agent.finish();
+        agent.notifyUpdates();
         QTRY_VERIFY(!AppCatalog::readState("notified").isEmpty());
     }
     void failedDeliveryDoesNotSuppressRetry() {
         notifications.reject = true;
         AppUpdateAgent agent;
         candidate(agent);
-        agent.finish();
+        agent.notifyUpdates();
         QTRY_COMPARE(notifications.requests, 1);
         QTest::qWait(100);
         QVERIFY(AppCatalog::readState("notified").isEmpty());
         notifications.reject = false;
-        agent.finish();
+        agent.notifyUpdates();
         QTRY_VERIFY(!AppCatalog::readState("notified").isEmpty());
         QCOMPARE(notifications.requests, 2);
+    }
+    void inFlightCheckAcknowledgesAdditionalRequests() {
+        AppUpdateAgent agent;
+        agent.m_pass = AppUpdateAgent::Pass::Apps;
+        QPromise<AppCatalog::RefreshResult> result;
+        result.start();
+        result.addResult(AppCatalog::RefreshResult{});
+        result.finish();
+        agent.m_catalogRefresh.blockSignals(true);
+        agent.m_catalogRefresh.setFuture(result.future());
+        const auto first = AppCatalog::requestRefresh("check-request");
+        const auto second = AppCatalog::requestRefresh("check-request");
+        QVERIFY(first > 0 && second > first);
+        agent.tick();
+        QCOMPARE(agent.m_pass, AppUpdateAgent::Pass::Apps);
+        agent.finish();
+        QCOMPARE(AppCatalog::readState("update-status").value("completedCheck").toLongLong(), second);
+        agent.tick();
+        QCOMPARE(agent.m_pass, AppUpdateAgent::Pass::Idle);
     }
     void staleCatalogResultCannotNotify() {
         AppUpdateAgent agent;
@@ -126,7 +131,7 @@ private slots:
         update["catalogEntryDigest"] = "stale";
         state["update"] = update;
         agent.m_client.m_states[id] = state;
-        agent.finish();
+        agent.notifyUpdates();
         QTest::qWait(100);
         QCOMPARE(notifications.requests, 0);
         QVERIFY(AppCatalog::readState("notified").isEmpty());

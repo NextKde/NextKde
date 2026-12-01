@@ -163,7 +163,7 @@ AppPresentationService ──→ AppLauncher / QuickSearch / shared AppIcon
         ↑
 AppIdentityService → WindowService → DockModelService → Dock
                                   → Alt+Tab / Preview / Stage Manager
-AppActionService ──→ launch / pin / unpin / hide / edit requests
+AppActionService ──→ launch / launchNewWindow / pin / unpin / hide / edit requests
 ```
 
 ### AppPresentationService
@@ -215,6 +215,7 @@ Use this service for every cross-surface application action:
 
 ```js
 launch(applicationOrDesktopEntry)
+launchNewWindow(applicationOrDesktopEntry, onFinished)
 launchById(desktopId, launchArguments)
 pin(appId)
 unpin(appId)
@@ -234,7 +235,8 @@ mutations.
 action services against a stub platform socket. It asserts that descriptors and
 identity results carry no `entry`, that `entryFor()` resolves a live entry from
 an id with or without the `.desktop` suffix, and that a launch -- including the
-Dock's new-window action -- reaches the daemon with the canonical desktop id.
+Dock's new-window action -- reaches the daemon with the canonical desktop id,
+and that only the Dock's new-window action sets `newWindow`.
 
 
 ### AppIdentityService
@@ -816,13 +818,16 @@ enters reorder/edit mode: the handler rejects the composed press-and-hold event
 so the release still counts as a click and opens the window, even though
 `MouseArea.onPressAndHold` fires for any accepted button.
 
-The launch path itself is unchanged: middle click does not toggle or minimize
-the current window, does not clear notification counts, and adds no
-duplicate-click suppression, so an explicit repeat opens another instance.
-Whether a second launch produces a new window is app-defined: a single-instance
-or D-Bus-activatable application may focus its existing window instead. The
-Dock uses the application's normal launch entry, not an application-specific
-new-window action.
+The gesture still uses the launch path rather than window controls: middle click
+does not toggle or minimize the current window, does not clear notification
+counts, and adds no duplicate-click suppression, so an explicit repeat asks for
+another window. `DockModelService.launchNewWindow` calls
+`AppActionService.launchNewWindow`, which sends `newWindow: true` with the
+`application.launch` request; an ordinary launch never sets that flag. The
+daemon decides how to request the additional window, including its fallback for
+D-Bus activation; see
+[`platform.v1.md`](../shared/contracts/platform.v1.md). The launch reply reports
+acceptance (`started`, `pids`), not window creation.
 
 `tests/dock/middle-click.qml` drives the shipping `DockIcon` with synthetic
 middle, left and right clicks; the host wiring and the press-and-hold guard

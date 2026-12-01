@@ -12,11 +12,6 @@ SettingsDialogBase {
     property string mode: "app"
     property string targetId: ""
     property var page: null
-    property bool checkRequested: false
-    property bool wasChecking: false
-    property bool showUpToDateNotice: false
-    property bool showTechnicalDetails: false
-    readonly property bool technicalVisible: showTechnicalDetails || testMode
     readonly property color errorColor: detailsDialog.isDark ? "#ff6961" : "#d92d20"
 
     readonly property bool isWidget: mode === "widget"
@@ -29,10 +24,12 @@ SettingsDialogBase {
     }
     readonly property string effectiveId: itemData.id || targetId || ""
     readonly property bool blocked: !!(page && page.store && page.store.anyBusy)
-    readonly property bool testMode: !!(page && page.store && page.store.testMode)
-    readonly property bool canUpdate: !!itemData.installed && !!itemData.managed && !!itemData.updateAvailable
+    readonly property bool testMode: !!itemData.testPackage
+    readonly property string repositoryUrl: itemData.repository || ""
+    readonly property bool canUpdate: !!itemData.installed && !!itemData.managed
+        && (itemData.testPackage ? itemData.canCheckUpdates : itemData.updateAvailable)
     readonly property bool canInstall: isWidget && !itemData.installed && itemData.available !== false
-        && (itemData.catalogApproved !== false || testMode)
+        && itemData.catalogApproved !== false
 
     readonly property string displayTitle: page
         ? page.localText(itemData.nameLocales, I18n.tr(itemData.name || itemData.id || ""))
@@ -51,18 +48,19 @@ SettingsDialogBase {
             ? I18n.tr("Checking…")
             : itemData.busy && itemData.stage !== "status"
             ? I18n.tr("Working…")
-            : canUpdate ? I18n.tr("Update") : itemData.installed ? I18n.tr("Open") : I18n.tr("Install"))
+            : canUpdate ? (itemData.testPackage ? I18n.tr("Try upgrade") : I18n.tr("Update"))
+            : itemData.installed ? I18n.tr("Open") : itemData.testPackage ? I18n.tr("Try install") : I18n.tr("Install"))
     readonly property bool actionEnabled: isWidget
         ? (!blocked && (canUpdate || canInstall))
-        : (!blocked && !!itemData.statusKnown && (!!itemData.installed || (itemData.available !== false && (itemData.catalogApproved !== false || testMode))))
+        : (!blocked && !!itemData.statusKnown && (!!itemData.installed || (itemData.available !== false && itemData.catalogApproved !== false)))
     readonly property bool actionAvailable: isWidget
         ? (!blocked && !!(page && page.store) && !page.store.hasActiveMutation && (canUpdate || canInstall))
-        : (!blocked && !!(page && page.store) && !page.store.hasActiveMutation && !!itemData.statusKnown && (!!itemData.installed || (itemData.available !== false && (itemData.catalogApproved !== false || testMode))))
+        : (!blocked && !!(page && page.store) && !page.store.hasActiveMutation && !!itemData.statusKnown && (!!itemData.installed || (itemData.available !== false && itemData.catalogApproved !== false)))
 
     objectName: effectiveId + (isWidget ? "WidgetDetailsDialog" : "DetailsDialog")
     width: Math.min(520, parent ? parent.width - 32 : 520)
     implicitHeight: header.implicitHeight + topPadding + detailsContent.childrenRect.height + 40
-        + bottomPadding + footer.implicitHeight + spacing * 2
+        + bottomPadding
     height: Math.min(implicitHeight, parent ? parent.height - 32 : implicitHeight)
     padding: 0
     topPadding: 0
@@ -71,77 +69,16 @@ SettingsDialogBase {
     title: I18n.tr("%1: %2").arg(displayTitle).arg(I18n.tr("Details"))
     header: Item {}
 
-    Timer {
-        id: upToDateTimer
-        interval: 2500
-        repeat: false
-        onTriggered: detailsDialog.showUpToDateNotice = false
-    }
-
     onOpened: {
-        detailsDialog.checkRequested = false;
-        detailsDialog.wasChecking = false;
-        detailsDialog.showUpToDateNotice = false;
-        detailsDialog.showTechnicalDetails = false;
-        upToDateTimer.stop();
-        if (!page) return;
-        if (!targetId) {
-            const ids = isWidget ? page.widgetIds : page.appIds;
-            if (ids && ids.length) targetId = ids[0];
-        }
-        if (!isWidget) {
-            const target = detailsDialog.itemData;
-            const canCheck = !detailsDialog.blocked && target.backend !== "flatpak-unavailable"
-                && (target.backend !== "flatpak" && target.backend !== "flatpak-ready" || !!target.canCheckUpdates);
-            if (page.store && canCheck && !target.latestVersion && !target.busy)
-                page.store.checkUpdates(target.id);
-        }
+        if (!page || targetId) return;
+        const ids = isWidget ? page.widgetIds : page.appIds;
+        if (ids && ids.length) targetId = ids[0];
     }
 
     Connections {
         target: page
         function onVisibleChanged() {
             if (page && !page.visible) detailsDialog.close();
-        }
-    }
-
-    Connections {
-        target: page ? page.store : null
-        ignoreUnknownSignals: true
-        function onChanged() {
-            if (!detailsDialog.opened || !detailsDialog.checkRequested || !page || !page.store) return;
-            const checkingNow = !!page.store.catalogBusy
-                || (!!detailsDialog.itemData.busy && detailsDialog.itemData.stage === "check-update");
-            if (checkingNow) {
-                detailsDialog.wasChecking = true;
-                return;
-            }
-            if (detailsDialog.wasChecking || !page.store.catalogBusy) {
-                detailsDialog.checkRequested = false;
-                detailsDialog.wasChecking = false;
-                if (!detailsDialog.itemData.updateAvailable && !detailsDialog.itemData.code && !page.store.catalogError) {
-                    detailsDialog.showUpToDateNotice = true;
-                    upToDateTimer.restart();
-                }
-            }
-        }
-    }
-
-    footer: Item {
-        implicitHeight: 58
-        Controls.SettingsTextButton {
-            objectName: detailsDialog.effectiveId + (detailsDialog.isWidget ? "WidgetDetailsClose" : "DetailsClose")
-            anchors {
-                right: parent.right
-                bottom: parent.bottom
-                rightMargin: 24
-                bottomMargin: 20
-            }
-            label: I18n.tr("Close")
-            colors: detailsDialog.colors
-            implicitHeight: 30
-            cornerRadius: 15
-            onClicked: detailsDialog.close()
         }
     }
 
@@ -320,7 +257,9 @@ SettingsDialogBase {
                 Layout.fillWidth: true
                 Layout.topMargin: 6
                 visible: !!detailsDialog.itemData.version || !!detailsDialog.itemData.latestVersion || !!detailsDialog.itemData.catalogVersion
-                text: I18n.tr("Installed: %1 · Latest: %2")
+                text: detailsDialog.itemData.localImport
+                    ? I18n.tr("Installed version: %1").arg(detailsDialog.itemData.version || I18n.tr("Not checked"))
+                    : I18n.tr("Installed: %1 · Latest: %2")
                     .arg(detailsDialog.itemData.version || I18n.tr("Not installed"))
                     .arg(detailsDialog.itemData.latestVersion || detailsDialog.itemData.catalogVersion || I18n.tr("Not checked"))
                 color: detailsDialog.secondaryTextColor
@@ -329,8 +268,49 @@ SettingsDialogBase {
             }
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.topMargin: 12
+                visible: detailsDialog.repositoryUrl.startsWith("https://github.com/")
+                    && detailsDialog.repositoryUrl.length > "https://github.com/".length
+                spacing: 4
+
+                Text {
+                    textFormat: Text.PlainText
+                    text: I18n.tr("GitHub repository")
+                    color: detailsDialog.secondaryTextColor
+                    font.pixelSize: 11
+                }
+                Basic.Button {
+                    id: repositoryLink
+                    objectName: detailsDialog.effectiveId + "RepositoryLink"
+                    Layout.maximumWidth: detailsContent.width
+                    Layout.minimumWidth: 0
+                    text: detailsDialog.repositoryUrl
+                    padding: 0
+                    background: null
+                    Accessible.role: Accessible.Link
+                    Accessible.name: I18n.tr("GitHub repository") + " " + text
+                    onClicked: {
+                        if (!page || !page.store) return;
+                        if (detailsDialog.isWidget) page.store.openWidgetRepository(detailsDialog.effectiveId);
+                        else page.store.openRepository(detailsDialog.effectiveId);
+                    }
+                    contentItem: Text {
+                        textFormat: Text.PlainText
+                        text: repositoryLink.text
+                        color: detailsDialog.accentColor
+                        font.pixelSize: 12
+                        font.underline: true
+                        font.weight: repositoryLink.visualFocus ? Font.DemiBold : Font.Normal
+                        wrapMode: Text.Wrap
+                    }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
                 Layout.topMargin: 6
-                visible: !detailsDialog.isWidget && detailsDialog.technicalVisible
+                visible: !detailsDialog.isWidget && detailsDialog.testMode
                     && (!!detailsDialog.itemData.lastChecked || detailsDialog.itemData.backend === "flatpak")
                 spacing: 4
                 Text {
@@ -343,7 +323,7 @@ SettingsDialogBase {
                     wrapMode: Text.Wrap
                 }
 
-                // Flatpak provenance block (apps only, collapsed by default).
+                // Flatpak provenance for developer test packages.
                 Text {
                     textFormat: Text.PlainText
                     Layout.fillWidth: true
@@ -437,15 +417,6 @@ SettingsDialogBase {
                     font.pixelSize: 11
                     wrapMode: Text.Wrap
                 }
-                Text {
-                    textFormat: Text.PlainText
-                    Layout.fillWidth: true
-                    visible: !detailsDialog.isWidget && !!detailsDialog.itemData.transactionStatus
-                    text: I18n.tr(detailsDialog.itemData.transactionStatus || "")
-                    color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 11
-                    wrapMode: Text.Wrap
-                }
             }
 
             // Error block.
@@ -454,14 +425,12 @@ SettingsDialogBase {
                 objectName: detailsDialog.effectiveId + (detailsDialog.isWidget ? "WidgetError" : "Error")
                 Layout.fillWidth: true
                 Layout.topMargin: detailsDialog.isWidget ? 12 : 14
-                visible: (!!detailsDialog.itemData.code && detailsDialog.itemData.code !== "EXTERNALLY_MANAGED")
-                    || (detailsDialog.isWidget && !!detailsDialog.itemData.invalidReason)
-                    || (!detailsDialog.isWidget && !!(page && page.store && page.store.catalogError))
+                visible: text.length > 0
                 text: page
                     ? (detailsDialog.itemData.code && detailsDialog.itemData.code !== "EXTERNALLY_MANAGED"
                         ? page.appFailureText(detailsDialog.itemData)
                         : detailsDialog.isWidget && detailsDialog.itemData.invalidReason
-                        ? String(detailsDialog.itemData.invalidReason || "")
+                        ? I18n.tr("The installed plugin failed validation. View the log for details.")
                         : (!detailsDialog.isWidget && page.store && page.store.catalogError)
                         ? page.catalogMessage(page.store.catalogError)
                         : "")
@@ -507,6 +476,7 @@ SettingsDialogBase {
 
             // Actions.
             Flow {
+                visible: !detailsDialog.isWidget
                 Layout.fillWidth: true
                 Layout.topMargin: 12
                 spacing: 8
@@ -520,82 +490,6 @@ SettingsDialogBase {
                     colors: detailsDialog.colors
                     onClicked: if (page && page.store) page.store.refresh()
                 }
-                Controls.SettingsTextButton {
-                    readonly property bool checkingUpdates: detailsDialog.checkRequested
-                        || (!!detailsDialog.itemData.busy && detailsDialog.itemData.stage === "check-update")
-                        || !!(page && page.store && page.store.catalogBusy)
-                    implicitHeight: 28
-                    cornerRadius: 14
-                    objectName: detailsDialog.effectiveId + "CheckUpdates"
-                    visible: !detailsDialog.isWidget
-                    loading: checkingUpdates
-                    label: checkingUpdates
-                        ? I18n.tr("Checking…")
-                        : I18n.tr("Check for updates")
-                    colors: detailsDialog.colors
-                    enabled: !detailsDialog.blocked && !checkingUpdates
-                        && detailsDialog.itemData.backend !== "flatpak-unavailable"
-                        && (detailsDialog.itemData.backend !== "flatpak" && detailsDialog.itemData.backend !== "flatpak-ready" || !!detailsDialog.itemData.canCheckUpdates)
-                    onClicked: {
-                        if (page && page.store) {
-                            detailsDialog.showUpToDateNotice = false;
-                            upToDateTimer.stop();
-                            detailsDialog.wasChecking = false;
-                            detailsDialog.checkRequested = true;
-                            page.store.checkUpdates(detailsDialog.effectiveId);
-                            const checkingNow = !!page.store.catalogBusy
-                                || (!!detailsDialog.itemData.busy && detailsDialog.itemData.stage === "check-update");
-                            if (checkingNow) {
-                                detailsDialog.wasChecking = true;
-                            } else {
-                                detailsDialog.checkRequested = false;
-                            }
-                        }
-                    }
-                }
-                Text {
-                    textFormat: Text.PlainText
-                    visible: !detailsDialog.isWidget && detailsDialog.showUpToDateNotice
-                    text: I18n.tr("Up to date")
-                    color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 11
-                    height: 28
-                    verticalAlignment: Text.AlignVCenter
-                }
-                Controls.SettingsTextButton {
-                    implicitHeight: 28
-                    cornerRadius: 14
-                    objectName: detailsDialog.effectiveId + (detailsDialog.isWidget ? "WidgetUpdate" : "Update")
-                    visible: detailsDialog.isWidget
-                        ? detailsDialog.canUpdate
-                        : (!!detailsDialog.itemData.installed && !!detailsDialog.itemData.managed && !!detailsDialog.itemData.updateAvailable)
-                    enabled: !detailsDialog.blocked
-                    label: I18n.tr("Update")
-                    colors: detailsDialog.colors
-                    onClicked: {
-                        if (!page || !page.store) return;
-                        if (detailsDialog.isWidget) page.store.updateWidget(detailsDialog.effectiveId);
-                        else page.requestPlan(detailsDialog.itemData, true);
-                    }
-                }
-                Controls.SettingsTextButton {
-                    implicitHeight: 28
-                    cornerRadius: 14
-                    visible: detailsDialog.testMode && !!detailsDialog.itemData.catalogActive
-                    objectName: detailsDialog.isWidget ? (detailsDialog.effectiveId + "WidgetSelectRelease") : ""
-                    label: detailsDialog.isWidget
-                        ? I18n.tr("Plugin Release: %1").arg(detailsDialog.itemData.releaseTag || I18n.tr("Latest stable release"))
-                        : I18n.tr("App Release: %1").arg(detailsDialog.itemData.releaseTag || I18n.tr("Latest stable release"))
-                    colors: detailsDialog.colors
-                    enabled: !detailsDialog.blocked && !!(page && page.store) && !page.store.releasesBusy && !page.store.catalogBusy
-                    onClicked: {
-                        if (!page) return;
-                        const repo = detailsDialog.itemData.repositoryPath
-                            || String(detailsDialog.itemData.repository || "").replace("https://github.com/", "");
-                        page.chooseRelease(detailsDialog.isWidget ? "widget" : "app",
-                            detailsDialog.itemData.appId, repo, detailsDialog.itemData.releaseTag);
-                    }
-                }
                 Text {
                     visible: !detailsDialog.isWidget && !!detailsDialog.itemData.testInstalled
                     Layout.fillWidth: true
@@ -607,30 +501,11 @@ SettingsDialogBase {
                 Controls.SettingsTextButton {
                     implicitHeight: 28
                     cornerRadius: 14
-                    visible: detailsDialog.technicalVisible
-                    label: I18n.tr("Repository")
-                    colors: detailsDialog.colors
-                    onClicked: {
-                        if (!page || !page.store) return;
-                        if (detailsDialog.isWidget) page.store.openWidgetRepository(detailsDialog.effectiveId);
-                        else page.store.openRepository(detailsDialog.effectiveId);
-                    }
-                }
-                Controls.SettingsTextButton {
-                    implicitHeight: 28
-                    cornerRadius: 14
-                    visible: detailsDialog.technicalVisible && !detailsDialog.isWidget && !!detailsDialog.itemData.logPath
+                    visible: !detailsDialog.isWidget && !!detailsDialog.itemData.logPath
+                        && (detailsDialog.testMode || !!detailsDialog.itemData.code)
                     label: I18n.tr("View log")
                     colors: detailsDialog.colors
                     onClicked: if (page && page.store) page.store.openLog(detailsDialog.effectiveId)
-                }
-                Controls.SettingsTextButton {
-                    implicitHeight: 28
-                    cornerRadius: 14
-                    visible: !detailsDialog.testMode
-                    label: detailsDialog.showTechnicalDetails ? I18n.tr("Details") + " ▴" : I18n.tr("Details") + " ▾"
-                    colors: detailsDialog.colors
-                    onClicked: detailsDialog.showTechnicalDetails = !detailsDialog.showTechnicalDetails
                 }
             }
 

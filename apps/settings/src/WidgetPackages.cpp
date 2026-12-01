@@ -4,6 +4,7 @@
 
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDebug>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDirIterator>
@@ -17,9 +18,13 @@
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QUuid>
 #include <QtConcurrentRun>
+#include <utility>
+#include <archive.h>
+#include <archive_entry.h>
 
 namespace {
 
@@ -151,38 +156,325 @@ bool writeFileBytes(const QString& path, const QByteArray& bytes)
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
 
+bool validWidgetId(const QString& id)
+{
+    return id.size() <= 200
+        && matchesPattern(QStringLiteral("^[A-Za-z][A-Za-z0-9_-]*(\\.[A-Za-z][A-Za-z0-9_-]*){2,}$"), id);
+}
+
+bool extractLocalWidget(const QByteArray& bytes, const QString& root)
+{
+    std::unique_ptr<archive, decltype(&archive_read_free)> reader(archive_read_new(), archive_read_free);
+    if (!reader) return false;
+    archive_read_support_filter_gzip(reader.get());
+    archive_read_support_format_tar(reader.get());
+    if (archive_read_open_memory(reader.get(), bytes.constData(), size_t(bytes.size())) != ARCHIVE_OK)
+        return false;
+
+    archive_entry* entry = nullptr;
+    qsizetype count = 0;
+    qint64 total = 0;
+    int status;
+    while ((status = archive_read_next_header(reader.get(), &entry)) == ARCHIVE_OK) {
+        const QByteArray rawPath(archive_entry_pathname(entry));
+        const auto path = QString::fromUtf8(rawPath);
+        const auto type = archive_entry_filetype(entry);
+        const auto size = archive_entry_size(entry);
+        if (++count > kMaxArchiveEntries || rawPath.isEmpty() || rawPath.size() > 1024
+            || path.toUtf8() != rawPath || QDir::isAbsolutePath(path) || path.contains(QLatin1Char('\\'))
+            || path.split(QLatin1Char('/')).contains(QStringLiteral(".."))
+            || archive_entry_hardlink(entry) || archive_entry_symlink(entry)
+            || (type != AE_IFDIR && type != AE_IFREG) || size < 0 || size > kMaxExtractedBytes - total)
+            return false;
+        const auto normalized = QDir::cleanPath(path);
+        if (normalized == QStringLiteral(".") && type != AE_IFDIR) return false;
+        const auto target = QDir(root).filePath(normalized);
+        if (type == AE_IFDIR) {
+            if (!QDir().mkpath(target)) return false;
+            continue;
+        }
+        if (!QDir().mkpath(QFileInfo(target).absolutePath())) return false;
+        QFile file(target);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) return false;
+        char buffer[32768];
+        qint64 written = 0;
+        while (written < size) {
+            const auto read = archive_read_data(reader.get(), buffer, sizeof buffer);
+            if (read <= 0 || read > size - written || file.write(buffer, read) != read) return false;
+            written += read;
+        }
+        if (!file.flush()) return false;
+        total += written;
+    }
+    return status == ARCHIVE_EOF && count > 0;
+}
+
+QJsonObject widgetMetadata(const QString& directory)
+{
+    QFile file(QDir(directory).filePath(QStringLiteral("metadata.json")));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024) return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
+}
+
+QStringList existingWidgetPaths(const QString& id)
+{
+    const auto userPath = QDir(WidgetPackages::widgetInstallRoot()).filePath(id);
+    QStringList paths = QStandardPaths::locateAll(QStandardPaths::GenericDataLocation,
+        QStringLiteral("kos/default-widgets/") + id, QStandardPaths::LocateDirectory);
+    paths += QStandardPaths::locateAll(QStandardPaths::GenericDataLocation,
+        QStringLiteral("kos/widgets/") + id, QStandardPaths::LocateDirectory);
+    const QFileInfo target(userPath);
+    if (target.exists() || target.isSymLink()) paths.prepend(userPath);
+    paths.removeDuplicates();
+    return paths;
+}
+
+QByteArray existingWidget(const QString& id)
+{
+    const auto paths = existingWidgetPaths(id);
+    if (paths.isEmpty()) return {};
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    for (const auto& path : paths) {
+        hash.addData(path.toUtf8());
+        hash.addData(QFileInfo(path).symLinkTarget().toUtf8());
+        hash.addData(QJsonDocument(widgetMetadata(path)).toJson(QJsonDocument::Compact));
+    }
+    hash.addData(QJsonDocument::fromVariant(AppCatalog::widgetReceipt(id)).toJson(QJsonDocument::Compact));
+    return hash.result();
+}
+
 } // namespace
 
 WidgetPackages::WidgetPackages(QObject* parent)
     : QObject(parent)
 {
     syncCatalog();
+    connect(&m_indexWatcher, &QFutureWatcher<QJsonObject>::finished, this, [this] {
+        m_indexRefreshing = false;
+        if (m_indexRefreshPending) {
+            m_indexRefreshPending = false;
+            refreshIndex();
+            return;
+        }
+        const auto snapshot = m_indexWatcher.result();
+        QMap<QString, QString> indexedVersions;
+        for (const auto& value : snapshot.value(QStringLiteral("packages")).toArray()) {
+            const auto pkg = value.toObject();
+            const auto pkgId = pkg.value(QStringLiteral("packageId")).toString();
+            if (!pkgId.isEmpty() && !indexedVersions.contains(pkgId))
+                indexedVersions.insert(pkgId, pkg.value(QStringLiteral("version")).toString());
+        }
+        QMap<QString, QString> invalidReasons;
+        for (const auto& value : snapshot.value(QStringLiteral("invalidPackages")).toArray()) {
+            const auto inv = value.toObject();
+            const auto id = inv.value(QStringLiteral("id")).toString();
+            const auto reason = inv.value(QStringLiteral("reason")).toString();
+            if (!reason.isEmpty() && reason != m_invalidReasons.value(id))
+                qWarning() << "Widget plugin validation:" << id << reason;
+            invalidReasons.insert(id, reason);
+        }
+        if (m_indexedVersions != indexedVersions || m_invalidReasons != invalidReasons) {
+            m_indexedVersions = indexedVersions;
+            m_invalidReasons = invalidReasons;
+            emit changed();
+        }
+    });
     connect(&m_watcher, &QFutureWatcher<DeployResult>::finished, this, [this] {
         const auto appId = m_activeId;
         const auto activeName = m_activeName;
+        const bool importing = m_stage == "import";
         const auto result = m_watcher.result();
         m_activeId.clear();
         m_activeName.clear();
         m_stage.clear();
         m_cancelled.store(false);
         if (!appId.isEmpty()) {
+            m_indexedVersions.remove(appId);
+            m_invalidReasons.remove(appId);
             if (result.code.isEmpty())
                 m_results.remove(appId);
-            else
+            else {
+                if (result.code != "CANCELLED")
+                    qWarning() << "Widget plugin operation:" << appId << result.code << result.message;
                 m_results[appId] = QVariantMap{{QStringLiteral("code"), result.code}, {QStringLiteral("message"), result.message}};
+            }
         }
         refresh();
+        if (importing) emit importFinished(result.code);
         if (!activeName.isEmpty())
             emit taskFinished(activeName, result.code);
+    });
+    connect(&m_importWatcher, &QFutureWatcher<ImportPackage>::finished, this, [this] {
+        m_inspectingImport = false;
+        m_import = m_importWatcher.result();
+        emit changed();
+        emit importPrepared(m_import.error.isEmpty() ? m_import.info : QVariantMap{{"code", m_import.error}});
+        if (!m_import.error.isEmpty()) discardImport();
     });
 }
 
 WidgetPackages::~WidgetPackages()
 {
+    m_importWatcher.waitForFinished();
     if (m_watcher.isRunning()) {
         m_cancelled.store(true);
         m_watcher.waitForFinished();
     }
+}
+
+WidgetPackages::ImportPackage WidgetPackages::inspectImport(const QString& path)
+{
+    ImportPackage result;
+    const auto invalid = [&result](const QString& detail) {
+        qWarning() << "Widget import:" << detail;
+        result.error = QStringLiteral("WIDGET_IMPORT_INVALID");
+        return result;
+    };
+    QFile file(path);
+    if (!QFileInfo(path).isFile() || !isTarGzAsset(path) || !file.open(QIODevice::ReadOnly)
+        || file.size() <= 0 || file.size() > kMaxArchiveBytes)
+        return invalid("Cannot read a local TGZ file within the size limit");
+    const auto bytes = file.read(kMaxArchiveBytes + 1);
+    if (bytes.isEmpty() || bytes.size() > kMaxArchiveBytes)
+        return invalid("The local archive size is invalid");
+
+    const auto installRoot = widgetInstallRoot();
+    if (!QDir().mkpath(installRoot)) {
+        result.error = QStringLiteral("PERMISSION_DENIED");
+        return result;
+    }
+    result.staging = std::make_shared<QTemporaryDir>(installRoot + "/.import-XXXXXX");
+    if (!result.staging->isValid()) {
+        result.error = QStringLiteral("PERMISSION_DENIED");
+        return result;
+    }
+    const auto root = result.staging->path() + "/extract";
+    if (!QDir().mkpath(root) || !extractLocalWidget(bytes, root))
+        return invalid("Archive contains invalid entries or could not be extracted");
+    auto source = root;
+    if (!QFileInfo::exists(root + "/metadata.json")) {
+        const auto dirs = QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        if (dirs.size() != 1) return invalid("Archive does not have one plugin metadata root");
+        source += '/' + dirs.first();
+    }
+    const auto metadata = widgetMetadata(source);
+    const auto id = metadata.value("id").toString();
+    const auto version = metadata.value("version").toString();
+    if (!validWidgetId(id) || !parseSemver(version).valid)
+        return invalid("Plugin ID or version is invalid");
+    const auto dataRoot = result.staging->path() + "/verify";
+    result.directory = dataRoot + "/kos/widgets/" + id;
+    if (!QDir().mkpath(QFileInfo(result.directory).absolutePath()) || !QDir().rename(source, result.directory))
+        return invalid("Could not stage plugin for SDK validation");
+    const auto index = KosPlatform::WidgetPackageIndex::snapshotForRoots({dataRoot});
+    const auto errors = index.value("invalidPackages").toArray();
+    const auto widgets = index.value("packages").toArray();
+    if (!errors.isEmpty() || widgets.isEmpty())
+        return invalid(errors.isEmpty() ? QStringLiteral("The package contains no usable widgets")
+            : errors.first().toObject().value("reason").toString());
+    for (const auto& widget : widgets) {
+        const auto widgetId = widget.toObject().value("id").toString();
+        if (widgetId == id || widgetId.startsWith(id + '.')) result.widgetIds.append(widgetId);
+    }
+    if (!result.widgetIds.contains(id)) result.widgetIds.append(id);
+    const auto name = metadata.value("name").toString();
+    QVariantMap names{{"en", name.isEmpty() ? id : name}};
+    QVariantMap descriptions{{"en", metadata.value("description").toString()}};
+    const auto locales = metadata.value("i18n").toObject();
+    for (auto it = locales.begin(); it != locales.end(); ++it) {
+        const auto locale = it.value().toObject();
+        if (locale.value("name").isString()) names[it.key()] = locale.value("name").toString();
+        if (locale.value("description").isString()) descriptions[it.key()] = locale.value("description").toString();
+    }
+    for (const auto& directory : existingWidgetPaths(id)) {
+        for (const auto& value : widgetMetadata(directory).value("widgets").toArray()) {
+            const auto oldId = value.toObject().value("id").toString();
+            if (validWidgetId(oldId) && (oldId == id || oldId.startsWith(id + '.'))) result.widgetIds.append(oldId);
+        }
+    }
+    result.previous = existingWidget(id);
+    result.info = {{"appId", id}, {"name", names.value("en")}, {"version", version}, {"exists", !result.previous.isEmpty()}};
+    result.entry = {{"appId", id}, {"key", id}, {"format", "qml-widget"}, {"sourceId", "local-import"},
+        {"name", names}, {"description", descriptions}};
+    return result;
+}
+
+bool WidgetPackages::prepareImport(const QUrl& file)
+{
+    if (busy() || !file.isLocalFile()) return false;
+    discardImport();
+    m_inspectingImport = true;
+    m_importWatcher.setFuture(QtConcurrent::run(&WidgetPackages::inspectImport, file.toLocalFile()));
+    emit changed();
+    return true;
+}
+
+void WidgetPackages::discardImport()
+{
+    if (m_import.staging && m_import.staging->isValid())
+        QDir(m_import.staging->path()).removeRecursively();
+    m_import = {};
+}
+
+bool WidgetPackages::confirmImport(bool replace)
+{
+    if (busy() || !m_import.staging || m_import.info.isEmpty()
+        || (!replace && !m_import.previous.isEmpty())) return false;
+    auto pending = std::exchange(m_import, {});
+    const auto id = pending.entry.value("appId").toString();
+    const auto version = pending.info.value("version").toString();
+    m_results.remove(id);
+    m_activeId = id;
+    m_activeName = pending.info.value("name").toString();
+    m_stage = "import";
+    m_cancelled.store(false);
+    m_watcher.setFuture(QtConcurrent::run([this, pending, id, version]() -> DeployResult {
+        const auto cleanup = qScopeGuard([&] { QDir(pending.staging->path()).removeRecursively(); });
+        QDir().mkpath(AppCatalog::stateDirectory());
+        QLockFile lock(AppCatalog::stateDirectory() + "/widget-mutation.lock");
+        if (!lock.tryLock(0)) return {"BUSY", "Another plugin operation is in progress", {}};
+        if (m_cancelled.load()) return {"CANCELLED", {}, {}};
+        if (existingWidget(id) != pending.previous)
+            return {"WIDGET_IMPORT_CHANGED", "The installed package changed after import inspection", {}};
+
+        const auto target = QDir(widgetInstallRoot()).filePath(id);
+        const auto backup = pending.staging->path() + "-previous";
+        const QFileInfo existing(target);
+        const bool hadTarget = existing.exists() || existing.isSymLink();
+        if (hadTarget && !QFile::rename(target, backup))
+            return {"PERMISSION_DENIED", "Could not preserve the previous plugin", {}};
+        if (!QDir().rename(pending.directory, target)) {
+            if (hadTarget) QFile::rename(backup, target);
+            return {"PERMISSION_DENIED", "Could not install the imported plugin", {}};
+        }
+        auto widgetIds = pending.widgetIds + AppCatalog::widgetReceipt(id).value("widgetIds").toStringList();
+        widgetIds.removeDuplicates();
+        if (!AppCatalog::recordWidgetInstallation(id, {{"entry", pending.entry}, {"sourceId", "local-import"},
+                {"version", version}, {"widgetIds", widgetIds},
+                {"installedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}})) {
+            QDir().rename(target, pending.directory);
+            if (hadTarget) QFile::rename(backup, target);
+            return {"RECEIPT_WRITE_FAILED", "Could not save local plugin installation record", {}};
+        }
+        if (hadTarget) {
+            const QFileInfo old(backup);
+            if (old.isDir() && !old.isSymLink()) QDir(backup).removeRecursively();
+            else QFile::remove(backup);
+        }
+        return {{}, {}, version};
+    }));
+    emit changed();
+    return true;
+}
+
+QStringList WidgetPackages::importedWidgetIds(const QString& id) const
+{
+    const int index = indexOf(id);
+    if (index < 0) return {};
+    const auto appId = m_widgets[index].toMap().value("appId").toString();
+    const auto receipt = AppCatalog::widgetReceipt(appId);
+    if (receipt.value("sourceId") != "local-import") return {};
+    return receipt.value("widgetIds").toStringList();
 }
 
 QString WidgetPackages::widgetInstallRoot()
@@ -417,6 +709,7 @@ void WidgetPackages::syncCatalog()
         const auto appId = entry.value(QStringLiteral("appId")).toString();
         const auto key = entry.value(QStringLiteral("key")).toString();
         const auto id = entry.value(QStringLiteral("sourceId")).toString() == QLatin1String("nextkde") ? key : appId;
+        const bool localImport = entry.value(QStringLiteral("sourceId")) == "local-import";
         QVariantMap state;
         for (const auto& previous : m_widgets) {
             if (previous.toMap().value(QStringLiteral("appId")).toString() == appId)
@@ -429,12 +722,13 @@ void WidgetPackages::syncCatalog()
         state[QStringLiteral("description")] = entry.value(QStringLiteral("description")).toMap().value(QStringLiteral("en"));
         state[QStringLiteral("descriptionLocales")] = entry.value(QStringLiteral("description"));
         state[QStringLiteral("repositoryPath")] = entry.value(QStringLiteral("repository"));
-        state[QStringLiteral("repository")] = QStringLiteral("https://github.com/") + entry.value(QStringLiteral("repository")).toString();
+        state[QStringLiteral("repository")] = localImport ? QString()
+            : QStringLiteral("https://github.com/") + entry.value(QStringLiteral("repository")).toString();
+        state[QStringLiteral("localImport")] = localImport;
         state[QStringLiteral("sourceId")] = entry.value(QStringLiteral("sourceId"));
         state[QStringLiteral("catalogActive")] = entry.value(QStringLiteral("active"));
         state[QStringLiteral("catalogError")] = entry.value(QStringLiteral("error"));
         state[QStringLiteral("format")] = entry.value(QStringLiteral("format"));
-        state[QStringLiteral("releaseTag")] = entry.value(QStringLiteral("releaseTag"));
         state[QStringLiteral("testInstalled")] = AppCatalog::widgetReceipt(appId).value(QStringLiteral("entry")).toMap().value(QStringLiteral("testMode")).toBool();
         state[QStringLiteral("developerSignature")] = !entry.value(QStringLiteral("publisher")).toMap().isEmpty();
         state[QStringLiteral("iconName")] = QStringLiteral("grid");
@@ -451,20 +745,6 @@ void WidgetPackages::syncCatalog()
 
 QVariantList WidgetPackages::widgets() const
 {
-    const QJsonObject indexSnapshot = KosPlatform::WidgetPackageIndex::snapshotForRoots({dataHomeRoot()});
-    QMap<QString, QString> indexedVersions;
-    for (const auto& value : indexSnapshot.value(QStringLiteral("packages")).toArray()) {
-        const auto pkg = value.toObject();
-        const auto pkgId = pkg.value(QStringLiteral("packageId")).toString();
-        if (!pkgId.isEmpty() && !indexedVersions.contains(pkgId))
-            indexedVersions.insert(pkgId, pkg.value(QStringLiteral("version")).toString());
-    }
-    QMap<QString, QString> invalidReasons;
-    for (const auto& value : indexSnapshot.value(QStringLiteral("invalidPackages")).toArray()) {
-        const auto inv = value.toObject();
-        invalidReasons.insert(inv.value(QStringLiteral("id")).toString(), inv.value(QStringLiteral("reason")).toString());
-    }
-
     const QString root = widgetInstallRoot();
     QVariantList visible;
     for (const auto& value : m_widgets) {
@@ -475,16 +755,11 @@ QVariantList WidgetPackages::widgets() const
         const auto receipt = AppCatalog::widgetReceipt(appId);
         const bool installed = exists;
         const bool managed = exists && !dirInfo.isSymLink() && !receipt.isEmpty();
-        const QString installedVersion = indexedVersions.contains(appId)
-            ? indexedVersions.value(appId)
-            : receipt.value(QStringLiteral("version")).toString();
+        const QString installedVersion = m_indexedVersions.value(appId, receipt.value(QStringLiteral("version")).toString());
         const QString latestVersion = state.value(QStringLiteral("latestVersion")).toString();
         const bool catalogActive = state.value(QStringLiteral("catalogActive")).toBool();
-        const QString releaseTag = state.value(QStringLiteral("releaseTag")).toString();
         const bool updateAvailable = installed && managed && catalogActive
-            && (AppCatalog::testMode()
-                ? (!releaseTag.isEmpty() || (!latestVersion.isEmpty() && compareSemver(latestVersion, installedVersion) != 0))
-                : (!latestVersion.isEmpty() && compareSemver(latestVersion, installedVersion) > 0));
+            && !latestVersion.isEmpty() && compareSemver(latestVersion, installedVersion) > 0;
 
         state[QStringLiteral("installed")] = installed;
         state[QStringLiteral("managed")] = managed;
@@ -493,8 +768,8 @@ QVariantList WidgetPackages::widgets() const
         state[QStringLiteral("updateAvailable")] = updateAvailable;
         state[QStringLiteral("available")] = catalogActive
             && state.value(QStringLiteral("format")).toString() == QLatin1String("qml-widget")
-            && (state.value(QStringLiteral("catalogApproved")).toBool() || AppCatalog::testMode());
-        state[QStringLiteral("invalidReason")] = installed ? invalidReasons.value(appId) : QString();
+            && state.value(QStringLiteral("catalogApproved")).toBool();
+        state[QStringLiteral("invalidReason")] = installed ? m_invalidReasons.value(appId) : QString();
         state[QStringLiteral("busy")] = m_watcher.isRunning() && m_activeId == appId;
         state[QStringLiteral("stage")] = state.value(QStringLiteral("busy")).toBool()
             ? (m_cancelled.load() ? QStringLiteral("cancelling") : m_stage)
@@ -520,7 +795,7 @@ QVariantList WidgetPackages::widgets() const
 
 bool WidgetPackages::busy() const
 {
-    return m_watcher.isRunning();
+    return m_watcher.isRunning() || m_inspectingImport;
 }
 
 bool WidgetPackages::hasActiveMutation() const
@@ -540,7 +815,21 @@ int WidgetPackages::indexOf(const QString& id) const
 void WidgetPackages::refresh()
 {
     syncCatalog();
+    refreshIndex();
     emit changed();
+}
+
+void WidgetPackages::refreshIndex()
+{
+    if (m_indexRefreshing) {
+        m_indexRefreshPending = true;
+        return;
+    }
+    m_indexRefreshing = true;
+    const auto root = dataHomeRoot();
+    m_indexWatcher.setFuture(QtConcurrent::run([root] {
+        return KosPlatform::WidgetPackageIndex::snapshotForRoots({root});
+    }));
 }
 
 void WidgetPackages::perform(const QString& id, const QString& action)
@@ -589,11 +878,10 @@ void WidgetPackages::perform(const QString& id, const QString& action)
     m_activeName = descriptor.value(QStringLiteral("name")).toString();
     m_stage = action;
     const QString installRoot = widgetInstallRoot();
-    const bool testModeNow = AppCatalog::testMode();
 
     emit changed();
 
-    m_watcher.setFuture(QtConcurrent::run([this, appId, action, rawEntry, currentVersion, installRoot, testModeNow]() -> DeployResult {
+    m_watcher.setFuture(QtConcurrent::run([this, appId, action, rawEntry, currentVersion, installRoot]() -> DeployResult {
         const auto cancelled = [this] { return m_cancelled.load(); };
         if (cancelled())
             return {QStringLiteral("CANCELLED"), QStringLiteral("Operation cancelled"), {}};
@@ -616,65 +904,16 @@ void WidgetPackages::perform(const QString& id, const QString& action)
 
         const bool updating = (action == QLatin1String("update"));
         const QString repository = rawEntry.value(QStringLiteral("repository")).toString();
-        const QString manifestAssetName = rawEntry.value(QStringLiteral("manifest")).toString();
         const auto publisher = rawEntry.value(QStringLiteral("publisher")).toMap();
         const QByteArray pubKeys = QByteArray::fromBase64(publisher.value(QStringLiteral("publicKey")).toByteArray());
         const QString pubFingerprint = publisher.value(QStringLiteral("fingerprint")).toString();
 
-        QString tag;
-        QByteArray manifestBytes;
-        QByteArray publisherSig;
-        if (testModeNow && (!rawEntry.value(QStringLiteral("releaseTag")).toString().isEmpty() || rawEntry.value(QStringLiteral("release")).toMap().isEmpty())) {
-            const QString selectedTag = rawEntry.value(QStringLiteral("releaseTag")).toString();
-            const QUrl releaseApi(QStringLiteral("https://api.github.com/repos/") + repository
-                + (selectedTag.isEmpty() ? QStringLiteral("/releases/latest") : QStringLiteral("/releases/tags/") + selectedTag));
-            QString netErr;
-            const QByteArray releaseBytes = AppCatalog::fetch(releaseApi, repository, 4 * 1024 * 1024, &netErr, cancelled);
-            if (cancelled())
-                return {QStringLiteral("CANCELLED"), QStringLiteral("Operation cancelled"), {}};
-            if (!netErr.isEmpty())
-                return {netErr.contains(QLatin1String("rate limit")) ? QStringLiteral("RATE_LIMITED") : QStringLiteral("NETWORK_ERROR"), netErr, {}};
-            const auto releaseObj = QJsonDocument::fromJson(releaseBytes).object();
-            tag = releaseObj.value(QStringLiteral("tag_name")).toString();
-            if (releaseObj.value(QStringLiteral("draft")).toBool(true)
-                || (releaseObj.value(QStringLiteral("prerelease")).toBool(true) && selectedTag.isEmpty())
-                || (!selectedTag.isEmpty() && tag != selectedTag)
-                || !AppCatalog::releaseTag(tag)) {
-                return {QStringLiteral("NO_RELEASE"), QStringLiteral("No eligible GitHub release found."), {}};
-            }
-            const auto fetchReleaseAsset = [&](const QString& assetName, qint64 maxBytes, QString* errOut) -> QByteArray {
-                const QString expectedUrl = QStringLiteral("https://github.com/") + repository + QStringLiteral("/releases/download/") + tag + QLatin1Char('/') + assetName;
-                int hits = 0;
-                for (const auto& item : releaseObj.value(QStringLiteral("assets")).toArray()) {
-                    const auto obj = item.toObject();
-                    if (obj.value(QStringLiteral("name")).toString() == assetName
-                        && obj.value(QStringLiteral("browser_download_url")).toString() == expectedUrl) {
-                        ++hits;
-                    }
-                }
-                if (hits != 1) {
-                    *errOut = QStringLiteral("Missing unique release asset: ") + assetName;
-                    return {};
-                }
-                return AppCatalog::fetch(QUrl(expectedUrl), repository, maxBytes, errOut, cancelled);
-            };
-            QString assetErr;
-            manifestBytes = fetchReleaseAsset(manifestAssetName, 1024 * 1024, &assetErr);
-            if (!assetErr.isEmpty())
-                return {cancelled() ? QStringLiteral("CANCELLED") : QStringLiteral("INVALID_RELEASE"), assetErr, {}};
-            if (!publisher.isEmpty()) {
-                publisherSig = fetchReleaseAsset(manifestAssetName + QStringLiteral(".sig"), 65536, &assetErr);
-                if (!assetErr.isEmpty())
-                    return {cancelled() ? QStringLiteral("CANCELLED") : QStringLiteral("INVALID_RELEASE"), assetErr, {}};
-            }
-        } else {
-            const auto release = rawEntry.value(QStringLiteral("release")).toMap();
-            if (release.isEmpty())
-                return {QStringLiteral("RELEASE_UNAVAILABLE"), QStringLiteral("No approved catalog release is available."), {}};
-            tag = release.value(QStringLiteral("tag")).toString();
-            manifestBytes = QByteArray::fromBase64(release.value(QStringLiteral("manifest")).toByteArray());
-            publisherSig = QByteArray::fromBase64(release.value(QStringLiteral("signature")).toByteArray());
-        }
+        const auto release = rawEntry.value(QStringLiteral("release")).toMap();
+        if (release.isEmpty())
+            return {QStringLiteral("RELEASE_UNAVAILABLE"), QStringLiteral("No approved catalog release is available."), {}};
+        const auto tag = release.value(QStringLiteral("tag")).toString();
+        const auto manifestBytes = QByteArray::fromBase64(release.value(QStringLiteral("manifest")).toByteArray());
+        const auto publisherSig = QByteArray::fromBase64(release.value(QStringLiteral("signature")).toByteArray());
 
         if (!publisher.isEmpty() && !AppCatalog::verify(manifestBytes, publisherSig, pubKeys, pubFingerprint)) {
             return {QStringLiteral("INVALID_RELEASE"), QStringLiteral("Publisher signature verification failed."), {}};
@@ -696,7 +935,7 @@ void WidgetPackages::perform(const QString& id, const QString& action)
             return {QStringLiteral("INVALID_RELEASE"), QStringLiteral("Invalid widget release manifest."), {}};
         }
 
-        if (updating && !testModeNow && compareSemver(version, currentVersion) <= 0) {
+        if (updating && compareSemver(version, currentVersion) <= 0) {
             return {QStringLiteral("VERSION_CONFLICT"), QStringLiteral("The release version does not upgrade the installed plugin."), {}};
         }
 
@@ -713,7 +952,7 @@ void WidgetPackages::perform(const QString& id, const QString& action)
         }
 
         const auto deployed = deployVerifiedArchive(appId, version, asset, sha256, size, archiveBytes,
-                                                    installRoot, updating, currentVersion, testModeNow);
+                                                    installRoot, updating, currentVersion, false);
         if (!deployed.code.isEmpty())
             return deployed;
 
