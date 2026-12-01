@@ -65,7 +65,17 @@ Current operation groups are:
   watcher of that menu: the owner's `ItemsPropertiesUpdated` / `LayoutUpdated`
   then reach it as one coalesced `appmenu.changed` event `{service, path}`.
   `close` with `release: true`, another menu's `open`, or a disconnect ends
-  the watch. Errors are `appmenu-bridge-unavailable`, `appmenu-bridge-failed`,
+  the watch. KDE's GTK `gmenu-dbusmenu-proxy` (`org.kde.plasma.gmenu_dbusmenu_proxy`)
+  drops `opened`/`closed`, so for its menus `open`/`close` also set the item's
+  GTK `submenu-action` state to true/false on the application, as GTK's own
+  menus do, without waiting for it. The application is found through the X11
+  window the proxy published the menu on (`_KDE_NET_WM_APPMENU_*`, `_GTK_*`,
+  `_UNITY_OBJECT_PATH`, `WM_CLASS`). An open submenu the application replaces
+  is reported open again (at most three times). A `layout` the proxy leaves
+  unanswered for 300 ms is asked once more. Unity Editor's menus (`WM_CLASS`
+  `Unity` or `Unity-<version>`) carry no toggles: its check state only tracks
+  menu validation. Errors are
+  `appmenu-bridge-unavailable`, `appmenu-bridge-failed`,
   `invalid-appmenu-address`, `appmenu-unavailable`, `appmenu-layout-failed`,
   `appmenu-event-failed` and `unknown-appmenu-operation`.
 - `wallpaper.plasma.proxy` (replace every screen's Plasma wallpaper with a KOS

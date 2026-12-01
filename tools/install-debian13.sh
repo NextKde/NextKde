@@ -557,7 +557,7 @@ debian_core_build_packages=(
     qml6-module-qtqml-models qml6-module-qtqml-workerscript
     qml6-module-qt5compat-graphicaleffects
     libkf6windowsystem-dev libkf6iconthemes-dev libkf6globalaccel-dev
-    libkf6kio-dev libkf6calendarcore-dev
+    libkf6kio-dev libkf6calendarcore-dev libxcb1-dev
 )
 
 debian_kwin_build_packages=(
@@ -566,7 +566,7 @@ debian_kwin_build_packages=(
     libkf6config-dev libkf6i18n-dev libkf6guiaddons-dev libkf6kcmutils-dev
     libkf6coreaddons-dev libkdecorations3-dev libplasma-dev
     gettext libvulkan-dev zlib1g-dev
-    libxcb1-dev libxcb-composite0-dev libxcb-randr0-dev libxcb-res0-dev
+    libxcb-composite0-dev libxcb-randr0-dev libxcb-res0-dev
     libxcb-shm0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-damage0-dev
     libxcb-render0-dev libxcb-shape0-dev libxcb-cursor-dev libxcb-keysyms1-dev
     libxcb-icccm4-dev libxcb-image0-dev libxcb-util-dev

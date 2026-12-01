@@ -4,6 +4,7 @@
     cmake,
     pkg-config,
     flatpak,
+    libxcb,
     fcitx5,
     kdePackages,
     opencv,
@@ -31,6 +32,7 @@ stdenv.mkDerivation {
 
     buildInputs = [
         flatpak
+        libxcb
         fcitx5
         kdePackages.qtbase
         kdePackages.qtdeclarative

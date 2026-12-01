@@ -17,6 +17,10 @@ if '--serve' in sys.argv:
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     name = dbus.service.BusName('org.kos.TestMenu', bus)
+    # The same object also answers as KDE's GTK proxy, whose first GetLayout
+    # for item 40 is never answered, as after a GTK group was replaced.
+    proxy = dbus.service.BusName('org.kde.plasma.gmenu_dbusmenu_proxy', bus)
+    silent = []
     trace = Path(os.environ['KOS_MENU_TRACE'])
     def record(value):
         with trace.open('a') as f:
@@ -26,13 +30,16 @@ if '--serve' in sys.argv:
         def AboutToShow(self, item):
             record('prepare:' + str(item))
             return True
-        @dbus.service.method('com.canonical.dbusmenu', in_signature='iias', out_signature='u(ia{sv}av)')
-        def GetLayout(self, item, depth, properties):
+        @dbus.service.method('com.canonical.dbusmenu', in_signature='iias', out_signature='u(ia{sv}av)', async_callbacks=('done', 'failed'))
+        def GetLayout(self, item, depth, properties, done, failed):
             record('layout:' + str(item))
+            if item == 40 and not silent:
+                silent.append(done)
+                return
             # Children travel inside variants; their nested dictionary must keep
             # a{sv} explicitly rather than letting dbus-python infer a{ss}.
             child = dbus.Struct((dbus.Int32(11), dbus.Dictionary({'label': 'Copy'}, signature='sv'), dbus.Array([], signature='v')), signature='ia{sv}av', variant_level=1)
-            return 1, (item, {'label': 'Edit'}, dbus.Array([child], signature='v'))
+            done(1, (item, {'label': 'Edit'}, dbus.Array([child], signature='v')))
         @dbus.service.method('com.canonical.dbusmenu', in_signature='isvu', out_signature='', async_callbacks=('done', 'failed'))
         def Event(self, item, event, data, timestamp, done, failed):
             record('event:' + str(event))
@@ -82,7 +89,7 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                 stream = client.makefile('r')
                 events = []
                 def send(ident, op, **payload):
-                    payload.update(service='org.kos.TestMenu', path='/Menu')
+                    payload = dict(dict(service='org.kos.TestMenu', path='/Menu'), **payload)
                     client.sendall((json.dumps(dict(version=1, requestId=ident, operation=op, payload=payload))+'\n').encode())
                 def receive():
                     while True:
@@ -120,7 +127,16 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                 send('reread', 'appmenu.layout', id=10, depth=2, prepare=False)
                 assert receive()['ok']
                 assert trace.read_text().splitlines()[len(before):] == ['layout:10'], 're-read must skip AboutToShow'
-                print('Appmenu: one preparation before layout, root bypass, nonblocking Event and change watch passed')
+                # A silent first GetLayout to KDE's GTK proxy is asked again.
+                before = trace.read_text().splitlines()
+                started = time.monotonic()
+                send('silent', 'appmenu.layout', id=40, depth=1, prepare=False,
+                     service='org.kde.plasma.gmenu_dbusmenu_proxy')
+                reply = receive()
+                assert reply['ok'] and reply['result']['items'][0]['label'] == 'Copy', reply
+                assert time.monotonic() - started < 1.5, 'waited for the D-Bus timeout'
+                assert trace.read_text().splitlines()[len(before):] == ['layout:40', 'layout:40']
+                print('Appmenu: one preparation before layout, root bypass, nonblocking Event, change watch and proxy re-ask passed')
         finally:
             for process in reversed(processes):
                 process.terminate()

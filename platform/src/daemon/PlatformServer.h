@@ -1,5 +1,7 @@
 #pragma once
 
+#include "GtkMenuBridge.h"
+
 #ifdef KOS_SPATIAL_ENABLED
 #include "../ai/AiWorkerClient.h"
 #endif
@@ -106,6 +108,7 @@ private:
     void sendEvent(QLocalSocket *socket, const QJsonObject &event);
     void watchAppMenu(QLocalSocket *socket, const QString &service, const QString &path);
     void unwatchAppMenu();
+    void reopenRebuiltGtkMenus(const QDBusMessage &change);
     QString requestId(const QJsonObject &request) const;
     QString operation(const QJsonObject &request) const;
 
@@ -224,6 +227,14 @@ private:
     QString m_appMenuWatchService;
     QString m_appMenuWatchPath;
     bool m_appMenuChangePending = false;
+    // Proxy paths of GTK menus whose toggles mean nothing (Unity Editor),
+    // recorded when the menu opens; see GtkMenuBridge::togglesAreMeaningless.
+    QSet<QString> m_gtkMenusWithoutToggles;
+    // The watched menu when it is a GTK menu behind the proxy: its
+    // application and its open (sub)menu ids, each with how often it was
+    // re-reported open after the application rebuilt it.
+    std::optional<GtkMenuBridge::Address> m_appMenuGtk;
+    QHash<int, int> m_appMenuGtkOpen;
     KimpanelBridge *m_kimpanelBridge = nullptr;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;
