@@ -342,7 +342,7 @@ assert.match(appLauncherWindow,
     /property bool outputAvailable:\s*false[\s\S]*visible:\s*root\.outputAvailable/,
     "Launchpad retains one backing window while a real output is available");
 assert.match(appLauncherWindow,
-    /mask:\s*Region\s*\{[\s\S]*width:\s*root\.open && root\.panelVisible \? root\.width : 0[\s\S]*height:\s*root\.open && root\.panelVisible \? root\.height : 0/,
+    /readonly property bool inputActive:\s*open && panelVisible[\s\S]*mask:\s*Region\s*\{[\s\S]*width:\s*root\.inputActive \? root\.width : 0[\s\S]*height:\s*root\.inputActive \? root\.height : 0/,
     "the closed Launchpad backing surface cannot intercept desktop input");
 assert.match(appLauncherWindow,
     /anchors\s*\{[\s\S]*top:\s*true[\s\S]*left:\s*true[\s\S]*right:\s*true[\s\S]*bottom:\s*true[\s\S]*implicitWidth:\s*launcherWidth[\s\S]*implicitHeight:\s*launcherHeight/,
