@@ -1,10 +1,12 @@
 pragma Singleton
 import QtQuick
+import Quickshell
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import qs.desktop.modules.weather
 import "../../../Kos/Ui"
 import "../../../shared/qml/i18n"
+import "ActivityAppRows.mjs" as ActivityAppRows
 
 // Host-provided read-only data snapshots (R1), palette/appearance context, and
 // reverse action dispatcher (R11) for package-backed desktop widgets.
@@ -279,18 +281,58 @@ QtObject {
 
     function activityUsageSnapshot() {
         const todayKey = ActivityUsageService.dayKey(host.now.getTime())
-        const apps = ActivityUsageService.todayApps().slice(0, 12).map(item => ({
-            id: String(item?.id ?? ""),
-            name: String(item?.name ?? item?.id ?? ""),
-            icon: String(item?.icon ?? ""),
-            seconds: Number(item?.seconds ?? 0)
-        }))
+        const apps = []
+        const rows = ActivityUsageService.todayApps()
+        for (let i = 0; i < rows.length && apps.length < 12; ++i) {
+            const row = host.activityAppRow(rows[i])
+            if (row)
+                apps.push(row)
+        }
         return {
             status: ActivityUsageService.ready ? "ready" : "unavailable",
             todayKey: todayKey,
             todayUptimeSeconds: Number(ActivityUsageService.uptimeByDay?.[todayKey] ?? 0),
             recentUptimeDays: ActivityUsageService.recentUptimeDays(60),
             todayApps: apps
+        }
+    }
+
+    // The data service keeps today's app ledger until the day rolls over, so a
+    // row (and the icon source captured while the app was foreground) outlives
+    // the application it belongs to. Resolve every row against the live
+    // catalogue instead of trusting that snapshot: a row must leave the widget
+    // as soon as its desktop entry disappears, and a retired theme icon must
+    // never reach the icon provider, whose missing-image reply is a black/purple
+    // checkerboard rather than an image error.
+    function activityAppRow(item) {
+        const id = String(item?.id ?? "").trim()
+        if (!id)
+            return null
+        // Reading these revisions makes `host.activity` re-evaluate when the
+        // installed-app catalogue, an icon override or the icon theme changes.
+        const catalogRevision = AppPresentationService.catalogRevision
+        const presentationRevision = AppPresentationService.revision
+        const iconThemeRevision = IconThemeReloadService.revision
+        const entry = AppPresentationService.entryFor(id)
+        // The catalogue model exists before its synchronous first scan. Its
+        // length is not a readiness signal: an empty scan is still loaded.
+        const catalogLoaded = ActivityAppRows.catalogIsLoaded(
+            DesktopEntries.applications)
+        if (!ActivityAppRows.shouldKeepRow(!!entry, catalogLoaded))
+            return null
+        let name = String(item?.name || id)
+        let icon = String(item?.icon ?? "")
+        if (entry) {
+            const presentation = AppPresentationService.descriptor(entry, id)
+            name = presentation.displayName || name
+            icon = presentation.iconSource
+        }
+        return {
+            id: id,
+            name: name,
+            icon: ActivityAppRows.usableIconSource(icon,
+                themeName => Quickshell.hasThemeIcon(themeName)),
+            seconds: Number(item?.seconds ?? 0)
         }
     }
 
