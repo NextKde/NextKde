@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import ".." as Shared
 
 Item {
     id: root
@@ -25,7 +26,7 @@ Item {
     readonly property color onSurface: pal.onSurface ?? appearance?.foreground ?? "#1e293b"
     readonly property color onSurfaceVariant: pal.onSurfaceVariant ?? "#64748b"
     readonly property color primaryCol: pal.primary ?? "#2563eb"
-    readonly property color onPrimaryCol: pal.onPrimary ?? "#ffffff"
+    readonly property color primaryInk: pal.onPrimary ?? "#ffffff"
     readonly property color chipBg: Qt.rgba(onSurface.r, onSurface.g, onSurface.b, 0.14)
     readonly property color trackCol: Qt.rgba(onSurface.r, onSurface.g, onSurface.b, 0.22)
 
@@ -128,57 +129,29 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 spacing: 8
 
-                Rectangle {
-                    width: 26; height: 26; radius: 13
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: root.chipBg
-                    Text {
-                        anchors.centerIn: parent
-                        text: "⏮"
-                        color: root.onSurface
-                        font.pixelSize: 12
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.triggerAction("media.previous", {})
-                    }
-                }
-
-                Rectangle {
-                    width: 32; height: 32; radius: 16
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: root.primaryCol
-                    Text {
-                        anchors.centerIn: parent
-                        text: root.playing ? "⏸" : "▶"
-                        color: root.onPrimaryCol
-                        font.pixelSize: 14
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.triggerAction("media.toggle-play-pause", {})
-                    }
-                }
-
-                Rectangle {
-                    width: 26; height: 26; radius: 13
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: root.chipBg
-                    Text {
-                        anchors.centerIn: parent
-                        text: "⏭"
-                        color: root.onSurface
-                        font.pixelSize: 12
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.triggerAction("media.next", {})
+                Repeater {
+                    model: 3
+                    delegate: Shared.MediaControlButton {
+                        required property int index
+                        readonly property string mediaAction: index === 0 ? "media.previous"
+                            : index === 2 ? "media.next" : "media.toggle-play-pause"
+                        objectName: "compact-" + mediaAction
+                        primary: index === 1
+                        iconName: index === 0 ? "previous" : index === 2 ? "next"
+                            : root.playing ? "pause" : "play"
+                        text: index === 0 ? (root.isZh ? "上一首" : "Previous")
+                            : index === 2 ? (root.isZh ? "下一首" : "Next")
+                            : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                        enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
+                            : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
+                        busy: primary && Boolean(root.mediaData?.loading)
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: primary ? 32 : 26
+                        height: width
+                        discInset: 0
+                        ink: primary ? root.primaryInk : root.onSurface
+                        fill: primary ? root.primaryCol : root.chipBg
+                        onClicked: root.triggerAction(mediaAction, {})
                     }
                 }
             }
@@ -289,57 +262,29 @@ Item {
                     anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
                     spacing: 12
 
-                    Rectangle {
-                        width: 32; height: 32; radius: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: root.chipBg
-                        Text {
-                            anchors.centerIn: parent
-                            text: "⏮"
-                            color: root.onSurface
-                            font.pixelSize: 13
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.triggerAction("media.previous", {})
-                        }
-                    }
-
-                    Rectangle {
-                        width: 52; height: 34; radius: 17
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: root.primaryCol
-                        Text {
-                            anchors.centerIn: parent
-                            text: root.playing ? "⏸" : "▶"
-                            color: root.onPrimaryCol
-                            font.pixelSize: 15
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.triggerAction("media.toggle-play-pause", {})
-                        }
-                    }
-
-                    Rectangle {
-                        width: 32; height: 32; radius: 16
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: root.chipBg
-                        Text {
-                            anchors.centerIn: parent
-                            text: "⏭"
-                            color: root.onSurface
-                            font.pixelSize: 13
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.triggerAction("media.next", {})
+                    Repeater {
+                        model: 3
+                        delegate: Shared.MediaControlButton {
+                            required property int index
+                            readonly property string mediaAction: index === 0 ? "media.previous"
+                                : index === 2 ? "media.next" : "media.toggle-play-pause"
+                            objectName: "wide-" + mediaAction
+                            primary: index === 1
+                            iconName: index === 0 ? "previous" : index === 2 ? "next"
+                                : root.playing ? "pause" : "play"
+                            text: index === 0 ? (root.isZh ? "上一首" : "Previous")
+                                : index === 2 ? (root.isZh ? "下一首" : "Next")
+                                : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                            enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
+                                : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
+                            busy: primary && Boolean(root.mediaData?.loading)
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: primary ? 52 : 32
+                            height: primary ? 34 : 32
+                            discInset: 0
+                            ink: primary ? root.primaryInk : root.onSurface
+                            fill: primary ? root.primaryCol : root.chipBg
+                            onClicked: root.triggerAction(mediaAction, {})
                         }
                     }
                 }

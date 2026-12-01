@@ -340,42 +340,29 @@ Item {
                 spacing: root.compactSquare ? 8 : (root.compactRow ? 12 : 16)
 
                 Repeater {
-                    model: [
-                        { action: "media.previous", label: "⏮", enabled: root.ready && Boolean(root.mediaData?.canPrevious), primary: false },
-                        { action: "media.toggle-play-pause", label: root.playing ? "⏸" : "▶", enabled: root.ready && Boolean(root.mediaData?.canTogglePlayPause), primary: true },
-                        { action: "media.next", label: "⏭", enabled: root.ready && Boolean(root.mediaData?.canNext), primary: false }
-                    ]
-                    delegate: Rectangle {
-                        required property var modelData
-                        width: root.compactSquare
-                            ? (modelData.primary ? 32 : 28)
-                            : (root.compactRow ? (modelData.primary ? 38 : 34) : (modelData.primary ? 46 : 40))
-                        height: root.compactSquare
-                            ? (modelData.primary ? 32 : 28)
-                            : (root.compactRow ? (modelData.primary ? 38 : 34) : (modelData.primary ? 46 : 40))
-                        radius: height / 2
-                        color: modelData.primary ? root.playButtonBackground : root.pillBackground
-                        opacity: modelData.enabled ? (btnArea.pressed ? 0.65 : 1.0) : 0.42
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: modelData.label
-                            color: modelData.primary ? root.playButtonInk : root.primaryInk
-                            font {
-                                pixelSize: root.compactSquare
-                                    ? (modelData.primary ? 13 : 11)
-                                    : (root.compactRow ? (modelData.primary ? 15 : 13) : (modelData.primary ? 18 : 15))
-                                weight: Font.DemiBold
-                            }
-                        }
-                        MouseArea {
-                            id: btnArea
-                            anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton
-                            enabled: modelData.enabled
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.triggerAction(modelData.action, {})
-                        }
+                    // A fixed model keeps the pressed button alive across playback updates.
+                    model: 3
+                    delegate: MediaControlButton {
+                        required property int index
+                        readonly property string mediaAction: index === 0 ? "media.previous"
+                            : index === 2 ? "media.next" : "media.toggle-play-pause"
+                        objectName: mediaAction
+                        primary: index === 1
+                        iconName: index === 0 ? "previous" : index === 2 ? "next"
+                            : root.playing ? "pause" : "play"
+                        text: index === 0 ? (root.isZh ? "上一首" : "Previous")
+                            : index === 2 ? (root.isZh ? "下一首" : "Next")
+                            : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                        enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
+                            : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
+                        busy: primary && Boolean(root.mediaData?.loading)
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: root.compactSquare ? (primary ? 32 : 28)
+                            : root.compactRow ? (primary ? 38 : 34) : (primary ? 46 : 40)
+                        height: width
+                        ink: primary ? root.playButtonInk : root.primaryInk
+                        fill: primary ? root.playButtonBackground : root.pillBackground
+                        onClicked: root.triggerAction(mediaAction, {})
                     }
                 }
             }
