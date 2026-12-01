@@ -19,13 +19,18 @@ ColumnLayout {
     property bool suppressInitialRequest: false
 
     // The installed themes as delivered by customThemeSnapshotChanged: a list
-    // of {kind, id, name, preview, current}. `preview` is a file URL or "".
+    // of {kind, id, name, preview, current, removable}. `preview` is a file URL
+    // or ""; `removable` is true only for a user-installed, non-active theme.
     property var themes: []
     property bool loading: false
     // A theme import is running (download + install); the import rows show a
     // spinner and reject a second concurrent import while it is in flight.
     // Applying an already-installed theme stays independent.
     property bool installing: false
+    // The theme waiting in the remove-confirmation dialog, and whether the
+    // removal request it started is still in flight.
+    property var pendingRemoval: null
+    property bool removing: false
     property string errorText: ""
     readonly property int columns: width >= 560 ? 4 : (width >= 380 ? 3 : 2)
 
@@ -44,6 +49,25 @@ ColumnLayout {
             return;
         errorText = "";
         bridge.applyCustomTheme(String(theme.kind), String(theme.id));
+    }
+
+    // Opens the confirmation dialog; the actual removal happens on confirm.
+    function requestRemove(theme) {
+        if (!theme || theme.removable !== true || !bridge
+                || typeof bridge.removeCustomTheme !== "function")
+            return;
+        pendingRemoval = theme;
+        removeDialog.open();
+    }
+
+    function confirmRemove() {
+        if (!pendingRemoval)
+            return;
+        removing = true;
+        errorText = "";
+        bridge.removeCustomTheme(String(pendingRemoval.kind), String(pendingRemoval.id));
+        pendingRemoval = null;
+        removeDialog.close();
     }
 
     function startUrlImport() {
@@ -93,10 +117,19 @@ ColumnLayout {
             if (applied)
                 customTheme.refresh();
         }
+        function onCustomThemeRemoved(removed) {
+            customTheme.removing = false;
+            if (removed)
+                customTheme.refresh();
+        }
         function onCustomThemeErrorChanged() {
             if (customTheme.bridge && customTheme.bridge.customThemeError) {
                 customTheme.errorText = String(customTheme.bridge.customThemeError);
                 customTheme.installing = false;
+                customTheme.removing = false;
+                // A failed listing would otherwise leave the grid showing
+                // "Loading installed themes…" forever beside the error.
+                customTheme.loading = false;
             }
         }
     }
@@ -182,7 +215,9 @@ ColumnLayout {
                     secondaryColor: customTheme.colors.secondaryText
                     surroundingColor: customTheme.colors.card
                     selected: modelData.current === true
+                    removable: modelData.removable === true
                     onActivated: customTheme.applyTheme(modelData)
+                    onRemoveRequested: customTheme.requestRemove(modelData)
                 }
             }
         }
@@ -254,6 +289,61 @@ ColumnLayout {
             // The bridge takes a local path, not a file:// URL.
             customTheme.startFileImport(
                 customTheme.localPathFromUrl(String(selectedFile || "")));
+        }
+    }
+
+    // Removal confirmation. Deleting package files is irreversible, so the
+    // tile's × opens this instead of acting immediately.
+    SettingsDialogBase {
+        id: removeDialog
+        objectName: "customThemeRemoveDialog"
+        colors: customTheme.colors
+        title: I18n.tr("Remove theme")
+        width: Math.min(420, parent ? parent.width - 32 : 420)
+        closePolicy: customTheme.removing
+            ? Popup.NoAutoClose
+            : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        onClosed: if (!customTheme.removing)
+            customTheme.pendingRemoval = null
+
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: customTheme.colors.primaryText
+                text: customTheme.pendingRemoval
+                    ? I18n.tr("Delete the installed files for “%1”? This cannot be undone.")
+                        .arg(String(customTheme.pendingRemoval.name
+                                    || customTheme.pendingRemoval.id || ""))
+                    : ""
+            }
+        }
+        footer: Item {
+            implicitHeight: 56
+            RowLayout {
+                anchors {
+                    right: parent.right; bottom: parent.bottom
+                    rightMargin: 20; bottomMargin: 16
+                }
+                Controls.SettingsTextButton {
+                    label: I18n.tr("Cancel")
+                    colors: customTheme.colors
+                    enabled: !customTheme.removing
+                    onClicked: removeDialog.close()
+                }
+                Controls.SettingsTextButton {
+                    objectName: "customThemeRemoveConfirm"
+                    label: I18n.tr("Remove")
+                    colors: customTheme.colors
+                    emphasized: true
+                    loading: customTheme.removing
+                    enabled: !customTheme.removing
+                        && customTheme.pendingRemoval !== null
+                    onClicked: customTheme.confirmRemove()
+                }
+            }
         }
     }
 

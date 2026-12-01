@@ -88,6 +88,22 @@ void SettingsBridge::applyCustomTheme(const QString& kind, const QString& id)
     });
 }
 
+void SettingsBridge::removeCustomTheme(const QString& kind, const QString& id)
+{
+    m_platformThemeClient.request(QStringLiteral("theme.custom-remove"),
+        { { QStringLiteral("kind"), kind },
+          { QStringLiteral("id"), id } },
+        [this](const CustomThemeIpcClient::Result& result) {
+        if (!result.ok) {
+            setCustomThemeError(result.errorMessage.isEmpty()
+                ? QStringLiteral("Unable to remove the theme")
+                : result.errorMessage);
+            return;
+        }
+        emit customThemeRemoved(result.result.value(QStringLiteral("removed")).toBool());
+    });
+}
+
 bool SettingsBridge::customThemePreserveEffects() const
 {
     QSettings settings;

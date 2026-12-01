@@ -1,6 +1,7 @@
 #include "KdeThemeCatalog.h"
 
 #include <QDir>
+#include <QDirIterator>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -193,33 +194,60 @@ bool extractArchive(const QString& archivePath, const QString& destination, QStr
 // directory copy instead).
 QString findPackageRoot(const QString& searchRoot, QString* structure)
 {
+    // Breadth-first so a package at the top of the archive wins over anything
+    // deeper, and level-by-level so maxDepth means directory levels below the
+    // extraction root. Symbolic links are never followed: extraction rejects
+    // them anyway, and this keeps a stray link from widening the search.
     const int maxDepth = 4;
-    QStringList queue{ searchRoot };
-    while (!queue.isEmpty() && maxDepth >= 0) {
-        const QString current = queue.takeFirst();
-        const QFileInfo metadata(current + QStringLiteral("/metadata.json"));
-        if (metadata.isFile()) {
-            QFile file(metadata.absoluteFilePath());
-            if (file.open(QIODevice::ReadOnly)) {
-                const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
-                const QString structureName = root.value(QStringLiteral("KPackageStructure")).toString();
-                if (structureName == QStringLiteral("Plasma/LookAndFeel")) {
-                    if (structure) *structure = structureName;
-                    return current;
+    QStringList level{ searchRoot };
+    for (int depth = 0; !level.isEmpty() && depth <= maxDepth; ++depth) {
+        QStringList next;
+        for (const QString& current : level) {
+            const QFileInfo metadata(current + QStringLiteral("/metadata.json"));
+            if (metadata.isFile()) {
+                QFile file(metadata.absoluteFilePath());
+                if (file.open(QIODevice::ReadOnly)) {
+                    const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+                    const QString structureName = root.value(QStringLiteral("KPackageStructure")).toString();
+                    if (structureName == QStringLiteral("Plasma/LookAndFeel")) {
+                        if (structure) *structure = structureName;
+                        return current;
+                    }
                 }
             }
+            // Icon themes carry an index.theme whose [Icon Theme] section names them.
+            if (QFileInfo::exists(current + QStringLiteral("/index.theme"))) {
+                if (structure) *structure = QStringLiteral("Plasma/IconTheme");
+                return current;
+            }
+            const QDir dir(current);
+            const QFileInfoList children = dir.entryInfoList(
+                QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+            for (const QFileInfo& child : children)
+                next.append(child.absoluteFilePath());
         }
-        // Icon themes carry an index.theme whose [Icon Theme] section names them.
-        if (QFileInfo::exists(current + QStringLiteral("/index.theme"))) {
-            if (structure) *structure = QStringLiteral("Plasma/IconTheme");
-            return current;
-        }
-        const QDir dir(current);
-        const QFileInfoList children = dir.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
-        for (const QFileInfo& child : children)
-            queue.append(child.absoluteFilePath());
+        level = next;
     }
     return {};
+}
+
+// Rejects any symbolic link in the extracted tree. The name pre-check in
+// listArchiveEntries cannot see a link's target, and the installers walk the
+// tree (findPackageRoot, copyDirectory): a link to `/` would let an archive
+// pull arbitrary files into the icon root, or loop the copy forever. Archives
+// that need links are not theme packages.
+bool containsSymlink(const QString& root, QString* offending)
+{
+    QDirIterator it(root, QDir::AllEntries | QDir::Hidden | QDir::System,
+                    QDirIterator::Subdirectories);
+    while (it.hasNext()) {
+        it.next();
+        if (it.fileInfo().isSymLink()) {
+            if (offending) *offending = it.filePath();
+            return true;
+        }
+    }
+    return false;
 }
 
 // Reads a KPlugin metadata field (name and id) from a package's metadata.json.
@@ -511,6 +539,14 @@ Theme installFromFile(const QString& archivePath, QString* error)
     }
     if (!extractArchive(archivePath, temp.path(), error))
         return {};
+    // Checked after extraction as well: member names passed the traversal
+    // guard, but only the extracted tree can reveal a link target.
+    QString linkPath;
+    if (containsSymlink(temp.path(), &linkPath)) {
+        if (error) *error = QStringLiteral("归档包含符号链接，已拒绝安装: %1")
+            .arg(QDir(temp.path()).relativeFilePath(linkPath));
+        return {};
+    }
     QString structure;
     const QString packageRoot = findPackageRoot(temp.path(), &structure);
     if (packageRoot.isEmpty()) {
@@ -616,13 +652,21 @@ QVariantList installedThemes()
     // A user copy of a system theme id shadows the system one.
     const QStringList dataRoots = QStandardPaths::standardLocations(
         QStandardPaths::GenericDataLocation);
+    // Only the writable root holds themes this user may remove; /usr/share
+    // copies are system packages and must not be offered for deletion.
+    const QString userDataRoot = QStandardPaths::writableLocation(
+        QStandardPaths::GenericDataLocation);
     QSet<QString> seen;
     QVariantList themes;
     const auto append = [&](ThemeKind kind, const QString& id, const QString& name,
-                            const QString& preview) {
-        if (seen.contains(id))
+                            const QString& preview, bool removable) {
+        // Keyed by kind+id: a global theme and an icon theme may share an id,
+        // and they are separate entries in the grid.
+        const QString key = (kind == ThemeKind::IconTheme
+            ? QStringLiteral("icon:") : QStringLiteral("lookandfeel:")) + id;
+        if (seen.contains(key))
             return; // user copy already listed; keep the user's preview
-        seen.insert(id);
+        seen.insert(key);
         Theme theme;
         theme.kind = kind;
         theme.id = id;
@@ -636,12 +680,17 @@ QVariantList installedThemes()
         map.insert(QStringLiteral("name"), theme.name);
         map.insert(QStringLiteral("preview"), theme.preview);
         // True only for the currently applied theme of that kind.
-        map.insert(QStringLiteral("current"), kind == ThemeKind::IconTheme
-            ? id == currentIcon : id == currentLookAndFeel);
+        const bool current = kind == ThemeKind::IconTheme
+            ? id == currentIcon : id == currentLookAndFeel;
+        // False for system packages and for the theme currently in use: the
+        // grid only offers removal for a deletable, non-active package.
+        map.insert(QStringLiteral("removable"), removable && !current);
+        map.insert(QStringLiteral("current"), current);
         themes.append(map);
     };
 
     for (const QString& dataRoot : dataRoots) {
+        const bool userRoot = dataRoot == userDataRoot;
         const QString lookAndFeelRoot = dataRoot + QStringLiteral("/plasma/look-and-feel");
         const QString iconsRoot = dataRoot + QStringLiteral("/icons");
 
@@ -663,7 +712,7 @@ QVariantList installedThemes()
             // The package's own Name beats the bare id; id remains the key.
             const QString ownName = metadataField(root, QStringLiteral("Name"));
             append(ThemeKind::LookAndFeel, id,
-                   ownName.isEmpty() ? id : ownName, packagePreview(root));
+                   ownName.isEmpty() ? id : ownName, packagePreview(root), userRoot);
         }
 
         // Icon themes are plain directories carrying an index.theme; hicolor is
@@ -676,7 +725,8 @@ QVariantList installedThemes()
             if (id == QStringLiteral("hicolor")
                 || !QFileInfo::exists(dir.filePath() + QStringLiteral("/index.theme")))
                 continue;
-            append(ThemeKind::IconTheme, id, iconThemeName(dir.absoluteFilePath()), {});
+            append(ThemeKind::IconTheme, id, iconThemeName(dir.absoluteFilePath()), {},
+                   userRoot);
         }
     }
     return themes;

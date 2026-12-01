@@ -164,6 +164,7 @@ public:
     Q_INVOKABLE void installCustomThemeUrl(const QString& url);
     Q_INVOKABLE void installCustomThemeFile(const QString& path);
     Q_INVOKABLE void applyCustomTheme(const QString& kind, const QString& id);
+    Q_INVOKABLE void removeCustomTheme(const QString& kind, const QString& id);
     Q_INVOKABLE void integrationSnapshot();
     Q_INVOKABLE void setInputMethodEnabled(bool enabled);
     Q_INVOKABLE void setInputMethodPresentation(const QVariantMap& patch);
@@ -199,6 +200,7 @@ signals:
     void customThemeSnapshotChanged(const QVariantList& themes);
     void customThemeInstallFinished(const QVariantMap& theme);
     void customThemeApplied(bool applied);
+    void customThemeRemoved(bool removed);
     void customThemePreserveEffectsChanged();
     void customThemeErrorChanged();
     // 后台缩略图生成完毕;页面收到后重新求值瓦片缩略图绑定,下次直接命中缓存。

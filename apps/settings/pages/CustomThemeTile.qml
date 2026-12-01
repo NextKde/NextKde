@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import "../../../shared/qml/i18n"
 
 // One installed KDE theme in the custom-theme grid. Shows the package preview
 // when the theme ships one; otherwise a placeholder-dot marks "no preview".
@@ -16,8 +17,12 @@ Rectangle {
     property color secondaryColor: "#aaaaaa"
     property color surroundingColor: "#202020"
     property bool selected: false
+    // True only for a user-installed theme that is not currently applied;
+    // system packages and the active theme are never offered for removal.
+    property bool removable: false
 
     signal activated()
+    signal removeRequested()
 
     // The tile background is a card color that may be light or dark. A fixed
     // translucent border (e.g. white) disappears on a light tile, so derive
@@ -146,5 +151,39 @@ Rectangle {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: tile.activated()
+    }
+
+    // Remove action. Always visible for a removable tile rather than
+    // hover-only: the settings app also runs on touch screens, where a
+    // hidden-on-idle button is unreachable.
+    Rectangle {
+        id: removeButton
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.margins: 7
+        width: 20
+        height: 20
+        radius: width / 2
+        visible: tile.removable
+        Accessible.role: Accessible.Button
+        Accessible.name: I18n.tr("Remove theme")
+        color: removeMouse.containsMouse
+            ? Qt.rgba(1.0, 0.27, 0.23, 0.92)
+            : Qt.rgba(0.0, 0.0, 0.0, 0.55)
+        Text {
+            anchors.centerIn: parent
+            text: "×"
+            color: "#ffffff"
+            font.pixelSize: 14
+            font.weight: Font.Bold
+        }
+        MouseArea {
+            id: removeMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            // A click on the button must not fall through to tile activation.
+            onClicked: tile.removeRequested()
+        }
     }
 }

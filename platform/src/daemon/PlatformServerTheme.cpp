@@ -392,6 +392,59 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
         });
         return true;
     }
+    if (op == QStringLiteral("theme.custom-remove")) {
+        const QString kind = payload.value(QStringLiteral("kind")).toString();
+        const QString id = payload.value(QStringLiteral("id")).toString();
+        KdeThemeCatalog::ThemeKind themeKind;
+        if (kind == QStringLiteral("icon"))
+            themeKind = KdeThemeCatalog::ThemeKind::IconTheme;
+        else if (kind == QStringLiteral("lookandfeel"))
+            themeKind = KdeThemeCatalog::ThemeKind::LookAndFeel;
+        else {
+            respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
+                    QStringLiteral("无效的主题类型"), false);
+            return true;
+        }
+        if (id.isEmpty()) {
+            respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
+                    QStringLiteral("无效的主题 ID"), false);
+            return true;
+        }
+        // Same single-worker pool as install/apply: removal deletes package
+        // files that another job could be reading. The listing is the single
+        // source of truth for what may be deleted (user-installed and not in
+        // use), so the grid and the daemon cannot disagree.
+        runThemeJob(socket, request, QStringLiteral("theme-remove-failed"),
+                    [themeKind, id]() {
+            QString error;
+            const QString wantedKind = themeKind == KdeThemeCatalog::ThemeKind::IconTheme
+                ? QStringLiteral("icon") : QStringLiteral("lookandfeel");
+            bool found = false;
+            bool removable = false;
+            const QVariantList themes = KdeThemeCatalog::installedThemes();
+            for (const auto& value : themes) {
+                const QVariantMap map = value.toMap();
+                if (map.value(QStringLiteral("kind")).toString() != wantedKind
+                    || map.value(QStringLiteral("id")).toString() != id)
+                    continue;
+                found = true;
+                removable = map.value(QStringLiteral("removable")).toBool();
+                break;
+            }
+            if (!found) {
+                error = QStringLiteral("主题不存在");
+                return std::make_pair(QJsonObject{}, error);
+            }
+            if (!removable) {
+                error = QStringLiteral("无法移除当前正在使用或系统自带的主题");
+                return std::make_pair(QJsonObject{}, error);
+            }
+            const bool removed = KdeThemeCatalog::removeTheme(themeKind, id, &error);
+            return std::make_pair(
+                QJsonObject{{QStringLiteral("removed"), removed}}, error);
+        });
+        return true;
+    }
     return false;
 }
 

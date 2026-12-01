@@ -1755,7 +1755,6 @@ export const catalog = {
     "Enter a GitHub release asset URL first.": "Insira primeiro a URL do asset do Release no GitHub.",
     "Install from GitHub release": "Instalar do Release no GitHub",
     "Paste a release asset download link (the \".../releases/download/...\" URL).": "Cole o link de download do asset (URL \".../releases/download/...\").",
-    "Import": "Importar",
     "Install from local file": "Instalar de arquivo local",
     "Choose a downloaded .tar.gz/.zip theme archive.": "Escolha um arquivo de tema .tar.gz/.zip baixado.",
     "Choose file...": "Escolher arquivo...",
@@ -1763,6 +1762,8 @@ export const catalog = {
     "Theme archives (*.tar.gz *.tgz *.zip)": "Arquivos de tema (*.tar.gz *.tgz *.zip)",
     "Preserve NextKDE built-in effects": "Preservar os efeitos nativos do NextKDE",
     "Window buttons and glass effects stay NextKDE's; turn off to let a global theme override them.": "Os botões de janela e os efeitos de vidro permanecem do NextKDE; desligue para deixar um tema global substituí-los.",
+    "Remove theme": "Remover tema",
+    "Delete the installed files for “%1”? This cannot be undone.": "Excluir os arquivos instalados de “%1”? Esta ação não pode ser desfeita.",
     // Widget gallery and desktop widgets
     "All Widgets": "Todos os widgets",
     "Search Widgets": "Pesquisar widgets",

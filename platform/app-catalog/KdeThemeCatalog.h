@@ -77,7 +77,10 @@ bool applyTheme(ThemeKind kind, const QString& id, QString* error,
 // *error set on failure.
 bool reapplyDecorationForCurrentTheme(bool preserveBuiltinEffects, QString* error);
 
-// Removes a theme package (used by tests and future UI). Returns false with
+// Removes a user-installed theme package (the Settings remove action and
+// tests). System data roots are not touched; the daemon only calls this for a
+// theme its listing marks removable (user-installed and not currently active).
+// Returns false with
 // *error set on failure.
 bool removeTheme(ThemeKind kind, const QString& id, QString* error);
 

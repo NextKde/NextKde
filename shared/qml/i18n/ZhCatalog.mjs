@@ -2029,7 +2029,6 @@ export const catalog = {
     "Enter a GitHub release asset URL first.": "请先输入 GitHub Release 资源下载链接。",
     "Install from GitHub release": "从 GitHub Release 安装",
     "Paste a release asset download link (the \".../releases/download/...\" URL).": "粘贴 Release 资源下载链接（即 \".../releases/download/...\" 形式的地址）。",
-    "Import": "导入",
     "Install from local file": "从本地文件安装",
     "Choose a downloaded .tar.gz/.zip theme archive.": "选择已下载的 .tar.gz/.zip 主题归档文件。",
     "Choose file...": "选择文件…",
@@ -2037,4 +2036,6 @@ export const catalog = {
     "Theme archives (*.tar.gz *.tgz *.zip)": "主题归档 (*.tar.gz *.tgz *.zip)",
     "Preserve NextKDE built-in effects": "保留 NextKDE 内置效果",
     "Window buttons and glass effects stay NextKDE's; turn off to let a global theme override them.": "窗口按钮和玻璃效果保持 NextKDE 风格；关闭后全局主题可覆盖这些部分。",
+    "Remove theme": "移除主题",
+    "Delete the installed files for “%1”? This cannot be undone.": "删除“%1”的已安装文件？此操作无法撤销。",
 }
