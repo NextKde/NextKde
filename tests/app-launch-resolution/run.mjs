@@ -22,8 +22,12 @@ const server = createServer((connection) => {
         while ((newline = pending.indexOf("\n")) >= 0) {
             const request = JSON.parse(pending.slice(0, newline));
             pending = pending.slice(newline + 1);
-            if (request.operation === "application.launch")
-                launches.push(request.payload?.desktopId ?? "");
+            if (request.operation === "application.launch") {
+                launches.push({
+                    desktopId: request.payload?.desktopId ?? "",
+                    newWindow: request.payload?.newWindow === true,
+                });
+            }
             connection.write(JSON.stringify({
                 version: 1, requestId: request.requestId, ok: true, result: {},
             }) + "\n");
@@ -72,18 +76,27 @@ try {
     mkdirSync(join(directory, "config"));
     await new Promise((resolve) => server.listen(socket, resolve));
     const { target, second } = await run();
-    assert.ok(launches.includes(target),
+    const requestsFor = (desktopId) =>
+        launches.filter((launch) => launch.desktopId === desktopId);
+    assert.ok(requestsFor(target).length > 0,
         `the daemon must receive application.launch for ${target}`
         + ` (got ${JSON.stringify(launches)})`);
-    assert.ok(launches.includes("kos-missing-entry.desktop"),
+    assert.ok(requestsFor(target).every((launch) => !launch.newWindow),
+        "a plain launch must not ask the daemon for a new window");
+    assert.ok(requestsFor("kos-missing-entry.desktop").length > 0,
         "an uninstalled desktop id must still reach the daemon");
     if (second) {
-        assert.ok(launches.includes(second),
+        const dockRequests = requestsFor(second);
+        assert.ok(dockRequests.length > 0,
             `the Dock new-window action must reach the daemon for ${second}`
+            + ` (got ${JSON.stringify(launches)})`);
+        assert.ok(dockRequests.some((launch) => launch.newWindow),
+            `the Dock middle-click must ask for a window of its own for ${second}`
             + ` (got ${JSON.stringify(launches)})`);
     }
     console.log("App launch resolution: descriptors and identity results carry"
-        + " no entry, entryFor resolves by id, launch forwards the desktop id");
+        + " no entry, entryFor resolves by id, launch forwards the desktop id,"
+        + " and only the Dock new-window action sets newWindow");
 } finally {
     server.close();
     rmSync(directory, { recursive: true, force: true });

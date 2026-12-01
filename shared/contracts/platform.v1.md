@@ -22,8 +22,8 @@ Errors use stable machine-readable codes:
 
 Current operation groups are:
 
-- `application.launch` (KDE-native desktop-entry launch; accepts a desktop ID
-  and optional URLs, never an arbitrary command)
+- `application.launch` (KDE-native desktop-entry launch; accepts a desktop ID,
+  optional URLs and an optional new-window flag, never an arbitrary command)
 - `application.widget-snapshot`, `application.widget-open` (fixed Calendar/Weather
   identity-bound summaries and navigation; see [widget contract](../../docs/app-store/WidgetIntegration.md).
   No arbitrary paths/commands; stale installation tokens fail without fallback.)
@@ -274,10 +274,29 @@ configuration and runtime state; rollback failure is reported explicitly.
 - The visible output list refreshes while the control centre is open, including
   device hotplug. Errors remain visible with a click-to-retry action.
 
-`file.launch` and `file.open-kde` use the same KDE `KIO::ApplicationLauncherJob`
-launcher as `application.launch`. A desktop-file path is resolved and parsed by
-`KService`; optional file arguments are passed as URLs. Launch failure is
-reported through the common response envelope.
+`application.launch` takes `{desktopId, urls?, newWindow?}`. `desktopId` names
+an installed application entry and `urls` is an optional list the entry opens.
+`newWindow: true` asks for an additional window instead of focusing the one the
+application already has. Entries that declare
+`SingleMainWindow`/`X-GNOME-SingleWindow` are handled first: they keep the
+normal launch so the application can focus its only window. For a request
+without `urls`, the daemon then prefers an exact `new-window`, `NewWindow` or
+`WindowNew` desktop action; private/incognito, blank and profile-window actions
+are not treated as generic new windows. If no such action is selected, a
+`DBusActivatable` entry whose desktop file may be run is started from the
+entry's Exec line through `KIO::DesktopExecParser` and
+`KIO::CommandLauncherJob`, because plain D-Bus `Activate` would only raise the
+existing window. All other cases keep the normal
+`KIO::ApplicationLauncherJob` path. URL requests never select an action; the
+Exec fallback still passes the URLs through the parser. The reply reports
+launch acceptance (`started`, `pids`), never window creation. Errors are
+`invalid-desktop-id`, `application-not-found`, `invalid-urls`, `too-many-urls`,
+`invalid-new-window`, and `application-launch-failed`.
+
+`file.launch` and `file.open-kde` always use an ordinary
+`KIO::ApplicationLauncherJob`; they never request `newWindow`. A desktop-file
+path is resolved and parsed by `KService`; optional file arguments are passed as
+URLs. Launch failure is reported through the common response envelope.
 
 `file.create-desktop-shortcut` takes `{desktopId}` and creates a symbolic link
 named after the installed entry in `QStandardPaths::DesktopLocation`. The
