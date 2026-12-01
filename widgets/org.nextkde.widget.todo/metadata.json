@@ -14,6 +14,11 @@
       "name": "待办",
       "description": "查看提醒事项与待办清单，点击打开日历待办视图。",
       "categoryName": "日程与待办"
+    },
+    "pt-BR": {
+      "name": "Tarefas",
+      "description": "Mantenha seus próximos lembretes e tarefas por perto.",
+      "categoryName": "Calendário e tarefas"
     }
   },
   "version": "1.0.0",
@@ -45,6 +50,10 @@
         "zh-CN": {
           "name": "待办 · 拱门",
           "description": "1×1 拱门轮廓待办卡片。"
+        },
+        "pt-BR": {
+          "name": "Tarefas · Arch",
+          "description": "Cartão de lembretes 1×1 no formato Arch."
         }
       },
       "style": "material",
@@ -65,6 +74,10 @@
         "zh-CN": {
           "name": "待办 · 四叶草",
           "description": "1×1 四叶草轮廓待办卡片。"
+        },
+        "pt-BR": {
+          "name": "Tarefas · Clover",
+          "description": "Cartão de lembretes 1×1 no formato Clover."
         }
       },
       "style": "material",

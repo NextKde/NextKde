@@ -14,6 +14,11 @@
       "name": "系统监控",
       "description": "查看 CPU、内存、磁盘环形占比、温度与实时曲线。",
       "categoryName": "系统监控"
+    },
+    "pt-BR": {
+      "name": "Sistema",
+      "description": "Anéis de uso de CPU, memória e disco, temperatura e tendências ao vivo.",
+      "categoryName": "Sistema e monitoramento"
     }
   },
   "version": "1.0.0",
@@ -45,6 +50,10 @@
         "zh-CN": {
           "name": "系统监控 · 饼干",
           "description": "1×1 饼干轮廓系统监控卡片。"
+        },
+        "pt-BR": {
+          "name": "Sistema · Cookie",
+          "description": "Monitor do sistema 1×1 no formato Cookie."
         }
       },
       "style": "material",
@@ -65,6 +74,10 @@
         "zh-CN": {
           "name": "系统监控 · 圆形",
           "description": "1×1 圆形轮廓系统监控卡片。"
+        },
+        "pt-BR": {
+          "name": "Sistema · Circle",
+          "description": "Monitor do sistema 1×1 no formato Circle."
         }
       },
       "style": "material",

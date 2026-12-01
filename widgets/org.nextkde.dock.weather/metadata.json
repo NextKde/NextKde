@@ -5,7 +5,8 @@
   "category": "weather",
   "i18n": {
     "en": { "name": "Weather", "description": "Current conditions card for the Dock." },
-    "zh-CN": { "name": "天气", "description": "Dock 上的实时天气卡片，悬停查看体感、湿度与风速。" }
+    "zh-CN": { "name": "天气", "description": "Dock 上的实时天气卡片，悬停查看体感、湿度与风速。" },
+    "pt-BR": { "name": "Clima", "description": "Cartão de condições atuais para a Dock." }
   },
   "version": "1.0.0",
   "sdkVersion": 1,

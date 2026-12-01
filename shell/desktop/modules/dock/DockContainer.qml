@@ -502,6 +502,8 @@ Item {
     function hoverFor(item) {
         return hoveredApp === item
     }
+    readonly property var magnifiedHitEntries: _hoverLayout.entries.filter(entry =>
+        entry.scale > 1 && entry.item.visible && entry.item.interactive)
     readonly property real hoverSpreadTotal: _hoverLayout.total
     readonly property real hoverGlassShift: fillsAvailableLength ? 0 : _hoverLayout.shift
     HoverHandler {

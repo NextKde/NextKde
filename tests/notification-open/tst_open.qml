@@ -7,6 +7,7 @@ TestCase {
     name: "NotificationOpen"
     property var controller: null
     property var results: []
+    property var nothing: []
     property int defaults: 0
 
     QtObject {
@@ -45,10 +46,16 @@ TestCase {
         NotificationOpenController {
             windowService: windows
             launcher: launchBackend
-            lookupEntry: function(id) { return id === "installed" ? { id: "installed.desktop" } : null }
+            // "daemon" is a background service's own NoDisplay entry
+            // (kdeconnectd, kded6, DrKonqi): installed, but not an app.
+            lookupEntry: function(id) {
+                return id === "installed" ? { id: "installed.desktop" }
+                    : id === "daemon" ? { id: "daemon.desktop", noDisplay: true } : null
+            }
             activationTimeout: 120
             launchTimeout: 120
             onFinished: function(source, success) { test.results = test.results.concat([{ source, success }]) }
+            onNothingToOpen: function(source) { test.nothing = test.nothing.concat([source]) }
         }
     }
     function record(active, minimized) {
@@ -61,6 +68,7 @@ TestCase {
     }
     function init() {
         results = []
+        nothing = []
         defaults = 0
         windows.records = []
         windows.requests = []
@@ -105,6 +113,30 @@ TestCase {
         compare(windows.requests.length, 0)
         verify(results[0].success)
     }
+    function test_default_action_dispatches_after_confirmed_focus() {
+        // Every sender, not a curated list: once the matched window really
+        // owns focus, the notification's default action may navigate inside
+        // that window. Optimistic activation and repeated window updates must
+        // not dispatch it more than once.
+        controller.notification = notice(true)
+        const window = record(false, true)
+        windows.publish([window])
+        controller.open()
+        compare(windows.requests.length, 1)
+        verify(windows.requests[0].options.forceAnim)
+        compare(defaults, 0)
+        window.toplevel.minimized = false
+        window.toplevel.activated = true
+        windows.publish([window])
+        compare(defaults, 0, "optimistic activation must not dispatch the action")
+        window.toplevel.focusConfirmed = true
+        windows.publish([window])
+        windows.publish([window])
+        compare(defaults, 1)
+        compare(results.length, 1)
+        verify(results[0].success)
+    }
+
     function test_foreign_provider_confirms_activated_state() {
         const foreign = record(false, false)
         foreign.provider = "foreign"
@@ -246,5 +278,43 @@ TestCase {
         controller.open()
         compare(results[0].source, source)
         verify(results[0].source.resident)
+    }
+    function test_daemon_entry_is_not_launched() {
+        // KDE Connect relaying a phone: its only identity is kdeconnectd's
+        // own entry. Launching it started a second daemon and froze the card
+        // for the whole launch timeout.
+        const source = { desktopEntry: "daemon", appName: "Phone", resident: true, actions: [] }
+        controller.notification = source
+        controller.open()
+        compare(launchBackend.requests, 0)
+        compare(results.length, 0)
+        compare(nothing.length, 1)
+        compare(nothing[0], source)
+        verify(!controller.busy)
+    }
+    function test_daemon_default_action_still_runs() {
+        const source = notice(true)
+        source.desktopEntry = "daemon"
+        controller.notification = source
+        controller.open()
+        compare(launchBackend.requests, 0)
+        compare(defaults, 1)
+        verify(results[0].success)
+        compare(nothing.length, 0)
+    }
+    function test_daemon_entry_is_not_replaced_by_weaker_hints() {
+        // The declared entry decides; a display name that happens to name an
+        // installed application must not launch that application instead.
+        controller.notification = { desktopEntry: "daemon", appName: "installed", actions: [] }
+        controller.open()
+        compare(launchBackend.requests, 0)
+        compare(nothing.length, 1)
+    }
+    function test_running_window_still_wins_for_daemon_notice() {
+        controller.notification = { desktopEntry: "daemon", appName: "App", actions: [] }
+        windows.publish([record(true, false)])
+        controller.open()
+        compare(nothing.length, 0)
+        verify(results[0].success)
     }
 }

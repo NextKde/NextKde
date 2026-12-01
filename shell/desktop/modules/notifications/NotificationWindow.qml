@@ -115,11 +115,16 @@ PanelWindow {
             required property int index
             readonly property var notificationBlurRegion: panel.blurRegion
             // Clickable outline, independent of the blur transport above.
-            readonly property var notificationInputRegion: cardInput
+            readonly property var notificationInputRegion: cardInputUnion
             property bool removing: false
             // True when the card is leaving because its app is being raised:
             // the exit fades in place instead of sliding out.
             property bool handoff: false
+            // Side the card leaves through: +1 right (expiry, the close
+            // button, a swipe right), -1 left (a swipe left).
+            property int exitDirection: 1
+            // A horizontal drag on the card body is in progress.
+            property bool swiping: false
             enabled: !removing
             ListView.onRemove: {
                 removing = true
@@ -134,7 +139,9 @@ PanelWindow {
                 onTriggered: card.startExit()
             }
 
-            // Expiry slides the card out.
+            // Expiry slides the card out. `to` and `duration` are set by
+            // startExit: a swiped card leaves from wherever the finger let
+            // go, toward the side it was thrown.
             NumberAnimation {
                 id: slideAnimation
                 target: card
@@ -143,6 +150,15 @@ PanelWindow {
                 duration: root.exitDuration
                 easing.type: AppearanceTokens.motion.exitCurve
                 onFinished: card.ListView.delayRemove = false
+            }
+            // A swipe released short of the threshold returns to rest.
+            NumberAnimation {
+                id: settleAnimation
+                target: card
+                property: "x"
+                to: 0
+                duration: AppearanceTokens.motion.base.duration
+                easing.type: AppearanceTokens.motion.settleCurve
             }
             // Opening the app fades the card away in place and lifts it a touch,
             // so the click reads as handing the notification over to the window
@@ -169,10 +185,37 @@ PanelWindow {
             }
             readonly property bool exiting: slideAnimation.running || handoffAnimation.running
             function startExit() {
-                if (card.handoff)
+                settleAnimation.stop()
+                if (card.handoff) {
                     handoffAnimation.start()
-                else
-                    slideAnimation.start()
+                    return
+                }
+                // The rest of the way out, at the pace of a full exit: a
+                // card already dragged most of the way off leaves quickly.
+                const distance = notificationList.width + 44
+                slideAnimation.to = distance * card.exitDirection
+                slideAnimation.duration = Math.max(AppearanceTokens.motion.fast.duration,
+                    Math.round(root.exitDuration
+                        * Math.min(1, Math.abs(slideAnimation.to - card.x) / distance)))
+                slideAnimation.start()
+            }
+
+            // ---- swipe to dismiss ----
+            // Dragging the card body sideways closes it like the close button
+            // does: past a third of the card, or thrown, it leaves toward the
+            // side it was dragged; otherwise it settles back. Presses on the
+            // close button, the action chips, the reply field and the group
+            // header belong to those controls and never start a swipe.
+            readonly property real swipeDistanceThreshold: width * 0.35
+            function swipeAway(direction) {
+                card.swiping = false
+                card.exitDirection = direction < 0 ? -1 : 1
+                card.close(false)
+            }
+            function settleBack() {
+                card.swiping = false
+                if (!card.removing && card.x !== 0)
+                    settleAnimation.start()
             }
 
             readonly property string groupKey: modelData.groupKey
@@ -290,17 +333,97 @@ PanelWindow {
                 item: card
                 radius: card.radius
             }
+            // The close button sits inside the top-right corner's curve, and
+            // the upper part of its hit area falls outside the rounded
+            // outline: a press there went through to the window below. Its
+            // whole hit area joins the input region.
+            RoundedBlurRegion {
+                id: closeInput
+                item: closeArea
+                radius: 0
+            }
+            Region {
+                id: cardInputUnion
+                regions: [cardInput, closeInput]
+            }
 
-            // Clicking the card opens the app that sent it. Declared before the
-            // card's visual children so the action buttons, inline reply, close
-            // button and group header keep their own clicks; the list can still
-            // steal the pointer for scrolling.
+            // Clicking the card opens the app that sent it; dragging it
+            // sideways swipes it away. Declared before the card's visual
+            // children so the action buttons, inline reply, close button and
+            // group header keep their own presses.
             MouseArea {
+                id: openArea
                 objectName: "notification-open-area"
                 anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                enabled: !opener.busy
-                onClicked: opener.open()
+                cursorShape: card.swiping ? Qt.ClosedHandCursor
+                    : opener.busy ? Qt.ArrowCursor : Qt.PointingHandCursor
+                preventStealing: true
+                // Scene coordinates: the area travels with the card it drags,
+                // so its own coordinates would feed the motion back into itself.
+                property real pressX: 0
+                property real pressY: 0
+                property real lastX: 0
+                property real lastTime: 0
+                // Smoothed horizontal speed, px/ms, for telling a throw from a drag.
+                property real velocity: 0
+                property bool swipeArmed: false
+                // Travelled past the drag threshold in any direction: the
+                // release is then a gesture, never a click.
+                property bool moved: false
+                onPressed: mouse => {
+                    const scene = mapToItem(null, mouse.x, mouse.y)
+                    pressX = lastX = scene.x
+                    pressY = scene.y
+                    lastTime = Date.now()
+                    velocity = 0
+                    moved = false
+                    // A card still sliding in (or settling back) is not at
+                    // rest; the drag would fight that animation.
+                    swipeArmed = Math.abs(card.x) < 0.5 && !card.removing
+                }
+                onPositionChanged: mouse => {
+                    const scene = mapToItem(null, mouse.x, mouse.y)
+                    const dx = scene.x - pressX
+                    const dy = scene.y - pressY
+                    const threshold = Qt.styleHints.startDragDistance
+                    if (Math.abs(dx) >= threshold || Math.abs(dy) >= threshold)
+                        moved = true
+                    if (!swipeArmed || card.removing)
+                        return
+                    if (!card.swiping) {
+                        // Mostly-horizontal travel past the drag threshold
+                        // starts the swipe.
+                        if (Math.abs(dx) < threshold || Math.abs(dx) < Math.abs(dy))
+                            return
+                        settleAnimation.stop()
+                        card.swiping = true
+                    }
+                    const now = Date.now()
+                    const step = (scene.x - lastX) / Math.max(1, now - lastTime)
+                    velocity = velocity * 0.6 + step * 0.4
+                    lastX = scene.x
+                    lastTime = now
+                    card.x = dx
+                }
+                onReleased: {
+                    if (!card.swiping)
+                        return
+                    const travelled = Math.abs(card.x)
+                    const thrown = Math.abs(velocity) > 0.6
+                        && Math.sign(velocity) === Math.sign(card.x) && travelled > 24
+                    if (travelled > card.swipeDistanceThreshold || thrown)
+                        card.swipeAway(card.x)
+                    else
+                        card.settleBack()
+                }
+                onCanceled: {
+                    if (card.swiping)
+                        card.settleBack()
+                }
+                onClicked: {
+                    if (!moved && !opener.busy)
+                        opener.open()
+                }
             }
 
             // ---- backgrounds ----
@@ -386,10 +509,22 @@ PanelWindow {
                     // available for another action instead of expiring at once.
                     card._elapsedMs = 0
                     card._lastTickAt = 0
-                    if (success && !(source?.resident ?? false)) {
+                    if (success) {
                         card.handoff = true
-                        card.close(false)
+                        // A resident notification stays with its sender after
+                        // being acted on (that is what resident means), so its
+                        // banner retires into history instead of closing it.
+                        card.close(source?.resident ?? false)
                     }
+                }
+                // Nothing to open: the click is the user putting the notice
+                // away. It retires into history like an expired banner, so
+                // nothing is lost -- a background service's notice used to
+                // stay on screen instead, with a fresh countdown, no matter
+                // how often it was clicked.
+                onNothingToOpen: function(source) {
+                    if (source === card.notification && !card.removing)
+                        card.close(true)
                 }
             }
 
@@ -455,6 +590,7 @@ PanelWindow {
                 repeat: true
                 running: card.notification !== null && card.expireMs > 0
                     && !card.hovered && !opener.busy && !actionRow.expanded
+                    && !card.swiping
                 onTriggered: {
                     const now = Date.now()
                     if (card._lastTickAt > 0)
@@ -780,8 +916,10 @@ PanelWindow {
                                         opener.cancel()
                                         const resident = card.notification?.resident ?? false
                                         modelData.invoke()
-                                        if (!resident)
-                                            card.close(false)
+                                        // Acted on: the banner goes. A resident
+                                        // notice retires into history (its sender
+                                        // keeps it), any other closes.
+                                        card.close(resident)
                                     }
                                 }
                             }
@@ -854,8 +992,7 @@ PanelWindow {
                                     opener.cancel()
                                     const resident = card.notification?.resident ?? false
                                     modelData.invoke()
-                                    if (!resident)
-                                        card.close(false)
+                                    card.close(resident)
                                 }
                             }
                         }
@@ -893,8 +1030,9 @@ PanelWindow {
                                 opener.cancel()
                                 card.notification.sendInlineReply(text)
                                 text = ""
-                                if (!resident)
-                                    card.close(false)
+                                // Answered: a resident conversation (KDE Connect
+                                // keeps the phone's thread) retires into history.
+                                card.close(resident)
                             }
                         }
                     }

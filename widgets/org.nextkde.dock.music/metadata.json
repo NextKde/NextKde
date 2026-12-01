@@ -5,7 +5,8 @@
   "category": "media",
   "i18n": {
     "en": { "name": "Music", "description": "Now-playing card for the Dock." },
-    "zh-CN": { "name": "音乐", "description": "Dock 上的正在播放卡片，悬停展开完整播放控制。" }
+    "zh-CN": { "name": "音乐", "description": "Dock 上的正在播放卡片，悬停展开完整播放控制。" },
+    "pt-BR": { "name": "Música", "description": "Cartão do que está tocando para a Dock." }
   },
   "version": "1.0.0",
   "sdkVersion": 1,
