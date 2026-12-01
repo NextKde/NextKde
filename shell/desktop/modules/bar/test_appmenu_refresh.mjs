@@ -24,7 +24,7 @@ function harness() {
         MenuIdentity, menuPopup: { visible: false, hide() {} },
         menuItems: { itemAt: index => ({ index }) }, overflowButton: { overflow: true },
         Qt: { callLater: fn => deferred.push(fn) },
-        AppMenuService: { requestLayout: (id, callback) => requests.push({ id, callback, layout: true }) },
+        AppMenuService: { requestLayout: (id, callback, depth, prepare) => requests.push({ id, callback, prepare, layout: true }) },
         PlatformClient: { request: (op, payload, callback) => requests.push({ op, payload, callback }) },
         updateVisibleCount() {}, hydrate: (children, depth, done) => done(children),
         presentMenu: (...args) => presented.push(args) };
@@ -80,4 +80,46 @@ for (const fresh of [[], [item(2, 'Help')], [item(8, 'Edit', { enabled: false })
     h.flush();
     assert.equal(h.requests.shift().payload.id, 8, 'close must finish before issuing the new serial');
 }
-console.log('App menu refresh: identity, failure, ordering and stale callbacks passed');
+{
+    // Owner-reported changes re-read the open menu without AboutToShow; only
+    // the newest re-read is applied, and other menus are ignored.
+    const h = harness();
+    const replaced = [];
+    Object.assign(h.state, { _changedSerial: -1, _reloadSerial: 0, popupRootId: 8 });
+    h.state.menuPopup = { visible: true, replaceItems: items => replaced.push(items) };
+    h.state.appMenuChanged({ service: 'other', path: '/menu' });
+    assert.equal(h.requests.length, 0);
+    h.state.appMenuChanged({ service: 'app', path: '/menu' });
+    h.state.appMenuChanged({ service: 'app', path: '/menu' });
+    const [older, newer] = h.requests.splice(0);
+    assert.equal(newer.id, 8);
+    assert.equal(newer.prepare, false);
+    newer.callback([item(82, 'Paste', { hasChildren: false })]);
+    older.callback([item(81, 'Copy', { hasChildren: false })]);
+    assert.deepEqual(replaced.map(items => items[0].label), ['Paste'], 'a stale re-read never replaces a newer one');
+    // A change before the popup is shown is remembered for that opening.
+    h.state.menuPopup.visible = false;
+    h.state._openingSerial = 5;
+    h.state.appMenuChanged({ service: 'app', path: '/menu' });
+    assert.equal(h.state._changedSerial, 5);
+    assert.equal(h.requests.length, 0);
+}
+{
+    // A change reported while the menu was being opened is replayed once it
+    // is shown, and only for that opening.
+    const present = qml.slice(qml.indexOf('    function presentMenu('), qml.indexOf('    function freshRoot('));
+    for (const changedSerial of [3, 2]) {
+        const deferred = [];
+        let reloads = 0;
+        const state = { _openingSerial: 3, _changedSerial: changedSerial, popupRootId: 0, popupAnchorItem: null,
+            menuPopup: { visible: false, setItems() {}, show() { this.visible = true; }, anchor: { updateAnchor() {} } },
+            Qt: { callLater: fn => deferred.push(fn) }, console: { info() {} }, reloadPopup: () => reloads++ };
+        state.root = state;
+        vm.createContext(state);
+        vm.runInContext(present, state);
+        state.presentMenu(8, { anchor: true }, [], 3);
+        while (deferred.length) deferred.shift()();
+        assert.equal(reloads, changedSerial === 3 ? 1 : 0);
+    }
+}
+console.log('App menu refresh: identity, failure, ordering, stale callbacks and change re-reads passed');

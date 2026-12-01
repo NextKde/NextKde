@@ -27,6 +27,11 @@ Item {
     readonly property var overflowItems: items.slice(visibleCount)
     property int activeOpeningId: 0
     property int _openingSerial: 0
+    // A change reported while a menu is still being opened is remembered
+    // against that opening and replayed once it is shown.
+    property int _changedSerial: -1
+    // Only the newest re-read may replace the open menu.
+    property int _reloadSerial: 0
     property bool _changingAnchor: false
     implicitHeight: 28
     implicitWidth: available && items.length > 0
@@ -65,7 +70,7 @@ Item {
 
     // ContextMenu has a synchronous page stack. Hydrate children before it is
     // shown, with a small depth limit to keep malformed menus bounded.
-    function hydrate(itemsToHydrate, depth, done, serial) {
+    function hydrate(itemsToHydrate, depth, done, serial, prepare) {
         if (serial !== _openingSerial)
             return
         if (depth >= 4 || !itemsToHydrate || itemsToHydrate.length === 0) {
@@ -96,15 +101,15 @@ Item {
                 hydrate(item.children, depth + 1, function(result) {
                     item.children = result
                     finish()
-                }, serial)
+                }, serial, prepare)
                 continue
             }
             AppMenuService.requestLayout(item.id, function(children) {
                 hydrate(children, depth + 1, function(result) {
                     item.children = result
                     finish()
-                }, serial)
-            }, 2)
+                }, serial, prepare)
+            }, 2, prepare)
         }
     }
 
@@ -120,6 +125,9 @@ Item {
             console.info("[GlobalMenu] popup items=" + result.length)
             menuPopup.show()
             Qt.callLater(function() { menuPopup.anchor.updateAnchor() })
+            // The owner may have changed the menu between our read and the show.
+            if (root._changedSerial === serial)
+                Qt.callLater(root.reloadPopup)
         }
         if (anchorChanging) {
             root._changingAnchor = true
@@ -204,6 +212,39 @@ Item {
         })
     }
 
+    // Re-read the open menu after its owner reported a change, the way
+    // libdbusmenu-qt follows LayoutUpdated/ItemsPropertiesUpdated: no
+    // AboutToShow (an owner that rebuilds on it would signal again), and the
+    // user stays on the submenu page they are viewing.
+    function reloadPopup() {
+        if (!menuPopup.visible)
+            return
+        const serial = _openingSerial
+        const reload = ++_reloadSerial
+        const rootId = popupRootId
+        AppMenuService.requestLayout(rootId, function(children) {
+            if (serial !== root._openingSerial || reload !== root._reloadSerial)
+                return
+            const list = rootId === 0
+                ? children.filter(item => item.visible !== false && !item.separator)
+                    .slice(root.visibleCount)
+                : children
+            hydrate(list, 0, function(result) {
+                if (reload === root._reloadSerial && menuPopup.visible)
+                    menuPopup.replaceItems(result)
+            }, serial, false)
+        }, 2, false)
+    }
+
+    function appMenuChanged(payload) {
+        if (!payload || payload.service !== service || payload.path !== path)
+            return
+        if (menuPopup.visible)
+            reloadPopup()
+        else
+            _changedSerial = _openingSerial
+    }
+
     onMaximumWidthChanged: updateVisibleCount()
     onServiceChanged: {
         _openingSerial++
@@ -216,6 +257,14 @@ Item {
             menuPopup.hide()
     }
     onItemsChanged: updateVisibleCount()
+
+    Connections {
+        target: PlatformClient
+        function onEventReceived(eventName, payload) {
+            if (eventName === "appmenu.changed")
+                root.appMenuChanged(payload)
+        }
+    }
 
     Row {
         id: menuRow
@@ -358,11 +407,33 @@ Item {
                 console.info("[GlobalMenu] trigger result=" + (response?.ok ? "ok" : (response?.error?.code || "failed")))
             })
         }
+        // Nested pages are submenus too; like libdbusmenu-qt, report each
+        // one's opened/closed, not only the top-level menu's.
+        onSubmenuEntered: function(owner) {
+            if (owner?.id === undefined)
+                return
+            PlatformClient.request("appmenu.open", {
+                service: root.service, path: root.path, id: owner.id
+            })
+        }
+        onSubmenuLeft: function(owner) {
+            if (owner?.id !== undefined)
+                PlatformClient.request("appmenu.close", {
+                    service: root.service, path: root.path, id: owner.id
+                })
+        }
         onAboutToHide: {
             if (!root._changingAnchor)
                 root._openingSerial++
+            const owners = menuPopup.page.owners || []
+            for (let i = owners.length - 1; i >= 0; --i) {
+                if (owners[i]?.id !== undefined)
+                    PlatformClient.request("appmenu.close", {
+                        service: root.service, path: root.path, id: owners[i].id
+                    })
+            }
             PlatformClient.request("appmenu.close", {
-                service: root.service, path: root.path, id: root.popupRootId
+                service: root.service, path: root.path, id: root.popupRootId, release: true
             })
             root.popupRootId = 0
             root.activeOpeningId = 0

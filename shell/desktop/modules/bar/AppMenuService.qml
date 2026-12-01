@@ -25,12 +25,15 @@ QtObject {
 
     readonly property bool available: dbusService.length > 0 && dbusPath.length > 0
 
-    function requestLayout(id, callback, depth) {
+    // `prepare: false` reads the current state without AboutToShow; used for
+    // re-reads that the app's own change signal triggered.
+    function requestLayout(id, callback, depth, prepare) {
         PlatformClient.request("appmenu.layout", {
             service: dbusService,
             path: dbusPath,
             id: id,
-            depth: depth || 1
+            depth: depth || 1,
+            prepare: prepare !== false
         }, function(response) {
             callback(response?.ok ? (response.result?.items || []) : [])
         })

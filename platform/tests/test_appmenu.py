@@ -37,6 +37,12 @@ if '--serve' in sys.argv:
         def Event(self, item, event, data, timestamp, done, failed):
             record('event:' + str(event))
             GLib.timeout_add(800, lambda: (done(), False)[1])
+            if event == 'opened':
+                # An owner that changes the open menu reports it afterwards.
+                GLib.timeout_add(900, lambda: (self.LayoutUpdated(2, 0), False)[1])
+        @dbus.service.signal('com.canonical.dbusmenu', signature='ui')
+        def LayoutUpdated(self, revision, parent):
+            pass
     menu = Menu(bus, '/Menu')
     Path(os.environ['KOS_MENU_READY']).touch()
     GLib.MainLoop().run()
@@ -74,6 +80,7 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                 client.settimeout(10)
                 client.connect(str(path))
                 stream = client.makefile('r')
+                events = []
                 def send(ident, op, **payload):
                     payload.update(service='org.kos.TestMenu', path='/Menu')
                     client.sendall((json.dumps(dict(version=1, requestId=ident, operation=op, payload=payload))+'\n').encode())
@@ -88,6 +95,7 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                         reply = json.loads(line)
                         if 'requestId' in reply:
                             return reply
+                        events.append(reply)
                 send('root', 'appmenu.layout', id=0, depth=2)
                 assert receive()['ok']
                 assert trace.read_text().splitlines() == ['layout:0']
@@ -100,7 +108,19 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                 reply = receive()
                 assert reply['ok'] and reply['result']['items'][0]['label'] == 'Copy', reply
                 assert trace.read_text().splitlines() == ['layout:0', 'event:opened', 'prepare:10', 'layout:10']
-                print('Appmenu: one preparation before layout, root bypass and nonblocking Event passed')
+                deadline = time.monotonic() + 5
+                while not any(e.get('event') == 'appmenu.changed' for e in events):
+                    assert time.monotonic() < deadline, events
+                    send('probe', 'test.unknown')
+                    receive()
+                    time.sleep(.05)
+                changed = next(e for e in events if e.get('event') == 'appmenu.changed')
+                assert changed['payload'] == {'service': 'org.kos.TestMenu', 'path': '/Menu'}, changed
+                before = trace.read_text().splitlines()
+                send('reread', 'appmenu.layout', id=10, depth=2, prepare=False)
+                assert receive()['ok']
+                assert trace.read_text().splitlines()[len(before):] == ['layout:10'], 're-read must skip AboutToShow'
+                print('Appmenu: one preparation before layout, root bypass, nonblocking Event and change watch passed')
         finally:
             for process in reversed(processes):
                 process.terminate()

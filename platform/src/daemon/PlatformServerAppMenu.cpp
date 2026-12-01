@@ -11,6 +11,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QStringList>
+#include <QTimer>
 #include <QVariant>
 
 namespace KosPlatform {
@@ -66,7 +67,64 @@ bool validAppMenuAddress(const QString &service, const QString &path)
         && !path.isEmpty() && path.startsWith(QLatin1Char('/')) && path.size() <= 1024;
 }
 
+const QString kDbusMenuInterface = QStringLiteral("com.canonical.dbusmenu");
+const QStringList kDbusMenuChangeSignals{QStringLiteral("ItemsPropertiesUpdated"),
+                                         QStringLiteral("LayoutUpdated")};
+
 } // namespace
+
+// While a menu is open the Shell shows a snapshot of it. dbusmenu owners report
+// later label/enabled/toggle changes only through these two signals (the same
+// ones libdbusmenu-qt's importer follows), so the socket that opened the menu
+// hears about them and re-reads the open page.
+void PlatformServer::watchAppMenu(QLocalSocket *socket, const QString &service, const QString &path)
+{
+    if (m_appMenuWatcher == socket && m_appMenuWatchService == service
+        && m_appMenuWatchPath == path)
+        return;
+    unwatchAppMenu();
+    // A slot taking only QDBusMessage accepts the signal whatever its
+    // argument signature.
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    for (const QString &name : kDbusMenuChangeSignals)
+        bus.connect(service, path, kDbusMenuInterface, name, this,
+                    SLOT(appMenuChanged(QDBusMessage)));
+    m_appMenuWatcher = socket;
+    m_appMenuWatchService = service;
+    m_appMenuWatchPath = path;
+}
+
+void PlatformServer::unwatchAppMenu()
+{
+    if (!m_appMenuWatchService.isEmpty()) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        for (const QString &name : kDbusMenuChangeSignals)
+            bus.disconnect(m_appMenuWatchService, m_appMenuWatchPath, kDbusMenuInterface, name,
+                           this, SLOT(appMenuChanged(QDBusMessage)));
+    }
+    m_appMenuWatcher = nullptr;
+    m_appMenuWatchService.clear();
+    m_appMenuWatchPath.clear();
+}
+
+void PlatformServer::appMenuChanged(const QDBusMessage &)
+{
+    // Owners emit one signal per changed batch, often several in a row;
+    // coalesce them so the Shell re-reads once.
+    if (m_appMenuChangePending || !m_appMenuWatcher)
+        return;
+    m_appMenuChangePending = true;
+    QTimer::singleShot(40, this, [this] {
+        m_appMenuChangePending = false;
+        if (!m_appMenuWatcher)
+            return;
+        sendEvent(m_appMenuWatcher.data(),
+                  QJsonObject{{QStringLiteral("event"), QStringLiteral("appmenu.changed")},
+                              {QStringLiteral("payload"),
+                               QJsonObject{{QStringLiteral("service"), m_appMenuWatchService},
+                                           {QStringLiteral("path"), m_appMenuWatchPath}}}});
+    });
+}
 
 bool PlatformServer::handleAppMenu(QLocalSocket *socket, const QJsonObject &request)
 {
@@ -172,8 +230,10 @@ bool PlatformServer::handleAppMenu(QLocalSocket *socket, const QJsonObject &requ
         // Electron/Chromium build a submenu only once AboutToShow(id) has been
         // sent; GetLayout alone can answer an empty children array. Layout
         // owns preparation for all callers; open only sends the opened event.
-        // The root (id 0) needs no preparation.
-        if (id == 0) {
+        // The root (id 0) needs no preparation. Re-reads that answer a change
+        // signal pass `prepare: false`, as libdbusmenu-qt does: an owner that
+        // rebuilds on every AboutToShow would otherwise signal again and loop.
+        if (id == 0 || !payload.value(QStringLiteral("prepare")).toBool(true)) {
             fetchLayout();
             return true;
         }
@@ -193,6 +253,14 @@ bool PlatformServer::handleAppMenu(QLocalSocket *socket, const QJsonObject &requ
     }
     if (op == QStringLiteral("appmenu.open") || op == QStringLiteral("appmenu.close")
         || op == QStringLiteral("appmenu.trigger")) {
+        // Subscribe before `opened` goes out so a change the owner makes in
+        // response cannot arrive before the watch exists.
+        if (op == QStringLiteral("appmenu.open"))
+            watchAppMenu(socket, service, path);
+        else if (op == QStringLiteral("appmenu.close")
+                 && payload.value(QStringLiteral("release")).toBool()
+                 && m_appMenuWatcher == socket)
+            unwatchAppMenu();
         const QString event = op == QStringLiteral("appmenu.open") ? QStringLiteral("opened")
             : op == QStringLiteral("appmenu.close") ? QStringLiteral("closed")
             : QStringLiteral("clicked");

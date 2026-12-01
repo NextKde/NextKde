@@ -7,6 +7,7 @@
 #include <QObject>
 #include <KService>
 #include <QUrl>
+#include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QHash>
 #include <QMap>
@@ -60,6 +61,8 @@ private slots:
     void nightLightPropertiesChanged(const QString &interface, const QVariantMap &changed,
                                      const QStringList &invalidated);
     void onScreenSaverActiveChanged(bool locked);
+    // ItemsPropertiesUpdated / LayoutUpdated from the watched AppMenu.
+    void appMenuChanged(const QDBusMessage &message);
 
 private:
     bool m_animationSyncPending = false;
@@ -101,6 +104,8 @@ private:
     void runDepthGenerate(QLocalSocket *socket, const QJsonObject &request);
 #endif
     void sendEvent(QLocalSocket *socket, const QJsonObject &event);
+    void watchAppMenu(QLocalSocket *socket, const QString &service, const QString &path);
+    void unwatchAppMenu();
     QString requestId(const QJsonObject &request) const;
     QString operation(const QJsonObject &request) const;
 
@@ -214,6 +219,11 @@ private:
     QHash<QLocalSocket *, QByteArray> m_buffers;
     QSet<QLocalSocket *> m_windowSubscribers;
     QSet<QLocalSocket *> m_inputMethodSubscribers;
+    // One AppMenu is open at a time; only its owner socket hears changes.
+    QPointer<QLocalSocket> m_appMenuWatcher;
+    QString m_appMenuWatchService;
+    QString m_appMenuWatchPath;
+    bool m_appMenuChangePending = false;
     KimpanelBridge *m_kimpanelBridge = nullptr;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;
