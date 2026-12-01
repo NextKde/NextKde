@@ -18,10 +18,6 @@
 
 namespace KosPlatform {
 
-namespace {
-
-} // namespace
-
 bool PlatformServer::handleApplication(QLocalSocket *socket,
                                        const QJsonObject &request)
 {
