@@ -201,29 +201,27 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: 18
             Repeater {
-                model: [
-                    { glyph: "⏮", action: "media.previous", size: 32 },
-                    { glyph: root.playing ? "⏸" : "▶", action: "media.toggle-play-pause", size: 40 },
-                    { glyph: "⏭", action: "media.next", size: 32 }
-                ]
-                delegate: Rectangle {
-                    required property var modelData
-                    width: modelData.size
-                    height: modelData.size
-                    radius: width / 2
-                    color: modelData.size > 32 ? root.accent : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.glyph
-                        color: modelData.size > 32 ? root.accentInk : root.ink
-                        font.pixelSize: modelData.size > 32 ? 16 : 13
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        acceptedButtons: Qt.LeftButton
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.act(modelData.action)
-                    }
+                model: 3
+                delegate: MediaControlButton {
+                    required property int index
+                    readonly property string mediaAction: index === 0 ? "media.previous"
+                        : index === 2 ? "media.next" : "media.toggle-play-pause"
+                    objectName: mediaAction
+                    primary: index === 1
+                    iconName: index === 0 ? "previous" : index === 2 ? "next"
+                        : root.playing ? "pause" : "play"
+                    text: index === 0 ? (root.isZh ? "上一首" : "Previous")
+                        : index === 2 ? (root.isZh ? "下一首" : "Next")
+                        : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                    enabled: Boolean(root.mediaData?.hasPlayer) && Boolean((index === 0 ? root.mediaData?.canPrevious
+                        : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause) ?? !root.liveMode)
+                    busy: primary && Boolean(root.mediaData?.loading)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: primary ? 40 : 32
+                    height: width
+                    ink: primary ? root.accentInk : root.ink
+                    fill: primary ? root.accent : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.14)
+                    onClicked: root.act(mediaAction)
                 }
             }
         }

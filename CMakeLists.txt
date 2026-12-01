@@ -261,6 +261,12 @@ if(BUILD_TESTING)
         find_program(KOS_QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner
             HINTS /usr/lib/qt6/bin /usr/lib64/qt6/bin)
         if(KOS_QMLTESTRUNNER_EXECUTABLE)
+            add_test(NAME kos-widgets.media-controls
+                COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
+                    -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/music-widget-controls)
+            set_tests_properties(kos-widgets.media-controls PROPERTIES
+                LABELS "ui;headless" TIMEOUT 60
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
             if(KOS_BUILD_PLATFORM OR KOS_BUILD_KWIN_PLUGINS)
                 add_test(NAME kos-shell.startup-reveal
                     COMMAND ${KOS_NODE_EXECUTABLE}
