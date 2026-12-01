@@ -213,7 +213,7 @@ ColumnLayout {
                     id: urlField
                     objectName: "customThemeUrlField"
                     filled: true
-                    placeholderText: I18n.tr("https://github.com/.../releases/download/...")
+                    placeholderText: "https://github.com/.../releases/download/..."
                     Layout.fillWidth: true
                     enabled: !customTheme.installing
                     onAccepted: customTheme.startUrlImport()
