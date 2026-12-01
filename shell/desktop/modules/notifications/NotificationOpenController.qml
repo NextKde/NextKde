@@ -43,8 +43,23 @@ QtObject {
     }
 
     function _fallback() {
+        _dispatchDefault(Activation.defaultAction(notification))
+    }
+
+    function _finishFocused() {
+        // Once the sender's window is confirmed focused, let the notification
+        // act for itself: the app can navigate inside the window it now owns
+        // instead of being asked to open one. Notifications without a default
+        // action simply complete with the focus handoff.
+        const action = Activation.defaultAction(notification)
+        if (action)
+            _dispatchDefault(action)
+        else
+            _finish(true)
+    }
+
+    function _dispatchDefault(action) {
         const source = notification
-        const action = Activation.defaultAction(source)
         // invoke() can synchronously remove/replace the notification. Stop
         // listening first, and deliver only the original source to the card.
         cancel()
@@ -84,7 +99,7 @@ QtObject {
             return
         }
         if (_isFocused(record)) {
-            _finish(true)
+            _finishFocused()
             return
         }
         const generation = _generation
@@ -129,7 +144,7 @@ QtObject {
             if (!record)
                 _fallback()
             else if (_isFocused(record))
-                _finish(true)
+                _finishFocused()
         }
     }
 
