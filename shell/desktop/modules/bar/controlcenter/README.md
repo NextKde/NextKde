@@ -11,7 +11,7 @@ intermediate visual wrapper, independent window, motion controller or registry.
 
 - WifiCard / BluetoothCard: connectivity pills and their toggle/navigation hit areas.
 - MediaCard: player information and transport controls.
-- StageModeCard / KeepAwakeCard: independent feature toggles.
+- StageModeCard / KeepAwakeCard / DoNotDisturbCard: independent feature toggles.
 - BrightnessCard / SoundCard: compact sliders.
 - SessionCard / SessionConfirmationDialog: session action list and confirmation view.
 - SubmenuCard: shared navigation header and submenu content composition.

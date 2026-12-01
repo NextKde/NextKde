@@ -19,7 +19,7 @@ Item {
     readonly property color onSurfaceVariant: pal.onSurfaceVariant ?? "#64748b"
     readonly property color surfaceContainer: pal.surfaceContainer ?? "#ececef"
     readonly property color primaryCol: pal.primary ?? "#2563eb"
-    readonly property color onPrimaryCol: pal.onPrimary ?? "#ffffff"
+    readonly property color primaryInk: pal.onPrimary ?? "#ffffff"
 
     Shared.CdMusicContent {
         anchors.fill: parent
@@ -36,7 +36,7 @@ Item {
         progressActiveColor: root.primaryCol
         hubCenterColor: root.surfaceContainer
         controlBgColor: root.primaryCol
-        controlInkColor: root.onPrimaryCol
+        controlInkColor: root.primaryInk
         cornerRadius: 28
     }
 }
