@@ -1,14 +1,15 @@
 // What a notification click means. Kept pure so the decision can be tested
-// without a compositor: the click raises the window the app already has, starts
-// the app when nothing is running, and otherwise lets the notification act for
-// itself.
+// without a compositor: the click raises the window the app already has and
+// lets the notification act inside it, starts the app when nothing is running,
+// and otherwise lets the notification act for itself.
 //
 // Desktop notifications are unreliable about identity: many apps (Electron
 // wrappers such as QQ and QQ Music among them) send only an app name, and some
-// send an icon name instead of `desktop-entry`. Falling back to the
-// notification's own default action there starts a second copy of an app that
-// is already running, so the window search accepts any evidence the
-// notification carries and matches it against every tracked window.
+// send an icon name instead of `desktop-entry`. The window search therefore
+// accepts any evidence the notification carries and matches it against every
+// tracked window, so the click raises the right app before its default action
+// runs. Some senders implement that action as "open another window"; running
+// it after focus is a known trade-off of letting every app act for itself.
 
 function token(value) {
     return String(value ?? "")

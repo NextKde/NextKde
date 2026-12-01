@@ -113,6 +113,30 @@ TestCase {
         compare(windows.requests.length, 0)
         verify(results[0].success)
     }
+    function test_default_action_dispatches_after_confirmed_focus() {
+        // Every sender, not a curated list: once the matched window really
+        // owns focus, the notification's default action may navigate inside
+        // that window. Optimistic activation and repeated window updates must
+        // not dispatch it more than once.
+        controller.notification = notice(true)
+        const window = record(false, true)
+        windows.publish([window])
+        controller.open()
+        compare(windows.requests.length, 1)
+        verify(windows.requests[0].options.forceAnim)
+        compare(defaults, 0)
+        window.toplevel.minimized = false
+        window.toplevel.activated = true
+        windows.publish([window])
+        compare(defaults, 0, "optimistic activation must not dispatch the action")
+        window.toplevel.focusConfirmed = true
+        windows.publish([window])
+        windows.publish([window])
+        compare(defaults, 1)
+        compare(results.length, 1)
+        verify(results[0].success)
+    }
+
     function test_foreign_provider_confirms_activated_state() {
         const foreign = record(false, false)
         foreign.provider = "foreign"

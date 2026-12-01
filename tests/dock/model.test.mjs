@@ -898,6 +898,31 @@ test("dock middle-click opens a new window for every application tile", () => {
     assert.match(helper[1], /DockModelService\.launchNewWindow\(appId\)/,
         "the shared handler must call the service launch action");
 
+    // ── The gesture reaches the daemon as a new-window request ──
+    // Opening another window for an application that already has one is not a
+    // plain launch: D-Bus activation would only raise the existing window.
+    const actionSource = readFileSync(
+        new URL("../../shell/desktop/modules/common/AppActionService.qml", import.meta.url), "utf8");
+    const serviceLaunch = serviceSource.match(
+        /function launchNewWindow\(appId\) \{([\s\S]*?)\n    \}/);
+    assert.ok(serviceLaunch,
+        "the DockModelService launchNewWindow function moved; update this test");
+    assert.match(serviceLaunch[1], /AppActionService\.launchNewWindow\(identity\)/,
+        "the Dock must ask for a new window, not an ordinary launch");
+
+    assert.match(actionSource,
+        /function launch\(application, onFinished\) \{\s*return _launch\(application, onFinished, false\)/,
+        "an ordinary launch must not request a new window");
+    assert.match(actionSource,
+        /function launchNewWindow\(application, onFinished\) \{\s*return _launch\(application, onFinished, true\)/,
+        "launchNewWindow must pass the new-window flag");
+    const daemonRequest = actionSource.match(
+        /function _requestDaemonLaunch\(appId, onFinished, newWindow\) \{([\s\S]*?)\n    \}/);
+    assert.ok(daemonRequest,
+        "the daemon launch request builder moved; update this test");
+    assert.match(daemonRequest[1], /payload\.newWindow = true/,
+        "the new-window flag must reach the daemon request");
+
     const entryFlags = [...serviceSource.matchAll(
         /hasDesktopEntry: (?:identity|record\.identity)\.hasDesktopEntry/g)];
     assert.equal(entryFlags.length, 3,
