@@ -149,9 +149,11 @@ public:
     Q_INVOKABLE void setInputMethodEnabled(bool enabled);
     Q_INVOKABLE void setInputMethodPresentation(const QVariantMap& patch);
     Q_INVOKABLE void i18nSnapshot();
+    Q_INVOKABLE void clearImportedWidgetData(const QStringList& widgetIds);
     Q_INVOKABLE void updateLanguage(const QString& language);
 
 signals:
+    void importedWidgetDataCleared(bool success);
     void wallpaperColorPicked(const QString& color);
     void wallpaperColorPickFailed(const QString& message);
     void lastErrorChanged();

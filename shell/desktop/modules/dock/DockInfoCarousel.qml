@@ -108,8 +108,7 @@ Item {
     }
 
     function unitsForId(id) {
-        const pkg = packageForId(id)
-        return Math.max(2, Math.min(4, Number(pkg?.dockUnits) || 4))
+        return carousel.widthUnits
     }
 
     function midGradientColor(spec) {

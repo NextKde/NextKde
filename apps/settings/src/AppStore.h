@@ -1,19 +1,22 @@
 #pragma once
 
+#include <QUrl>
 #include <QVariantMap>
 #include "IndependentApps.h"
 #include "WidgetPackages.h"
-#include <QFutureWatcher>
+#include "AppCatalog.h"
+#include <QFileSystemWatcher>
 
 // One process owns each operation, independently of the lifetime of its QML page.
 class AppStore final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(bool testMode READ testMode NOTIFY changed)
-    Q_PROPERTY(bool releasesBusy READ releasesBusy NOTIFY changed)
-    Q_PROPERTY(QVariantMap releases READ releases NOTIFY changed)
-    Q_PROPERTY(QVariantList sources READ sources NOTIFY changed)
+    Q_PROPERTY(bool developmentEnabled READ developmentEnabled NOTIFY changed)
+    Q_PROPERTY(QVariantList developmentApps READ developmentApps NOTIFY changed)
     Q_PROPERTY(QString catalogError READ catalogError NOTIFY changed)
+    Q_PROPERTY(QString widgetCatalogError READ widgetCatalogError NOTIFY changed)
+    Q_PROPERTY(bool checkingWidgetUpdates READ checkingWidgetUpdates NOTIFY changed)
     Q_PROPERTY(bool catalogBusy READ catalogBusy NOTIFY changed)
+    Q_PROPERTY(bool catalogFetching READ catalogFetching NOTIFY catalogFetchingChanged)
     Q_PROPERTY(bool automaticUpdates READ automaticUpdates WRITE setAutomaticUpdates NOTIFY changed)
     Q_PROPERTY(bool updateNotifications READ updateNotifications WRITE setUpdateNotifications NOTIFY changed)
     Q_PROPERTY(QVariantMap updateStatus READ updateStatus NOTIFY changed)
@@ -21,24 +24,23 @@ class AppStore final : public QObject {
     Q_PROPERTY(int widgetUpdateCount READ widgetUpdateCount NOTIFY changed)
     Q_PROPERTY(QVariantMap music READ music NOTIFY changed)
     Q_PROPERTY(QVariantList apps READ apps NOTIFY changed)
+    Q_PROPERTY(bool flatpakMissing READ flatpakMissing NOTIFY changed)
     Q_PROPERTY(QVariantList widgets READ widgets NOTIFY changed)
     Q_PROPERTY(bool anyBusy READ anyBusy NOTIFY changed)
     Q_PROPERTY(bool hasActiveMutation READ hasActiveMutation NOTIFY changed)
 public:
     explicit AppStore(QObject* parent = nullptr);
     ~AppStore() override;
-    bool startUpdateAgent(bool checkNow = false);
-    bool testMode() const;
-    Q_INVOKABLE QString setTestMode(bool enabled);
-    bool releasesBusy() const { return m_releases.isRunning(); }
-    QVariantMap releases() const { return m_releaseResult; }
-    Q_INVOKABLE void loadReleases(const QString& repository);
-    Q_INVOKABLE QString selectSourceRelease(const QString& id, const QString& repository, const QString& tag);
-    Q_INVOKABLE QString selectAppRelease(const QString& id, const QString& repository, const QString& tag);
-    Q_INVOKABLE QString selectWidgetRelease(const QString& id, const QString& repository, const QString& tag);
-    QVariantList sources() const;
+    bool startUpdateAgent();
+    bool developmentEnabled() const;
+    QVariantList developmentApps() const;
+    Q_INVOKABLE QString setDevelopmentEnabled(bool enabled);
+    Q_INVOKABLE QString saveDevelopmentApp(const QVariantMap& configuration);
     QString catalogError() const { return m_catalogError; }
-    bool catalogBusy() const { return m_catalogRefresh.isRunning(); }
+    QString widgetCatalogError() const { return m_widgetCatalogError; }
+    bool checkingWidgetUpdates() const { return m_widgetRequest != 0; }
+    bool catalogBusy() const { return m_appRequest != 0 || m_widgetRequest != 0 || !m_joinedCheck.isEmpty(); }
+    bool catalogFetching() const;
     bool automaticUpdates() const;
     void setAutomaticUpdates(bool enabled);
     bool updateNotifications() const;
@@ -46,11 +48,8 @@ public:
     QVariantMap updateStatus() const;
     int updateCount() const;
     int widgetUpdateCount() const;
-    Q_INVOKABLE void refreshCatalog();
-    Q_INVOKABLE void ensureCatalogFresh();
-    Q_INVOKABLE QString addSource(const QString& id, const QString& repository, const QString& fingerprint, const QString& publicKeyFile);
-    Q_INVOKABLE QString removeSource(const QString& id);
     Q_INVOKABLE void checkAllUpdates();
+    Q_INVOKABLE void checkWidgetUpdates();
     QVariantMap music() const;
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void install();
@@ -60,6 +59,7 @@ public:
     Q_INVOKABLE void openLog();
     Q_INVOKABLE void openRepository();
     QVariantList apps() const;
+    bool flatpakMissing() const { return m_independent.flatpakMissing(); }
     QVariantList widgets() const;
     bool anyBusy() const;
     bool hasActiveMutation() const;
@@ -71,7 +71,6 @@ public:
     Q_INVOKABLE void open(const QString& id);
     Q_INVOKABLE void openLog(const QString& id);
     Q_INVOKABLE void openRepository(const QString& id);
-    Q_INVOKABLE void checkUpdates(const QString& id);
     Q_INVOKABLE void refreshApps();
     Q_INVOKABLE void refreshWidgets();
     Q_INVOKABLE void installWidget(const QString& id);
@@ -79,14 +78,24 @@ public:
     Q_INVOKABLE void uninstallWidget(const QString& id);
     Q_INVOKABLE void cancelWidget(const QString& id);
     Q_INVOKABLE void openWidgetRepository(const QString& id);
+    Q_INVOKABLE bool prepareWidgetImport(const QUrl& file);
+    Q_INVOKABLE bool confirmWidgetImport(bool replace);
+    Q_INVOKABLE void discardWidgetImport();
+    Q_INVOKABLE QStringList importedWidgetIds(const QString& id) const;
 signals:
     void changed();
+    void catalogFetchingChanged();
     void taskFinished(const QString& name, const QString& code);
+    void widgetImportPrepared(const QVariantMap& info);
+    void widgetImportFinished(const QString& code);
 private:
-    IndependentApps m_independent;
+    void requestInventory();
+    void agentStateChanged();
+    IndependentApps& appsFor(const QString& id);
+    IndependentApps m_independent, m_development;
     WidgetPackages m_widgets;
-    QFutureWatcher<QString> m_catalogRefresh;
-    QString m_catalogError, m_releaseContext, m_checkAfterRefresh;
-    QFutureWatcher<QVariantMap> m_releases;
-    QVariantMap m_releaseResult;
+    QFileSystemWatcher m_updateFiles;
+    qint64 m_appRequest = 0, m_widgetRequest = 0;
+    QVariantMap m_agentStatus;
+    QString m_joinedCheck, m_catalogError, m_widgetCatalogError;
 };

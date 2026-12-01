@@ -2,6 +2,7 @@
 #include "../../src/FlatpakRelease.cpp"
 #include <QtTest>
 #include "https_fixture.h"
+#include "test_package_fixture.h"
 #include <qscopeguard.h>
 
 class FlatpakReleaseTest : public QObject {
@@ -58,6 +59,32 @@ private slots:
         QSslConfiguration::setDefaultConfiguration(ssl);
     }
     void cleanupTestCase() { QSslConfiguration::setDefaultConfiguration(originalSsl); }
+    void pluginCatalogCheckIsIndependentOfAppCatalog_data()
+    {
+        QTest::addColumn<bool>("widgetsOnly");
+        QTest::newRow("manual-plugin-check") << true;
+        QTest::newRow("combined-check") << false;
+    }
+    void pluginCatalogCheckIsIndependentOfAppCatalog()
+    {
+        QFETCH(bool, widgetsOnly);
+        ReleaseHttpsFixture server(certificate, privateKey);
+        QVERIFY(server.isListening());
+        const QJsonObject widgetAsset{
+            {"name", "widgets.json"},
+            {"browser_download_url", "https://github.com/NextKde/appCatalog/releases/download/catalog-6/widgets.json"}
+        };
+        const auto release = QJsonDocument(QJsonObject{
+            {"tag_name", "catalog-6"}, {"draft", false}, {"prerelease", false},
+            {"assets", QJsonArray{widgetAsset}}
+        }).toJson(QJsonDocument::Compact);
+        server.responses = {{200, release, {}}, {200, "{}", {}}};
+        const auto result = AppCatalog::refreshCatalog([] { return false; }, false, {}, widgetsOnly);
+        QCOMPARE(result.appError.isEmpty(), widgetsOnly);
+        QVERIFY(result.widgetError.contains("Missing unique catalog release attachment"));
+        QCOMPARE(server.requests, 2);
+        QVERIFY(server.requestLines.at(1).startsWith("GET /NextKde/appCatalog/releases/download/catalog-6/widgets.json "));
+    }
     void networkResponses_data()
     {
         QTest::addColumn<int>("status");
@@ -186,17 +213,83 @@ private slots:
         QVERIFY(remote.runtimes);
         QVERIFY(!remote.applications);
     }
+    void localTestPackageInspectsRealFlatpakAndReusesVerifiedDownload()
+    {
+        if (QStandardPaths::findExecutable("flatpak").isEmpty()) QSKIP("Flatpak CLI is required to build the test fixture");
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const auto oldConfig = qgetenv("XDG_CONFIG_HOME"), oldState = qgetenv("XDG_STATE_HOME"), oldCache = qgetenv("XDG_CACHE_HOME");
+        const auto restore = qScopeGuard([&] {
+            if (oldConfig.isNull()) qunsetenv("XDG_CONFIG_HOME"); else qputenv("XDG_CONFIG_HOME", oldConfig);
+            if (oldState.isNull()) qunsetenv("XDG_STATE_HOME"); else qputenv("XDG_STATE_HOME", oldState);
+            if (oldCache.isNull()) qunsetenv("XDG_CACHE_HOME"); else qputenv("XDG_CACHE_HOME", oldCache);
+        });
+        qputenv("XDG_CONFIG_HOME", root.filePath("config").toUtf8());
+        qputenv("XDG_STATE_HOME", root.filePath("state").toUtf8());
+        qputenv("XDG_CACHE_HOME", root.filePath("cache").toUtf8());
+        const QString notes = "org.example.Notes";
+        const auto arch = QString::fromUtf8(flatpak_get_default_arch());
+        const auto runtime = "org.freedesktop.Platform/" + arch + "/24.08";
+        QVERIFY(QDir().mkpath(root.filePath("app/files")));
+        QVERIFY(QDir().mkpath(root.filePath("app/export")));
+        QFile metadata(root.filePath("app/metadata"));
+        QVERIFY(metadata.open(QIODevice::WriteOnly));
+        const auto contents = ("[Application]\nname=" + notes + "\nruntime=" + runtime + '\n').toUtf8();
+        QCOMPARE(metadata.write(contents), contents.size());
+        metadata.close();
+        const auto runFlatpak = [](const QStringList& args) {
+            QProcess process;
+            process.start("flatpak", args);
+            if (!process.waitForFinished(5000) || process.exitCode() != 0) {
+                qWarning().noquote() << process.errorString() << process.readAllStandardError();
+                return false;
+            }
+            return true;
+        };
+        const auto repo = root.filePath("repo");
+        const auto path = root.filePath("notes.flatpak");
+        QVERIFY(runFlatpak({"build-export", repo, root.filePath("app"), "stable"}));
+        QVERIFY(runFlatpak({"build-bundle", repo, path, notes, "stable"}));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto bytes = file.readAll();
+        const auto digest = QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+        QCOMPARE(AppCatalog::setDevelopmentEnabled(true), QString());
+        const auto resetProcess = qScopeGuard([] { qunsetenv(AppCatalog::developmentEnvironment); });
+        qputenv(AppCatalog::developmentEnvironment, "1");
+        QCOMPARE(AppCatalog::saveTestPackage(testPackageFields(root.path(), {{"sha256", digest}})), QString());
+        ReleaseHttpsFixture server(certificate, privateKey);
+        QVERIFY(server.isListening());
+        server.responses = {{200, bytes, {}}};
+        const auto cancelled = [] { return false; };
+        const auto progress = [](const QString&, int) {};
+        const auto candidate = FlatpakRelease::discover(notes, arch, cancelled, progress);
+        QVERIFY2(!candidate.contains("code"), qPrintable(candidate.value("message").toString()));
+        QCOMPARE(candidate.value("runtime").toMap().value("ref").toString(), "runtime/" + runtime);
+        QCOMPARE(candidate.value("version").toString(), QString("1.0.0-rc.1"));
+        const auto cached = FlatpakRelease::download(notes, candidate, root.path(), cancelled, progress);
+        QCOMPARE(server.requests, 1);
+        QVERIFY(FlatpakRelease::validateDownloaded(notes, candidate, cached.value("path").toString(), cancelled).isEmpty());
+
+        QCOMPARE(AppCatalog::saveTestPackage(testPackageFields(root.path(), {{"sha256", digest}, {"appId", "org.example.Other"}})), QString());
+        QCOMPARE(FlatpakRelease::discover("org.example.Other", arch, cancelled, progress).value("code").toString(), QString("FLATPAK_UNTRUSTED"));
+        QCOMPARE(FlatpakRelease::download(notes, candidate, root.path(), cancelled, progress).value("code").toString(), QString("CATALOG_CHANGED"));
+        QCOMPARE(server.requests, 1);
+    }
     void signedCatalogAllowsOptionalDeveloperSignatureButRequiresDigest()
     {
         QTemporaryDir root;
         QVERIFY(root.isValid());
         const auto oldConfig = qgetenv("XDG_CONFIG_HOME"), oldState = qgetenv("XDG_STATE_HOME");
+        const auto oldCache = qgetenv("XDG_CACHE_HOME");
         const auto restore = qScopeGuard([&] {
             if (oldConfig.isNull()) qunsetenv("XDG_CONFIG_HOME"); else qputenv("XDG_CONFIG_HOME", oldConfig);
             if (oldState.isNull()) qunsetenv("XDG_STATE_HOME"); else qputenv("XDG_STATE_HOME", oldState);
+            if (oldCache.isNull()) qunsetenv("XDG_CACHE_HOME"); else qputenv("XDG_CACHE_HOME", oldCache);
         });
         qputenv("XDG_CONFIG_HOME", root.filePath("config").toUtf8());
         qputenv("XDG_STATE_HOME", root.filePath("state").toUtf8());
+        qputenv("XDG_CACHE_HOME", root.filePath("cache").toUtf8());
         const auto home = root.filePath("gnupg");
         QVERIFY(QDir().mkpath(home));
         QVERIFY(QFile::setPermissions(home, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
@@ -216,7 +309,13 @@ private slots:
         const auto publicKey = gpg({"--export", fingerprint});
         QFile keyFile(root.filePath("key.gpg")); QVERIFY(keyFile.open(QIODevice::WriteOnly));
         QCOMPARE(keyFile.write(publicKey), publicKey.size()); keyFile.close();
-        QCOMPARE(AppCatalog::addSource("fixture", "Example/catalog", fingerprint, keyFile.fileName()), QString());
+        QVERIFY(QDir().mkpath(root.filePath("config/kos-settings")));
+        QFile source(root.filePath("config/kos-settings/app-sources-fixture.json"));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        const auto fixture = QJsonDocument::fromVariant(QVariantMap{{"id", "fixture"}, {"repository", "Example/catalog"},
+            {"fingerprint", fingerprint}, {"publicKey", publicKey.toBase64()}}).toJson();
+        QCOMPARE(source.write(fixture), fixture.size());
+        source.close();
         const QString notes = "org.example.Notes";
         QVariantMap entry{{"appId", notes}, {"key", "notes"}, {"format", "flatpak"},
             {"name", QVariantMap{{"en", "Notes"}}}, {"description", QVariantMap{{"en", "Notes app"}}},
@@ -228,7 +327,7 @@ private slots:
                 {"expiresAt", now.addDays(1).toString(Qt::ISODate)}, {"apps", QVariantList{entry}}}).toJson();
             const auto signature = gpg({"--armor", "--detach-sign", "--output", "-"}, bytes);
             if (signature.isEmpty()) return false;
-            const auto folder = AppCatalog::stateDirectory() + (AppCatalog::testMode() ? "/test/catalogs" : "/catalogs");
+            const auto folder = AppCatalog::stateDirectory() + "/catalogs";
             QDir().mkpath(folder);
             QFile file(folder + "/fixture.json");
             const auto envelope = QJsonDocument::fromVariant(QVariantMap{{"catalog", bytes.toBase64()}, {"signature", signature.toBase64()}}).toJson();
@@ -244,13 +343,8 @@ private slots:
         bundle["metadataSha256"] = QString::fromLatin1(QCryptographicHash::hash(metadata, QCryptographicHash::Sha256).toHex());
         bundles["x86_64"] = bundle; document["bundles"] = bundles;
         const auto releaseManifest = QJsonDocument(document).toJson();
-        QJsonArray assets;
-        for (const auto& name : {QString("flatpak-release.json"), bundle.value("asset").toString()})
-            assets.append(QJsonObject{{"name", name}, {"browser_download_url", "https://github.com/Example/Notes/releases/download/v0.2.0/" + name}});
-        const auto release = QJsonDocument(QJsonObject{{"tag_name", "v0.2.0"}, {"draft", false}, {"prerelease", false}, {"assets", assets}}).toJson();
         ReleaseHttpsFixture server(certificate, privateKey);
         QVERIFY(server.isListening());
-        server.responses = {{200, release, {}}, {200, releaseManifest, {}}};
         entry["release"] = QVariantMap{{"version", "0.2.0"}, {"tag", "v0.2.0"}, {"manifest", releaseManifest.toBase64()}};
         QVERIFY(cache(2));
         const auto candidate = FlatpakRelease::discover(notes, "x86_64", [] { return false; }, [](const QString&, int) {});
@@ -263,67 +357,24 @@ private slots:
         server.responses = {{200, QByteArray(1234, 'x'), {}}};
         const auto downloaded = FlatpakRelease::download(notes, candidate, root.path(), [] { return false; }, [](const QString&, int) {});
         QCOMPARE(downloaded.value("code").toString(), QString("INTEGRITY_FAILED"));
-        QCOMPARE(AppCatalog::setTestMode(true), QString());
-        QCOMPARE(AppCatalog::addSource("fixture", "Example/catalog", fingerprint, keyFile.fileName()), QString());
-        QVERIFY(cache(1));
-        QFile envelopeFile(AppCatalog::stateDirectory() + "/test/catalogs/fixture.json");
-        QVERIFY(envelopeFile.open(QIODevice::ReadOnly));
-        const auto envelope = QJsonDocument::fromJson(envelopeFile.readAll()).object();
-        QJsonArray catalogAssets;
-        for (const auto& name : {QString("catalog.json"), QString("catalog.json.sig")})
-            catalogAssets.append(QJsonObject{{"name", name}, {"browser_download_url", "https://github.com/Example/catalog/releases/download/catalog-preview/" + name}});
-        const auto catalogRelease = QJsonDocument(QJsonObject{{"tag_name", "catalog-preview"}, {"draft", false},
-            {"prerelease", true}, {"assets", catalogAssets}}).toJson();
-        QCOMPARE(AppCatalog::selectSourceRelease("fixture", "Example/catalog", "catalog-preview"), QString());
+        const auto wrongBundle = QByteArray("wrong test bundle");
+        const auto wrongDigest = QString::fromLatin1(QCryptographicHash::hash(wrongBundle, QCryptographicHash::Sha256).toHex());
+        QCOMPARE(AppCatalog::setDevelopmentEnabled(true), QString());
+        const auto resetProcess = qScopeGuard([] { qunsetenv(AppCatalog::developmentEnvironment); });
+        qputenv(AppCatalog::developmentEnvironment, "1");
+        const auto config = testPackageFields(root.path(), {{"sha256", wrongDigest}});
+        QCOMPARE(AppCatalog::saveTestPackage(config), QString());
         server.requests = 0;
-        server.responses = {{200, catalogRelease, {}},
-            {200, QByteArray::fromBase64(envelope.value("catalog").toString().toLatin1()), {}},
-            {200, QByteArray::fromBase64(envelope.value("signature").toString().toLatin1()), {}}};
-        QCOMPARE(AppCatalog::refresh(), QString());
-        QVERIFY(AppCatalog::find(notes).value("active").toBool());
-        QVERIFY(server.requestLines.join('\n').contains("/releases/tags/catalog-preview"));
-        server.requests = 0;
-        server.responses = {{200, R"([{"tag_name":"v1.0.0","draft":false,"prerelease":false},{"tag_name":"v1.1.0-rc.1","draft":false,"prerelease":true},{"tag_name":"v2.0.0","draft":true,"prerelease":false}])", {}}};
-        const auto choices = AppCatalog::releaseChoices("Example/Notes");
-        QVERIFY(choices.value("error").toString().isEmpty());
-        QCOMPARE(choices.value("releases").toList().size(), 2);
-        QCOMPARE(AppCatalog::selectAppRelease(notes, "Example/Notes", "v0.2.0-rc.1"), QString());
-        auto prerelease = QJsonDocument::fromJson(release).object();
-        prerelease["tag_name"] = "v0.2.0-rc.1"; prerelease["prerelease"] = true;
-        auto testAssets = assets;
-        for (int i = 0; i < testAssets.size(); ++i) {
-            auto asset = testAssets[i].toObject();
-            asset["browser_download_url"] = asset["browser_download_url"].toString().replace("/v0.2.0/", "/v0.2.0-rc.1/");
-            testAssets[i] = asset;
-        }
-        prerelease["assets"] = testAssets;
-        auto testDocument = document; testDocument["version"] = "0.2.0-rc.1";
-        server.requests = 0;
-        server.responses = {{200, QJsonDocument(prerelease).toJson(), {}}, {200, QJsonDocument(testDocument).toJson(), {}}};
-        const auto preview = FlatpakRelease::discover(notes, "x86_64", [] { return false; }, [](const QString&, int) {});
-        QVERIFY2(!preview.contains("code"), qPrintable(preview.value("message").toString()));
-        QCOMPARE(preview.value("version").toString(), QString("0.2.0-rc.1"));
-        QVERIFY(server.requestLines.join('\n').contains("/releases/tags/v0.2.0-rc.1"));
-        QCOMPARE(AppCatalog::selectAppRelease(notes, "Example/Notes", "v0.2.0-rc.2"), QString());
-        QCOMPARE(FlatpakRelease::download(notes, preview, root.path(), [] { return false; }, [](const QString&, int) {}).value("code").toString(), QString("CATALOG_CHANGED"));
-        server.requests = 0;
-        server.responses = {{200, QJsonDocument(prerelease).toJson(), {}}};
-        QCOMPARE(FlatpakRelease::discover(notes, "x86_64", [] { return false; }, [](const QString&, int) {}).value("code").toString(), QString("INVALID_RELEASE"));
-        QCOMPARE(AppCatalog::setTestMode(false), QString());
-        server.requests = 0;
-        server.responses = {{200, QJsonDocument(prerelease).toJson(), {}}};
+        server.responses = {{200, "incorrect package bytes", {}}};
+        const auto mismatch = FlatpakRelease::discover(notes, "x86_64", [] { return false; }, [](const QString&, int) {});
+        QCOMPARE(mismatch.value("code").toString(), QString("INTEGRITY_FAILED"));
+        QCOMPARE(server.requests, 1);
+        QVERIFY(server.requestLines.join('\n').contains("/Example/Notes/releases/download/v1.0.0-rc.1/notes.flatpak"));
+        server.responses = {{200, wrongBundle, {}}};
+        const auto invalid = FlatpakRelease::discover(notes, "x86_64", [] { return false; }, [](const QString&, int) {});
+        QCOMPARE(invalid.value("code").toString(), QString("INTEGRITY_FAILED"));
+        qunsetenv(AppCatalog::developmentEnvironment);
         QCOMPARE(FlatpakRelease::discover(notes, "x86_64", [] { return false; }, [](const QString&, int) {}).value("version").toString(), QString("0.2.0"));
-        QCOMPARE(server.requests, 0); // A newer upstream release does not override the approved version.
-        entry["publisher"] = QVariantMap{{"fingerprint", fingerprint}, {"publicKey", publicKey.toBase64()}};
-        auto approved = entry.value("release").toMap(); approved["signature"] = QByteArray("invalid").toBase64(); entry["release"] = approved;
-        QVERIFY(cache(3));
-        server.requests = 0;
-        const auto pinned = FlatpakRelease::discover(notes, "x86_64", [] { return false; }, [](const QString&, int) {});
-        QCOMPARE(pinned.value("code").toString(), QString("FLATPAK_UNTRUSTED")); // A pinned key still requires a valid embedded developer signature.
-        QCOMPARE(server.requests, 0);
-        entry.remove("release"); entry.remove("publisher"); QVERIFY(cache(4));
-        QCOMPARE(FlatpakRelease::discover(notes, "x86_64", [] { return false; }, [](const QString&, int) {}).value("code").toString(), QString("RELEASE_UNAVAILABLE"));
-        QCOMPARE(server.requests, 0);
     }
     void versionComparison()
     {

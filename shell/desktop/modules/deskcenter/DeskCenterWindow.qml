@@ -292,6 +292,14 @@ PanelWindow {
     onDesktopOutputChanged: syncInstances()
     onWidgetCatalogChanged: syncInstances()
     Connections {
+        target: DeskCenterConfigService
+        function onPackageInstancesRemoved(ids) {
+            const removed = new Set(ids)
+            root.widgetInstances = root.widgetInstances.filter(item => !removed.has(item.id))
+            root._retiredInstanceRecords = root._retiredInstanceRecords.filter(item => !removed.has(item.id))
+        }
+    }
+    Connections {
         target: WidgetRegistry
         function onActivePackageStyleChanged() {
             if (widgetContextMenu.visible) widgetContextMenu.hide()
