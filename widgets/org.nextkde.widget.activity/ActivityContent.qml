@@ -1,4 +1,5 @@
 import QtQuick
+import "ActivityLayout.mjs" as ActivityLayout
 
 Item {
     id: root
@@ -250,23 +251,37 @@ Item {
 
         // Right 50%: Today's top apps list
         Item {
+            id: splitRightPane
             anchors {
                 left: splitLeftPane.right; right: parent.right
                 top: parent.top; bottom: parent.bottom
                 leftMargin: 16
             }
 
+            // Only render the rows the pane can hold. Keeping a fixed six-row
+            // list here overflowed short cards (e.g. 2×1 at 1.5× scale) and
+            // clipped both the first and last app. Reserve the same bottom
+            // gap as the 2×2 view and shift the centred column up by half of
+            // it, so equal margins still leave that gap below the last row.
+            readonly property int rowHeight: 17
+            readonly property int rowSpacing: 3
+            readonly property int bottomGap: 2
+            readonly property int visibleRows: ActivityLayout.visibleRowCount(
+                height, rowHeight, rowSpacing, bottomGap, 6)
+            readonly property var rows: root.topApps.slice(0, visibleRows)
+
             Column {
                 width: parent.width
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 3
+                anchors.verticalCenterOffset: -splitRightPane.bottomGap / 2
+                spacing: splitRightPane.rowSpacing
 
                 Repeater {
-                    model: root.topApps
+                    model: splitRightPane.rows
                     delegate: Item {
                         required property var modelData
                         width: parent.width
-                        height: 17
+                        height: splitRightPane.rowHeight
 
                         AppGlyph {
                             id: appIcon
@@ -395,87 +410,110 @@ Item {
             styleColor: root.textStyleColor
         }
 
-        Column {
+        Item {
+            id: tallAppsArea
             anchors {
                 left: parent.left; right: parent.right
                 top: appsTitle.bottom; bottom: parent.bottom
                 topMargin: 6
             }
-            spacing: 5
+            // The heatmap above takes a fixed share of a square card, so on
+            // smaller screens the app list cannot always hold six rows. Derive
+            // the row count from the space that is actually left: forcing the
+            // minimum row height overflowed the card and the last app was cut
+            // off at the bottom boundary. `bottomGap` also keeps the final row
+            // clear of the card edge instead of ending flush with it.
+            readonly property int rowSpacing: 5
+            readonly property int minRowHeight: 18
+            readonly property int maxRowHeight: 24
+            readonly property int maxRows: 6
+            readonly property int bottomGap: 2
+            readonly property int visibleRows: ActivityLayout.visibleRowCount(
+                height, minRowHeight, rowSpacing, bottomGap, maxRows)
+            readonly property var rows: root.topApps.slice(0, visibleRows)
 
-            Repeater {
-                model: root.topApps
-                delegate: Item {
-                    required property var modelData
-                    width: parent.width
-                    readonly property int count: Math.max(1, root.topApps.length)
-                    height: Math.min(24, Math.max(18, (parent.height - Math.max(0, count - 1) * parent.spacing) / count))
-                    readonly property real ratio: Math.max(0.06, Math.min(1, Number(modelData?.seconds ?? 0) / root.maxAppSeconds))
+            Column {
+                width: parent.width
+                anchors.top: parent.top
+                spacing: tallAppsArea.rowSpacing
 
-                    AppGlyph {
-                        id: tallIcon
-                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                        width: 15; height: 15
-                        iconName: String(modelData?.icon ?? "")
-                        appLabel: String(modelData?.name || modelData?.id || "?")
-                    }
+                Repeater {
+                    model: tallAppsArea.rows
 
-                    Text {
-                        id: tallName
-                        anchors { left: tallIcon.right; verticalCenter: parent.verticalCenter; leftMargin: 7 }
-                        width: Math.min(parent.width * 0.38, 108)
-                        text: String(modelData?.name || modelData?.id || "")
-                        color: root.primaryInk
-                        elide: Text.ElideRight
-                        font.pixelSize: 11
-                        style: root.textStyle
-                        styleColor: root.textStyleColor
-                    }
+                    delegate: Item {
+                        required property var modelData
+                        width: parent.width
+                        height: ActivityLayout.rowHeight(
+                            tallAppsArea.height, tallAppsArea.rows.length,
+                            tallAppsArea.minRowHeight, tallAppsArea.maxRowHeight,
+                            tallAppsArea.rowSpacing, tallAppsArea.bottomGap)
+                        readonly property real ratio: Math.max(0.06, Math.min(1, Number(modelData?.seconds ?? 0) / root.maxAppSeconds))
 
-                    Text {
-                        id: tallDur
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        width: 52
-                        horizontalAlignment: Text.AlignRight
-                        text: root.formatDuration(modelData?.seconds ?? 0)
-                        color: root.subtleInk
-                        font.pixelSize: 10
-                        style: root.textStyle
-                        styleColor: root.textStyleColor
-                    }
-
-                    Item {
-                        anchors {
-                            left: tallName.right; right: tallDur.left
-                            verticalCenter: parent.verticalCenter
-                            leftMargin: 8; rightMargin: 8
+                        AppGlyph {
+                            id: tallIcon
+                            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                            width: 15; height: 15
+                            iconName: String(modelData?.icon ?? "")
+                            appLabel: String(modelData?.name || modelData?.id || "?")
                         }
-                        height: 6
 
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 3
-                            color: root.barTrackColor
+                        Text {
+                            id: tallName
+                            anchors { left: tallIcon.right; verticalCenter: parent.verticalCenter; leftMargin: 7 }
+                            width: Math.min(parent.width * 0.38, 108)
+                            text: String(modelData?.name || modelData?.id || "")
+                            color: root.primaryInk
+                            elide: Text.ElideRight
+                            font.pixelSize: 11
+                            style: root.textStyle
+                            styleColor: root.textStyleColor
                         }
-                        Rectangle {
-                            anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
-                            width: Math.max(4, parent.width * ratio)
-                            radius: 3
-                            color: root.outlineText ? root.headerInk : root.heatmapBaseColor
+
+                        Text {
+                            id: tallDur
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            width: 52
+                            horizontalAlignment: Text.AlignRight
+                            text: root.formatDuration(modelData?.seconds ?? 0)
+                            color: root.subtleInk
+                            font.pixelSize: 10
+                            style: root.textStyle
+                            styleColor: root.textStyleColor
+                        }
+
+                        Item {
+                            anchors {
+                                left: tallName.right; right: tallDur.left
+                                verticalCenter: parent.verticalCenter
+                                leftMargin: 8; rightMargin: 8
+                            }
+                            height: 6
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 3
+                                color: root.barTrackColor
+                            }
+                            Rectangle {
+                                anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
+                                width: Math.max(4, parent.width * ratio)
+                                radius: 3
+                                color: root.outlineText ? root.headerInk : root.heatmapBaseColor
+                            }
                         }
                     }
                 }
-            }
 
-            Text {
-                visible: root.topApps.length === 0
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: root.isZh ? "暂无应用使用记录" : "No app usage yet"
-                color: root.subtleInk
-                font.pixelSize: 11
-                style: root.textStyle
-                styleColor: root.textStyleColor
+                Text {
+                    visible: root.topApps.length === 0
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.isZh ? "暂无应用使用记录" : "No app usage yet"
+                    color: root.subtleInk
+                    font.pixelSize: 11
+                    style: root.textStyle
+                    styleColor: root.textStyleColor
+                }
             }
         }
     }

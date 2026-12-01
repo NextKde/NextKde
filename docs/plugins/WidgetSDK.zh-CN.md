@@ -250,7 +250,7 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 - **`host.media`**：`{ status, hasPlayer, playing, loading, title, artist, album, artworkUrl, artworkColors: { ready, primary, secondary }, positionSeconds, lengthSeconds, canPrevious, canTogglePlayPause, canNext, canSeek, canRaise, lyric }`。其中 `artworkColors` 由宿主复用 `ArtworkColorSource` 异步提取，可直接绑定到 `backgroundSpec` 驱动封面动态渐变。
 - **`host.weather`**：`{ status, available, loading, locationId, locationName, temperature, temperatureText, weatherCode, isDay, conditionSymbol, conditionText, humidity, windSpeed, units, apparentTemperature, sunriseTime, sunsetTime, errorMessage, sourceMessage, daily, forecastDays: [{ date, label, code, symbol, high, low }] }`。
 - **`host.system`**：`{ status, cpuUsage, cpuFrequencyMhz, memoryUsedBytes, memoryTotalBytes, diskUsedBytes, diskTotalBytes, temperatureMilliC, temperatureMaxMilliC, cpuHistory, memoryHistory, frequencyHistory }`。
-- **`host.activity`**：`{ status, todayKey, todayUptimeSeconds, recentUptimeDays, todayApps: [{ id, name, icon, seconds }] }`。
+- **`host.activity`**：`{ status, todayKey, todayUptimeSeconds, recentUptimeDays, todayApps: [{ id, name, icon, seconds }] }`。`todayApps` 只包含当前仍能解析到桌面条目的应用（数据服务的当天账本会保留已卸载应用）；裸图标主题名失效时 `icon` 为空字符串，自定义绝对路径以及带 `path` 或有效 `fallback` 的 `image://icon` 地址会保留，调用方应在 `icon` 为空时回退到自绘占位图标。
 - **`host.pim`**：`{ status, available, ready, cached, today, errorMessage, todayEvents, pendingTodos }`。
 
 ### 7.3 R11：反向动作通道（Widget → Host）
