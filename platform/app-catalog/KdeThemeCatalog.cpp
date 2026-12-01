@@ -94,7 +94,7 @@ ArchiveFormat sniffArchiveFormat(const QString& archivePath)
     const QByteArray head = file.read(4);
     if (head.startsWith(QByteArray::fromHex("1f8b")))
         return ArchiveFormat::TarGz;
-    if (head.startsWith(QByteArray("\\x50\\x4b\\x03\\x04"))) // "PK\3\4"
+    if (head.startsWith(QByteArray::fromHex("504b0304"))) // "PK\3\4"
         return ArchiveFormat::Zip;
     return ArchiveFormat::None;
 }

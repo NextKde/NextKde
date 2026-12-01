@@ -86,6 +86,22 @@ QString makeTraversalArchive(const QString& escape, const QString& archivePath)
     return archivePath;
 }
 
+// Packs the package directory makeArchive laid down into a zip archive, for the
+// zip branch of the format sniffing. Returns an empty path when the host has no
+// zip tool, in which case the caller skips the zip assertions.
+QString makeZipArchive(const QString& root, const QString& dirName, const QString& archivePath)
+{
+    QProcess zip;
+    zip.setProgram(QStringLiteral("zip"));
+    zip.setArguments({ QStringLiteral("-q"), QStringLiteral("-r"), archivePath, dirName });
+    zip.setWorkingDirectory(root);
+    zip.start();
+    if (!zip.waitForFinished(30000) || zip.exitStatus() != QProcess::NormalExit
+        || zip.exitCode() != 0)
+        return {};
+    return archivePath;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -118,6 +134,12 @@ int main(int argc, char **argv)
     const QString oddIcon = makeArchive(fixtures.path(), QStringLiteral("odd icon set"),
                                         QStringLiteral("icon"),
                                         fixtures.path() + QStringLiteral("/odd-icon.tar.gz"));
+    // A zip-packed icon theme, so the zip branch of the format sniffing is
+    // exercised too (the fixtures above only cover gzip and plain tar).
+    makeArchive(fixtures.path(), QStringLiteral("zipicontheme"), QStringLiteral("icon"),
+                fixtures.path() + QStringLiteral("/zipicon-unused.tar.gz"));
+    const QString zipArchive = makeZipArchive(fixtures.path(), QStringLiteral("zipicontheme"),
+                                             fixtures.path() + QStringLiteral("/zipicon.zip"));
     assert(QFileInfo::exists(good));
     assert(QFileInfo::exists(icon));
     assert(QFileInfo::exists(bad));
@@ -200,6 +222,19 @@ int main(int argc, char **argv)
     const auto suffixlessResult = KdeThemeCatalog::installFromFile(suffixless, &error);
     assert(error.isEmpty());
     assert(suffixlessResult.id == "org.kde.testtheme.desktop");
+
+    // ── A zip stream is sniffed the same way, so an extension-less release
+    // asset whose content is a zip still installs. The zip magic used to be
+    // spelled as the literal C++ string "\x50\x4b\x03\x04" (the backslashes
+    // kept), which never matched PK\3\4 and refused such archives.
+    if (!zipArchive.isEmpty()) {
+        error.clear();
+        const QString zipSuffixless = fixtures.path() + QStringLiteral("/extensionless-zip");
+        assert(QFile::copy(zipArchive, zipSuffixless));
+        const auto zipSuffixlessResult = KdeThemeCatalog::installFromFile(zipSuffixless, &error);
+        assert(error.isEmpty());
+        assert(zipSuffixlessResult.id == "zipicontheme");
+    }
 
     // ── An uncompressed .tar archive installs too.
     error.clear();
