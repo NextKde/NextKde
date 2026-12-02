@@ -21,10 +21,11 @@ function harness() {
     const requests = [], deferred = [], presented = [];
     const state = { items: previous, _openingSerial: 0, visibleCount: 2,
         service: 'app', path: '/menu', popupRootId: 0, activeOpeningId: 0,
-        MenuIdentity, menuPopup: { visible: false, hide() {} },
+        _reloadSerial: 0, _changedSerial: -1, _browsing: false, _targetIndex: -1,
+        MenuIdentity, menuPopup: { visible: false, hide() {}, replaceItems() {} },
         menuItems: { itemAt: index => ({ index }) }, overflowButton: { overflow: true },
         Qt: { callLater: fn => deferred.push(fn) },
-        AppMenuService: { requestLayout: (id, callback) => requests.push({ id, callback, layout: true }) },
+        AppMenuService: { requestLayout: (id, callback, depth, prepare) => requests.push({ id, callback, prepare, layout: true }) },
         PlatformClient: { request: (op, payload, callback) => requests.push({ op, payload, callback }) },
         updateVisibleCount() {}, hydrate: (children, depth, done) => done(children),
         presentMenu: (...args) => presented.push(args) };
@@ -80,4 +81,155 @@ for (const fresh of [[], [item(2, 'Help')], [item(8, 'Edit', { enabled: false })
     h.flush();
     assert.equal(h.requests.shift().payload.id, 8, 'close must finish before issuing the new serial');
 }
-console.log('App menu refresh: identity, failure, ordering and stale callbacks passed');
+{
+    // Change re-reads skip AboutToShow, ignore other menus, and the newest wins.
+    const h = harness();
+    const replaced = [];
+    Object.assign(h.state, { _changedSerial: -1, _reloadSerial: 0, popupRootId: 8 });
+    h.state.menuPopup = { visible: true, replaceItems: items => replaced.push(items) };
+    h.state.appMenuChanged({ service: 'other', path: '/menu' });
+    assert.equal(h.requests.length, 0);
+    h.state.appMenuChanged({ service: 'app', path: '/menu' });
+    h.state.appMenuChanged({ service: 'app', path: '/menu' });
+    const [older, newer] = h.requests.splice(0);
+    assert.equal(newer.id, 8);
+    assert.equal(newer.prepare, false);
+    newer.callback([item(82, 'Paste', { hasChildren: false })]);
+    older.callback([item(81, 'Copy', { hasChildren: false })]);
+    assert.deepEqual(replaced.map(items => items[0].label), ['Paste'], 'a stale re-read never replaces a newer one');
+    // A change before the popup is shown is remembered for that opening.
+    h.state.menuPopup.visible = false;
+    h.state._openingSerial = 5;
+    h.state.appMenuChanged({ service: 'app', path: '/menu' });
+    assert.equal(h.state._changedSerial, 5);
+    assert.equal(h.requests.length, 0);
+}
+{
+    // A change during an opening is replayed once that opening is shown.
+    const present = qml.slice(qml.indexOf('    function presentMenu('), qml.indexOf('    function freshRoot('));
+    for (const changedSerial of [3, 2]) {
+        const deferred = [];
+        let reloads = 0;
+        const state = { _openingSerial: 3, _changedSerial: changedSerial, popupRootId: 0, popupAnchorItem: null,
+            menuPopup: { visible: false, setItems() {}, show() { this.visible = true; }, anchor: { updateAnchor() {} } },
+            Qt: { callLater: fn => deferred.push(fn) }, console: { info() {} }, reloadPopup: () => reloads++ };
+        state.root = state;
+        vm.createContext(state);
+        vm.runInContext(present, state);
+        state.presentMenu(8, { anchor: true }, [], 3);
+        while (deferred.length) deferred.shift()();
+        assert.equal(reloads, changedSerial === 3 ? 1 : 0);
+    }
+}
+{
+    // Menu mode starts with an opening and ends when it finds nothing to show.
+    const h = harness();
+    h.state.openItem(1);
+    assert.equal(h.state._browsing, true);
+    assert.equal(h.state._targetIndex, 1);
+    h.requests.shift().callback([item(2, 'Help')]);
+    h.flush();
+    assert.equal(h.state._browsing, false, 'a failed opening ends menu mode');
+    assert.equal(h.state._targetIndex, -1);
+}
+{
+    // A newer opening keeps menu mode when an older one fails.
+    const h = harness();
+    h.state.openItem(0);
+    const older = h.requests.shift();
+    h.state.openItem(1);
+    older.callback([]);
+    h.flush();
+    assert.equal(h.state._browsing, true);
+    assert.equal(h.state._targetIndex, 1);
+}
+{
+    // The menu shows before submenus it must fetch; a superseded load is dropped.
+    const h = harness();
+    const hydrations = [];
+    const replaced = [];
+    h.state.hydrate = (children, depth, done) => hydrations.push(done);
+    h.state.menuPopup.replaceItems = items => replaced.push(items);
+    h.state.openItem(1);
+    h.requests.shift().callback([item(8, 'Edit')]);
+    h.flush();
+    h.requests.shift().callback({ ok: true });
+    const children = [item(81, 'Paste Special')];
+    h.requests.shift().callback(children);
+    assert.equal(h.presented.length, 1, 'shown without waiting for nested submenus');
+    assert.equal(h.presented[0][2], children);
+    hydrations.shift()(['hydrated']);
+    assert.deepEqual(replaced, [['hydrated']]);
+    h.state.presentAndHydrate(8, {}, children, h.state._openingSerial);
+    h.state._reloadSerial++;
+    hydrations.shift()(['stale']);
+    assert.equal(replaced.length, 1, 'a superseded load is dropped');
+}
+{
+    // Submenus already loaded: the menu is built once, with them.
+    const h = harness();
+    const replaced = [];
+    h.state.hydrate = (children, depth, done) => done(['hydrated']);
+    h.state.menuPopup.replaceItems = items => replaced.push(items);
+    h.state.presentAndHydrate(8, {}, [item(81, 'Cut', { hasChildren: false })], h.state._openingSerial);
+    assert.deepEqual(h.presented.map(args => args[2]), [['hydrated']]);
+    assert.equal(replaced.length, 0, 'rows are not built a second time');
+}
+{
+    // ContextMenu pages: entering and leaving report the owner; re-reads keep it.
+    const contextMenu = readFileSync(new URL('../common/ContextMenu.qml', import.meta.url), 'utf8');
+    const pageFunctions = contextMenu.slice(contextMenu.indexOf('    function childrenFor('),
+        contextMenu.indexOf('    function show()'));
+    const entered = [], left = [];
+    const menu = { page: { items: [], parents: [], owners: [] }, rootItems: [],
+        submenuEntered: owner => entered.push(owner.id), submenuLeft: owner => left.push(owner.id) };
+    menu.root = menu;
+    menu.pageMotion = { reset() {} };
+    vm.createContext(menu);
+    vm.runInContext(pageFunctions, menu);
+    const tree = (pasteChildren = [item(31, 'Paste as Child', { hasChildren: false })]) => [
+        item(10, 'Cut', { hasChildren: false }),
+        item(20, 'Paste Special', { children: pasteChildren })];
+    const first = tree();
+    menu.rootItems = first;
+    menu.page = { items: first, parents: [], owners: [] };
+    menu.enter(menu.childrenFor(first[1]), first[1]);
+    assert.deepEqual(entered, [20]);
+    assert.equal(menu.page.items[0].label, 'Paste as Child');
+    // Re-read with the same owner id: stay on the submenu, report nothing.
+    const second = tree([item(32, 'Paste as Child (World)', { hasChildren: false })]);
+    menu.replaceItems(second);
+    assert.equal(menu.page.items[0].label, 'Paste as Child (World)');
+    assert.equal(menu.page.owners[0], second[1]);
+    assert.equal(menu.page.parents[0], second);
+    assert.deepEqual(left, []);
+    menu.back();
+    assert.deepEqual(left, [20]);
+    assert.equal(menu.page.items, second);
+    // A submenu that is gone or empty falls back to the parent, reported closed.
+    menu.enter(menu.childrenFor(second[1]), second[1]);
+    menu.replaceItems([item(10, 'Cut', { hasChildren: false })]);
+    assert.equal(menu.page.parents.length, 0);
+    assert.deepEqual(left, [20, 20]);
+    const third = tree();
+    menu.replaceItems(third);
+    menu.enter(menu.childrenFor(third[1]), third[1]);
+    menu.replaceItems(tree([]));
+    assert.equal(menu.page.parents.length, 0);
+    assert.deepEqual(left, [20, 20, 20]);
+}
+{
+    // An open menu's title click closes it, also after the press closed it.
+    const h = harness();
+    Object.assign(h.state, { _lastClosedTarget: -1, _lastClosedAt: 0 });
+    h.state.menuPopup.visible = true;
+    h.state._targetIndex = 1;
+    assert.equal(h.state.pressClosesMenu(1), true);
+    assert.equal(h.state.pressClosesMenu(0), false);
+    h.state.menuPopup.visible = false;
+    Object.assign(h.state, { _targetIndex: -1, _lastClosedTarget: 1, _lastClosedAt: Date.now() });
+    assert.equal(h.state.pressClosesMenu(1), true, 'the press closed it just before');
+    h.state._lastClosedAt = Date.now() - 1000;
+    assert.equal(h.state.pressClosesMenu(1), false, 'a later click opens it again');
+}
+console.log('App menu refresh: identity, failure, ordering, stale callbacks, change re-reads, menu mode, early show, submenu pages and title toggle passed');

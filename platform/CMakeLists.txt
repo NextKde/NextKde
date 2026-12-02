@@ -48,6 +48,8 @@ set(kos_platform_sources
     src/daemon/PlatformPaths.cpp
     src/daemon/PlatformProcess.cpp
     src/daemon/PlatformServerAppMenu.cpp
+    src/daemon/GtkMenuBridge.cpp
+    src/daemon/GtkMenuBridge.h
     src/daemon/PlatformServerApplications.cpp
     src/daemon/NewWindowLaunch.cpp
     src/daemon/NewWindowLaunch.h
@@ -127,6 +129,16 @@ if(BUILD_TESTING)
     set_tests_properties(kos-platform.widget-package-index PROPERTIES
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} LABELS "platform;data" TIMEOUT 30)
 
+    qt_add_executable(kos-gtk-menu-bridge-test
+        tests/test_gtk_menu_bridge.cpp
+        src/daemon/GtkMenuBridge.cpp
+        src/daemon/GtkMenuBridge.h)
+    target_include_directories(kos-gtk-menu-bridge-test PRIVATE src/daemon)
+    target_link_libraries(kos-gtk-menu-bridge-test PRIVATE Qt6::Core Qt6::DBus Qt6::Test xcb)
+    add_test(NAME kos-platform.gtk-menu-bridge COMMAND kos-gtk-menu-bridge-test)
+    set_tests_properties(kos-platform.gtk-menu-bridge PROPERTIES
+        LABELS "platform;data" TIMEOUT 30)
+
     qt_add_executable(kos-status-panel-data-test tests/test_status_panel_data.cpp)
     target_link_libraries(kos-status-panel-data-test PRIVATE Qt6::Core)
     add_test(NAME kos-platform.status-panel-data COMMAND kos-status-panel-data-test)
@@ -173,6 +185,7 @@ target_link_libraries(kos-platform PRIVATE
     KF6::GlobalAccel
     KF6::KIOGui
     kos-flatpak-client
+    xcb
 )
 
 if(KOS_SPATIAL_ENABLED)

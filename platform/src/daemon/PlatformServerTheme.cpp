@@ -22,13 +22,34 @@
 namespace KosPlatform {
 using namespace Detail;
 
+// Maps an IPC kind string ("icon" / "lookandfeel" / "cursor") to a catalog
+// kind. Returns false for an unknown kind, which callers report as invalid.
+static bool parseThemeKind(const QString& kind, KdeThemeCatalog::ThemeKind* out)
+{
+    if (kind == QStringLiteral("icon"))
+        *out = KdeThemeCatalog::ThemeKind::IconTheme;
+    else if (kind == QStringLiteral("lookandfeel"))
+        *out = KdeThemeCatalog::ThemeKind::LookAndFeel;
+    else if (kind == QStringLiteral("cursor"))
+        *out = KdeThemeCatalog::ThemeKind::CursorTheme;
+    else
+        return false;
+    return true;
+}
+
 // Converts a catalog theme into the IPC payload shared by every
 // theme.custom-* response.
 static QJsonObject themePayload(const KdeThemeCatalog::Theme &theme)
 {
+    QString kind;
+    if (theme.kind == KdeThemeCatalog::ThemeKind::IconTheme)
+        kind = QStringLiteral("icon");
+    else if (theme.kind == KdeThemeCatalog::ThemeKind::CursorTheme)
+        kind = QStringLiteral("cursor");
+    else
+        kind = QStringLiteral("lookandfeel");
     return QJsonObject{
-        {QStringLiteral("kind"), theme.kind == KdeThemeCatalog::ThemeKind::IconTheme
-            ? QStringLiteral("icon") : QStringLiteral("lookandfeel")},
+        {QStringLiteral("kind"), kind},
         {QStringLiteral("id"), theme.id},
         {QStringLiteral("name"), theme.name},
         {QStringLiteral("preview"), theme.preview},
@@ -348,11 +369,7 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
         const QString kind = payload.value(QStringLiteral("kind")).toString();
         const QString id = payload.value(QStringLiteral("id")).toString();
         KdeThemeCatalog::ThemeKind themeKind;
-        if (kind == QStringLiteral("icon"))
-            themeKind = KdeThemeCatalog::ThemeKind::IconTheme;
-        else if (kind == QStringLiteral("lookandfeel"))
-            themeKind = KdeThemeCatalog::ThemeKind::LookAndFeel;
-        else {
+        if (!parseThemeKind(kind, &themeKind)) {
             respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
                     QStringLiteral("无效的主题类型"), false);
             return true;
@@ -396,11 +413,7 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
         const QString kind = payload.value(QStringLiteral("kind")).toString();
         const QString id = payload.value(QStringLiteral("id")).toString();
         KdeThemeCatalog::ThemeKind themeKind;
-        if (kind == QStringLiteral("icon"))
-            themeKind = KdeThemeCatalog::ThemeKind::IconTheme;
-        else if (kind == QStringLiteral("lookandfeel"))
-            themeKind = KdeThemeCatalog::ThemeKind::LookAndFeel;
-        else {
+        if (!parseThemeKind(kind, &themeKind)) {
             respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
                     QStringLiteral("无效的主题类型"), false);
             return true;
@@ -417,8 +430,13 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
         runThemeJob(socket, request, QStringLiteral("theme-remove-failed"),
                     [themeKind, id]() {
             QString error;
-            const QString wantedKind = themeKind == KdeThemeCatalog::ThemeKind::IconTheme
-                ? QStringLiteral("icon") : QStringLiteral("lookandfeel");
+            QString wantedKind;
+            if (themeKind == KdeThemeCatalog::ThemeKind::IconTheme)
+                wantedKind = QStringLiteral("icon");
+            else if (themeKind == KdeThemeCatalog::ThemeKind::CursorTheme)
+                wantedKind = QStringLiteral("cursor");
+            else
+                wantedKind = QStringLiteral("lookandfeel");
             bool found = false;
             bool removable = false;
             const QVariantList themes = KdeThemeCatalog::installedThemes();

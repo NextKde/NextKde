@@ -5,10 +5,12 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
+#include <QPainter>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
@@ -19,6 +21,8 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <algorithm>
+#include <cstring>
 #include <mutex>
 
 namespace {
@@ -37,6 +41,9 @@ bool validPackageId(const QString& id)
     return matches("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", id);
 }
 
+// kpackagetool6 package type for a kind it models. Cursor themes are plain
+// directories and never reach kpackagetool (see installFromFile/removeTheme),
+// so this is only meaningful for LookAndFeel and IconTheme.
 QString kindPackageType(KdeThemeCatalog::ThemeKind kind)
 {
     return kind == KdeThemeCatalog::ThemeKind::IconTheme
@@ -45,12 +52,29 @@ QString kindPackageType(KdeThemeCatalog::ThemeKind kind)
 }
 
 // Directory holding installed packages of a kind, per KDE's data layout.
+// Cursor themes use XCursor's own user root (~/.icons) rather than the shared
+// icons root, so a directory that is both an icon and a cursor theme (e.g.
+// Adwaita) can be installed, applied and removed as either kind independently.
 QString installRoot(KdeThemeCatalog::ThemeKind kind)
 {
+    if (kind == KdeThemeCatalog::ThemeKind::CursorTheme)
+        return QDir::homePath() + QStringLiteral("/.icons");
     const QString base = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
     if (kind == KdeThemeCatalog::ThemeKind::IconTheme)
         return base + QStringLiteral("/icons");
     return base + QStringLiteral("/plasma/look-and-feel");
+}
+
+// Whether a Plasma session is running: its runtime directory is created when
+// the session starts. Session-notifying tools (plasma-apply-cursortheme) fail
+// or block without one, so callers gate on this; headless test runs install
+// themes too and must not depend on a session.
+bool hasPlasmaSession()
+{
+    const QString runtime = QStandardPaths::writableLocation(
+        QStandardPaths::RuntimeLocation);
+    return !runtime.isEmpty()
+        && QFileInfo(runtime + QStringLiteral("/plasma-workspace")).isDir();
 }
 
 // Rejects archive entry names that could escape the extraction directory:
@@ -191,7 +215,9 @@ bool extractArchive(const QString& archivePath, const QString& destination, QStr
 // declaring KPackageStructure Plasma/LookAndFeel; icon themes are plain
 // directories carrying an index.theme (kpackagetool6 does not model
 // Plasma/IconTheme as a package type, so they are detected and installed by
-// directory copy instead).
+// directory copy instead). Cursor themes are XCursor directories carrying a
+// cursors/ subdirectory; a theme that is both (Adwaita) is treated as a cursor
+// theme on import, the more specific kind.
 QString findPackageRoot(const QString& searchRoot, QString* structure)
 {
     // Breadth-first so a package at the top of the archive wins over anything
@@ -214,6 +240,12 @@ QString findPackageRoot(const QString& searchRoot, QString* structure)
                         return current;
                     }
                 }
+            }
+            // Cursor themes are XCursor directories: a cursors/ subdirectory is
+            // the distinguishing marker (breeze_cursors has no index.theme).
+            if (QFileInfo(current + QStringLiteral("/cursors")).isDir()) {
+                if (structure) *structure = QStringLiteral("Plasma/CursorTheme");
+                return current;
             }
             // Icon themes carry an index.theme whose [Icon Theme] section names them.
             if (QFileInfo::exists(current + QStringLiteral("/index.theme"))) {
@@ -271,6 +303,297 @@ QString iconThemeName(const QString& packageRoot)
     const QRegularExpression re(QStringLiteral("(?m)^Name=(.+)$"));
     const auto match = re.match(contents);
     return match.hasMatch() ? match.captured(1).trimmed() : QString{};
+}
+
+// Reads the [Icon Theme] Directories= list from an icon-theme index.theme,
+// dropping cursor-only entries. KDE keeps cursor themes in the same icons/
+// root: they ship an index.theme and a cursors/ directory, but no icon
+// directories.
+QStringList iconThemeDirectories(const QString& packageRoot)
+{
+    QFile file(packageRoot + QStringLiteral("/index.theme"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const QString contents = QString::fromUtf8(file.readAll());
+    const QRegularExpression re(QStringLiteral("(?m)^Directories=(.*)$"));
+    const auto match = re.match(contents);
+    if (!match.hasMatch())
+        return {};
+    QStringList directories;
+    const QStringList parts =
+        match.captured(1).split(QLatin1Char(','), Qt::SkipEmptyParts);
+    for (const QString& part : parts) {
+        const QString dir = part.trimmed();
+        if (dir.isEmpty() || dir == QStringLiteral("cursors")
+            || dir == QStringLiteral("cursors_scalable")
+            || dir.startsWith(QStringLiteral("cursors/")))
+            continue;
+        directories.append(dir);
+    }
+    return directories;
+}
+
+// A cursor theme (Breeze_Light, KDE_Classic, ...) declares no icon
+// directories; offering it as an icon theme would mix the two KDE settings,
+// and applying it would leave KDE without an icon set.
+bool isIconTheme(const QString& packageRoot)
+{
+    return !iconThemeDirectories(packageRoot).isEmpty();
+}
+
+// Picks up to four icons the theme actually ships, for the grid tile. Icon
+// themes carry no contents/previews/preview.png (that is a KPackage
+// LookAndFeel convention), so an actual icon row doubles as the preview.
+QStringList iconPreviewFiles(const QString& packageRoot,
+                             const QStringList& directories)
+{
+    // Icon themes name their directories in several conventions:
+    // scalable/apps, 16x16/apps, apps/22, 16/apps, base/16x16/apps. Rank the
+    // leaf category first (app icons preview a theme best), then prefer the
+    // scalable variant and the largest raster size.
+    const auto sizeOf = [](const QString& dir) {
+        static const QRegularExpression re(
+            QStringLiteral("(?:^|/)(\\d+)(?:x\\d+)?(?:/|$)"));
+        const auto match = re.match(dir);
+        return match.hasMatch() ? match.captured(1).toInt() : 0;
+    };
+    const auto rank = [](const QString& dir) {
+        const QString leaf = dir.section(QLatin1Char('/'), -1);
+        if (leaf == QStringLiteral("apps"))
+            return 0;
+        if (leaf == QStringLiteral("applications"))
+            return 1;
+        if (leaf == QStringLiteral("places"))
+            return 2;
+        return 3;
+    };
+    QStringList sorted = directories;
+    std::stable_sort(sorted.begin(), sorted.end(),
+        [&](const QString& a, const QString& b) {
+            const int ra = rank(a);
+            const int rb = rank(b);
+            if (ra != rb)
+                return ra < rb;
+            const bool scalableA = a.contains(QStringLiteral("scalable"));
+            const bool scalableB = b.contains(QStringLiteral("scalable"));
+            if (scalableA != scalableB)
+                return scalableA;
+            if (sizeOf(a) != sizeOf(b))
+                return sizeOf(a) > sizeOf(b);
+            return a < b;
+        });
+    QStringList files;
+    QSet<QString> picked;
+    const auto appendIfFile = [&](const QDir& dir, const QString& base) {
+        for (const QString& extension :
+             { QStringLiteral("png"), QStringLiteral("svg") }) {
+            const QFileInfo candidate(dir.filePath(base + QLatin1Char('.')
+                                                  + extension));
+            // Symlinks are followed on purpose: icon themes alias names that
+            // way, and this list is only displayed, never copied.
+            if (!candidate.isFile() || !candidate.isReadable())
+                continue;
+            files.append(QUrl::fromLocalFile(candidate.absoluteFilePath()).toString());
+            picked.insert(base);
+            return true;
+        }
+        return false;
+    };
+    // The first four files alphabetically are an arbitrary mix of game and
+    // action icons, which reads as noise rather than as the theme's style.
+    // Prefer a small representative set across categories instead.
+    const QStringList representative = {
+        QStringLiteral("folder"),
+        QStringLiteral("system-settings"),
+        QStringLiteral("internet-web-browser"),
+        QStringLiteral("utilities-terminal"),
+        QStringLiteral("text-editor"),
+        QStringLiteral("user-home"),
+    };
+    for (const QString& base : representative) {
+        if (files.size() >= 4)
+            break;
+        for (const QString& dir : sorted) {
+            if (files.size() >= 4)
+                break;
+            if (appendIfFile(QDir(packageRoot + QLatin1Char('/') + dir), base))
+                break;
+        }
+    }
+    // Themes that lack those names get whatever they ship, skipping symbolic
+    // variants (monochrome silhouettes) and the same stem repeated at several
+    // sizes.
+    for (const QString& dir : sorted) {
+        if (files.size() >= 4)
+            break;
+        const QDir iconDir(packageRoot + QLatin1Char('/') + dir);
+        if (!iconDir.exists())
+            continue;
+        const QFileInfoList entries = iconDir.entryInfoList(
+            { QStringLiteral("*.png"), QStringLiteral("*.svg") },
+            QDir::Files | QDir::NoSymLinks, QDir::Name);
+        for (const QFileInfo& entry : entries) {
+            if (files.size() >= 4)
+                break;
+            const QString base = entry.completeBaseName();
+            if (picked.contains(base)
+                || base.contains(QStringLiteral("symbolic")))
+                continue;
+            files.append(QUrl::fromLocalFile(entry.absoluteFilePath()).toString());
+            picked.insert(base);
+        }
+    }
+    return files;
+}
+
+// Xcursor files hold one or more raster images in native byte order; QML
+// cannot load them. Decode the largest nominal size into a premultiplied ARGB
+// image, which is how Xcursor stores its pixels (colour never exceeds alpha).
+QImage decodeXcursorImage(const QByteArray& data)
+{
+    if (data.size() < 16 || !data.startsWith(QByteArrayLiteral("Xcur")))
+        return {};
+    const auto read32 = [&data](int offset) {
+        return qFromLittleEndian<quint32>(
+            reinterpret_cast<const uchar*>(data.constData()) + offset);
+    };
+    const quint32 tocCount = read32(12);
+    if (tocCount == 0 || tocCount > 1024)
+        return {};
+    quint32 bestPosition = 0;
+    quint32 bestSize = 0;
+    for (quint32 i = 0; i < tocCount; ++i) {
+        const int toc = 16 + int(i) * 12;
+        if (toc + 12 > data.size())
+            return {};
+        const quint32 type = read32(toc);
+        const quint32 subtype = read32(toc + 4); // nominal size in pixels
+        const quint32 position = read32(toc + 8);
+        // 0xfffd0002 is XCURSOR_IMAGE_TYPE; comment chunks are ignored.
+        if (type != 0xfffd0002u || subtype > 96)
+            continue;
+        if (position + 36 > quint32(data.size()))
+            continue;
+        if (bestPosition == 0 || subtype > bestSize) {
+            bestPosition = position;
+            bestSize = subtype;
+        }
+    }
+    if (bestPosition == 0)
+        return {};
+    // Chunk layout: 16-byte chunk header, then width/height/xhot/yhot/delay,
+    // then width*height little-endian ARGB pixels.
+    const quint32 width = read32(int(bestPosition) + 16);
+    const quint32 height = read32(int(bestPosition) + 20);
+    if (width == 0 || height == 0 || width > 512 || height > 512)
+        return {};
+    const qint64 pixelBytes = qint64(width) * qint64(height) * 4;
+    if (qint64(bestPosition) + 36 + pixelBytes > data.size())
+        return {};
+    QImage image(int(width), int(height), QImage::Format_ARGB32_Premultiplied);
+    if (image.isNull())
+        return {};
+    std::memcpy(image.bits(), data.constData() + bestPosition + 36,
+                size_t(pixelBytes));
+    return image;
+}
+
+// Pointer glyphs are black in some themes and white in others, and the tile
+// plate is dark in dark mode but light in light mode. Bake two outlines around
+// the alpha silhouette -- a light inner ring and a dark outer ring -- so the
+// glyph keeps contrast on either plate without any backdrop. The recoloured
+// rings are drawn under the original pixels.
+QImage withPointerOutline(QImage image)
+{
+    if (image.isNull())
+        return image;
+    const int width = image.width();
+    const int height = image.height();
+    const auto dilated = [&](int radius, QRgb ring) {
+        QImage layer(width, height, QImage::Format_ARGB32_Premultiplied);
+        layer.fill(Qt::transparent);
+        for (int y = 0; y < height; ++y) {
+            const QRgb* source =
+                reinterpret_cast<const QRgb*>(image.constScanLine(y));
+            for (int x = 0; x < width; ++x) {
+                if (qAlpha(source[x]) < 24)
+                    continue;
+                for (int dy = -radius; dy <= radius; ++dy) {
+                    const int ny = y + dy;
+                    if (ny < 0 || ny >= height)
+                        continue;
+                    QRgb* row = reinterpret_cast<QRgb*>(layer.scanLine(ny));
+                    for (int dx = -radius; dx <= radius; ++dx) {
+                        const int nx = x + dx;
+                        if (nx < 0 || nx >= width)
+                            continue;
+                        row[nx] = ring;
+                    }
+                }
+            }
+        }
+        return layer;
+    };
+    // Premultiplied white at ~59% alpha inside, dark at ~47% outside.
+    QImage outline = dilated(4, qRgba(0, 0, 0, 150));
+    QPainter painter(&outline);
+    painter.drawImage(0, 0, dilated(2, qRgba(150, 150, 150, 150)));
+    painter.drawImage(0, 0, image);
+    painter.end();
+    return outline;
+}
+
+// Converts one pointer of a cursor theme to a PNG under the user cache, so the
+// grid tile can show what the theme looks like. Done once per theme version:
+// the catalog is re-listed on every snapshot and decoding each time would be
+// wasteful.
+QString cachedCursorPreview(const QString& themeRoot, const QString& cursorName,
+                            const QString& cacheDir)
+{
+    const QFileInfo source(themeRoot + QStringLiteral("/cursors/") + cursorName);
+    // Symlinks are followed on purpose: cursor themes alias most names to a
+    // few real files.
+    if (!source.isFile() || !source.isReadable())
+        return {};
+    QDir().mkpath(cacheDir);
+    const QString cachedPath =
+        cacheDir + QLatin1Char('/') + cursorName + QStringLiteral(".png");
+    const QFileInfo cached(cachedPath);
+    if (cached.exists() && cached.lastModified() >= source.lastModified())
+        return cachedPath;
+    QFile file(source.absoluteFilePath());
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    const QImage image = decodeXcursorImage(file.readAll());
+    if (image.isNull() || !withPointerOutline(image).save(cachedPath, "PNG"))
+        return {};
+    return cachedPath;
+}
+
+// A few representative pointers of a cursor theme, as cached PNG URLs. They
+// reuse the `icons` payload slot icon themes fill with their icon row.
+QStringList cursorPreviewFiles(const QString& themeRoot)
+{
+    // Versioned subdirectory: the outline baked into the PNG is part of the
+    // preview format, so bump it when that changes rather than relying on
+    // source mtimes (which do not move for a new decoder).
+    const QString cacheRoot = QStandardPaths::writableLocation(
+        QStandardPaths::CacheLocation) + QStringLiteral("/theme-previews/v4/")
+        + QString::number(qHash(themeRoot), 16) + QLatin1Char('-')
+        + QFileInfo(themeRoot).fileName();
+    const QStringList names = {
+        QStringLiteral("left_ptr"),
+        QStringLiteral("hand2"),
+        QStringLiteral("watch"),
+        QStringLiteral("move"),
+    };
+    QStringList files;
+    for (const QString& name : names) {
+        const QString preview = cachedCursorPreview(themeRoot, name, cacheRoot);
+        if (!preview.isEmpty())
+            files.append(QUrl::fromLocalFile(preview).toString());
+    }
+    return files;
 }
 
 // Recursively copies `source` into `target`, returning false on any failure.
@@ -553,18 +876,35 @@ Theme installFromFile(const QString& archivePath, QString* error)
         if (error) *error = QStringLiteral("归档不是有效的 KDE 主题包");
         return {};
     }
+    // Icon and cursor themes are plain directories: install by copying into
+    // ~/.local/share/icons/<id>/ or ~/.icons/<id>/ respectively. LookAndFeel
+    // packages go through kpackagetool6 into
+    // ~/.local/share/plasma/look-and-feel/.
+    const bool plainDir = structure == QStringLiteral("Plasma/IconTheme")
+        || structure == QStringLiteral("Plasma/CursorTheme");
     const ThemeKind kind = structure == QStringLiteral("Plasma/IconTheme")
-        ? ThemeKind::IconTheme : ThemeKind::LookAndFeel;
-
-    // Icon themes are plain directories: install by copying into
-    // ~/.local/share/icons/<id>/. LookAndFeel packages go through
-    // kpackagetool6 into ~/.local/share/plasma/look-and-feel/.
+        ? ThemeKind::IconTheme
+        : structure == QStringLiteral("Plasma/CursorTheme")
+            ? ThemeKind::CursorTheme : ThemeKind::LookAndFeel;
     QString id;
     QString name;
     if (kind == ThemeKind::IconTheme) {
+        // Cursor themes also carry an index.theme but no icon directories;
+        // copying one into icons/ would install a theme the grid never lists.
+        if (!isIconTheme(packageRoot)) {
+            if (error) *error = QStringLiteral("归档不是可用的图标主题");
+            return {};
+        }
+    }
+    // A theme that is both an icon and a cursor set (Adwaita) installs under
+    // both roots: the two KDE settings are independent, and classifying it as
+    // only one kind would hide it from the other section.
+    const bool dualIconCursor = kind == ThemeKind::CursorTheme
+        && isIconTheme(packageRoot);
+    if (plainDir) {
         // The id is the directory name; prefer an explicit index.theme name.
         // The id must also satisfy applyTheme's package-id rule, so an
-        // un-applicable icon set (odd directory name) is rejected up front
+        // un-applicable set (odd directory name) is rejected up front
         // instead of installing but never becoming usable.
         id = QFileInfo(packageRoot).fileName();
         if (!validPackageId(id)) {
@@ -577,6 +917,17 @@ Theme installFromFile(const QString& archivePath, QString* error)
         if (!copyDirectory(packageRoot, target, &copyError)) {
             if (error) *error = copyError;
             return {};
+        }
+        if (dualIconCursor) {
+            const QString iconTarget =
+                installRoot(ThemeKind::IconTheme) + QLatin1Char('/') + id;
+            if (!copyDirectory(packageRoot, iconTarget, &copyError)) {
+                // Roll the cursor copy back so a half-installed theme (visible
+                // in one section, missing from the other) is not left behind.
+                QDir(target).removeRecursively();
+                if (error) *error = copyError;
+                return {};
+            }
         }
     } else {
         id = metadataField(packageRoot, QStringLiteral("Id"));
@@ -609,7 +960,7 @@ Theme installFromFile(const QString& archivePath, QString* error)
     theme.name = name.isEmpty() ? id : name;
     // The archive's own preview lives in a temporary directory that disappears
     // when this returns, so the result points at the installed package.
-    const QString installedRoot = kind == ThemeKind::IconTheme
+    const QString installedRoot = plainDir
         ? installRoot(kind) + QLatin1Char('/') + id
         : findLookAndFeelRoot(id);
     theme.preview = packagePreview(installedRoot);
@@ -637,7 +988,7 @@ Theme installFromUrl(const QUrl& assetUrl, QString* error)
 
 QVariantList installedThemes()
 {
-    // The grid marks the currently applied theme. Both kinds are persisted in
+    // The grid marks the currently applied theme. All kinds are persisted in
     // kdeglobals: look-and-feel under [KDE], icons under [Icons].
     QSettings kdeglobals(QStandardPaths::writableLocation(
         QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals"),
@@ -646,6 +997,8 @@ QVariantList installedThemes()
         QStringLiteral("KDE/LookAndFeelPackage")).toString();
     const QString currentIcon = kdeglobals.value(
         QStringLiteral("Icons/Theme")).toString();
+    const QString currentCursor = kdeglobals.value(
+        QStringLiteral("Icons/cursorTheme")).toString();
 
     // Enumerate every KDE data root (user first, then the system paths) so a
     // fresh install still shows the stock Breeze/Fedora themes and icon sets.
@@ -659,11 +1012,18 @@ QVariantList installedThemes()
     QSet<QString> seen;
     QVariantList themes;
     const auto append = [&](ThemeKind kind, const QString& id, const QString& name,
-                            const QString& preview, bool removable) {
-        // Keyed by kind+id: a global theme and an icon theme may share an id,
-        // and they are separate entries in the grid.
-        const QString key = (kind == ThemeKind::IconTheme
-            ? QStringLiteral("icon:") : QStringLiteral("lookandfeel:")) + id;
+                            const QString& preview, bool removable,
+                            const QStringList& icons) {
+        // Keyed by kind+id: a global theme, an icon theme and a cursor theme
+        // may share an id, and they are separate entries in the grid.
+        QString keyPrefix;
+        if (kind == ThemeKind::IconTheme)
+            keyPrefix = QStringLiteral("icon:");
+        else if (kind == ThemeKind::CursorTheme)
+            keyPrefix = QStringLiteral("cursor:");
+        else
+            keyPrefix = QStringLiteral("lookandfeel:");
+        const QString key = keyPrefix + id;
         if (seen.contains(key))
             return; // user copy already listed; keep the user's preview
         seen.insert(key);
@@ -674,20 +1034,52 @@ QVariantList installedThemes()
         theme.preview = preview;
         theme.installed = true;
         QVariantMap map;
-        map.insert(QStringLiteral("kind"), kind == ThemeKind::IconTheme
-            ? QStringLiteral("icon") : QStringLiteral("lookandfeel"));
+        QString kindName;
+        if (kind == ThemeKind::IconTheme)
+            kindName = QStringLiteral("icon");
+        else if (kind == ThemeKind::CursorTheme)
+            kindName = QStringLiteral("cursor");
+        else
+            kindName = QStringLiteral("lookandfeel");
+        map.insert(QStringLiteral("kind"), kindName);
         map.insert(QStringLiteral("id"), theme.id);
         map.insert(QStringLiteral("name"), theme.name);
         map.insert(QStringLiteral("preview"), theme.preview);
+        // Icon themes ship no preview.png; the tile draws these theme icons
+        // instead of the empty placeholder. Empty for LookAndFeel packages.
+        map.insert(QStringLiteral("icons"), icons);
         // True only for the currently applied theme of that kind.
-        const bool current = kind == ThemeKind::IconTheme
-            ? id == currentIcon : id == currentLookAndFeel;
+        bool current;
+        if (kind == ThemeKind::IconTheme)
+            current = id == currentIcon;
+        else if (kind == ThemeKind::CursorTheme)
+            current = id == currentCursor;
+        else
+            current = id == currentLookAndFeel;
         // False for system packages and for the theme currently in use: the
         // grid only offers removal for a deletable, non-active package.
         map.insert(QStringLiteral("removable"), removable && !current);
         map.insert(QStringLiteral("current"), current);
         themes.append(map);
     };
+
+    // XCursor's user root (~/.icons) sits outside GenericDataLocation and must
+    // be scanned before the data roots, so a user-installed cursor theme of the
+    // same id as a system one (e.g. Adwaita) shadows it and stays removable.
+    // Themes here are user-installed (the daemon installs cursors here).
+    const QString userCursorRoot = QDir::homePath() + QStringLiteral("/.icons");
+    if (userCursorRoot != userDataRoot + QStringLiteral("/icons")) {
+        const QDir cursorDir(userCursorRoot);
+        const QFileInfoList cursorDirs = cursorDir.entryInfoList(
+            QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
+        for (const QFileInfo& dir : cursorDirs) {
+            const QString id = dir.fileName();
+            if (!QFileInfo(dir.filePath() + QStringLiteral("/cursors")).isDir())
+                continue;
+            append(ThemeKind::CursorTheme, id, iconThemeName(dir.absoluteFilePath()), {},
+                   true, cursorPreviewFiles(dir.absoluteFilePath()));
+        }
+    }
 
     for (const QString& dataRoot : dataRoots) {
         const bool userRoot = dataRoot == userDataRoot;
@@ -712,21 +1104,33 @@ QVariantList installedThemes()
             // The package's own Name beats the bare id; id remains the key.
             const QString ownName = metadataField(root, QStringLiteral("Name"));
             append(ThemeKind::LookAndFeel, id,
-                   ownName.isEmpty() ? id : ownName, packagePreview(root), userRoot);
+                   ownName.isEmpty() ? id : ownName, packagePreview(root), userRoot,
+                   {});
         }
 
         // Icon themes are plain directories carrying an index.theme; hicolor is
-        // the fallback set, not a selectable theme.
+        // the fallback set, not a selectable theme. A cursor theme is an XCursor
+        // directory carrying a cursors/ subdirectory; some themes (Adwaita) are
+        // both, so the same directory is listed under each kind.
         const QDir iconsDir(iconsRoot);
         const QFileInfoList iconDirs = iconsDir.entryInfoList(
             QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
         for (const QFileInfo& dir : iconDirs) {
             const QString id = dir.fileName();
+            const QString root = dir.absoluteFilePath();
+            if (QFileInfo(root + QStringLiteral("/cursors")).isDir())
+                append(ThemeKind::CursorTheme, id, iconThemeName(root), {}, userRoot,
+                       cursorPreviewFiles(root));
             if (id == QStringLiteral("hicolor")
-                || !QFileInfo::exists(dir.filePath() + QStringLiteral("/index.theme")))
+                || !QFileInfo::exists(root + QStringLiteral("/index.theme")))
                 continue;
-            append(ThemeKind::IconTheme, id, iconThemeName(dir.absoluteFilePath()), {},
-                   userRoot);
+            // Cursor themes share the icons/ root and an index.theme, but
+            // declare no icon directories: listing them here would mix the two
+            // KDE settings and offer a theme that cannot become Icons/Theme.
+            if (!isIconTheme(root))
+                continue;
+            append(ThemeKind::IconTheme, id, iconThemeName(root), {}, userRoot,
+                   iconPreviewFiles(root, iconThemeDirectories(root)));
         }
     }
     return themes;
@@ -739,22 +1143,37 @@ bool applyTheme(ThemeKind kind, const QString& id, QString* error,
         if (error) *error = QStringLiteral("无效的主题 ID");
         return false;
     }
-    if (kind == ThemeKind::IconTheme) {
-        // plasma-apply-icontheme is not always installed; rewrite kdeglobals
-        // directly and let KDE pick it up.
+    if (kind == ThemeKind::IconTheme || kind == ThemeKind::CursorTheme) {
+        // Rewrite kdeglobals directly; this is the source of truth and the
+        // contract the IPC tests check. The Icons group carries both keys:
+        // Theme for icons, cursorTheme for cursors.
         const QString kwriteconfig = QStandardPaths::findExecutable(
             QStringLiteral("kwriteconfig6"));
         if (kwriteconfig.isEmpty()) {
             if (error) *error = QStringLiteral("kwriteconfig6 不可用");
             return false;
         }
+        const QString key = kind == ThemeKind::CursorTheme
+            ? QStringLiteral("cursorTheme") : QStringLiteral("Theme");
         const int code = runTool(kwriteconfig, {
             QStringLiteral("--file"), QStringLiteral("kdeglobals"),
             QStringLiteral("--group"), QStringLiteral("Icons"),
-            QStringLiteral("--key"), QStringLiteral("Theme"), id });
+            QStringLiteral("--key"), key, id });
         if (code != 0) {
-            if (error) *error = QStringLiteral("无法应用图标主题");
+            if (error) *error = kind == ThemeKind::CursorTheme
+                ? QStringLiteral("无法应用光标主题")
+                : QStringLiteral("无法应用图标主题");
             return false;
+        }
+        // Tell a running session so the pointer changes without a relogin.
+        // plasma-apply-cursortheme would block or fail without the session's
+        // runtime directory (headless test runs), so only call it inside a
+        // Plasma session; the config write above stands either way.
+        if (kind == ThemeKind::CursorTheme && hasPlasmaSession()) {
+            const QString cursorTool = QStandardPaths::findExecutable(
+                QStringLiteral("plasma-apply-cursortheme"));
+            if (!cursorTool.isEmpty())
+                runTool(cursorTool, { id });
         }
         return true;
     }
@@ -851,15 +1270,35 @@ bool removeTheme(ThemeKind kind, const QString& id, QString* error)
         if (error) *error = QStringLiteral("无效的主题 ID");
         return false;
     }
-    if (kind == ThemeKind::IconTheme) {
-        QDir dir(installRoot(kind) + QLatin1Char('/') + id);
-        if (!dir.exists()) {
+    if (kind == ThemeKind::IconTheme || kind == ThemeKind::CursorTheme) {
+        // Both are plain directories. Cursor themes are listed from XCursor's
+        // ~/.icons as well as the shared icons/ root, so removal must search
+        // the same roots the listing does; otherwise a theme discovered under
+        // <data>/icons is offered for deletion but never found. Every user copy
+        // of the id is removed: a dual icon+cursor theme has one directory in
+        // each root, and leaving one behind keeps the tile listed.
+        QStringList roots{ installRoot(kind) };
+        if (kind == ThemeKind::CursorTheme) {
+            const QString sharedIconsRoot = QStandardPaths::writableLocation(
+                QStandardPaths::GenericDataLocation) + QStringLiteral("/icons");
+            if (!roots.contains(sharedIconsRoot))
+                roots.append(sharedIconsRoot);
+        }
+        QStringList targets;
+        for (const QString& root : roots) {
+            const QString candidate = root + QLatin1Char('/') + id;
+            if (QDir(candidate).exists())
+                targets.append(candidate);
+        }
+        if (targets.isEmpty()) {
             if (error) *error = QStringLiteral("主题不存在");
             return false;
         }
-        if (!dir.removeRecursively()) {
-            if (error) *error = QStringLiteral("无法移除主题");
-            return false;
+        for (const QString& target : targets) {
+            if (!QDir(target).removeRecursively()) {
+                if (error) *error = QStringLiteral("无法移除主题");
+                return false;
+            }
         }
         return true;
     }

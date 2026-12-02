@@ -55,6 +55,29 @@ Current operation groups are:
   `file.open-with`, `file.set-default`, `file.open-kde`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.animation.update-targets`, `kwin.animation.prepare-launch`
+- `appmenu.active`, `appmenu.layout`, `appmenu.open`, `appmenu.close`,
+  `appmenu.trigger` (the focused window's `com.canonical.dbusmenu`; payload
+  `{service, path, id}`).
+  `layout` sends `AboutToShow(id)` before `GetLayout` for non-root ids unless
+  `prepare: false`; re-reads that answer a change signal pass it, as
+  libdbusmenu-qt does, because an owner that rebuilds on `AboutToShow` would
+  signal again. `open` sends `opened` and makes the calling socket the single
+  watcher of that menu: the owner's `ItemsPropertiesUpdated` / `LayoutUpdated`
+  then reach it as one coalesced `appmenu.changed` event `{service, path}`.
+  `close` with `release: true`, another menu's `open`, or a disconnect ends
+  the watch. KDE's GTK `gmenu-dbusmenu-proxy` (`org.kde.plasma.gmenu_dbusmenu_proxy`)
+  drops `opened`/`closed`, so for its menus `open`/`close` also set the item's
+  GTK `submenu-action` state to true/false on the application, as GTK's own
+  menus do, without waiting for it. The application is found through the X11
+  window the proxy published the menu on (`_KDE_NET_WM_APPMENU_*`, `_GTK_*`,
+  `_UNITY_OBJECT_PATH`, `WM_CLASS`). An open submenu the application replaces
+  is reported open again (at most three times). A `layout` the proxy leaves
+  unanswered for 300 ms is asked once more. Unity Editor's menus (`WM_CLASS`
+  `Unity` or `Unity-<version>`) carry no toggles: its check state only tracks
+  menu validation. Errors are
+  `appmenu-bridge-unavailable`, `appmenu-bridge-failed`,
+  `invalid-appmenu-address`, `appmenu-unavailable`, `appmenu-layout-failed`,
+  `appmenu-event-failed` and `unknown-appmenu-operation`.
 - `wallpaper.plasma.proxy` (replace every screen's Plasma wallpaper with a KOS
   backdrop package whose metadata carries the accent sampled from the Shell's
   wallpaper, so Plasma keeps painting a matching colour behind it; each

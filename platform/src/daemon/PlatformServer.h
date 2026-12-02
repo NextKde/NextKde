@@ -1,5 +1,7 @@
 #pragma once
 
+#include "GtkMenuBridge.h"
+
 #ifdef KOS_SPATIAL_ENABLED
 #include "../ai/AiWorkerClient.h"
 #endif
@@ -7,6 +9,7 @@
 #include <QObject>
 #include <KService>
 #include <QUrl>
+#include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QHash>
 #include <QMap>
@@ -60,6 +63,8 @@ private slots:
     void nightLightPropertiesChanged(const QString &interface, const QVariantMap &changed,
                                      const QStringList &invalidated);
     void onScreenSaverActiveChanged(bool locked);
+    // ItemsPropertiesUpdated / LayoutUpdated from the watched AppMenu.
+    void appMenuChanged(const QDBusMessage &message);
 
 private:
     bool m_animationSyncPending = false;
@@ -101,6 +106,9 @@ private:
     void runDepthGenerate(QLocalSocket *socket, const QJsonObject &request);
 #endif
     void sendEvent(QLocalSocket *socket, const QJsonObject &event);
+    void watchAppMenu(QLocalSocket *socket, const QString &service, const QString &path);
+    void unwatchAppMenu();
+    void reopenRebuiltGtkMenus(const QDBusMessage &change);
     QString requestId(const QJsonObject &request) const;
     QString operation(const QJsonObject &request) const;
 
@@ -214,6 +222,15 @@ private:
     QHash<QLocalSocket *, QByteArray> m_buffers;
     QSet<QLocalSocket *> m_windowSubscribers;
     QSet<QLocalSocket *> m_inputMethodSubscribers;
+    // One AppMenu is open at a time; only its owner socket hears changes.
+    QPointer<QLocalSocket> m_appMenuWatcher;
+    QString m_appMenuWatchService;
+    QString m_appMenuWatchPath;
+    bool m_appMenuChangePending = false;
+    // The watched menu's GTK app when it is behind KDE's proxy, and its open
+    // (sub)menu ids with how often each was re-reported after a rebuild.
+    std::optional<GtkMenuBridge::Address> m_appMenuGtk;
+    QHash<int, int> m_appMenuGtkOpen;
     KimpanelBridge *m_kimpanelBridge = nullptr;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;

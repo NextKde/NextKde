@@ -1,9 +1,11 @@
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Network)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Network Gui)
 function(add_kos_app_catalog target resource)
     add_library(${target} STATIC AppCatalog.cpp AppCatalog.h CatalogTrust.h)
     qt_add_resources(${target} ${resource} PREFIX "/kos/catalog" FILES bootstrap.json)
     target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-    target_link_libraries(${target} PUBLIC Qt6::Core PRIVATE Qt6::Network)
+    # Gui is private: it only carries the QImage used to decode Xcursor files
+    # into cached PNG theme previews, not any application/widget dependency.
+    target_link_libraries(${target} PUBLIC Qt6::Core PRIVATE Qt6::Network Qt6::Gui)
 endfunction()
 
 add_kos_app_catalog(kos-app-catalog catalog)

@@ -144,6 +144,7 @@ operation list and examples live in
 | `clipboard` | `clipboard.set/read/save-image`, history watch/list/copy/delete/clear | Qt `QClipboard`, Wayland MIME ownership, `wl-paste` fallback for foreign file/image selections, platform-supervised cliphist |
 | `files` | open, copy, launch, transfer, trash, Trash state/empty, Open-With | Qt file APIs, KDE application launch jobs and `gio` for file operations |
 | `kwin` | snapshots, activation, desktops, thumbnails, Dock animation tickets | KWin script + internal D-Bus |
+| `appmenu` | focused window's menu address, layout, opened/closed/clicked events, change watch while a menu is open | KWin bridge for the address; owner's `com.canonical.dbusmenu`, followed like libdbusmenu-qt (`LayoutUpdated`/`ItemsPropertiesUpdated` re-read without `AboutToShow`); for KDE's GTK proxy, GTK `submenu-action` state set through the window's X11 properties, a re-ask for silent layouts, and no toggles for Unity Editor (`GtkMenuBridge.*`) |
 | `network` | refresh, scan, connect, 802.1X, radio, traffic counters | NetworkManager/sysfs adapter |
 | `audio` | get volume, set volume/mute | PipeWire/WirePlumber adapter |
 | `bluetooth` | power, list, connect/disconnect | BlueZ adapter |

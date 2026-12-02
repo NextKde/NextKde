@@ -3,6 +3,7 @@
   "data-platform": [
     "kos-platform.kimpanel",
     "kos-platform.appmenu",
+    "kos-platform.gtk-menu-bridge",
     "kos-platform.brightness",
     "kos-data-service.go",
     "kos-platform.ai-worker-client",

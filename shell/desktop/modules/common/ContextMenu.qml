@@ -65,12 +65,15 @@ PopupWindow {
     property bool dismissOnGlobalPointerPress: true
 
     signal action(string cmd, var item)
+    // A child page was entered or left; `owner` is the item it belongs to.
+    signal submenuEntered(var owner)
+    signal submenuLeft(var owner)
 
     property var rootItems: []
     // One atomic navigation snapshot. Keeping items and parents in separate
     // properties caused two consecutive PopupWindow relayouts per click:
     // first the back row appeared over the old page, then the page changed.
-    property var page: ({ items: [], parents: [] })
+    property var page: ({ items: [], parents: [], owners: [] })
     readonly property bool atRoot: root.page.parents.length === 0
     readonly property var displayedPage: pageMotion.displayedPage || root.page
 
@@ -84,7 +87,7 @@ PopupWindow {
 
     function setItems(items, immediate) {
         root.rootItems = items || []
-        root.page = ({ items: root.rootItems, parents: [] })
+        root.page = ({ items: root.rootItems, parents: [], owners: [] })
         // A DBusMenu owner may release its entries immediately. Do not retain
         // that page through the ordinary navigation crossfade.
         if (immediate === true) pageMotion.reset(root.page)
@@ -95,7 +98,7 @@ PopupWindow {
             icon: icon || "", label: label || "", cmd: cmd || "",
             enabled: enabled !== false
         }])
-        root.page = ({ items: root.rootItems, parents: [] })
+        root.page = ({ items: root.rootItems, parents: [], owners: [] })
     }
 
     // QML Repeaters can expose an array in a QJSValue wrapper. Normalize it
@@ -115,20 +118,55 @@ PopupWindow {
             result.push(children[i])
         return result
     }
-    function enter(children) {
+    function enter(children, owner) {
         root.page = ({
             items: children,
-            parents: root.page.parents.concat([root.page.items])
+            parents: root.page.parents.concat([root.page.items]),
+            owners: (root.page.owners || []).concat([owner || null])
         })
+        if (owner)
+            root.submenuEntered(owner)
     }
     function back() {
         const parents = root.page.parents
         if (parents.length === 0)
             return
+        const owners = root.page.owners || []
+        const left = owners.length > 0 ? owners[owners.length - 1] : null
         root.page = ({
             items: parents[parents.length - 1],
-            parents: parents.slice(0, -1)
+            parents: parents.slice(0, -1),
+            owners: owners.slice(0, -1)
         })
+        if (left)
+            root.submenuLeft(left)
+    }
+    // Swap in a re-read of the open menu. Pages are kept by their owner's id;
+    // a page whose owner is gone falls back to its nearest surviving parent.
+    function replaceItems(items) {
+        const owners = root.page.owners || []
+        let level = items || []
+        const parents = []
+        const resolved = []
+        let i = 0
+        for (; i < owners.length; ++i) {
+            const owner = owners[i]
+            const match = owner && owner.id !== undefined
+                ? level.find(item => item && item.id === owner.id) : null
+            const children = root.childrenFor(match)
+            if (!match || children.length === 0)
+                break
+            parents.push(level)
+            resolved.push(match)
+            level = children
+        }
+        root.rootItems = items || []
+        root.page = ({ items: level, parents: parents, owners: resolved })
+        pageMotion.reset(root.page)
+        for (let j = owners.length - 1; j >= i; --j) {
+            if (owners[j])
+                root.submenuLeft(owners[j])
+        }
     }
     function show() {
         ContextMenuCoordinator.open(root)
@@ -251,7 +289,7 @@ PopupWindow {
             // the normal show()/setDockPopupVisible() entry points.
             if (!root.macosPopupMotion)
                 ContextMenuCoordinator.open(root)
-            root.page = ({ items: root.rootItems, parents: [] })
+            root.page = ({ items: root.rootItems, parents: [], owners: [] })
             pageMotion.reset(root.page)
             root.aboutToShow()
             if (root.macosPopupMotion && !popupMotion.mapped)
@@ -445,7 +483,7 @@ PopupWindow {
                             itemEnabled: entry ? entry.enabled : modelData.enabled !== false
                             onClicked: {
                                 if (submenuItems.length > 0)
-                                    root.enter(submenuItems)
+                                    root.enter(submenuItems, modelData)
                                 else {
                                     root.action(modelData.cmd || "", modelData)
                                     root.hide()

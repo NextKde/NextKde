@@ -6,10 +6,12 @@ import Kos.Demo as Demo
 import "../../../shared/qml/i18n"
 import "../components" as Controls
 
-// Installed KDE theme catalog: a grid of global (LookAndFeel) and icon themes
-// with the currently applied one highlighted, plus import from a local archive
-// or a GitHub release asset. All work goes through the SettingsBridge to the
-// platform daemon (see CustomThemeIpcClient); this section owns no IPC state.
+// Installed KDE theme catalog: separate sections for global (LookAndFeel),
+// icon and cursor themes, each highlighting the currently applied one, plus
+// import from a local archive or a GitHub release asset. The kinds are
+// independent KDE settings, so they are listed apart rather than in one mixed
+// grid. All work goes through the SettingsBridge to the platform daemon (see
+// CustomThemeIpcClient); this section owns no IPC state.
 ColumnLayout {
     id: customTheme
 
@@ -19,9 +21,23 @@ ColumnLayout {
     property bool suppressInitialRequest: false
 
     // The installed themes as delivered by customThemeSnapshotChanged: a list
-    // of {kind, id, name, preview, current, removable}. `preview` is a file URL
-    // or ""; `removable` is true only for a user-installed, non-active theme.
+    // of {kind, id, name, preview, current, removable, icons}. `preview` is a
+    // file URL or ""; `icons` carries a few theme icon URLs for icon themes
+    // (they ship no preview image); `removable` is true only for a
+    // user-installed, non-active theme.
     property var themes: []
+    // Global, icon and cursor themes are three independent KDE settings (the
+    // LookAndFeel package, Icons/Theme and Icons/cursorTheme); each gets its
+    // own section instead of one mixed grid.
+    readonly property var globalThemes: themes.filter(function(theme) {
+        return String(theme.kind) === "lookandfeel"
+    })
+    readonly property var iconThemes: themes.filter(function(theme) {
+        return String(theme.kind) === "icon"
+    })
+    readonly property var cursorThemes: themes.filter(function(theme) {
+        return String(theme.kind) === "cursor"
+    })
     property bool loading: false
     // A theme import is running (download + install); the import rows show a
     // spinner and reject a second concurrent import while it is in flight.
@@ -33,6 +49,15 @@ ColumnLayout {
     property bool removing: false
     property string errorText: ""
     readonly property int columns: width >= 560 ? 4 : (width >= 380 ? 3 : 2)
+    // Tile width is derived from this section's own width, never from the
+    // positioner that holds the tiles: a Flow/Grid width depends on its
+    // children, and feeding that width back in as the child width makes the
+    // layout oscillate (a Flow polish loop that freezes the window).
+    readonly property real cellWidth: {
+        const available = customTheme.width - 24 - 10 * (customTheme.columns - 1);
+        return Number.isFinite(available) && available > 0
+            ? Math.max(96, available / customTheme.columns) : 96;
+    }
 
     Layout.fillWidth: true
     spacing: 12
@@ -137,18 +162,11 @@ ColumnLayout {
     Component.onCompleted: if (!suppressInitialRequest)
         refresh()
 
+    // ── Global themes ───────────────────────────────────────────
     Demo.SettingsGroup {
-        title: I18n.tr("Custom theme")
+        title: I18n.tr("Global themes")
         backgroundColor: customTheme.colors.card
 
-        Demo.SettingsItem {
-            title: I18n.tr("Installed KDE themes")
-            description: I18n.tr(
-                "Global themes restyle the whole desktop; icon themes replace the icon set only.")
-            separator: false
-        }
-
-        // ── Preserve-built-in-effects toggle ─────────────────────
         // Global themes rewrite the window decoration; this switch decides
         // whether KOS's own window buttons/effects win (default) or the
         // theme's do.
@@ -169,10 +187,9 @@ ColumnLayout {
             }
         }
 
-        // ── Theme grid ─────────────────────────────────────────────
-        // A short caption so the two independent "current" markers (one for the
-        // global theme, one for the icon theme) are not mistaken for a single
-        // selection gone wrong.
+        // A short legend: the checkmark on a tile marks the currently applied
+        // theme of that kind. There is one per section (global, icon, cursor);
+        // they are independent settings, not a single selection gone wrong.
         Text {
             objectName: "customThemeCurrentMarkerCaption"
             Layout.fillWidth: true
@@ -180,36 +197,35 @@ ColumnLayout {
             Layout.rightMargin: 16
             Layout.bottomMargin: 2
             text: I18n.tr(
-                "The checkmark marks the currently applied theme: one for the global theme and one for the icon theme.")
+                "The checkmark marks the currently applied theme: one for the global theme, one for the icon theme and one for the cursor theme.")
             color: customTheme.colors.secondaryText
             font.pixelSize: 10
             wrapMode: Text.Wrap
         }
 
-        Flow {
-            id: grid
+        GridLayout {
+            id: globalGrid
             objectName: "customThemeGrid"
             Layout.fillWidth: true
             Layout.leftMargin: 12
             Layout.rightMargin: 12
             Layout.topMargin: 2
             Layout.bottomMargin: 2
-            spacing: 10
-            visible: customTheme.themes.length > 0
-            readonly property real cellWidth: (width - spacing * (columns - 1)) / columns
+            columns: customTheme.columns
+            columnSpacing: 10
+            rowSpacing: 10
+            visible: customTheme.globalThemes.length > 0
 
             Repeater {
                 objectName: "customThemeTiles"
-                model: customTheme.themes
+                model: customTheme.globalThemes
                 delegate: CustomThemeTile {
                     required property int index
                     required property var modelData
-                    width: grid.cellWidth
-                    height: 104
+                    Layout.preferredWidth: customTheme.cellWidth
+                    Layout.preferredHeight: 118
                     previewPath: String(modelData.preview || "")
                     title: String(modelData.name || modelData.id || "")
-                    detail: modelData.kind === "icon"
-                        ? I18n.tr("Icon theme") : I18n.tr("Global theme")
                     accent: customTheme.colors.accent
                     textColor: customTheme.colors.primaryText
                     secondaryColor: customTheme.colors.secondaryText
@@ -222,19 +238,142 @@ ColumnLayout {
             }
         }
 
-        // Busy/empty feedback for the grid.
         Text {
             Layout.fillWidth: true
             Layout.leftMargin: 16
             Layout.rightMargin: 16
-            visible: customTheme.themes.length === 0
-            text: customTheme.loading
+            visible: customTheme.globalThemes.length === 0
+            text: customTheme.themes.length === 0 && customTheme.loading
                 ? I18n.tr("Loading installed themes…")
-                : I18n.tr("No custom KDE themes installed yet.")
+                : (customTheme.themes.length === 0
+                    ? I18n.tr("No custom KDE themes installed yet.")
+                    : I18n.tr("No global themes installed."))
             color: customTheme.colors.secondaryText
             font.pixelSize: 10
             wrapMode: Text.Wrap
         }
+    }
+
+    // ── Icon themes ─────────────────────────────────────────────
+    // Icon themes ship no preview.png; their tiles show a row of the theme's
+    // own icons instead.
+    Demo.SettingsGroup {
+        title: I18n.tr("Icon themes")
+        backgroundColor: customTheme.colors.card
+
+        GridLayout {
+            id: iconGrid
+            objectName: "customThemeIconGrid"
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 2
+            Layout.bottomMargin: 2
+            columns: customTheme.columns
+            columnSpacing: 10
+            rowSpacing: 10
+            visible: customTheme.iconThemes.length > 0
+
+            Repeater {
+                objectName: "customThemeIconTiles"
+                model: customTheme.iconThemes
+                delegate: CustomThemeTile {
+                    required property int index
+                    required property var modelData
+                    Layout.preferredWidth: customTheme.cellWidth
+                    Layout.preferredHeight: 118
+                    iconPreviews: modelData.icons || []
+                    title: String(modelData.name || modelData.id || "")
+                    accent: customTheme.colors.accent
+                    textColor: customTheme.colors.primaryText
+                    secondaryColor: customTheme.colors.secondaryText
+                    surroundingColor: customTheme.colors.card
+                    selected: modelData.current === true
+                    removable: modelData.removable === true
+                    onActivated: customTheme.applyTheme(modelData)
+                    onRemoveRequested: customTheme.requestRemove(modelData)
+                }
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            visible: customTheme.iconThemes.length === 0
+            text: customTheme.themes.length === 0 || customTheme.loading
+                ? ""
+                : I18n.tr("No icon themes installed.")
+            color: customTheme.colors.secondaryText
+            font.pixelSize: 10
+            wrapMode: Text.Wrap
+        }
+    }
+
+    // ── Cursor themes ───────────────────────────────────────────
+    // Cursor themes have no preview.png; the daemon decodes a few of their
+    // Xcursor pointers into PNGs (the `icons` slot), each with a light outline
+    // baked in so both white and black pointer glyphs read on the dark tile.
+    Demo.SettingsGroup {
+        title: I18n.tr("Cursor themes")
+        backgroundColor: customTheme.colors.card
+
+        GridLayout {
+            id: cursorGrid
+            objectName: "customThemeCursorGrid"
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 2
+            Layout.bottomMargin: 2
+            columns: customTheme.columns
+            columnSpacing: 10
+            rowSpacing: 10
+            visible: customTheme.cursorThemes.length > 0
+
+            Repeater {
+                objectName: "customThemeCursorTiles"
+                model: customTheme.cursorThemes
+                delegate: CustomThemeTile {
+                    required property int index
+                    required property var modelData
+                    Layout.preferredWidth: customTheme.cellWidth
+                    Layout.preferredHeight: 118
+                    // The daemon decodes a few of the theme's Xcursor pointers
+                    // into PNGs and ships them in the same `icons` slot icon
+                    // themes use.
+                    iconPreviews: modelData.icons || []
+                    title: String(modelData.name || modelData.id || "")
+                    accent: customTheme.colors.accent
+                    textColor: customTheme.colors.primaryText
+                    secondaryColor: customTheme.colors.secondaryText
+                    surroundingColor: customTheme.colors.card
+                    selected: modelData.current === true
+                    removable: modelData.removable === true
+                    onActivated: customTheme.applyTheme(modelData)
+                    onRemoveRequested: customTheme.requestRemove(modelData)
+                }
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            visible: customTheme.cursorThemes.length === 0
+            text: customTheme.themes.length === 0 || customTheme.loading
+                ? ""
+                : I18n.tr("No cursor themes installed.")
+            color: customTheme.colors.secondaryText
+            font.pixelSize: 10
+            wrapMode: Text.Wrap
+        }
+    }
+
+    // ── Install from archive ────────────────────────────────────
+    Demo.SettingsGroup {
+        title: I18n.tr("Install themes")
+        backgroundColor: customTheme.colors.card
 
         // ── GitHub release import ──────────────────────────────────
         Demo.SettingsItem {

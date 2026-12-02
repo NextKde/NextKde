@@ -17,6 +17,9 @@ if '--serve' in sys.argv:
     DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
     name = dbus.service.BusName('org.kos.TestMenu', bus)
+    # Also KDE's GTK proxy, silent on the first GetLayout for item 40.
+    proxy = dbus.service.BusName('org.kde.plasma.gmenu_dbusmenu_proxy', bus)
+    silent = []
     trace = Path(os.environ['KOS_MENU_TRACE'])
     def record(value):
         with trace.open('a') as f:
@@ -26,17 +29,36 @@ if '--serve' in sys.argv:
         def AboutToShow(self, item):
             record('prepare:' + str(item))
             return True
-        @dbus.service.method('com.canonical.dbusmenu', in_signature='iias', out_signature='u(ia{sv}av)')
-        def GetLayout(self, item, depth, properties):
+        @dbus.service.method('com.canonical.dbusmenu', in_signature='iias', out_signature='u(ia{sv}av)', async_callbacks=('done', 'failed'))
+        def GetLayout(self, item, depth, properties, done, failed):
             record('layout:' + str(item))
+            def node(ident, props):
+                return dbus.Struct((dbus.Int32(ident), dbus.Dictionary(props, signature='sv'), dbus.Array([], signature='v')), signature='ia{sv}av', variant_level=1)
+            if item == 40 and not silent:
+                silent.append(done)
+                return
+            if item == 50:
+                toggles = [node(51, {'label': 'Grid', 'toggle-type': 'checkmark', 'toggle-state': dbus.Int32(1)}),
+                           node(52, {'label': 'Rulers', 'toggle-type': 'checkmark', 'toggle-state': dbus.Int32(0)}),
+                           node(53, {'label': 'Small', 'toggle-type': 'radio', 'toggle-state': dbus.Int32(1)}),
+                           node(54, {'label': 'Large', 'toggle-type': 'radio', 'toggle-state': dbus.Int32(0)}),
+                           node(55, {'label': 'Zoom In'})]
+                done(1, (item, {'label': 'View'}, dbus.Array(toggles, signature='v')))
+                return
             # Children travel inside variants; their nested dictionary must keep
             # a{sv} explicitly rather than letting dbus-python infer a{ss}.
             child = dbus.Struct((dbus.Int32(11), dbus.Dictionary({'label': 'Copy'}, signature='sv'), dbus.Array([], signature='v')), signature='ia{sv}av', variant_level=1)
-            return 1, (item, {'label': 'Edit'}, dbus.Array([child], signature='v'))
+            done(1, (item, {'label': 'Edit'}, dbus.Array([child], signature='v')))
         @dbus.service.method('com.canonical.dbusmenu', in_signature='isvu', out_signature='', async_callbacks=('done', 'failed'))
         def Event(self, item, event, data, timestamp, done, failed):
             record('event:' + str(event))
             GLib.timeout_add(800, lambda: (done(), False)[1])
+            if event == 'opened':
+                # An owner that changes the open menu reports it afterwards.
+                GLib.timeout_add(900, lambda: (self.LayoutUpdated(2, 0), False)[1])
+        @dbus.service.signal('com.canonical.dbusmenu', signature='ui')
+        def LayoutUpdated(self, revision, parent):
+            pass
     menu = Menu(bus, '/Menu')
     Path(os.environ['KOS_MENU_READY']).touch()
     GLib.MainLoop().run()
@@ -74,8 +96,9 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                 client.settimeout(10)
                 client.connect(str(path))
                 stream = client.makefile('r')
+                events = []
                 def send(ident, op, **payload):
-                    payload.update(service='org.kos.TestMenu', path='/Menu')
+                    payload = dict(dict(service='org.kos.TestMenu', path='/Menu'), **payload)
                     client.sendall((json.dumps(dict(version=1, requestId=ident, operation=op, payload=payload))+'\n').encode())
                 def receive():
                     while True:
@@ -88,6 +111,7 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                         reply = json.loads(line)
                         if 'requestId' in reply:
                             return reply
+                        events.append(reply)
                 send('root', 'appmenu.layout', id=0, depth=2)
                 assert receive()['ok']
                 assert trace.read_text().splitlines() == ['layout:0']
@@ -100,7 +124,35 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                 reply = receive()
                 assert reply['ok'] and reply['result']['items'][0]['label'] == 'Copy', reply
                 assert trace.read_text().splitlines() == ['layout:0', 'event:opened', 'prepare:10', 'layout:10']
-                print('Appmenu: one preparation before layout, root bypass and nonblocking Event passed')
+                deadline = time.monotonic() + 5
+                while not any(e.get('event') == 'appmenu.changed' for e in events):
+                    assert time.monotonic() < deadline, events
+                    send('probe', 'test.unknown')
+                    receive()
+                    time.sleep(.05)
+                changed = next(e for e in events if e.get('event') == 'appmenu.changed')
+                assert changed['payload'] == {'service': 'org.kos.TestMenu', 'path': '/Menu'}, changed
+                before = trace.read_text().splitlines()
+                send('reread', 'appmenu.layout', id=10, depth=2, prepare=False)
+                assert receive()['ok']
+                assert trace.read_text().splitlines()[len(before):] == ['layout:10'], 're-read must skip AboutToShow'
+                # A silent first GetLayout to KDE's GTK proxy is asked again.
+                before = trace.read_text().splitlines()
+                started = time.monotonic()
+                send('silent', 'appmenu.layout', id=40, depth=1, prepare=False,
+                     service='org.kde.plasma.gmenu_dbusmenu_proxy')
+                reply = receive()
+                assert reply['ok'] and reply['result']['items'][0]['label'] == 'Copy', reply
+                assert time.monotonic() - started < 1.5, 'waited for the D-Bus timeout'
+                assert trace.read_text().splitlines()[len(before):] == ['layout:40', 'layout:40']
+                # Check and radio items keep their state, also behind the GTK
+                # proxy: only Unity Editor's windows drop toggles.
+                for service in ('org.kos.TestMenu', 'org.kde.plasma.gmenu_dbusmenu_proxy'):
+                    send('toggles', 'appmenu.layout', id=50, depth=1, prepare=False, service=service)
+                    toggles = {i['label']: (i['checkable'], i['checked']) for i in receive()['result']['items']}
+                    assert toggles == {'Grid': (True, True), 'Rulers': (True, False), 'Small': (True, True),
+                                       'Large': (True, False), 'Zoom In': (False, False)}, (service, toggles)
+                print('Appmenu: one preparation before layout, root bypass, nonblocking Event, change watch, proxy re-ask and toggles passed')
         finally:
             for process in reversed(processes):
                 process.terminate()

@@ -261,6 +261,8 @@ void PlatformServer::clientDisconnected()
     delete m_keepAwakeLeases.take(socket);
     m_windowSubscribers.remove(socket);
     m_inputMethodSubscribers.remove(socket);
+    if (m_appMenuWatcher == socket)
+        unwatchAppMenu();
     if (m_inputMethodSubscribers.isEmpty() && m_kimpanelBridge) {
         m_kimpanelBridge->setShellConnected(false);
     }

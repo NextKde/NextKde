@@ -69,6 +69,28 @@ static QString makeThemeArchive(const QString& root)
     return archive;
 }
 
+// Builds a small XCursor theme archive (cursors/ subdirectory + index.theme)
+// so the daemon can install a real cursor theme without a checked-in fixture.
+// Returns the archive path.
+static QString makeCursorArchive(const QString& root)
+{
+    const QString package = root + QStringLiteral("/testcursors");
+    require(QDir().mkpath(package + QStringLiteral("/cursors")), "mkpath cursors");
+    QFile index(package + QStringLiteral("/index.theme"));
+    require(index.open(QIODevice::WriteOnly), "open cursor index.theme");
+    index.write("[Icon Theme]\nName=IPC Test Cursors\nDirectories=cursors\n");
+    index.close();
+    const QString archive = root + QStringLiteral("/testcursors.tar.gz");
+    QProcess tar;
+    tar.setProgram(QStringLiteral("tar"));
+    tar.setArguments({ QStringLiteral("czf"), archive, QStringLiteral("-C"), root,
+                       QStringLiteral("testcursors") });
+    tar.start();
+    require(tar.waitForFinished(30000) && tar.exitStatus() == QProcess::NormalExit
+            && tar.exitCode() == 0, "tar create cursors");
+    return archive;
+}
+
 // Drives one async request to completion, returning the daemon's reply.
 static CustomThemeIpcClient::Result request(CustomThemeIpcClient& client,
                                             const QString& operation,
@@ -119,6 +141,12 @@ int main(int argc, char **argv)
         auto environment = QProcessEnvironment::systemEnvironment();
         environment.insert(QStringLiteral("KOS_PLATFORM_SOCKET"), socketPath);
         environment.insert(QStringLiteral("XDG_DATA_HOME"), dataDir.path());
+        // Cursor themes install into XCursor's user root ~/.icons, which the
+        // daemon resolves from HOME; redirect it so the test never touches the
+        // host user's real cursor root.
+        const QString homeDir = dataDir.path() + QStringLiteral("/home");
+        require(QDir().mkpath(homeDir), "mkpath home dir");
+        environment.insert(QStringLiteral("HOME"), homeDir);
         // The apply step runs lookandfeeltool/kwriteconfig6, which persist the
         // applied theme in kdeglobals. Redirect the config home so the test
         // never writes the host user's active theme.
@@ -158,6 +186,50 @@ int main(int argc, char **argv)
                 sawInstalled = true;
         }
         require(sawInstalled, "installed theme not listed");
+
+        // ── theme.custom-install of a cursor theme installs it into the
+        // sandboxed ~/.icons and reports kind=cursor.
+        const QString cursorArchive = makeCursorArchive(dataDir.path());
+        auto cursorInstalled = request(client, QStringLiteral("theme.custom-install"),
+            { { QStringLiteral("source"), QStringLiteral("file") },
+              { QStringLiteral("path"), cursorArchive } });
+        require(cursorInstalled.ok, "theme.custom-install (cursor) failed");
+        require(cursorInstalled.result.value(QStringLiteral("kind")).toString()
+                == QStringLiteral("cursor"), "wrong cursor kind");
+        require(cursorInstalled.result.value(QStringLiteral("id")).toString()
+                == QStringLiteral("testcursors"), "wrong cursor id");
+
+        // The new cursor theme appears in the listing under kind=cursor.
+        listed = request(client, QStringLiteral("theme.custom-installed"), {});
+        require(listed.ok, "theme.custom-installed (cursor after) failed");
+        bool sawCursor = false;
+        for (const auto& value : listed.result.value(QStringLiteral("themes")).toArray()) {
+            const auto obj = value.toObject();
+            if (obj.value(QStringLiteral("id")).toString() == QStringLiteral("testcursors")
+                && obj.value(QStringLiteral("kind")).toString() == QStringLiteral("cursor"))
+                sawCursor = true;
+        }
+        require(sawCursor, "installed cursor theme not listed as cursor");
+
+        // ── theme.custom-apply of the cursor theme writes Icons/cursorTheme.
+        auto cursorApplied = request(client, QStringLiteral("theme.custom-apply"),
+            { { QStringLiteral("kind"), QStringLiteral("cursor") },
+              { QStringLiteral("id"), QStringLiteral("testcursors") } });
+        require(cursorApplied.ok, "theme.custom-apply (cursor) failed");
+        require(cursorApplied.result.value(QStringLiteral("applied")).toBool(),
+                "cursor apply not acknowledged");
+        const QString appliedCursor = runConfig(QStringLiteral("kreadconfig6"),
+            { QStringLiteral("--file"), QStringLiteral("kdeglobals"),
+              QStringLiteral("--group"), QStringLiteral("Icons"),
+              QStringLiteral("--key"), QStringLiteral("cursorTheme") });
+        require(appliedCursor == QStringLiteral("testcursors"),
+                "cursor apply did not write Icons/cursorTheme");
+
+        // ── An unknown kind is rejected (not silently treated as global).
+        auto badKind = request(client, QStringLiteral("theme.custom-apply"),
+            { { QStringLiteral("kind"), QStringLiteral("wallpaper") },
+              { QStringLiteral("id"), QStringLiteral("whatever") } });
+        require(!badKind.ok, "unknown theme kind must fail");
 
         // ── Pre-seed the sandboxed kwinrc with KOS's own window decoration.
         // A global-theme apply rewrites [org.kde.kdecoration2] from the

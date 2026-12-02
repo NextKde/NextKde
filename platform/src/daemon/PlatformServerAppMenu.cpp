@@ -11,7 +11,10 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QStringList>
+#include <QTimer>
 #include <QVariant>
+
+#include <memory>
 
 namespace KosPlatform {
 using namespace Detail;
@@ -66,7 +69,112 @@ bool validAppMenuAddress(const QString &service, const QString &path)
         && !path.isEmpty() && path.startsWith(QLatin1Char('/')) && path.size() <= 1024;
 }
 
+void clearToggles(QJsonObject &item)
+{
+    item.insert(QStringLiteral("checkable"), false);
+    item.insert(QStringLiteral("checked"), false);
+    QJsonArray children = item.value(QStringLiteral("children")).toArray();
+    for (qsizetype i = 0; i < children.size(); ++i) {
+        QJsonObject child = children.at(i).toObject();
+        clearToggles(child);
+        children.replace(i, child);
+    }
+    item.insert(QStringLiteral("children"), children);
+}
+
+const QStringList kDbusMenuChangeSignals{QStringLiteral("ItemsPropertiesUpdated"),
+                                         QStringLiteral("LayoutUpdated")};
+
 } // namespace
+
+// Owners report changes to an open menu only through these signals, as
+// libdbusmenu-qt's importer expects; the Shell re-reads the menu on them.
+void PlatformServer::watchAppMenu(QLocalSocket *socket, const QString &service, const QString &path)
+{
+    if (m_appMenuWatcher == socket && m_appMenuWatchService == service
+        && m_appMenuWatchPath == path)
+        return;
+    unwatchAppMenu();
+    // A slot taking only QDBusMessage accepts any argument signature.
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    for (const QString &name : kDbusMenuChangeSignals)
+        bus.connect(service, path, QStringLiteral("com.canonical.dbusmenu"), name, this,
+                    SLOT(appMenuChanged(QDBusMessage)));
+    m_appMenuWatcher = socket;
+    m_appMenuWatchService = service;
+    m_appMenuWatchPath = path;
+}
+
+void PlatformServer::unwatchAppMenu()
+{
+    if (!m_appMenuWatchService.isEmpty()) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        for (const QString &name : kDbusMenuChangeSignals)
+            bus.disconnect(m_appMenuWatchService, m_appMenuWatchPath,
+                           QStringLiteral("com.canonical.dbusmenu"), name,
+                           this, SLOT(appMenuChanged(QDBusMessage)));
+    }
+    m_appMenuWatcher = nullptr;
+    m_appMenuWatchService.clear();
+    m_appMenuWatchPath.clear();
+    m_appMenuGtk.reset();
+    m_appMenuGtkOpen.clear();
+}
+
+// A GTK app may replace an open submenu (Unity Editor does on first show).
+// Like GTK's own menus, report the replacement open again.
+void PlatformServer::reopenRebuiltGtkMenus(const QDBusMessage &change)
+{
+    if (!m_appMenuGtk || m_appMenuGtkOpen.isEmpty())
+        return;
+    QList<int> rebuilt;
+    if (change.member() == QLatin1String("LayoutUpdated")) {
+        rebuilt = m_appMenuGtkOpen.keys();
+    } else if (change.member() == QLatin1String("ItemsPropertiesUpdated")
+               && !change.arguments().isEmpty()) {
+        const QDBusArgument updated = qvariant_cast<QDBusArgument>(change.arguments().constFirst());
+        if (updated.currentSignature() == QLatin1String("a(ia{sv})")) {
+            updated.beginArray();
+            while (!updated.atEnd()) {
+                int id = 0;
+                QVariantMap properties;
+                updated.beginStructure();
+                updated >> id >> properties;
+                updated.endStructure();
+                if (m_appMenuGtkOpen.contains(id))
+                    rebuilt.append(id);
+            }
+            updated.endArray();
+        }
+    }
+    for (const int id : std::as_const(rebuilt)) {
+        // Bounded, for an application that rebuilds on every show.
+        int &reports = m_appMenuGtkOpen[id];
+        if (reports >= 3)
+            continue;
+        ++reports;
+        GtkMenuBridge::setSubmenuShown(*m_appMenuGtk, id, true);
+    }
+}
+
+void PlatformServer::appMenuChanged(const QDBusMessage &message)
+{
+    reopenRebuiltGtkMenus(message);
+    // Coalesce a burst of signals into one re-read.
+    if (m_appMenuChangePending || !m_appMenuWatcher)
+        return;
+    m_appMenuChangePending = true;
+    QTimer::singleShot(40, this, [this] {
+        m_appMenuChangePending = false;
+        if (!m_appMenuWatcher)
+            return;
+        sendEvent(m_appMenuWatcher.data(),
+                  QJsonObject{{QStringLiteral("event"), QStringLiteral("appmenu.changed")},
+                              {QStringLiteral("payload"),
+                               QJsonObject{{QStringLiteral("service"), m_appMenuWatchService},
+                                           {QStringLiteral("path"), m_appMenuWatchPath}}}});
+    });
+}
 
 bool PlatformServer::handleAppMenu(QLocalSocket *socket, const QJsonObject &request)
 {
@@ -144,36 +252,67 @@ bool PlatformServer::handleAppMenu(QLocalSocket *socket, const QJsonObject &requ
         const QPointer<QLocalSocket> guardedSocket(socket);
         const auto fetchLayout = [this, guardedSocket, request,
                                   service, path, id, depth, properties] {
-            QDBusMessage call = QDBusMessage::createMethodCall(
-                service, path, QStringLiteral("com.canonical.dbusmenu"),
-                QStringLiteral("GetLayout"));
-            call << id << depth << properties;
-            const QDBusPendingCall pending =
-                QDBusConnection::sessionBus().asyncCall(call, kDbusCallTimeoutMs);
-            auto *watcher = new QDBusPendingCallWatcher(pending, this);
-            connect(watcher, &QDBusPendingCallWatcher::finished, this,
-                    [this, guardedSocket, request, watcher] {
-                const QDBusMessage reply = watcher->reply();
-                watcher->deleteLater();
-                if (reply.type() == QDBusMessage::ErrorMessage || reply.arguments().size() < 2) {
-                    respond(guardedSocket.data(), request, false, {},
-                            QStringLiteral("appmenu-layout-failed"),
-                            QStringLiteral("无法读取应用菜单"), true);
-                    return;
-                }
-                const QDBusArgument node = qvariant_cast<QDBusArgument>(reply.arguments().at(1));
-                const QJsonObject parent = menuItemFromArgument(node);
-                const QJsonArray items = parent.value(QStringLiteral("children")).toArray();
-                respond(guardedSocket.data(), request, true,
-                        QJsonObject{{QStringLiteral("parent"), parent},
-                                    {QStringLiteral("items"), items}});
-            });
+            // KDE's GTK proxy never answers a GetLayout that subscribed a group
+            // the app had just replaced (Menu::start drops an empty reply). Ask
+            // once more after 300 ms; the first successful answer wins.
+            struct Attempts {
+                int pending = 0;
+                bool answered = false;
+            };
+            const auto attempts = std::make_shared<Attempts>();
+            const auto attempt = [this, guardedSocket, request, service, path, id, depth,
+                                  properties, attempts] {
+                QDBusMessage call = QDBusMessage::createMethodCall(
+                    service, path, QStringLiteral("com.canonical.dbusmenu"),
+                    QStringLiteral("GetLayout"));
+                call << id << depth << properties;
+                const QDBusPendingCall pending =
+                    QDBusConnection::sessionBus().asyncCall(call, kDbusCallTimeoutMs);
+                ++attempts->pending;
+                auto *watcher = new QDBusPendingCallWatcher(pending, this);
+                connect(watcher, &QDBusPendingCallWatcher::finished, this,
+                        [this, guardedSocket, request, watcher, service, path, attempts] {
+                    const QDBusMessage reply = watcher->reply();
+                    watcher->deleteLater();
+                    --attempts->pending;
+                    if (attempts->answered)
+                        return;
+                    if (reply.type() == QDBusMessage::ErrorMessage || reply.arguments().size() < 2) {
+                        if (attempts->pending > 0)
+                            return;
+                        attempts->answered = true;
+                        respond(guardedSocket.data(), request, false, {},
+                                QStringLiteral("appmenu-layout-failed"),
+                                QStringLiteral("无法读取应用菜单"), true);
+                        return;
+                    }
+                    attempts->answered = true;
+                    const QDBusArgument node = qvariant_cast<QDBusArgument>(reply.arguments().at(1));
+                    QJsonObject parent = menuItemFromArgument(node);
+                    if (m_appMenuGtk && m_appMenuWatchPath == path
+                        && GtkMenuBridge::togglesAreMeaningless(*m_appMenuGtk))
+                        clearToggles(parent);
+                    const QJsonArray items = parent.value(QStringLiteral("children")).toArray();
+                    respond(guardedSocket.data(), request, true,
+                            QJsonObject{{QStringLiteral("parent"), parent},
+                                        {QStringLiteral("items"), items}});
+                });
+            };
+            attempt();
+            if (service == QLatin1String(GtkMenuBridge::kProxyService)) {
+                QTimer::singleShot(300, this, [attempts, attempt] {
+                    if (!attempts->answered && attempts->pending > 0)
+                        attempt();
+                });
+            }
         };
         // Electron/Chromium build a submenu only once AboutToShow(id) has been
         // sent; GetLayout alone can answer an empty children array. Layout
         // owns preparation for all callers; open only sends the opened event.
-        // The root (id 0) needs no preparation.
-        if (id == 0) {
+        // The root (id 0) needs no preparation, nor do re-reads after a change
+        // signal (`prepare: false`), as in libdbusmenu-qt: an owner that rebuilds
+        // on AboutToShow would signal again.
+        if (id == 0 || !payload.value(QStringLiteral("prepare")).toBool(true)) {
             fetchLayout();
             return true;
         }
@@ -193,6 +332,29 @@ bool PlatformServer::handleAppMenu(QLocalSocket *socket, const QJsonObject &requ
     }
     if (op == QStringLiteral("appmenu.open") || op == QStringLiteral("appmenu.close")
         || op == QStringLiteral("appmenu.trigger")) {
+        // Watch before `opened` goes out so no change in response is missed.
+        if (op == QStringLiteral("appmenu.open"))
+            watchAppMenu(socket, service, path);
+        else if (op == QStringLiteral("appmenu.close")
+                 && payload.value(QStringLiteral("release")).toBool()
+                 && m_appMenuWatcher == socket)
+            unwatchAppMenu();
+        // KDE's GTK proxy drops `opened`/`closed`: report submenus to the GTK
+        // app as GTK's own menus do. Not awaited; Unity answers once per frame.
+        if (op != QStringLiteral("appmenu.trigger")
+            && service == QLatin1String(GtkMenuBridge::kProxyService)) {
+            if (const auto gtk = GtkMenuBridge::findAddress(path)) {
+                const bool shown = op == QStringLiteral("appmenu.open");
+                if (m_appMenuWatcher == socket && m_appMenuWatchPath == path) {
+                    m_appMenuGtk = *gtk;
+                    if (shown)
+                        m_appMenuGtkOpen.insert(id, 0);
+                    else
+                        m_appMenuGtkOpen.remove(id);
+                }
+                GtkMenuBridge::setSubmenuShown(*gtk, id, shown);
+            }
+        }
         const QString event = op == QStringLiteral("appmenu.open") ? QStringLiteral("opened")
             : op == QStringLiteral("appmenu.close") ? QStringLiteral("closed")
             : QStringLiteral("clicked");

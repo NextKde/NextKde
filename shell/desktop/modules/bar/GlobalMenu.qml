@@ -27,7 +27,21 @@ Item {
     readonly property var overflowItems: items.slice(visibleCount)
     property int activeOpeningId: 0
     property int _openingSerial: 0
+    // A change reported while a menu opens is replayed once it is shown.
+    property int _changedSerial: -1
+    // Only the newest re-read may replace the open menu.
+    property int _reloadSerial: 0
     property bool _changingAnchor: false
+    // From opening a menu until it is dismissed, hovering a title switches
+    // menus, also while the popup is hidden for the next one to load.
+    property bool _browsing: false
+    // Title whose menu is opening or shown: its index, -2 for the overflow.
+    property int _targetIndex: -1
+    // The compositor closes the popup on the title's press, before its click;
+    // the press decides whether the click closes or opens.
+    property int _lastClosedTarget: -1
+    property double _lastClosedAt: 0
+    property bool _pressCloses: false
     implicitHeight: 28
     implicitWidth: available && items.length > 0
         ? Math.min(maximumWidth, menuRow.implicitWidth + (overflowItems.length > 0 ? 34 : 0)) : 0
@@ -63,9 +77,9 @@ Item {
             visibleCount = Math.max(0, count)
     }
 
-    // ContextMenu has a synchronous page stack. Hydrate children before it is
-    // shown, with a small depth limit to keep malformed menus bounded.
-    function hydrate(itemsToHydrate, depth, done, serial) {
+    // ContextMenu has a synchronous page stack, so submenus need their children
+    // loaded; a small depth limit keeps malformed menus bounded.
+    function hydrate(itemsToHydrate, depth, done, serial, prepare) {
         if (serial !== _openingSerial)
             return
         if (depth >= 4 || !itemsToHydrate || itemsToHydrate.length === 0) {
@@ -96,15 +110,15 @@ Item {
                 hydrate(item.children, depth + 1, function(result) {
                     item.children = result
                     finish()
-                }, serial)
+                }, serial, prepare)
                 continue
             }
             AppMenuService.requestLayout(item.id, function(children) {
                 hydrate(children, depth + 1, function(result) {
                     item.children = result
                     finish()
-                }, serial)
-            }, 2)
+                }, serial, prepare)
+            }, 2, prepare)
         }
     }
 
@@ -120,6 +134,8 @@ Item {
             console.info("[GlobalMenu] popup items=" + result.length)
             menuPopup.show()
             Qt.callLater(function() { menuPopup.anchor.updateAnchor() })
+            if (root._changedSerial === serial)
+                Qt.callLater(root.reloadPopup)
         }
         if (anchorChanging) {
             root._changingAnchor = true
@@ -148,60 +164,134 @@ Item {
         }, 2)
     }
 
+    // The press belongs to this title's open menu, or just closed it.
+    function pressClosesMenu(target) {
+        return (menuPopup.visible && _targetIndex === target)
+            || (_lastClosedTarget === target && Date.now() - _lastClosedAt < 300)
+    }
+
+    function beginOpening(targetIndex) {
+        _browsing = true
+        _targetIndex = targetIndex
+        if (menuPopup.visible) {
+            _changingAnchor = true
+            menuPopup.visible = false
+            _changingAnchor = false
+        }
+        return ++_openingSerial
+    }
+
+    // An opening that ends without a menu ends menu mode, unless superseded.
+    function endOpening(serial) {
+        if (serial === _openingSerial) {
+            _browsing = false
+            _targetIndex = -1
+        }
+    }
+
+    // Show the menu once its submenus are loaded; if one must still be fetched,
+    // show it at once and update it later: an app can answer slowly for them,
+    // or never for one it is rebuilding.
+    function presentAndHydrate(rootId, anchor, items, serial) {
+        const reload = ++_reloadSerial
+        let shown = false
+        hydrate(items, 0, function(result) {
+            if (serial !== root._openingSerial || reload !== root._reloadSerial)
+                return
+            if (shown)
+                menuPopup.replaceItems(result)
+            else
+                root.presentMenu(rootId, anchor, result, serial)
+            shown = true
+        }, serial)
+        if (!shown) {
+            shown = true
+            presentMenu(rootId, anchor, items, serial)
+        }
+    }
+
     function openItem(index) {
         const previous = items
         const shown = previous[index]
         if (!shown || shown.enabled === false)
             return
-        if (menuPopup.visible)
-            menuPopup.visible = false
-        const serial = ++_openingSerial
+        const serial = beginOpening(index)
         freshRoot(serial, function(fresh) {
             const freshIndex = MenuIdentity.resolve(previous, index, fresh)
-            if (freshIndex < 0)
+            const item = freshIndex >= 0 ? fresh[freshIndex] : null
+            const anchor = item && (freshIndex < root.visibleCount
+                ? menuItems.itemAt(freshIndex) : overflowButton)
+            if (!item || item.enabled === false || !anchor) {
+                root.endOpening(serial)
                 return
-            const item = fresh[freshIndex]
-            if (item.enabled === false)
-                return
-            const anchor = freshIndex < root.visibleCount
-                ? menuItems.itemAt(freshIndex) : overflowButton
-            if (!anchor)
-                return
+            }
             if (!item.hasChildren) {
                 PlatformClient.request("appmenu.trigger", { service, path, id: item.id })
+                root.endOpening(serial)
                 return
             }
             popupRootId = item.id
             activeOpeningId = item.id
             // Layout owns AboutToShow; open only emits the lifecycle event.
             PlatformClient.request("appmenu.open", { service, path, id: item.id }, function(response) {
-                if (serial !== root._openingSerial || !response?.ok)
+                if (serial !== root._openingSerial)
                     return
+                if (!response?.ok) {
+                    root.endOpening(serial)
+                    return
+                }
                 AppMenuService.requestLayout(item.id, function(children) {
                     if (serial !== root._openingSerial)
                         return
-                    hydrate(children, 0, function(result) {
-                        root.presentMenu(item.id, anchor, result, serial)
-                    }, serial)
+                    root.presentAndHydrate(item.id, anchor, children, serial)
                 }, 2)
             })
         })
     }
 
     function openOverflow(anchor) {
-        if (menuPopup.visible)
-            menuPopup.visible = false
-        const serial = ++_openingSerial
+        const serial = beginOpening(-2)
         popupRootId = 0
         activeOpeningId = 0
         freshRoot(serial, function(fresh) {
             const remaining = fresh.slice(root.visibleCount)
-            if (remaining.length === 0)
+            if (remaining.length === 0) {
+                root.endOpening(serial)
                 return
-            hydrate(remaining, 0, function(result) {
-                root.presentMenu(0, anchor, result, serial)
-            }, serial)
+            }
+            root.presentAndHydrate(0, anchor, remaining, serial)
         })
+    }
+
+    // Re-read the open menu after its owner reported a change, without
+    // AboutToShow as in libdbusmenu-qt, keeping the submenu page in view.
+    function reloadPopup() {
+        if (!menuPopup.visible)
+            return
+        const serial = _openingSerial
+        const reload = ++_reloadSerial
+        const rootId = popupRootId
+        AppMenuService.requestLayout(rootId, function(children) {
+            if (serial !== root._openingSerial || reload !== root._reloadSerial)
+                return
+            const list = rootId === 0
+                ? children.filter(item => item.visible !== false && !item.separator)
+                    .slice(root.visibleCount)
+                : children
+            hydrate(list, 0, function(result) {
+                if (reload === root._reloadSerial && menuPopup.visible)
+                    menuPopup.replaceItems(result)
+            }, serial, false)
+        }, 2, false)
+    }
+
+    function appMenuChanged(payload) {
+        if (!payload || payload.service !== service || payload.path !== path)
+            return
+        if (menuPopup.visible)
+            reloadPopup()
+        else
+            _changedSerial = _openingSerial
     }
 
     onMaximumWidthChanged: updateVisibleCount()
@@ -216,6 +306,14 @@ Item {
             menuPopup.hide()
     }
     onItemsChanged: updateVisibleCount()
+
+    Connections {
+        target: PlatformClient
+        function onEventReceived(eventName, payload) {
+            if (eventName === "appmenu.changed")
+                root.appMenuChanged(payload)
+        }
+    }
 
     Row {
         id: menuRow
@@ -268,17 +366,16 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     enabled: modelData.enabled !== false
+                    onPressed: root._pressCloses = root.pressClosesMenu(index)
                     onClicked: {
-                        if (menuPopup.visible && root.popupRootId === modelData.id) {
-                            menuPopup.hide()
-                        } else {
+                        if (!root._pressCloses)
                             root.openItem(index)
-                        }
+                        else if (menuPopup.visible)
+                            menuPopup.hide()
                     }
                     onEntered: {
-                        if (menuPopup.visible && root.popupRootId !== modelData.id) {
+                        if ((menuPopup.visible || root._browsing) && root._targetIndex !== index)
                             root.openItem(index)
-                        }
                     }
                 }
             }
@@ -314,17 +411,16 @@ Item {
                 id: morePointer
                 anchors.fill: parent
                 hoverEnabled: true
+                onPressed: root._pressCloses = root.pressClosesMenu(-2)
                 onClicked: {
-                    if (menuPopup.visible && root.popupRootId === 0) {
-                        menuPopup.hide()
-                    } else {
+                    if (!root._pressCloses)
                         root.openOverflow(overflowButton)
-                    }
+                    else if (menuPopup.visible)
+                        menuPopup.hide()
                 }
                 onEntered: {
-                    if (menuPopup.visible && root.popupRootId !== 0) {
+                    if ((menuPopup.visible || root._browsing) && root._targetIndex !== -2)
                         root.openOverflow(overflowButton)
-                    }
                 }
             }
         }
@@ -358,11 +454,38 @@ Item {
                 console.info("[GlobalMenu] trigger result=" + (response?.ok ? "ok" : (response?.error?.code || "failed")))
             })
         }
+        // Like libdbusmenu-qt, report every submenu's opened/closed.
+        onSubmenuEntered: function(owner) {
+            if (owner?.id === undefined)
+                return
+            PlatformClient.request("appmenu.open", {
+                service: root.service, path: root.path, id: owner.id
+            })
+        }
+        onSubmenuLeft: function(owner) {
+            if (owner?.id !== undefined)
+                PlatformClient.request("appmenu.close", {
+                    service: root.service, path: root.path, id: owner.id
+                })
+        }
         onAboutToHide: {
             if (!root._changingAnchor)
                 root._openingSerial++
+            if (!root._changingAnchor) {
+                root._lastClosedTarget = root._targetIndex
+                root._lastClosedAt = Date.now()
+                root._browsing = false
+                root._targetIndex = -1
+            }
+            const owners = menuPopup.page.owners || []
+            for (let i = owners.length - 1; i >= 0; --i) {
+                if (owners[i]?.id !== undefined)
+                    PlatformClient.request("appmenu.close", {
+                        service: root.service, path: root.path, id: owners[i].id
+                    })
+            }
             PlatformClient.request("appmenu.close", {
-                service: root.service, path: root.path, id: root.popupRootId
+                service: root.service, path: root.path, id: root.popupRootId, release: true
             })
             root.popupRootId = 0
             root.activeOpeningId = 0
