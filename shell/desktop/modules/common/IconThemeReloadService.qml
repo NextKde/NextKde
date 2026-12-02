@@ -53,6 +53,7 @@ QtObject {
             return
         activeTheme = nextTheme
         refreshDelay.restart()
+        refreshAgainDelay.restart()
     }
 
     // Accessing the singleton from shell.qml instantiates the FileView. Keep
@@ -102,6 +103,24 @@ QtObject {
             console.info("[IconTheme] changed to " + service.activeTheme
                 + "; refreshing icon sources")
             service.pixmapCacheAllowed = false
+            service.revision++
+        }
+    }
+
+    // The first revision can race the KIconLoader iconChanged broadcast that
+    // updates QIcon::fromTheme in this process: the daemon writes kdeglobals
+    // and emits that broadcast separately, so the reload at _refreshDelay may
+    // still resolve against the previous theme. Fire one more revision after
+    // the broadcast has certainly been processed so consumers always repaint
+    // with the applied theme. Both timers restart on each change, so a burst
+    // of switches only ever re-resolves the latest theme.
+    property Timer _refreshAgainDelay: Timer {
+        id: refreshAgainDelay
+        interval: 2500
+        repeat: false
+        onTriggered: {
+            console.info("[IconTheme] settling " + service.activeTheme
+                + "; refreshing icon sources again")
             service.revision++
         }
     }
