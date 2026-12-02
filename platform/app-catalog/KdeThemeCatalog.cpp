@@ -65,6 +65,18 @@ QString installRoot(KdeThemeCatalog::ThemeKind kind)
     return base + QStringLiteral("/plasma/look-and-feel");
 }
 
+// Whether a Plasma session is running: its runtime directory is created when
+// the session starts. Session-notifying tools (plasma-apply-cursortheme) fail
+// or block without one, so callers gate on this; headless test runs install
+// themes too and must not depend on a session.
+bool hasPlasmaSession()
+{
+    const QString runtime = QStandardPaths::writableLocation(
+        QStandardPaths::RuntimeLocation);
+    return !runtime.isEmpty()
+        && QFileInfo(runtime + QStringLiteral("/plasma-workspace")).isDir();
+}
+
 // Rejects archive entry names that could escape the extraction directory:
 // absolute paths, `..` components, or backslashes (which tar on Linux treats
 // as a literal character but which can confuse Windows-targeting tooling).
@@ -1132,18 +1144,9 @@ bool applyTheme(ThemeKind kind, const QString& id, QString* error,
         return false;
     }
     if (kind == ThemeKind::IconTheme || kind == ThemeKind::CursorTheme) {
-        // Plasma 6 ships plasma-apply-cursortheme, which rewrites the setting
-        // and notifies the running session, so the pointer updates without a
-        // relogin. There is no equivalent icon-theme tool; kwriteconfig6 is the
-        // fallback for both and stays the source of truth if the tool fails.
-        if (kind == ThemeKind::CursorTheme) {
-            const QString cursorTool = QStandardPaths::findExecutable(
-                QStringLiteral("plasma-apply-cursortheme"));
-            if (!cursorTool.isEmpty() && runTool(cursorTool, { id }) == 0)
-                return true;
-        }
-        // Rewrite kdeglobals directly and let KDE pick it up. The Icons group
-        // carries both keys: Theme for icons, cursorTheme for cursors.
+        // Rewrite kdeglobals directly; this is the source of truth and the
+        // contract the IPC tests check. The Icons group carries both keys:
+        // Theme for icons, cursorTheme for cursors.
         const QString kwriteconfig = QStandardPaths::findExecutable(
             QStringLiteral("kwriteconfig6"));
         if (kwriteconfig.isEmpty()) {
@@ -1161,6 +1164,16 @@ bool applyTheme(ThemeKind kind, const QString& id, QString* error,
                 ? QStringLiteral("无法应用光标主题")
                 : QStringLiteral("无法应用图标主题");
             return false;
+        }
+        // Tell a running session so the pointer changes without a relogin.
+        // plasma-apply-cursortheme would block or fail without the session's
+        // runtime directory (headless test runs), so only call it inside a
+        // Plasma session; the config write above stands either way.
+        if (kind == ThemeKind::CursorTheme && hasPlasmaSession()) {
+            const QString cursorTool = QStandardPaths::findExecutable(
+                QStringLiteral("plasma-apply-cursortheme"));
+            if (!cursorTool.isEmpty())
+                runTool(cursorTool, { id });
         }
         return true;
     }
