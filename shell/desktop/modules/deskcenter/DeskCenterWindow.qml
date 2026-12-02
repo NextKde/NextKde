@@ -459,7 +459,14 @@ PanelWindow {
             if (WindowService.kwinActiveDesktop)
                 return
             const active = String(WindowService.activeWindowId || "")
-            if (active.length === 0 || active === root._editActivationBaseline)
+            if (active.length === 0) {
+                // Focus left the tracked application (desktop/layer shell):
+                // whatever app comes back next counts as newly activated,
+                // even if it was the one active before editing began.
+                root._editActivationBaseline = ""
+                return
+            }
+            if (active === root._editActivationBaseline)
                 return
             root.leaveWidgetEditMode(false)
         }
@@ -468,8 +475,11 @@ PanelWindow {
         target: WindowService
         enabled: root.isGalleryHost && root.editMode
         function onActiveWindowIdChanged() {
-            if (root.editMode)
-                editActivationTimer.restart()
+            if (!root.editMode)
+                return
+            if (String(WindowService.activeWindowId || "").length === 0)
+                root._editActivationBaseline = ""
+            editActivationTimer.restart()
         }
     }
 
