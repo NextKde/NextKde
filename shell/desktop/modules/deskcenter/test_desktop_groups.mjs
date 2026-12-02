@@ -384,7 +384,8 @@ assert.match(gallery,
 assert.match(galleryService, /function handleEscape\(\)/);
 assert.match(galleryService, /service\.galleryMenuCollapseRequested\(\)/);
 assert.match(galleryService, /service\.gallerySearchClearRequested\(\)/);
-assert.match(galleryService, /service\.open && service\.gallerySearchText\.length > 0/);
+assert.match(galleryService,
+    /service\.open && String\(service\.gallerySearchText \|\| ""\)\.length > 0/);
 assert.match(deskcenter, /WidgetGalleryService\.handleEscape\(\)/,
     'the desktop keyboard uses the same Escape precedence');
 assert.match(gallery, /model: root\.groupedEntries/,

@@ -118,7 +118,7 @@ QtObject {
             service.galleryMenuCollapseRequested()
             return
         }
-        if (service.open && service.gallerySearchText.length > 0) {
+        if (service.open && String(service.gallerySearchText || "").length > 0) {
             service.gallerySearchClearRequested()
             return
         }
