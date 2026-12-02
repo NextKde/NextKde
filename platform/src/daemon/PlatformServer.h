@@ -227,12 +227,8 @@ private:
     QString m_appMenuWatchService;
     QString m_appMenuWatchPath;
     bool m_appMenuChangePending = false;
-    // Proxy paths of GTK menus whose toggles mean nothing (Unity Editor),
-    // recorded when the menu opens; see GtkMenuBridge::togglesAreMeaningless.
-    QSet<QString> m_gtkMenusWithoutToggles;
-    // The watched menu when it is a GTK menu behind the proxy: its
-    // application and its open (sub)menu ids, each with how often it was
-    // re-reported open after the application rebuilt it.
+    // The watched menu's GTK app when it is behind KDE's proxy, and its open
+    // (sub)menu ids with how often each was re-reported after a rebuild.
     std::optional<GtkMenuBridge::Address> m_appMenuGtk;
     QHash<int, int> m_appMenuGtkOpen;
     KimpanelBridge *m_kimpanelBridge = nullptr;

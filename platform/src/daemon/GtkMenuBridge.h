@@ -8,12 +8,10 @@
 
 namespace KosPlatform::GtkMenuBridge {
 
-// KDE's gmenu-dbusmenu-proxy republishes an X11 GTK window's GMenuModel as
-// com.canonical.dbusmenu, but drops the `opened`/`closed` events. GTK's own
-// menus (gtkmenutrackeritem.c) report a submenu opening by setting the item's
-// `submenu-action` state to true, and to false on close; appmenu-gtk-module
-// turns that into show/hide on the GtkMenu, which is when apps such as Unity
-// Editor update their items. These helpers send that state for the proxy.
+// KDE's gmenu-dbusmenu-proxy republishes X11 GTK menus as dbusmenu but drops
+// `opened`/`closed`. GTK's own menus report a submenu opening through the
+// item's `submenu-action` state, which is when apps like Unity Editor update
+// their items; these helpers send that state for the proxy's menus.
 
 inline constexpr auto kProxyService = "org.kde.plasma.gmenu_dbusmenu_proxy";
 
@@ -27,8 +25,7 @@ struct Address {
     QString windowClass;     // WM_CLASS class name
 };
 
-// The proxy encodes item ids as subscription * 1000000 + section * 1000 +
-// index. Indices are 1-based; 0 is the section itself.
+// The proxy's item ids: subscription * 1000000 + section * 1000 + 1-based index.
 struct Position {
     uint subscription = 0;
     uint section = 0;
@@ -44,28 +41,23 @@ struct Section {
 };
 QString submenuActionAt(const QList<Section> &sections, const Position &position);
 
-// The exported action group path and unprefixed name for a GTK action name;
-// both empty when the prefix is unknown or its group is not exported.
+// Group path and unprefixed name of a GTK action; empty for an unknown or
+// unexported group.
 struct ActionTarget {
     QString path;
     QString name;
 };
 ActionTarget actionTarget(const Address &address, const QString &action);
 
-// Finds the X11 window the proxy published at `proxyPath` and returns the
-// GTK addresses read from it; nullopt without an X server or a match.
+// Reads the X11 window the proxy published `proxyPath` for.
 std::optional<Address> findAddress(const QString &proxyPath);
 
-// Asynchronously sets the `submenu-action` state of dbusmenu item `id` to
-// `shown`, without waiting for the application: some (Unity Editor) answer
-// only once per frame. Returns false when there is nothing to send.
+// Sets the `submenu-action` state of item `id` without waiting for the app.
+// Returns false when there is nothing to send.
 bool setSubmenuShown(const Address &address, int id, bool shown);
 
-// Unity Editor exports every menu item as a GTK check item whose state only
-// tracks its own menu validation: all unchecked while the menu is hidden, all
-// checked once it is shown (e.g. all three "Shader Hardware Tier" entries at
-// once). The proxy shows each as a checkbox, so a checkmark would appear on
-// every item. True for its window class, "Unity" or "Unity-<version>".
+// Unity Editor ("Unity", "Unity-<version>") exports every item as a check
+// item whose state only tracks menu validation, not a real toggle.
 bool togglesAreMeaningless(const Address &address);
 
 } // namespace KosPlatform::GtkMenuBridge

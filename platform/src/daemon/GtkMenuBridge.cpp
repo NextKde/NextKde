@@ -148,8 +148,7 @@ ActionTarget actionTarget(const Address &address, const QString &action)
 
 std::optional<Address> findAddress(const QString &proxyPath)
 {
-    // The proxy only serves X11 windows, so its menus exist only while an X
-    // server does; never connect without one.
+    // The proxy only serves X11 windows; never start a connection without one.
     if (qEnvironmentVariableIsEmpty("DISPLAY") || !validPath(proxyPath))
         return std::nullopt;
     int screenNumber = 0;
@@ -218,9 +217,7 @@ bool setSubmenuShown(const Address &address, int id, bool shown)
     const std::optional<Position> position = positionForId(id);
     if (!position || !validService(address.service) || !validPath(address.menuPath))
         return false;
-    // Read the item's section the way the proxy did, find its submenu-action,
-    // then set that action's state on the application. Each watcher is its
-    // own context and deletes itself.
+    // Read the item's section as the proxy did, then set its submenu-action.
     auto *startWatcher = new QDBusPendingCallWatcher(
         QDBusConnection::sessionBus().asyncCall(
             menusCall(address, QStringLiteral("Start"), position->subscription),

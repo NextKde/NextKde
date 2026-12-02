@@ -65,8 +65,7 @@ PopupWindow {
     property bool dismissOnGlobalPointerPress: true
 
     signal action(string cmd, var item)
-    // Emitted when a click enters a child page / Back leaves it, with the
-    // item that owns that page. Live menus (AppMenu) forward these to the app.
+    // A child page was entered or left; `owner` is the item it belongs to.
     signal submenuEntered(var owner)
     signal submenuLeft(var owner)
 
@@ -142,9 +141,8 @@ PopupWindow {
         if (left)
             root.submenuLeft(left)
     }
-    // Swap in a re-read of the same menu while it is open, keeping the user on
-    // the page they navigated to. Pages are matched by their owner's id; a
-    // page whose owner disappeared falls back to its nearest surviving parent.
+    // Swap in a re-read of the open menu. Pages are kept by their owner's id;
+    // a page whose owner is gone falls back to its nearest surviving parent.
     function replaceItems(items) {
         const owners = root.page.owners || []
         let level = items || []
