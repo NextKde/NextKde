@@ -397,6 +397,9 @@ assert.match(galleryWindow, /objectName: "widget-edit-exit-button"/);
 assert.match(galleryWindow, /I18n\.tr\("Add Widgets"\)/);
 assert.match(galleryWindow, /I18n\.tr\("Exit Edit Mode"\)/);
 assert.match(galleryWindow, /WidgetGalleryService\.requestEditExit\(\)/);
+assert.match(galleryWindow,
+    /if \(!WidgetGalleryService\.editSessionActive\)\s*WidgetGalleryService\.hide\(\)/,
+    'the standalone Dock gallery closes before Settings takes the foreground');
 assert.match(galleryWindow, /WidgetGalleryService\.hide\(\)/,
     'the gallery × only hides the panel');
 assert.match(galleryWindow, /WidgetGalleryService\.editSessionActive/,

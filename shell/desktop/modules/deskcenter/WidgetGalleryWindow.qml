@@ -272,10 +272,14 @@ PanelWindow {
         onCloseRequested: WidgetGalleryService.hide()
         onMinimizeToggled: WidgetGalleryService.toggleMinimized()
         onOpenPluginStoreRequested: {
-            // Keep the edit session alive while Settings launches; the
-            // external-application activation watcher in DeskCenterWindow
-            // exits once Settings actually becomes the foreground app.
             WidgetGalleryService.openPluginStore()
+            // Outside an edit session the gallery must get out of Settings'
+            // way immediately; while editing, the external-application
+            // activation watcher in DeskCenterWindow ends the session (and
+            // closes the gallery) once Settings actually takes the
+            // foreground.
+            if (!WidgetGalleryService.editSessionActive)
+                WidgetGalleryService.hide()
         }
         onAddRequested: (entry, size) => WidgetGalleryService.addRequested(entry, size)
         onReEnableRequested: packageId => WidgetGalleryService.reEnableRequested(packageId)
