@@ -205,6 +205,16 @@ PanelWindow {
                 }
             }
 
+            // Flexible spacer: pushes Exit Edit Mode to the right edge when
+            // both labels fit on one line, and collapses to zero so Flow can
+            // wrap on very narrow outputs.
+            Item {
+                id: toolbarSpacer
+                width: Math.max(0, toolbarFlow.width - addWidgetsButton.width
+                    - exitEditButton.width - toolbarFlow.spacing * 2)
+                height: 1
+            }
+
             Controls.Button {
                 id: exitEditButton
                 objectName: "widget-edit-exit-button"
