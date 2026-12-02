@@ -53,7 +53,6 @@ QtObject {
             return
         activeTheme = nextTheme
         refreshDelay.restart()
-        refreshAgainDelay.restart()
     }
 
     // Accessing the singleton from shell.qml instantiates the FileView. Keep
@@ -94,33 +93,21 @@ QtObject {
 
     property Timer _refreshDelay: Timer {
         id: refreshDelay
-        // Let KDE finish applying the theme before consumers re-resolve every
-        // icon. A targeted revision avoids a shell-wide soft reload, which
-        // can retain stale Dock delegates while their windows are remapped.
+        // One refresh is enough, and it must stay this way: a second "settling"
+        // refresh here used to exist and made the Dock repaint twice per theme
+        // change, visibly flickering. The daemon sends the KIconLoader
+        // iconChanged broadcast twice (see PlatformServer::notifyIconThemeChanged),
+        // so by the time this fires the icon theme in this process is already the
+        // applied one. The 350 ms settle above plus this 650 ms delay puts the
+        // repaint after that second broadcast. A targeted revision avoids a
+        // shell-wide soft reload, which can retain stale Dock delegates while
+        // their windows are remapped.
         interval: 650
         repeat: false
         onTriggered: {
             console.info("[IconTheme] changed to " + service.activeTheme
                 + "; refreshing icon sources")
             service.pixmapCacheAllowed = false
-            service.revision++
-        }
-    }
-
-    // The first revision can race the KIconLoader iconChanged broadcast that
-    // updates QIcon::fromTheme in this process: the daemon writes kdeglobals
-    // and emits that broadcast separately, so the reload at _refreshDelay may
-    // still resolve against the previous theme. Fire one more revision after
-    // the broadcast has certainly been processed so consumers always repaint
-    // with the applied theme. Both timers restart on each change, so a burst
-    // of switches only ever re-resolves the latest theme.
-    property Timer _refreshAgainDelay: Timer {
-        id: refreshAgainDelay
-        interval: 2500
-        repeat: false
-        onTriggered: {
-            console.info("[IconTheme] settling " + service.activeTheme
-                + "; refreshing icon sources again")
             service.revision++
         }
     }
