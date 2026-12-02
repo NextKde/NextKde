@@ -34,14 +34,29 @@ No registry, dependency container or second IPC protocol is introduced.
   by ID. The selected app and exclusion rows show desktop-entry/theme icons,
   with a generic fallback; action icons retain accessible names and Demo tooltips.
   It does not poll.
-- `CustomThemeSection` is the installed-KDE-theme catalog. It takes only
+- `CustomThemeSection` is the installed-KDE-theme catalog. It is hosted by
+  `CustomThemeSettingsPage`, a route-16 sub-page opened from Theme → Themes &
+  icon packs (the same secondary-page pattern as Fonts), so the grid and import
+  rows stay off the Theme page itself. It takes only
   `colors`, optional `materialForm`, `bridge` and `suppressInitialRequest`. On
   completion (unless suppressed) it calls `bridge.customThemeSnapshot()`; the
   resulting `customThemeSnapshotChanged(themes)` list of
-  `{kind, id, name, preview, current, removable}` objects drives a
-  non-scrolling grid. `preview` is a file URL or empty (the tile falls back to
-  `placeholder-dot`); `current` highlights the applied theme; `removable` is
-  true only for a user-installed theme that is not currently applied. Activating
+  `{kind, id, name, preview, current, removable, icons}` objects drives three
+  non-scrolling grids, one per theme kind: global (LookAndFeel) themes under
+  "Global themes", icon themes under "Icon themes" and XCursor themes under
+  "Cursor themes". They are separate KDE settings, so the catalog never mixes
+  them in one grid. Each tile is a neutral preview plate that follows the
+  color scheme (dark/light), with the name *below* it (macOS picker style,
+  never overlaid): a global theme's `preview` image sits inset in the plate
+  with rounded corners and breathing room; an icon theme has no `preview`, so
+  the plate draws a 2x2 grid of its `icons` file URLs (then `placeholder-dot`
+  if it has none); a cursor theme has no preview either, so the daemon decodes
+  a few of its Xcursor pointers to cached PNGs and ships them in the same
+  `icons` slot, each with a light inner and dark outer outline baked around the
+  pointer so dark and light glyphs read on either plate. Selection is an accent
+  ring plus a check badge on the plate; `current`
+  highlights the applied theme of each kind; `removable` is true only for a
+  user-installed theme that is not currently applied. Activating
   a tile calls `bridge.applyCustomTheme(kind, id)`; its `×` opens a confirmation
   dialog and then calls `bridge.removeCustomTheme(kind, id)`; the two import
   rows call `bridge.installCustomThemeUrl(url)` and
@@ -49,7 +64,9 @@ No registry, dependency container or second IPC protocol is introduced.
   `customThemeApplied` and `customThemeRemoved` clear the busy state and
   re-list; errors arrive through `customThemeErrorChanged`/`customThemeError`
   (kept separate from the Shell-wide `lastError`).
-- `ThemeSettingsPage.fontsRequested()` opens route 14 under Theme. The font page
+- `ThemeSettingsPage.fontsRequested()` opens route 14 under Theme, and
+  `ThemeSettingsPage.customThemesRequested()` opens route 16; both are
+  secondary pages whose sidebar selection stays on Theme. The font page
   receives the `FontSettings` native KCM adapter as `backend` and the Shell
   appearance `bridge` separately. The composition root's existing history toolbar
   returns to Theme, including when Fonts is opened directly; pages add no second

@@ -2019,6 +2019,14 @@ export const catalog = {
 
     // 自定义主题（CustomThemeSection）。
     "Custom theme": "自定义主题",
+    "Themes & icon packs": "主题图标包",
+    "Global themes": "全局主题",
+    "Icon themes": "图标主题",
+    "Cursor themes": "光标主题",
+    "Install themes": "安装主题",
+    "No global themes installed.": "未安装全局主题。",
+    "No icon themes installed.": "未安装图标主题。",
+    "No cursor themes installed.": "未安装光标主题。",
     "Installed KDE themes": "已安装的 KDE 主题",
     "Global themes restyle the whole desktop; icon themes replace the icon set, cursor themes the pointer.": "全局主题会重塑整个桌面外观；图标主题仅替换图标集，光标主题替换指针。",
     "The checkmark marks the currently applied theme: one for the global theme, one for the icon theme and one for the cursor theme.": "对勾标记当前已应用的主题：全局主题一个、图标主题一个、光标主题一个。",

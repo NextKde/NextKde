@@ -1745,6 +1745,14 @@ export const catalog = {
 
     // Tema personalizado (CustomThemeSection).
     "Custom theme": "Tema personalizado",
+    "Themes & icon packs": "Temas e pacotes de ícones",
+    "Global themes": "Temas globais",
+    "Icon themes": "Temas de ícones",
+    "Cursor themes": "Temas de cursor",
+    "Install themes": "Instalar temas",
+    "No global themes installed.": "Nenhum tema global instalado.",
+    "No icon themes installed.": "Nenhum tema de ícones instalado.",
+    "No cursor themes installed.": "Nenhum tema de cursor instalado.",
     "Installed KDE themes": "Temas KDE instalados",
     "Global themes restyle the whole desktop; icon themes replace the icon set, cursor themes the pointer.": "Temas globais remodelam toda a área de trabalho; temas de ícones substituem apenas o conjunto de ícones, temas de cursor substituem o ponteiro.",
     "The checkmark marks the currently applied theme: one for the global theme, one for the icon theme and one for the cursor theme.": "A marca de verificação indica o tema atualmente aplicado: um para o tema global, um para o tema de ícones e um para o tema de cursor.",
