@@ -45,6 +45,15 @@ QString makeArchive(const QString& root, const QString& dirName, const QString& 
             return {};
         index.write("[Icon Theme]\nName=Test Icons\nDirectories=16x16/apps\n");
         index.close();
+    } else if (kind == QLatin1String("cursor")) {
+        // An XCursor theme: a cursors/ subdirectory is the distinguishing
+        // marker; the index.theme is optional but names the set.
+        if (!QDir().mkpath(package + QStringLiteral("/cursors")))
+            return {};
+        if (!index.open(QIODevice::WriteOnly))
+            return {};
+        index.write("[Icon Theme]\nName=Test Cursors\nDirectories=cursors\n");
+        index.close();
     } else {
         // Non-theme package: metadata.json declares an unsupported structure.
         if (!meta.open(QIODevice::WriteOnly))
@@ -119,6 +128,11 @@ int main(int argc, char **argv)
     assert(QDir().mkpath(configRoot));
     qputenv("XDG_DATA_HOME", dataRoot.toUtf8());
     qputenv("XDG_CONFIG_HOME", configRoot.toUtf8());
+    // Cursor themes install into XCursor's user root ~/.icons, which QDir reads
+    // from HOME; redirect it so the test never touches the host's real .icons.
+    const QString homeRoot = sandbox.path() + QStringLiteral("/home");
+    assert(QDir().mkpath(homeRoot));
+    qputenv("HOME", homeRoot.toUtf8());
 
     // ── Fixtures generated at runtime in a temp dir.
     QTemporaryDir fixtures;
@@ -127,6 +141,8 @@ int main(int argc, char **argv)
                                      fixtures.path() + QStringLiteral("/good-lookandfeel.tar.gz"));
     const QString icon = makeArchive(fixtures.path(), QStringLiteral("testicontheme"), QStringLiteral("icon"),
                                      fixtures.path() + QStringLiteral("/good-icon.tar.gz"));
+    const QString cursor = makeArchive(fixtures.path(), QStringLiteral("testcursors"), QStringLiteral("cursor"),
+                                       fixtures.path() + QStringLiteral("/good-cursor.tar.gz"));
     const QString bad = makeArchive(fixtures.path(), QStringLiteral("bad"), QStringLiteral("applet"),
                                     fixtures.path() + QStringLiteral("/bad-applet.tar.gz"));
     // An icon theme whose directory name is not a valid package id: it must be
@@ -142,6 +158,7 @@ int main(int argc, char **argv)
                                              fixtures.path() + QStringLiteral("/zipicon.zip"));
     assert(QFileInfo::exists(good));
     assert(QFileInfo::exists(icon));
+    assert(QFileInfo::exists(cursor));
     assert(QFileInfo::exists(bad));
     assert(QFileInfo::exists(oddIcon));
 
@@ -179,6 +196,16 @@ int main(int argc, char **argv)
     assert(iconTheme.id == "testicontheme");
     assert(iconTheme.name == "Test Icons");
     assert(QDir(dataRoot + "/icons/testicontheme").exists());
+
+    // ── CursorTheme install succeeds and lands under the sandboxed ~/.icons.
+    error.clear();
+    const auto cursorTheme = KdeThemeCatalog::installFromFile(cursor, &error);
+    assert(error.isEmpty());
+    assert(cursorTheme.id == "testcursors");
+    assert(cursorTheme.name == "Test Cursors");
+    assert(QDir(homeRoot + "/.icons/testcursors").exists());
+    // The host's real cursor root is never touched by the install.
+    assert(QDir(homeRoot + "/.icons").exists());
 
     // ── A non-theme package (wrong KPackageStructure) is rejected.
     error.clear();
@@ -258,10 +285,24 @@ int main(int argc, char **argv)
     assert(notArchiveResult.id.isEmpty());
     assert(error.contains(QStringLiteral("不支持的归档格式")));
 
+    // ── A theme directory that is both an icon and a cursor theme (the
+    // Adwaita case) must be listed under both kinds independently.
+    {
+        const QString dual = dataRoot + QStringLiteral("/icons/dual");
+        assert(QDir().mkpath(dual + QStringLiteral("/cursors")));
+        QFile idx(dual + QStringLiteral("/index.theme"));
+        assert(idx.open(QIODevice::WriteOnly));
+        idx.write("[Icon Theme]\nName=Dual Set\nDirectories=16x16,cursors\n");
+        idx.close();
+    }
+
     // ── installedThemes lists both kinds we installed.
     const auto themes = KdeThemeCatalog::installedThemes();
     bool sawLookAndFeel = false;
     bool sawIcon = false;
+    bool sawCursor = false;
+    bool sawDualIcon = false;
+    bool sawDualCursor = false;
     // System themes (stock Breeze/Fedora) must be listed even though the
     // sandboxed XDG_DATA_HOME has no user packages: the catalog enumerates the
     // system data roots too.
@@ -274,17 +315,27 @@ int main(int argc, char **argv)
             sawLookAndFeel = map.value("kind").toString() == "lookandfeel";
         if (id == "testicontheme")
             sawIcon = map.value("kind").toString() == "icon";
+        if (id == "testcursors")
+            sawCursor = map.value("kind").toString() == "cursor";
+        if (id == "dual" && map.value("kind").toString() == "icon")
+            sawDualIcon = true;
+        if (id == "dual" && map.value("kind").toString() == "cursor")
+            sawDualCursor = true;
         if (map.value("kind").toString() == "lookandfeel"
             && id.startsWith(QStringLiteral("org.kde.breeze")))
             sawSystemLookAndFeel = true;
         if (map.value("kind").toString() == "icon" && id == QStringLiteral("breeze"))
             sawSystemIcon = true;
         // Nothing was applied yet, so no fixture may be marked current.
-        if (id == "org.kde.testtheme.desktop" || id == "testicontheme")
+        if (id == "org.kde.testtheme.desktop" || id == "testicontheme"
+            || id == "testcursors")
             assert(!map.value("current").toBool());
     }
     assert(sawLookAndFeel);
     assert(sawIcon);
+    assert(sawCursor);
+    assert(sawDualIcon);
+    assert(sawDualCursor);
     assert(sawSystemLookAndFeel);
     assert(sawSystemIcon);
 
@@ -294,26 +345,37 @@ int main(int argc, char **argv)
         QSettings kdeglobals(configRoot + QStringLiteral("/kdeglobals"),
                              QSettings::IniFormat);
         kdeglobals.setValue(QStringLiteral("Icons/Theme"), QStringLiteral("testicontheme"));
+        kdeglobals.setValue(QStringLiteral("Icons/cursorTheme"), QStringLiteral("testcursors"));
         kdeglobals.sync();
     }
     const auto afterApply = KdeThemeCatalog::installedThemes();
     bool iconMarkedCurrent = false;
     bool lookAndFeelMarkedCurrent = false;
+    bool cursorMarkedCurrent = false;
     for (const auto& value : afterApply) {
         const auto map = value.toMap();
         if (map.value("id").toString() == "testicontheme")
             iconMarkedCurrent = map.value("current").toBool();
         if (map.value("id").toString() == "org.kde.testtheme.desktop")
             lookAndFeelMarkedCurrent = map.value("current").toBool();
+        if (map.value("id").toString() == "testcursors")
+            cursorMarkedCurrent = map.value("current").toBool();
     }
     assert(iconMarkedCurrent);
     assert(!lookAndFeelMarkedCurrent);
+    assert(cursorMarkedCurrent);
 
     // ── Remove works and the package disappears.
     error.clear();
     assert(KdeThemeCatalog::removeTheme(KdeThemeCatalog::ThemeKind::LookAndFeel,
                                         "org.kde.testtheme.desktop", &error));
     assert(!QDir(installedRoot).exists());
+
+    // ── A cursor theme removes too (only the user's ~/.icons copy).
+    error.clear();
+    assert(KdeThemeCatalog::removeTheme(KdeThemeCatalog::ThemeKind::CursorTheme,
+                                        "testcursors", &error));
+    assert(!QDir(homeRoot + "/.icons/testcursors").exists());
 
     return 0;
 }

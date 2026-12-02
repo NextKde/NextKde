@@ -18,6 +18,7 @@ ColumnLayout {
     signal shellStyleObserved(string style)
     signal materialSeedObserved(string seed)
     signal fontsRequested()
+    signal customThemesRequested()
 
     Layout.fillWidth: true
     spacing: 12
@@ -458,12 +459,6 @@ ColumnLayout {
         onShellStyleObserved: style => themePage.shellStyleObserved(style)
     }
 
-    CustomThemeSection {
-        id: customThemeSection
-        colors: themePage.colors
-        bridge: themePage.bridge
-    }
-
     WidgetAppearanceSection {
         colors: themePage.colors
         materialForm: themePage.materialForm
@@ -497,6 +492,39 @@ ColumnLayout {
     }
     Demo.SettingsGroup {
         backgroundColor: themePage.colors.card
+        // Installed KDE themes live on their own page, like Fonts: the grid and
+        // its two import rows would otherwise push every other Theme setting
+        // far down this page.
+        Demo.SettingsItem {
+            id: customThemesEntry
+            minimumRowHeight: 36
+            allowStacking: false
+            objectName: "theme-custom-themes-entry"
+            title: I18n.tr("Themes & icon packs")
+            titleColor: themePage.colors.primaryText
+            activeFocusOnTab: true
+            Accessible.role: Accessible.Button
+            Accessible.onPressAction: themePage.customThemesRequested()
+            Keys.onReturnPressed: themePage.customThemesRequested()
+            Keys.onEnterPressed: themePage.customThemesRequested()
+            Keys.onSpacePressed: themePage.customThemesRequested()
+            property Item pointer: MouseArea {
+                parent: customThemesEntry
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: themePage.customThemesRequested()
+            }
+            Demo.VectorIcon {
+                objectName: "theme-custom-themes-chevron"
+                name: "chevron"
+                rotation: -90
+                size: 14
+                color: themePage.colors.secondaryText
+                Layout.minimumWidth: 16
+                Layout.preferredWidth: 16
+                Layout.preferredHeight: 16
+            }
+        }
         Demo.SettingsItem {
             id: fontsEntry
             minimumRowHeight: 36
