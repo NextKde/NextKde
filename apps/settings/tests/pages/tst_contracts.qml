@@ -291,33 +291,46 @@ Item {
         function customThemeSnapshot() {
             return [
                 {kind: "lookandfeel", id: "org.kde.a.desktop", name: "Theme A", preview: "", current: false},
-                {kind: "icon", id: "mystery", name: "Mystery", preview: "", current: true}
+                {kind: "icon", id: "mystery", name: "Mystery", preview: "", current: true},
+                {kind: "cursor", id: "whitecursors", name: "White Cursors", preview: "", current: false}
             ]
         }
         function test_custom_theme_snapshot_populates_grid() {
             const section = makeCustomThemeSection()
             const grid = findChild(section, "customThemeGrid")
             const tiles = findChild(section, "customThemeTiles")
+            const iconGrid = findChild(section, "customThemeIconGrid")
+            const iconTiles = findChild(section, "customThemeIconTiles")
+            const cursorGrid = findChild(section, "customThemeCursorGrid")
+            const cursorTiles = findChild(section, "customThemeCursorTiles")
             verify(grid !== null && tiles !== null)
+            verify(iconGrid !== null && iconTiles !== null)
+            verify(cursorGrid !== null && cursorTiles !== null)
             tryVerify(() => tiles.count === 0)
 
             customThemeBridge.customThemeSnapshotChanged(customThemeSnapshot())
-            tryVerify(() => tiles.count === 2)
-            verify(section.themes.length === 2)
+            // One grid per theme kind: the kinds are independent KDE settings
+            // and are never mixed in a single grid.
+            tryVerify(() => tiles.count === 1)
+            tryVerify(() => iconTiles.count === 1)
+            tryVerify(() => cursorTiles.count === 1)
+            verify(section.themes.length === 3)
             verify(section.themes[0].kind === "lookandfeel")
             verify(section.themes[1].current === true)
-            verify(grid.visible)
+            verify(section.themes[2].kind === "cursor")
+            verify(grid.visible && iconGrid.visible && cursorGrid.visible)
 
-            // The applied tile is selected; the other is not.
-            verify(tiles.itemAt(1).selected)
+            // The applied tile is selected; the others are not.
+            verify(iconTiles.itemAt(0).selected)
             verify(!tiles.itemAt(0).selected)
+            verify(!cursorTiles.itemAt(0).selected)
         }
         function test_custom_theme_tile_apply_routes_to_bridge() {
             const section = makeCustomThemeSection()
             customThemeBridge.calls = []
             customThemeBridge.customThemeSnapshotChanged(customThemeSnapshot())
             const tiles = findChild(section, "customThemeTiles")
-            tryVerify(() => tiles.count === 2)
+            tryVerify(() => tiles.count === 1)
 
             const firstTile = tiles.itemAt(0)
             verify(firstTile !== null)

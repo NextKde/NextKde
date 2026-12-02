@@ -54,7 +54,10 @@ ApplicationWindow {
     flags: Qt.Window | Qt.FramelessWindowHint
 
     property int currentPage: 1
-    readonly property int navigationPage: currentPage === 14 ? 1 : currentPage
+    // Fonts (14) and Themes & icon packs (16) are sub-pages of Theme: the sidebar
+    // keeps Theme selected while either is shown.
+    readonly property int navigationPage: currentPage === 14 || currentPage === 16
+        ? 1 : currentPage
     property string requestedApp: ""
     property bool requestedSources: false
     function revealRequestedApp() {
@@ -81,7 +84,8 @@ ApplicationWindow {
         return true
     }
     Component.onCompleted: {
-        pageHistory = currentPage === 14 ? [1, 14] : [currentPage]
+        pageHistory = currentPage === 14 || currentPage === 16
+            ? [1, currentPage] : [currentPage]
         historyIndex = pageHistory.length - 1
         navigationReady = true
         if (window.appearanceBridge)
@@ -310,7 +314,8 @@ ApplicationWindow {
         { subtitle: I18n.tr("Notifications") },
         { subtitle: I18n.tr("Power") },
         { subtitle: I18n.tr("Fonts") },
-        { subtitle: I18n.tr("About") }
+        { subtitle: I18n.tr("About") },
+        { subtitle: I18n.tr("Themes & icon packs") }
     ]
 
     // Shown only while a development session drives this window. Every value on
@@ -1029,12 +1034,25 @@ ApplicationWindow {
                     }
 
                     Loader {
+                        objectName: "CustomThemeSettingsPageLoader"
+                        Layout.fillWidth: true
+                        active: window.displayedPage === 16
+                        visible: active
+                        sourceComponent: Pages.CustomThemeSettingsPage {
+                            colors: window.notificationTheme
+                            materialForm: window.materialForm
+                            bridge: typeof settingsBridge !== "undefined" ? settingsBridge : null
+                        }
+                    }
+
+                    Loader {
                         objectName: "ThemeSettingsPageLoader"
                         Layout.fillWidth: true
                         active: window.displayedPage === 1
                         visible: active
                         sourceComponent: Pages.ThemeSettingsPage {
                             onFontsRequested: window.currentPage = 14
+                            onCustomThemesRequested: window.currentPage = 16
                             colors: window.notificationTheme
                             materialForm: window.materialForm
                             bridge: typeof settingsBridge !== "undefined" ? settingsBridge : null
