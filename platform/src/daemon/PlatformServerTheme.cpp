@@ -6,7 +6,9 @@
 #include "KdeThemeCatalog.h"
 
 #include <QByteArray>
+#include <QDBusConnection>
 #include <QDBusInterface>
+#include <QDBusMessage>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QJsonArray>
@@ -388,6 +390,24 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
             QString error;
             const bool ok = KdeThemeCatalog::applyTheme(
                 themeKind, id, &error, preserveEffects);
+            // A bare config write does not reach running Qt/KDE apps:
+            // KIconLoader re-reads kdeglobals and rebuilds QIcon::fromTheme's
+            // theme only when it receives the org.kde.KIconLoader.iconChanged
+            // broadcast. Emit it so the running shell and every KDE app
+            // re-resolve themed icons without a restart. Cursors already
+            // notify through plasma-apply-cursortheme; look-and-feel themes
+            // reload icons via lookandfeeltool.
+            if (ok && themeKind == KdeThemeCatalog::ThemeKind::IconTheme) {
+                const QDBusConnection bus = QDBusConnection::sessionBus();
+                if (bus.isConnected()) {
+                    QDBusMessage message = QDBusMessage::createSignal(
+                        QStringLiteral("/KIconLoader"),
+                        QStringLiteral("org.kde.KIconLoader"),
+                        QStringLiteral("iconChanged"));
+                    message.setArguments({ 0 });
+                    bus.send(message);
+                }
+            }
             return std::make_pair(
                 QJsonObject{{QStringLiteral("applied"), ok}}, error);
         });
