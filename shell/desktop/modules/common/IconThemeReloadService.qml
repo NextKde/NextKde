@@ -76,6 +76,21 @@ QtObject {
         onTriggered: kdeGlobals.reload()
     }
 
+    // FileView's inotify watch silently breaks when KConfig atomically
+    // replaces kdeglobals (rename over the watched inode). Once the inode is
+    // gone the watch never fires again, so a theme applied by the daemon
+    // (kwriteconfig6) or any atomic rewrite would never reach onFileChanged.
+    // Poll reload() as a robust fallback: it re-reads from disk on a fixed
+    // cadence and applyConfig() only refreshes consumers when the theme
+    // actually changed, so the extra reads are harmless when nothing moved.
+    property Timer _pollTimer: Timer {
+        id: pollTimer
+        interval: 2000
+        repeat: true
+        running: true
+        onTriggered: kdeGlobals.reload()
+    }
+
     property Timer _refreshDelay: Timer {
         id: refreshDelay
         // Let KDE finish applying the theme before consumers re-resolve every
@@ -84,7 +99,7 @@ QtObject {
         interval: 650
         repeat: false
         onTriggered: {
-            console.log("[IconTheme] changed to " + service.activeTheme
+            console.info("[IconTheme] changed to " + service.activeTheme
                 + "; refreshing icon sources")
             service.pixmapCacheAllowed = false
             service.revision++
