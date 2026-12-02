@@ -239,29 +239,67 @@ ColumnLayout {
         // ── GitHub release import ──────────────────────────────────
         Demo.SettingsItem {
             objectName: "customThemeUrlEntry"
+            // The error text below must sit above this row's separator, so the
+            // separator is drawn manually after it instead.
+            separator: false
             title: I18n.tr("Install from GitHub release")
             description: I18n.tr(
                 "Paste a release asset download link (the \".../releases/download/...\" URL).")
-            RowLayout {
-                spacing: 8
-                Demo.SettingsTextField {
-                    id: urlField
-                    objectName: "customThemeUrlField"
-                    filled: true
-                    placeholderText: "https://github.com/.../releases/download/..."
-                    Layout.fillWidth: true
-                    enabled: !customTheme.installing
-                    onAccepted: customTheme.startUrlImport()
-                }
-                Controls.SettingsTextButton {
-                    objectName: "customThemeUrlImport"
-                    label: I18n.tr("Import")
-                    colors: customTheme.colors
-                    loading: customTheme.installing
-                    enabled: !customTheme.installing && urlField.text.trim().length > 0
-                    onClicked: customTheme.startUrlImport()
-                }
+        }
+
+        // The URL field gets its own full-width row: inside SettingsItem's
+        // controls column it was squeezed next to the title and too narrow.
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 2
+            // Keep breathing room above the separator even when the error text
+            // is hidden (ColumnLayout then collapses it away).
+            Layout.bottomMargin: 8
+            spacing: 8
+            Demo.SettingsTextField {
+                id: urlField
+                objectName: "customThemeUrlField"
+                filled: true
+                placeholderText: "https://github.com/.../releases/download/..."
+                Layout.fillWidth: true
+                enabled: !customTheme.installing
+                onAccepted: customTheme.startUrlImport()
             }
+            Controls.SettingsTextButton {
+                objectName: "customThemeUrlImport"
+                label: I18n.tr("Import")
+                colors: customTheme.colors
+                loading: customTheme.installing
+                enabled: !customTheme.installing && urlField.text.trim().length > 0
+                onClicked: customTheme.startUrlImport()
+            }
+        }
+
+        // Import errors sit next to the URL row that triggers them, above the
+        // row separator and with breathing room on both sides.
+        Text {
+            objectName: "customThemeError"
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.bottomMargin: 8
+            visible: customTheme.errorText.length > 0
+            text: customTheme.errorText
+            color: "#ff453a"
+            font.pixelSize: 10
+            wrapMode: Text.Wrap
+        }
+
+        // The row separator, drawn after the error text so the error reads as
+        // part of the URL row rather than a line above the next row.
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            height: 1
+            color: customTheme.colors.separator
         }
 
         // ── Local file import ──────────────────────────────────────
@@ -345,14 +383,5 @@ ColumnLayout {
                 }
             }
         }
-    }
-
-    Text {
-        Layout.fillWidth: true
-        visible: customTheme.errorText.length > 0
-        text: customTheme.errorText
-        color: "#ff453a"
-        font.pixelSize: 10
-        wrapMode: Text.Wrap
     }
 }
