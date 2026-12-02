@@ -644,7 +644,7 @@ QString packagePreview(const QString& packageRoot)
 bool downloadFile(const QUrl& url, const QString& destinationPath, QString* error)
 {
     if (!KdeThemeCatalog::trustedUrl(url)) {
-        if (error) *error = QStringLiteral("不受信任的下载地址");
+        if (error) *error = KdeThemeCatalog::untrustedUrlMessage(url);
         return false;
     }
 #ifndef QT_NO_SSL
@@ -847,6 +847,15 @@ bool trustedUrl(const QUrl& url)
     // Redirect targets from the GitHub asset CDN.
     return url.host() == QStringLiteral("release-assets.githubusercontent.com")
         || url.host() == QStringLiteral("objects.githubusercontent.com");
+}
+
+QString untrustedUrlMessage(const QUrl& url)
+{
+    if (url.isValid() && url.host() == QStringLiteral("github.com"))
+        return QStringLiteral(
+            "该地址不是 GitHub Release 资源链接，"
+            "请使用 .../releases/download/... 形式的地址");
+    return QStringLiteral("仅支持 GitHub Release 资源链接");
 }
 
 Theme installFromFile(const QString& archivePath, QString* error)
