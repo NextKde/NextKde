@@ -17,19 +17,37 @@ import qs.desktop.modules.platform
 QtObject {
     id: service
 
+    // The gallery panel's own visibility. Closing it with the × is only that:
+    // the desktop edit session below stays active, with its toolbar and edit
+    // handles still on screen.
     property bool open: false
     property bool minimized: false
+    // The desktop edit session, independent of the gallery. Begins when the
+    // user chooses Edit Widgets (or long-presses the desktop) and ends only
+    // through the toolbar's Exit Edit Mode, the deskWidgets.done IPC, Escape
+    // with the gallery already closed, or an external application taking the
+    // foreground. DeskCenterWindow keeps `editMode` in sync with this.
+    property bool editSessionActive: false
+    // Actual height of the floating edit toolbar, published by
+    // WidgetGalleryWindow once it lays the toolbar out. The desktop's canvas
+    // geometry reads it so a wrapped toolbar never overlaps the scaled
+    // desktop while the gallery is closed.
+    property real toolbarHeight: 0
+    // Mirrors of the gallery's Escape-relevant state, published by the window
+    // that hosts it. Both the gallery window and DeskCenterWindow route
+    // Escape through handleEscape() so the dismissal order is identical no
+    // matter which of them currently holds keyboard focus.
+    property string gallerySearchText: ""
+    property bool galleryMenuOpen: false
     // The screen edit mode was entered on. Multi-monitor setups only ever
     // show one gallery instance, matching DeskCenterWindow's own
     // screen.name === ScreenLifecycle.activeScreen restriction.
     property var triggerScreen: null
-    // Which sidebar category WidgetGalleryWindow should land on when it next
-    // opens (applied once, on the open transition — not bound continuously,
-    // since the user can freely switch categories afterwards). Callers
-    // outside the gallery itself, e.g. the Dock's own "+ Widgets" entry
-    // point, use this to jump straight to the "dock" category instead of
-    // "all".
-    property string requestedCategory: "all"
+    // Requested only when a caller needs the gallery to land on a specific
+    // category (the Dock's own "+ Widgets" entry). Empty means "keep the
+    // gallery's current category/search/scroll position", which is what the
+    // toolbar's Add Widgets button needs after the × closed the panel.
+    property string requestedCategory: ""
 
     property var catalog: []
     property var invalidPackages: []
@@ -55,17 +73,61 @@ QtObject {
     signal addRequested(var entry, string size)
     signal reEnableRequested(string packageId)
     signal removeRetiredInstanceRequested(string instanceId)
-    signal done()
+    // The toolbar's Exit Edit Mode. DeskCenterWindow owns the desktop, so it
+    // performs the actual session teardown.
+    signal editExitRequested()
+    // Requests from handleEscape() to the gallery that owns the popup/search
+    // state; the owning window performs them.
+    signal galleryMenuCollapseRequested()
+    signal gallerySearchClearRequested()
 
-    function show(screen = null, category = "all") {
+    // Open the gallery without changing the edit session. An optional
+    // category jumps to a specific sidebar filter (Dock entry point); leaving
+    // it empty preserves whatever the gallery was showing.
+    function show(screen = null, category = "") {
         service.triggerScreen = screen
-        service.requestedCategory = category
+        if (category !== "")
+            service.requestedCategory = category
         service.minimized = false
         service.open = true
     }
+    // Close only the gallery panel; the edit session and its toolbar remain.
     function hide() {
         service.minimized = false
         service.open = false
+    }
+    // Enter desktop widget editing and open the gallery for the first add.
+    function beginEdit(screen = null) {
+        service.triggerScreen = screen
+        service.editSessionActive = true
+        service.minimized = false
+        service.open = true
+    }
+    // End the whole editing session: toolbar, gallery and desktop chrome.
+    function endEdit() {
+        service.editSessionActive = false
+        service.open = false
+        service.minimized = false
+    }
+    function requestEditExit() { service.editExitRequested() }
+    // One Escape press dismisses exactly one layer, in KDE's order: the open
+    // category popup, a populated search, the gallery, then the edit session.
+    // Absent layers are skipped.
+    function handleEscape() {
+        if (service.open && service.galleryMenuOpen) {
+            service.galleryMenuCollapseRequested()
+            return
+        }
+        if (service.open && service.gallerySearchText.length > 0) {
+            service.gallerySearchClearRequested()
+            return
+        }
+        if (service.open) {
+            service.hide()
+            return
+        }
+        if (service.editSessionActive)
+            service.requestEditExit()
     }
     function setMinimized(value) { service.minimized = !!value }
     function toggleMinimized() { service.minimized = !service.minimized }

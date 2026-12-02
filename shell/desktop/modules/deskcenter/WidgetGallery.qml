@@ -32,6 +32,10 @@ Rectangle {
         String(AppearanceTokens.colors.layer1),
         Screen.devicePixelRatio || 1
     )
+    // Published to WidgetGalleryService so both this panel and the desktop
+    // window can share one Escape precedence (popup, search, gallery, exit).
+    readonly property string searchText: search.text
+    readonly property bool categoryMenuOpen: root.compact && compactCategories.menuOpen
     function _syncPreviewCache() {
         WidgetPreviewCache.syncCatalog(root.catalog, root._trippedList)
     }
@@ -78,7 +82,9 @@ Rectangle {
     signal addRequested(var entry, string size)
     signal reEnableRequested(string packageId)
     signal removeRetiredInstanceRequested(string instanceId)
-    signal done()
+    // The header's × only closes the gallery. The host window decides whether
+    // that means "hide the panel" or "leave the whole edit session".
+    signal closeRequested()
     signal minimizeToggled()
     signal openPluginStoreRequested()
     objectName: "widget-library"
@@ -123,11 +129,32 @@ Rectangle {
         scrimLevel: "transparent"
         scrimOpacity: 1
     }
-    Keys.onEscapePressed: root.done()
+    // Escape dismisses one layer per press, in the order implemented by
+    // WidgetGalleryService.handleEscape(). The service emits the request for
+    // whichever layer is active so keyboard focus in the desktop window or
+    // the toolbar behaves identically.
+    Keys.onEscapePressed: function(event) {
+        WidgetGalleryService.handleEscape()
+        event.accepted = true
+    }
+    Connections {
+        target: WidgetGalleryService
+        enabled: root.visible
+        function onGalleryMenuCollapseRequested() { compactCategories.popup.close() }
+        function onGallerySearchClearRequested() {
+            search.text = ""
+            root.query = ""
+            search.forceActiveFocus()
+        }
+    }
     function begin() {
         if (!visible) return
         // Focus the catalog search so the user can type a filter right away;
-        // it also keeps Escape bubbling to the panel (dismiss editing).
+        // it also keeps Escape handling inside the panel's layer order.
+        search.forceActiveFocus()
+    }
+    function focusSearch() {
+        if (!visible) return
         search.forceActiveFocus()
     }
     function sizeName(size) {
@@ -483,7 +510,7 @@ Rectangle {
         color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
     }
     // Fixed header pinned above the scrollable content area.
-    // Displays the active category title on the left and the Done / Minimize
+    // Displays the active category title on the left and the Close / Minimize
     // buttons on the right; also serves as the sole bar when minimized.
     Item {
         id: contentHeader
@@ -531,16 +558,16 @@ Rectangle {
                 spacing: 0
 
                 Controls.Button {
-                    id: doneButton
-                    objectName: "widget-gallery-done-button"
+                    id: closeButton
+                    objectName: "widget-gallery-close-button"
                     width: 38
                     height: parent.height
                     hoverEnabled: true
-                    Accessible.name: I18n.tr("Done")
+                    Accessible.name: I18n.tr("Close Widget Gallery")
                     contentItem: Item {
                         BundledIcon {
                             anchors.centerIn: parent
-                            name: "action.check"
+                            name: "action.close"
                             size: 18
                             color: "white"
                         }
@@ -549,10 +576,10 @@ Rectangle {
                         anchors.fill: parent
                         anchors.margins: 2
                         radius: height / 2
-                        color: doneButton.down ? Qt.rgba(1, 1, 1, 0.22)
-                            : (doneButton.hovered ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
+                        color: closeButton.down ? Qt.rgba(1, 1, 1, 0.22)
+                            : (closeButton.hovered ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
                     }
-                    onClicked: root.done()
+                    onClicked: root.closeRequested()
                 }
 
                 Rectangle {
@@ -592,7 +619,7 @@ Rectangle {
         // Custom pill tooltip replacing Qt's unstyled native ToolTip popup.
         Item {
             id: headerTooltipHost
-            readonly property string targetKey: doneButton.hovered ? "done"
+            readonly property string targetKey: closeButton.hovered ? "close"
                 : (minimizeButton.hovered ? "minimize" : "")
             property string shownKey: ""
             readonly property bool active: shownKey.length > 0 && targetKey === shownKey
@@ -615,8 +642,8 @@ Rectangle {
                 id: headerActionTooltip
                 z: 20
                 readonly property real anchorCenterX: headerButtonGroup.x
-                    + (headerTooltipHost.shownKey === "done"
-                        ? doneButton.x + doneButton.width / 2
+                    + (headerTooltipHost.shownKey === "close"
+                        ? closeButton.x + closeButton.width / 2
                         : minimizeButton.x + minimizeButton.width / 2)
                 x: root.minimized
                     ? Math.max(0, headerButtonGroup.x - width - 8)
@@ -641,8 +668,8 @@ Rectangle {
                 Text {
                     id: headerTooltipText
                     anchors.centerIn: parent
-                    text: headerTooltipHost.shownKey === "done"
-                        ? I18n.tr("Done")
+                    text: headerTooltipHost.shownKey === "close"
+                        ? I18n.tr("Close Widget Gallery")
                         : (root.minimized ? I18n.tr("Restore") : I18n.tr("Minimize"))
                     textFormat: Text.PlainText
                     color: AppearanceTokens.isDarkTheme ? "white" : "#1c1c1e"
@@ -669,7 +696,10 @@ Rectangle {
         clip: true
         spacing: 24
         cacheBuffer: 240
-        model: root.visible ? root.groupedEntries : []
+        // Keep the model assigned while hidden so closing and reopening the
+        // panel (× then Add Widgets) preserves the scroll position and the
+        // rendered delegates instead of rebuilding from the top.
+        model: root.groupedEntries
         boundsBehavior: Flickable.StopAtBounds
         Controls.ScrollBar.vertical: Controls.ScrollBar { policy: Controls.ScrollBar.AsNeeded }
         delegate: Column {

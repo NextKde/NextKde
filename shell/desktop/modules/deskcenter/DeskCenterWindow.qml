@@ -412,24 +412,65 @@ PanelWindow {
         widgetContextAnchor.y = Math.max(4, Math.min(pt.y, root.height - 8))
         widgetContextMenu.show()
     }
-    // Edit mode and the gallery are one state now: there is no toolbar step
-    // in between, and no way to be "in edit mode" with the gallery closed.
+    // The gallery panel and the edit session are separate states: × closes
+    // only the gallery, while the toolbar and edit handles stay on screen.
+    // These functions are the one place that starts/stops the session, and
+    // WidgetGalleryService mirrors it for the floating toolbar window.
+    property string _editActivationBaseline: ""
     function enterWidgetEditMode() {
         if (widgetContextMenu.visible) widgetContextMenu.hide()
         WidgetPackageService.refresh()
         desktopFileGrid.clearDesktopSelection()
         desktopFileGrid.activateKeyboard()
         root.widgetFeedback = ""
-        WidgetGalleryService.show(root.screen)
+        // Any application that comes to the foreground after editing begins
+        // ends the session; one that was already active when the user
+        // long-pressed the desktop does not.
+        root._editActivationBaseline = String(WindowService.activeWindowId || "")
+        // Mark the session and open the gallery before flipping editMode so
+        // the canvas' first edit-scale evaluation already sees galleryOpen.
+        WidgetGalleryService.beginEdit(root.screen)
         root.editMode = true
     }
 
-    function leaveWidgetEditMode() {
+    // `restoreKeyboardFocus` is false when an external application took the
+    // foreground: the desktop must not steal focus back from it.
+    function leaveWidgetEditMode(restoreKeyboardFocus = true) {
         if (widgetContextMenu.visible) widgetContextMenu.hide()
+        editActivationTimer.stop()
         root.activeDragCard = null
-        WidgetGalleryService.hide()
+        WidgetGalleryService.endEdit()
         root.editMode = false
-        desktopFileGrid.activateKeyboard()
+        if (restoreKeyboardFocus)
+            desktopFileGrid.activateKeyboard()
+    }
+
+    // Debounced so transient focus loss (a menu, a drag, a popup grabbing
+    // the keyboard) never ends editing. `activeWindowId` empty means KWin
+    // reports nothing tracked (the desktop or an untracked transient): keep
+    // editing and wait for the next real activation.
+    Timer {
+        id: editActivationTimer
+        interval: 350
+        repeat: false
+        onTriggered: {
+            if (!root.editMode || !root.isGalleryHost)
+                return
+            if (WindowService.kwinActiveDesktop)
+                return
+            const active = String(WindowService.activeWindowId || "")
+            if (active.length === 0 || active === root._editActivationBaseline)
+                return
+            root.leaveWidgetEditMode(false)
+        }
+    }
+    Connections {
+        target: WindowService
+        enabled: root.isGalleryHost && root.editMode
+        function onActiveWindowIdChanged() {
+            if (root.editMode)
+                editActivationTimer.restart()
+        }
     }
 
     // Mirrors WidgetGallery.qml's own sizeName(): that panel now lives in a
@@ -615,12 +656,19 @@ PanelWindow {
         onPressed: function(mouse) {
             holdEnteredEditing = false
             if (mouse.button === Qt.RightButton) {
-                // While editing, bare desktop dismisses the session instead of
-                // opening the menu. That menu is the way *into* editing (Edit
-                // Widgets), so it belongs to the non-editing desktop; outside
-                // editing the next right click opens it.
+                // Inside the scaled canvas a blank right-click opens the
+                // desktop menu and keeps editing; only the surrounding
+                // margin dismisses the session.
                 if (root.editMode) {
-                    root.leaveWidgetEditMode()
+                    if (!desktopContent.containsWindowPoint(mouse.x, mouse.y)) {
+                        root.leaveWidgetEditMode()
+                        return
+                    }
+                    const point = desktopContent.toCanvasPoint(mouse.x, mouse.y)
+                    desktopFileGrid.setSelectedPaths([])
+                    desktopFileGrid.contextEntry = null
+                    desktopFileGrid.showMenu(null,
+                        Qt.point(point.x - desktopFileGrid.x, point.y - desktopFileGrid.y))
                     return
                 }
                 desktopFileGrid.setSelectedPaths([])
@@ -631,12 +679,12 @@ PanelWindow {
             }
             desktopFileGrid.clearDesktopSelection()
         }
-        // 空桌面左键：编辑模式下退出编辑（改动先在各自手势里落盘，这里只
-        // 收尾），否则＝显示桌面开关：台前侧栏把桌面应用全部带动画收进卡，
-        // 再点一次整组放出来。⚠️ 不能在 onPressAndHold 里吞事件来防误触
-        // ——按住超 800ms 的"慢点击"会被一起吞掉（点击全部失效，实测踩
-        // 过）；改用 holdEnteredEditing 守卫：长按进了挂件编辑模式，
-        // release 的 clicked 自然跳过。
+        // 空桌面左键：编辑模式下画布内保持编辑、画布外留白退出（改动先在
+        // 各自手势里落盘，这里只收尾），否则＝显示桌面开关：台前侧栏把桌
+        // 面应用全部带动画收进卡，再点一次整组放出来。⚠️ 不能在
+        // onPressAndHold 里吞事件来防误触——按住超 800ms 的"慢点击"会被
+        // 一起吞掉（点击全部失效，实测踩过）；改用 holdEnteredEditing 守
+        // 卫：长按进了挂件编辑模式，release 的 clicked 自然跳过。
         onClicked: function(mouse) {
             if (mouse.button !== Qt.LeftButton)
                 return
@@ -645,9 +693,11 @@ PanelWindow {
                 return
             }
             if (root.editMode) {
-                // Leaving is the click's job while a widget is being placed;
-                // modifier clicks stay selection-only, as below.
-                if (mouse.modifiers === Qt.NoModifier)
+                // The folder-grid surface covers most of the canvas; this
+                // catcher receives the remaining canvas gaps. An unmodified
+                // click in the surrounding margin leaves editing.
+                if (!desktopContent.containsWindowPoint(mouse.x, mouse.y)
+                        && mouse.modifiers === Qt.NoModifier)
                     root.leaveWidgetEditMode()
                 return
             }
@@ -657,7 +707,8 @@ PanelWindow {
                 StageModeService.deskRevealToggleRequested()
         }
         onPressAndHold: function(mouse) {
-            if (mouse.button === Qt.LeftButton && mouse.modifiers === Qt.NoModifier) {
+            if (!root.editMode && mouse.button === Qt.LeftButton
+                    && mouse.modifiers === Qt.NoModifier) {
                 holdEnteredEditing = true
                 root.enterWidgetEditMode()
             }
@@ -725,7 +776,7 @@ PanelWindow {
         function onOpenChanged() {
             if (WidgetGalleryService.open) WidgetPackageService.refresh()
         }
-        function onDone() { root.leaveWidgetEditMode() }
+        function onEditExitRequested() { root.leaveWidgetEditMode() }
         function onAddRequested(entry, size) { root.addGalleryWidget(entry, size, null) }
         function onReEnableRequested(packageId) {
             WidgetCrashGuard.reEnable(packageId)
@@ -856,6 +907,9 @@ PanelWindow {
             bottomInset: root.bottomInset,
             leftInset: root.leftInset,
             rightInset: root.rightInset,
+            galleryOpen: WidgetGalleryService.open,
+            toolbarHeight: WidgetGalleryService.toolbarHeight,
+            toolbarBottom: root.galleryY + WidgetGalleryService.toolbarHeight,
             galleryX: root.galleryX,
             galleryWidth: root.galleryWidth
         })
@@ -873,6 +927,18 @@ PanelWindow {
         scale: root.editMode ? editScale : 1
         x: root.editMode ? restingX : 0
         y: root.editMode ? restingY : 0
+        // True when a window-coordinate point lands on the scaled desktop
+        // (the animated wrapper, not the untouched surrounding margin).
+        // Used to keep canvas clicks inside editing while an unmodified click
+        // in the margin leaves it.
+        function containsWindowPoint(px, py) {
+            return px >= x && px <= x + width * scale
+                && py >= y && py <= y + height * scale
+        }
+        function toCanvasPoint(px, py) {
+            return Qt.point((px - x) / Math.max(0.0001, scale),
+                (py - y) / Math.max(0.0001, scale))
+        }
         // Reduced-motion hosts get the state change without the zoom.
         Behavior on scale {
             enabled: !AppTheme.reduceMotion
@@ -2369,8 +2435,12 @@ PanelWindow {
             anchors.fill: parent
             focus: true
             Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Escape && root.editMode) {
-                    root.leaveWidgetEditMode()
+                if (event.key === Qt.Key_Escape
+                        && (root.editMode || WidgetGalleryService.open)) {
+                    // One layer per press, shared with the gallery window:
+                    // popup, search, gallery, then the edit session. Also
+                    // covers a gallery opened standalone from the Dock.
+                    WidgetGalleryService.handleEscape()
                     event.accepted = true
                     return
                 }
@@ -2524,13 +2594,11 @@ PanelWindow {
                 desktopFileGrid.setSelectedPaths(selectedIds)
             }
             onContextMenuRequested: function(entry, pos) {
-                // Bare desktop while editing: dismiss the session instead of
-                // opening the menu that re-enters it. A file keeps its own
-                // menu, it acts on that file rather than on the desktop.
-                if (entry === null && root.editMode) {
-                    root.leaveWidgetEditMode()
-                    return
-                }
+                // Inside the scaled canvas a blank right-click opens the
+                // desktop menu and keeps editing. Leaving is reserved for a
+                // click in the surrounding margin (global background
+                // catcher); only the toolbar's Exit Edit Mode or Escape end
+                // the session from in here.
                 desktopFileGrid.setSelectedPaths(freeSlotDesktop.selectedIds)
                 desktopFileGrid.contextEntry = entry
                 // freeSlotDesktop is offset by (-gridX,-gridY); translate its
@@ -2542,14 +2610,15 @@ PanelWindow {
                 root.desktopFiles.openEntry(entry)
             }
             onActivityRequested: desktopFileGrid.activateKeyboard()
-            onBackgroundPressAndHold: root.enterWidgetEditMode()
-            // 空桌面普通单击：编辑模式下退出编辑（只收尾，位置/尺寸各自
-            // 手势里已落盘），否则＝显示桌面开关。这个 MouseArea 盖住绝大
-            // 部分桌面，是比背景捕获器更主要的入口。
+            onBackgroundPressAndHold: {
+                if (!root.editMode)
+                    root.enterWidgetEditMode()
+            }
+            // 空桌面普通单击：编辑模式下画布内保持编辑，否则＝显示桌面开
+            // 关。这个 MouseArea 盖住绝大部分桌面，是比背景捕获器更主要的
+            // 入口。
             onBackgroundPlainClicked: {
-                if (root.editMode)
-                    root.leaveWidgetEditMode()
-                else
+                if (!root.editMode)
                     StageModeService.deskRevealToggleRequested()
             }
             onExternalUrlsDropped: function(urls, action) {
@@ -2583,6 +2652,7 @@ PanelWindow {
 
         ContextMenu {
             id: desktopContextMenu
+            objectName: "desktop-context-menu"
             capsuleReveal: true
             // The anchor is only a 4px cursor marker; use the Wi-Fi pill size.
             capsuleSourceWidth: 137

@@ -25,6 +25,8 @@ ShellRoot {
     property int gestureStage: 0
     property int layoutStage: 0
     property int layoutWaitTicks: 0
+    property real editOpenScale: 1
+    property real editOpenX: 0
     property var catcher: null
     property int revealRequests: 0
     property int revealRequestsBeforeEditing: 0
@@ -39,18 +41,32 @@ ShellRoot {
     function find(item, name) {
         if (!item) return null
         if (item.objectName === name) return item
-        for (const child of item.children || []) {
-            const found = find(child, name)
+        // Popups (the desktop context menu) live in their parent's `data`
+        // rather than its visual `children`. Use index loops: `children` is a
+        // JS array while `data` is a QML list, and only the former is
+        // iterable with for..of.
+        const children = item.children || []
+        for (let i = 0; i < children.length; ++i) {
+            const found = find(children[i], name)
             if (found) return found
+        }
+        const data = item.data
+        if (data && data !== children) {
+            for (let i = 0; i < data.length; ++i) {
+                const found = find(data[i], name)
+                if (found) return found
+            }
         }
         return null
     }
     function check(ok, message) { if (!ok) throw new Error(message) }
 
-    // Widget editing must be escapable by gesture, not only by Escape: a plain
-    // click or right-click on the bare desktop must leave editing without
-    // toggling show-desktop, and a long press on the fallback surface enters
-    // editing without its release undoing it.
+    // Widget editing is escapable by gesture, not only by Escape: a blank
+    // click inside the scaled canvas keeps editing, an unmodified click in
+    // the surrounding margin leaves it without toggling show-desktop, and a
+    // right-click inside the canvas opens the desktop menu instead of
+    // dismissing the session. A long press still enters editing and its
+    // release must not undo it.
     function runWidgetEditGestureStage(stage) {
         switch (stage) {
         case 0: {
@@ -60,6 +76,9 @@ ShellRoot {
                 "widget contents answer input outside editing")
             check(!desktop.editMode, "editing gesture checks start outside editing")
             test.revealRequestsBeforeEditing = test.revealRequests
+            test.catcher = find(desktop.contentItem, "desktop-background-catcher")
+            check(!!test.catcher, "background catcher found")
+            test.catcher.pressAndHoldInterval = 60
             desktop.enterWidgetEditMode()
             break
         }
@@ -74,50 +93,66 @@ ShellRoot {
             events.mouseRelease(test.background, 100, 100, Qt.LeftButton, Qt.NoModifier, 0)
             break
         case 3:
-            check(!desktop.editMode, "plain click on the bare desktop leaves widget editing")
+            check(desktop.editMode,
+                "a blank click inside the scaled canvas keeps editing")
+            check(WidgetGalleryService.open,
+                "the gallery stays open for a canvas click")
+            events.mousePress(test.background, 100, 100, Qt.RightButton, Qt.NoModifier, 0)
+            break
+        case 4: {
+            events.mouseRelease(test.background, 100, 100, Qt.RightButton, Qt.NoModifier, 0)
+            const menu = find(desktop.contentItem, "desktop-context-menu")
+            check(!!menu && menu.visible,
+                "a blank right-click inside the canvas opens the desktop menu")
+            check(desktop.editMode, "the canvas menu keeps editing")
+            menu.hide()
+            // Past the scaled canvas, the surrounding margin dismisses. Keep
+            // this press shorter than the (test-shortened) long-press window
+            // so it stays a plain click.
+            test.catcher.pressAndHoldInterval = 1000
+            events.mousePress(test.catcher, 5, 5, Qt.LeftButton, Qt.NoModifier, 0)
+            break
+        }
+        case 5:
+            events.mouseRelease(test.catcher, 5, 5, Qt.LeftButton, Qt.NoModifier, 0)
+            break
+        case 6:
+            check(!desktop.editMode,
+                "a click in the outer margin leaves widget editing")
             check(!WidgetGalleryService.open, "leaving editing closes the widget gallery")
             check(test.revealRequests === test.revealRequestsBeforeEditing,
                 "leaving editing must not toggle show-desktop")
-            desktop.enterWidgetEditMode()
-            events.mousePress(test.background, 100, 100, Qt.RightButton, Qt.NoModifier, 0)
-            break
-        case 4:
-            check(!desktop.editMode, "right click on the bare desktop leaves widget editing")
-            events.mouseRelease(test.background, 100, 100, Qt.RightButton, Qt.NoModifier, 0)
-            break
-        case 5:
-            test.catcher = find(desktop.contentItem, "desktop-background-catcher")
-            check(!!test.catcher, "background catcher found")
             test.catcher.pressAndHoldInterval = 60
             events.mousePress(test.catcher, 5, 5, Qt.LeftButton, Qt.NoModifier, 0)
             break
-        case 6:
+        case 7:
             check(desktop.editMode, "long press on the background catcher enters editing")
             events.mouseRelease(test.catcher, 5, 5, Qt.LeftButton, Qt.NoModifier, 0)
             break
-        case 7:
+        case 8:
             check(desktop.editMode, "the release that entered editing must not leave it")
             events.mousePress(test.catcher, 5, 5, Qt.LeftButton, Qt.NoModifier, 0)
             events.mouseRelease(test.catcher, 5, 5, Qt.LeftButton, Qt.NoModifier, 0)
             break
-        case 8:
-            check(!desktop.editMode, "plain click on the background catcher leaves editing")
+        case 9:
+            check(!desktop.editMode, "plain click in the margin leaves editing")
             events.mousePress(test.background, 100, 100, Qt.LeftButton, Qt.NoModifier, 0)
             events.mouseRelease(test.background, 100, 100, Qt.LeftButton, Qt.NoModifier, 0)
             break
-        case 9:
+        case 10:
             check(test.revealRequests === test.revealRequestsBeforeEditing + 1,
                 "plain desktop click outside editing still toggles show-desktop")
             break
         }
     }
 
-    // Entering widget editing follows KDE's widget explorer: the panel floats
-    // between the top bar and the Dock with a margin on every side, and the
-    // whole desktop (icons, widgets and the separate wallpaper surface through
-    // DesktopEditCanvasService) zooms into the free area beside it. There is
-    // no separate edit toolbar; the panel carries the catalog search.
-    // Leaving restores the resting layout.
+    // Entering widget editing follows KDE's widget explorer: the toolbar
+    // floats above the scaled desktop, the gallery takes the left column,
+    // and the whole desktop (icons, widgets and the separate wallpaper
+    // surface through DesktopEditCanvasService) zooms into the free area
+    // beside it. The × closes only the gallery, enlarging the canvas while
+    // the toolbar and edit handles stay; the toolbar's exit restores the
+    // resting layout.
     function runWidgetLayoutStage() {
         const content = find(desktop.contentItem, "desktop-content")
         switch (test.layoutStage) {
@@ -133,6 +168,9 @@ ShellRoot {
             check(desktop.galleryHeight === desktop.height - desktop.galleryY
                     - desktop.galleryBottomInset - desktop.galleryMargin,
                 "the gallery leaves a gap above the dock")
+            // This fixture mounts only the desktop; publish the toolbar
+            // height WidgetGalleryWindow would report.
+            WidgetGalleryService.toolbarHeight = 44
             desktop.enterWidgetEditMode()
             // Let the zoom/slide animations settle before measuring.
             driver.interval = AppearanceTokens.motion.normalDuration + 300
@@ -181,14 +219,54 @@ ShellRoot {
             check(content.x + content.scale * desktop.width
                     <= desktop.width + 0.5,
                 "the zoomed desktop still fits inside the screen")
-            desktop.leaveWidgetEditMode()
+            test.editOpenScale = content.scale
+            test.editOpenX = content.x
+            WidgetGalleryService.hide()
             test.layoutWaitTicks = 0
             driver.interval = 100
             test.layoutStage = 2
             break
         }
-        case 2:
-            check(!desktop.editMode, "layout checks leave editing")
+        case 2: {
+            const settled = content.scale === content.editScale
+                && content.x === content.restingX
+                && content.y === content.restingY
+            if (!settled) {
+                check(++test.layoutWaitTicks < 60,
+                    "closing the gallery resettles the canvas: scale="
+                        + content.scale + " editScale=" + content.editScale
+                        + " x=" + content.x + " restingX=" + content.restingX)
+                driver.interval = 100
+                return
+            }
+            check(desktop.editMode,
+                "closing the gallery keeps the edit session active")
+            check(!WidgetGalleryService.open, "the × closes only the gallery")
+            check(content.scale > test.editOpenScale + 0.001,
+                "closing the gallery enlarges the canvas")
+            check(content.x < test.editOpenX - 0.5,
+                "the enlarged canvas reclaims the freed left column")
+            const canvasTop = content.y + content.scale * desktop.topInset
+            const toolbarBottom = desktop.galleryY + WidgetGalleryService.toolbarHeight
+            check(canvasTop >= toolbarBottom + 7.5,
+                "the enlarged canvas stays below the floating toolbar: canvasTop="
+                    + canvasTop + " toolbarBottom=" + toolbarBottom)
+            check(DesktopEditCanvasService.scale === content.scale
+                    && DesktopEditCanvasService.x === content.x
+                    && DesktopEditCanvasService.y === content.y,
+                "the wallpaper follows the enlarged canvas")
+            // The toolbar's Exit Edit Mode travels through the service.
+            WidgetGalleryService.requestEditExit()
+            test.layoutWaitTicks = 0
+            driver.interval = 100
+            test.layoutStage = 3
+            break
+        }
+        case 3:
+            check(!desktop.editMode,
+                "the toolbar's exit request leaves widget editing")
+            check(!WidgetGalleryService.open && !WidgetGalleryService.editSessionActive,
+                "the toolbar exit ends the whole edit session")
             // Same exact-value wait as entering: the restore animation ends on
             // the binding's own 1/0/0 values.
             if (content.scale !== 1 || content.x !== 0 || content.y !== 0
@@ -209,7 +287,7 @@ ShellRoot {
                     && DesktopEditCanvasService.y === 0,
                 "leaving editing restores the wallpaper transform")
             driver.interval = 120
-            test.layoutStage = 3
+            test.layoutStage = 4
             break
         }
     }
@@ -284,8 +362,11 @@ ShellRoot {
                         "long press consumes subsequent selection drag")
                     events.mouseRelease(test.background, 125, 125, Qt.LeftButton, Qt.NoModifier, 0)
                     events.keyClick(Qt.Key_Escape, Qt.NoModifier, 0)
+                    check(desktop.editMode && !WidgetGalleryService.open,
+                        "the first Escape closes the gallery and keeps editing")
+                    events.keyClick(Qt.Key_Escape, Qt.NoModifier, 0)
                     check(!desktop.editMode && !WidgetGalleryService.open,
-                        "Escape leaves widget editing")
+                        "the second Escape leaves widget editing")
                     events.mousePress(test.background, 100, 100, Qt.LeftButton, Qt.NoModifier, 0)
                     events.mouseMove(test.background, 160, 160, 0, Qt.LeftButton, Qt.NoModifier)
                     interval = test.background.pressAndHoldInterval + 250
@@ -338,11 +419,11 @@ ShellRoot {
                     }
                     check(test.cards.count === 1,
                         "parked macos package restores automatically when switching back from material")
-                    if (test.gestureStage < 10) {
+                    if (test.gestureStage < 11) {
                         runWidgetEditGestureStage(test.gestureStage++)
                         return
                     }
-                    if (test.layoutStage < 3) {
+                    if (test.layoutStage < 4) {
                         runWidgetLayoutStage()
                         return
                     }

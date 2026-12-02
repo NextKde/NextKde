@@ -54,7 +54,8 @@ Scope {
                 WidgetGalleryWindow {
                     screen: outputScope.modelData
                     shouldShow: ScreenLifecycle.outputAvailable
-                        && WidgetGalleryService.open
+                        && (WidgetGalleryService.open
+                            || WidgetGalleryService.editSessionActive)
                         && outputScope.modelData === ScreenLifecycle.activeScreen
                 }
 

@@ -78,6 +78,48 @@ assertClose(normalCanvas.y + 32 * normalCanvas.scale,
     'the desktop stays vertically centred');
 assert.ok(normalCanvas.x + normalCanvas.contentWidth * normalCanvas.scale <= 1920,
     'the scaled desktop stays inside the output');
+assertClose(normalCanvas.canvasLeft, 388, 'canvas hit area starts at the free strip');
+assertClose(normalCanvas.canvasWidth, normalCanvas.contentWidth * normalCanvas.scale,
+    'canvas hit area matches the scaled content');
+
+// Closing the gallery frees the left column, but the toolbar stays above the
+// canvas; the desktop grows into that space and centres in both dimensions.
+const closedCanvas = editCanvasGeometry({
+    width: 1920, height: 1080,
+    topInset: 32, bottomInset: 72, leftInset: 0, rightInset: 0,
+    galleryOpen: false, toolbarHeight: 44, toolbarBottom: 32 + 12 + 44,
+    galleryX: 12, galleryWidth: 320
+});
+assert.equal(closedCanvas.freeLeft, 0);
+assert.equal(closedCanvas.freeTop, 32 + 12 + 44 + 8,
+    'the canvas starts below the floating toolbar, including its top margin');
+assert.equal(closedCanvas.freeWidth, 1920 - 24);
+assert.ok(closedCanvas.scale > normalCanvas.scale,
+    'closing the gallery enlarges the canvas');
+assertClose(closedCanvas.scale, Math.min(1, (1920 - 24) / 1920,
+    (1080 - 72 - 96) / 976), 'closed edit scale fits both dimensions');
+assertClose(closedCanvas.canvasLeft,
+    (1920 - 24 - 1920 * closedCanvas.scale) / 2,
+    'the closed canvas is horizontally centred in the free area');
+assertClose(closedCanvas.canvasTop,
+    closedCanvas.freeTop + (closedCanvas.freeHeight
+        - 976 * closedCanvas.scale) / 2,
+    'the closed canvas is vertically centred below the toolbar');
+assert.ok(closedCanvas.canvasTop >= closedCanvas.freeTop,
+    'the toolbar never covers the closed canvas');
+
+// A short output is height-limited rather than width-limited.
+const shortCanvas = editCanvasGeometry({
+    width: 1920, height: 700,
+    topInset: 32, bottomInset: 72, leftInset: 0, rightInset: 0,
+    galleryOpen: false, toolbarHeight: 44, toolbarBottom: 32 + 12 + 44,
+    galleryX: 12, galleryWidth: 320
+});
+assertClose(shortCanvas.scale,
+    (700 - 72 - 96) / (700 - 32 - 72),
+    'height constrains the scale when the free strip is short');
+assert.ok(shortCanvas.canvasHeight <= shortCanvas.freeHeight + 1e-9,
+    'the scaled canvas stays inside the free height');
 
 // A 640px-wide output used to hit the 0.4 readability floor and spill under
 // the gallery. The free strip wins now: no floor, and the right gap survives.
@@ -202,9 +244,29 @@ assert.match(deskcenter, /allowColorArtwork: modelData\.id !== "groups"/);
 assert.match(deskcenter, /card\.modelData\.id === "groups"/);
 assert.match(deskcenter, /DesktopGroupsContent \{/);
 // Editing chrome lives in the floating WidgetGalleryWindow (driven by
-// WidgetGalleryService) anchored along the free bottom edge, independent of the
-// top-right grouped card.
-assert.match(deskcenter, /WidgetGalleryService\.show\(root\.screen\)/);
+// WidgetGalleryService). The edit session and the gallery are separate
+// states: entering edit mode starts the session and opens the gallery, while
+// the gallery's × only hides the panel.
+assert.match(deskcenter, /WidgetGalleryService\.beginEdit\(root\.screen\)/,
+    'entering edit mode begins the session through the service');
+assert.match(deskcenter, /WidgetGalleryService\.endEdit\(\)/,
+    'leaving edit mode ends the whole session');
+assert.match(deskcenter, /function onEditExitRequested\(\)/,
+    'the toolbar exit reaches the desktop through the service');
+assert.match(deskcenter, /restoreKeyboardFocus/,
+    'external activation exits without stealing focus back');
+assert.match(deskcenter, /WindowService\.activeWindowId/,
+    'application activation is detected through WindowService');
+assert.match(deskcenter, /WindowService\.kwinActiveDesktop/,
+    'desktop focus must not count as an application activation');
+assert.match(deskcenter, /editActivationTimer\.restart\(\)/,
+    'activation checks are debounced across transient focus loss');
+assert.match(deskcenter,
+    /galleryOpen: WidgetGalleryService\.open/,
+    'closing the gallery lets the canvas use the freed left space');
+assert.match(deskcenter,
+    /toolbarHeight: WidgetGalleryService\.toolbarHeight/,
+    'the canvas clears the floating toolbar height');
 assert.match(deskcenter, /readonly property real galleryX:/);
 assert.match(deskcenter, /readonly property real galleryY:/);
 // Edit mode gives the desktop away instead of covering it with the panel:
@@ -297,6 +359,61 @@ assert.ok(!galleryService.includes('searchQuery'),
     'the gallery owns its search text; no cross-window query is needed');
 assert.ok(!galleryWindow.includes('query: WidgetGalleryService'),
     'the gallery window no longer forwards a toolbar query');
+// The header's × closes only the gallery; Escape dismisses one layer per
+// press (category popup, populated search, gallery). The host window's
+// toolbar takes over the next Escape layer and owns Exit Edit Mode.
+assert.match(gallery, /signal closeRequested\(\)/);
+assert.match(gallery,
+    /objectName: "widget-gallery-close-button"/,
+    'the gallery header offers an explicit close control');
+assert.match(gallery, /name: "action\.close"/,
+    'the close control uses an × glyph, not a checkmark');
+assert.match(gallery, /Accessible\.name: I18n\.tr\("Close Widget Gallery"\)/);
+assert.match(gallery, /onClicked: root\.closeRequested\(\)/);
+assert.ok(!gallery.includes('widget-gallery-done-button'),
+    'the old Done button is replaced by the close control');
+assert.match(gallery,
+    /Keys\.onEscapePressed: function\(event\) \{\s*WidgetGalleryService\.handleEscape\(\)/,
+    'both windows route Escape through the shared layer order');
+assert.match(gallery,
+    /function onGalleryMenuCollapseRequested\(\) \{ compactCategories\.popup\.close\(\) \}/,
+    'Escape first dismisses the category popup');
+assert.match(gallery,
+    /function onGallerySearchClearRequested\(\)/,
+    'Escape clears a populated search before closing');
+assert.match(galleryService, /function handleEscape\(\)/);
+assert.match(galleryService, /service\.galleryMenuCollapseRequested\(\)/);
+assert.match(galleryService, /service\.gallerySearchClearRequested\(\)/);
+assert.match(galleryService, /service\.open && service\.gallerySearchText\.length > 0/);
+assert.match(deskcenter, /WidgetGalleryService\.handleEscape\(\)/,
+    'the desktop keyboard uses the same Escape precedence');
+assert.match(gallery, /model: root\.groupedEntries/,
+    'the preview model survives hide/reopen so scroll and delegates persist');
+assert.ok(!gallery.includes('model: root.visible ? root.groupedEntries : []'),
+    'hiding the gallery must not clear the preview model');
+assert.match(galleryWindow, /objectName: "widget-edit-toolbar"/);
+assert.match(galleryWindow, /objectName: "widget-edit-add-button"/);
+assert.match(galleryWindow, /objectName: "widget-edit-exit-button"/);
+assert.match(galleryWindow, /I18n\.tr\("Add Widgets"\)/);
+assert.match(galleryWindow, /I18n\.tr\("Exit Edit Mode"\)/);
+assert.match(galleryWindow, /WidgetGalleryService\.requestEditExit\(\)/);
+assert.match(galleryWindow, /WidgetGalleryService\.hide\(\)/,
+    'the gallery × only hides the panel');
+assert.match(galleryWindow, /WidgetGalleryService\.editSessionActive/,
+    'the gallery window stays mapped while editing with the gallery closed');
+assert.match(galleryWindow, /property: "toolbarHeight"/,
+    'the window publishes its actual toolbar height');
+assert.match(galleryWindow, /property: "gallerySearchText"/,
+    'the window publishes the search state for shared Escape handling');
+assert.match(galleryWindow, /property: "galleryMenuOpen"/,
+    'the window publishes the category popup state');
+assert.match(galleryService, /property bool editSessionActive: false/);
+assert.match(galleryService, /signal editExitRequested\(\)/);
+assert.match(galleryService, /function beginEdit\(screen = null\)/);
+assert.match(galleryService, /function endEdit\(\)/);
+assert.match(galleryService,
+    /function hide\(\) \{\s*service\.minimized = false\s*service\.open = false\s*\}/,
+    'hide() closes the gallery without ending the edit session');
 assert.match(deskcenter, /target: DesktopEditCanvasService/);
 assert.match(deskcenter, /property: "scale"; value: desktopContent\.scale/,
     'the wallpaper follows the animated desktop transform');
