@@ -17,8 +17,8 @@ ControlCenterCard {
     }
     Rectangle {
         id: keepAwakeDisc
-        width: 34; height: 34; radius: 17
-        anchors { left: parent.left; leftMargin: 9; verticalCenter: parent.verticalCenter }
+        width: 36; height: 36; radius: 18
+        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
         color: keepAwakeCard.service.keepAwakeEnabled
             ? ThemeService.tileActiveFill
             : (ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.05))
@@ -27,7 +27,7 @@ ControlCenterCard {
 
         BundledIcon {
             anchors.centerIn: parent
-            width: 18; height: 18
+            width: 20; height: 20
             name: "controlCenter.keepAwake"
 
             color: keepAwakeCard.service.keepAwakeEnabled
@@ -35,14 +35,14 @@ ControlCenterCard {
         }
     }
     GlassText {
-        anchors { left: keepAwakeDisc.right; leftMargin: 8; right: parent.right; rightMargin: 8; top: parent.top; topMargin: 8 }
+        anchors { left: keepAwakeDisc.right; leftMargin: 9; right: parent.right; rightMargin: 8; top: parent.top; topMargin: 9 }
         text: I18n.tr("Keep Awake")
         elide: Text.ElideRight
         color: ThemeService.foregroundColor
-        font { pixelSize: 12; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+        font { pixelSize: 13; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
     }
     GlassText {
-        anchors { left: keepAwakeDisc.right; leftMargin: 8; right: parent.right; rightMargin: 8; bottom: parent.bottom; bottomMargin: 7 }
+        anchors { left: keepAwakeDisc.right; leftMargin: 9; right: parent.right; rightMargin: 8; bottom: parent.bottom; bottomMargin: 8 }
         elide: Text.ElideRight
         text: keepAwakeCard.service.keepAwakeChangeInProgress ? I18n.tr("Switching…")
             : !keepAwakeCard.service.keepAwakeAvailable ? I18n.tr("Unavailable")
@@ -50,8 +50,8 @@ ControlCenterCard {
             : keepAwakeCard.service.keepAwakeEnabled ? I18n.tr("On") : I18n.tr("Off")
         color: keepAwakeCard.service.keepAwakeEnabled
             ? ThemeService.tileActiveGlyph : ThemeService.foregroundColor
-        opacity: keepAwakeCard.service.keepAwakeEnabled ? 0.9 : 0.5
-        font { pixelSize: 11; family: AppearanceTokens.typography.textFamily }
+        opacity: keepAwakeCard.service.keepAwakeEnabled ? 0.92 : 0.65
+        font { pixelSize: 11; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
     }
     ToolTip.visible: keepAwakePointer.containsMouse
     ToolTip.delay: 500
