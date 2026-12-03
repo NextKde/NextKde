@@ -300,6 +300,15 @@ Item {
             WorkspaceLayoutService.clearBar(ScreenLifecycle.activeScreen)
     }
 
+    // WidgetCrashGuard is a singleton, and Quickshell runs no singleton
+    // destruction handlers when the shell quits on purpose (`qs kill`, the
+    // update/restart path, or Qt.quit()). It does destroy this ordinary
+    // component, so clear the guard's in-flight load markers here. Without
+    // this, an intentional restart that lands while widgets are loading makes
+    // the next start treat every one of them as crashed and retire them from
+    // the desktop.
+    Component.onDestruction: WidgetCrashGuard.clearPendingAll()
+
     onBarIntegratedWithDockChanged: {
         if (shell.barIntegratedWithDock)
             WorkspaceLayoutService.clearBar(ScreenLifecycle.activeScreen)

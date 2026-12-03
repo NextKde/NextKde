@@ -142,6 +142,23 @@ QtObject {
         return true
     }
 
+    // Drop every in-flight load marker and persist immediately. This must run
+    // when the shell is quit intentionally: otherwise the next start promotes
+    // the leftovers to "crashed during previous load" and retires every widget
+    // that happened to be loading. The guard is a QML singleton, and
+    // Quickshell does not invoke singleton destruction handlers on an
+    // intentional quit (verified against `qs kill`), so the shell calls this
+    // from an ordinary component's Component.onDestruction instead. A real
+    // crash never reaches that handler, which is what keeps the guard useful.
+    function clearPendingAll() {
+        guard._settleTimer.running = false
+        guard._settleDeadlines = ({})
+        if (Object.keys(guard._pending).length === 0)
+            return
+        guard._pending = ({})
+        guard._persist()
+    }
+
     Component.onCompleted: {
         const pending = Logic.parseMap(_settings.pendingJson)
         const tripped = Logic.parseMap(_settings.trippedJson)
@@ -157,12 +174,9 @@ QtObject {
     }
 
     Component.onDestruction: {
-        guard._settleTimer.running = false
-        guard._settleDeadlines = ({})
-        if (Object.keys(guard._pending).length > 0) {
-            guard._pending = ({})
-            _settings.pendingJson = "{}"
-            _settings.sync()
-        }
+        // Singletons are not destroyed on an ordinary quit (see
+        // clearPendingAll), but keep this for reload paths that do tear the
+        // singleton down.
+        guard.clearPendingAll()
     }
 }
