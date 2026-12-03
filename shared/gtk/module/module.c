@@ -15,6 +15,10 @@ typedef struct {
     struct kos_window_controls_v1 *controls;
     GdkWindow *surface;
     gboolean native;
+    gboolean compositor_active;
+    gboolean sent_buttons;
+    guint last_count;
+    int32_t last_words[15];
 } WindowState;
 static struct wl_registry *registry;
 static struct kos_window_controls_manager_v1 *manager;
@@ -26,6 +30,8 @@ static void header_changed(GObject *object, GParamSpec *pspec, gpointer data) { 
 static void configured(void *data, struct kos_window_controls_v1 *controls,
                        uint32_t serial, uint32_t active, uint32_t glyph) {
     GtkWidget *window = data;
+    WindowState *state = g_object_get_data(G_OBJECT(window), STATE_KEY);
+    if (state) state->compositor_active = active != 0;
     kos_window_controls_v1_ack_configure(controls, serial);
     gtk_widget_queue_draw(window);
 }
@@ -38,24 +44,44 @@ static void collect(GtkWidget *child, gpointer list) {
  * GTK retains its native buttons, accessibility and click handlers. */
 static gboolean draw_native_button(GtkWidget *button, cairo_t *cr, gpointer unused) {
     GtkStyleContext *style = gtk_widget_get_style_context(button);
-    GdkRGBA enabled, glyph_mode;
-    if (!gtk_style_context_lookup_color(style, "kos_native_controls", &enabled)) return FALSE;
     const gboolean close = gtk_style_context_has_class(style, "close");
     const gboolean minimize = gtk_style_context_has_class(style, "minimize");
     if (!close && !minimize && !gtk_style_context_has_class(style, "maximize")) return FALSE;
     GtkWidget *window = gtk_widget_get_toplevel(button);
+    WindowState *state = GTK_IS_WINDOW(window) ? g_object_get_data(G_OBJECT(window), STATE_KEY) : NULL;
+    /* When KWin Bridge owns cooperative drawing on Wayland, suppress GTK's
+     * own button painting so KWin renders the exact same HDR-vivid 4x
+     * supersampled lights in place. */
+    if (state && state->compositor_active) return TRUE;
+    GdkRGBA enabled, glyph_mode;
+    if (!gtk_style_context_lookup_color(style, "kos_native_controls", &enabled)) return FALSE;
     const gboolean active = GTK_IS_WINDOW(window) && gtk_window_is_active(GTK_WINDOW(window)) && gtk_widget_is_sensitive(button);
     const gboolean maximized = GTK_IS_WINDOW(window) && gtk_window_is_maximized(GTK_WINDOW(window));
     GtkStateFlags flags = gtk_widget_get_state_flags(button);
     const gboolean hover = flags & GTK_STATE_FLAG_PRELIGHT;
-    const guint colors[] = {0xff5f57, 0xfebc2e, 0x28c840};
-    const guint borders[] = {0xe0443e, 0xdea123, 0x1aab29};
+    const guint colors[] = {0xff4d45, 0xffbc14, 0x22d442};
+    const guint borders[] = {0xe0322b, 0xde9800, 0x14b030};
     const int type = close ? 0 : minimize ? 1 : 2;
     guint fill = active ? colors[type] : 0x9a9a9e;
     guint border = active ? borders[type] : 0x828286;
     const double opacity = flags & GTK_STATE_FLAG_ACTIVE ? .8 : 1.;
-    cairo_save(cr);
-    cairo_translate(cr, gtk_widget_get_allocated_width(button)/2. - 7., gtk_widget_get_allocated_height(button)/2. - 7.);
+    /* 4x supersampling into an offscreen surface matches the KWin overlay's
+     * crisp anti-aliasing on both circles and inner glyphs. */
+    const double pad = 4.;
+    const double canvas = 14. + 2. * pad;
+    const int widget_scale = MAX(1, gtk_widget_get_scale_factor(button));
+    const int super_scale = widget_scale * 4;
+    const int surf_px = (int)(canvas * super_scale);
+    cairo_surface_t *surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, surf_px, surf_px);
+    cairo_t *target = (cairo_surface_status(surface) == CAIRO_STATUS_SUCCESS) ? cairo_create(surface) : NULL;
+    cairo_t *paint_cr = target ? target : cr;
+    cairo_save(paint_cr);
+    if (target) {
+        cairo_scale(paint_cr, super_scale, super_scale);
+        cairo_translate(paint_cr, pad, pad);
+    } else {
+        cairo_translate(paint_cr, gtk_widget_get_allocated_width(button)/2. - 7., gtk_widget_get_allocated_height(button)/2. - 7.);
+    }
     if (hover) {
         GdkRGBA background = {1, 1, 1, 1};
         guint ring = borders[type];
@@ -64,43 +90,54 @@ static gboolean draw_native_button(GtkWidget *button, cairo_t *cr, gpointer unus
         GtkWidget *bar = gtk_widget_get_ancestor(button, GTK_TYPE_HEADER_BAR);
         if (bar) gtk_style_context_lookup_color(gtk_widget_get_style_context(bar), "theme_bg_color", &background);
         if (background.alpha > 0 && (background.red + background.green + background.blue)/3. < .5) { ring = 0xffffff; alpha = 112./255.; }
-        cairo_set_source_rgba(cr, ((ring>>16)&255)/255., ((ring>>8)&255)/255., (ring&255)/255., alpha*opacity);
-        cairo_set_line_width(cr, 1.2);
-        cairo_arc(cr, 7, 7, 8.5, 0, 2*G_PI); cairo_stroke(cr);
-        cairo_set_source_rgba(cr, ((ring>>16)&255)/255., ((ring>>8)&255)/255., (ring&255)/255., alpha*opacity/3.);
-        cairo_set_line_width(cr, .6);
-        cairo_arc(cr, 7, 7, 8.85, 0, 2*G_PI); cairo_stroke(cr);
-        cairo_arc(cr, 7, 7, 8.15, 0, 2*G_PI); cairo_stroke(cr);
+        cairo_set_source_rgba(paint_cr, ((ring>>16)&255)/255., ((ring>>8)&255)/255., (ring&255)/255., alpha*opacity);
+        cairo_set_line_width(paint_cr, 1.2);
+        cairo_arc(paint_cr, 7, 7, 8.5, 0, 2*G_PI); cairo_stroke(paint_cr);
+        cairo_set_source_rgba(paint_cr, ((ring>>16)&255)/255., ((ring>>8)&255)/255., (ring&255)/255., alpha*opacity/3.);
+        cairo_set_line_width(paint_cr, .6);
+        cairo_arc(paint_cr, 7, 7, 8.85, 0, 2*G_PI); cairo_stroke(paint_cr);
+        cairo_arc(paint_cr, 7, 7, 8.15, 0, 2*G_PI); cairo_stroke(paint_cr);
     }
-    cairo_arc(cr, 7, 7, 7, 0, 2*G_PI);
-    cairo_set_source_rgba(cr, ((fill>>16)&255)/255., ((fill>>8)&255)/255., (fill&255)/255., opacity);
-    cairo_fill_preserve(cr);
-    cairo_set_source_rgba(cr, ((border>>16)&255)/255., ((border>>8)&255)/255., (border&255)/255., opacity);
-    cairo_set_line_width(cr, .75); cairo_stroke(cr);
+    cairo_arc(paint_cr, 7, 7, 7, 0, 2*G_PI);
+    cairo_set_source_rgba(paint_cr, ((fill>>16)&255)/255., ((fill>>8)&255)/255., (fill&255)/255., opacity);
+    cairo_fill_preserve(paint_cr);
+    cairo_set_source_rgba(paint_cr, ((border>>16)&255)/255., ((border>>8)&255)/255., (border&255)/255., opacity);
+    cairo_set_line_width(paint_cr, .75); cairo_stroke(paint_cr);
     gboolean glyph = !gtk_style_context_lookup_color(style, "kos_native_glyph", &glyph_mode) || glyph_mode.alpha > .5 || hover;
     if (glyph) {
         double inset = 14 * (type == 2 ? (maximized ? .095 : .23) : .28);
         double lo = inset, hi = 14-inset, side = hi-lo;
-        cairo_set_source_rgba(cr, 0, 0, 0, (type == 2 ? 192. : 160.)/255.*opacity);
-        cairo_set_line_width(cr, 14*.16); cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+        cairo_set_source_rgba(paint_cr, 0, 0, 0, (type == 2 ? 192. : 160.)/255.*opacity);
+        cairo_set_line_width(paint_cr, 14*.16); cairo_set_line_cap(paint_cr, CAIRO_LINE_CAP_ROUND);
         if (close) {
-            cairo_move_to(cr, lo, lo); cairo_line_to(cr, hi, hi);
-            cairo_move_to(cr, hi, lo); cairo_line_to(cr, lo, hi); cairo_stroke(cr);
+            cairo_move_to(paint_cr, lo, lo); cairo_line_to(paint_cr, hi, hi);
+            cairo_move_to(paint_cr, hi, lo); cairo_line_to(paint_cr, lo, hi); cairo_stroke(paint_cr);
         } else if (minimize) {
-            cairo_move_to(cr, lo, 7); cairo_line_to(cr, hi, 7); cairo_stroke(cr);
+            cairo_move_to(paint_cr, lo, 7); cairo_line_to(paint_cr, hi, 7); cairo_stroke(paint_cr);
         } else {
             double ax = side*(maximized ? .48 : .72), ay = side*(maximized ? .46 : .72);
             if (maximized) {
-                cairo_move_to(cr, lo+ax, lo); cairo_line_to(cr, lo, lo+ay); cairo_line_to(cr, lo+ax, lo+ay); cairo_close_path(cr);
-                cairo_move_to(cr, hi-ax, hi); cairo_line_to(cr, hi, hi-ay); cairo_line_to(cr, hi-ax, hi-ay); cairo_close_path(cr);
+                cairo_move_to(paint_cr, lo+ax, lo); cairo_line_to(paint_cr, lo, lo+ay); cairo_line_to(paint_cr, lo+ax, lo+ay); cairo_close_path(paint_cr);
+                cairo_move_to(paint_cr, hi-ax, hi); cairo_line_to(paint_cr, hi, hi-ay); cairo_line_to(paint_cr, hi-ax, hi-ay); cairo_close_path(paint_cr);
             } else {
-                cairo_move_to(cr, lo, lo); cairo_line_to(cr, lo+ax, lo); cairo_line_to(cr, lo, lo+ay); cairo_close_path(cr);
-                cairo_move_to(cr, hi, hi); cairo_line_to(cr, hi-ax, hi); cairo_line_to(cr, hi, hi-ay); cairo_close_path(cr);
+                cairo_move_to(paint_cr, lo, lo); cairo_line_to(paint_cr, lo+ax, lo); cairo_line_to(paint_cr, lo, lo+ay); cairo_close_path(paint_cr);
+                cairo_move_to(paint_cr, hi, hi); cairo_line_to(paint_cr, hi-ax, hi); cairo_line_to(paint_cr, hi, hi-ay); cairo_close_path(paint_cr);
             }
-            cairo_fill(cr);
+            cairo_fill(paint_cr);
         }
     }
-    cairo_restore(cr);
+    cairo_restore(paint_cr);
+    if (target) {
+        cairo_destroy(target);
+        cairo_save(cr);
+        cairo_translate(cr, gtk_widget_get_allocated_width(button)/2. - canvas/2., gtk_widget_get_allocated_height(button)/2. - canvas/2.);
+        cairo_scale(cr, 1. / super_scale, 1. / super_scale);
+        cairo_set_source_surface(cr, surface, 0, 0);
+        cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BEST);
+        cairo_paint(cr);
+        cairo_restore(cr);
+    }
+    cairo_surface_destroy(surface);
     return TRUE;
 }
 static void style_control_box(GtkWidget *box, gpointer unused) {
@@ -113,6 +150,24 @@ static void style_control_box(GtkWidget *box, gpointer unused) {
         g_object_set_data(G_OBJECT(box), "kos-original-spacing", saved);
     }
     gtk_box_set_spacing(GTK_BOX(box), styled ? 0 : GPOINTER_TO_INT(saved)-1);
+}
+static void collapse_maximized_buttons(GtkWidget *widget, gboolean collapse) {
+    GtkStyleContext *style = gtk_widget_get_style_context(widget);
+    if (GTK_IS_BUTTON(widget) && gtk_style_context_has_class(style, "titlebutton")
+        && (gtk_style_context_has_class(style, "close")
+            || gtk_style_context_has_class(style, "minimize")
+            || gtk_style_context_has_class(style, "maximize"))) {
+        gtk_widget_set_size_request(widget, collapse ? 0 : -1, collapse ? 0 : -1);
+        gtk_widget_set_opacity(widget, collapse ? 0.0 : 1.0);
+        return;
+    }
+    if (GTK_IS_CONTAINER(widget)) {
+        GList *children = NULL;
+        gtk_container_forall(GTK_CONTAINER(widget), collect, &children);
+        for (GList *it = children; it; it = it->next)
+            collapse_maximized_buttons(it->data, collapse);
+        g_list_free(children);
+    }
 }
 static void style_buttons(GtkWidget *widget) {
     GtkStyleContext *style = gtk_widget_get_style_context(widget);
@@ -150,6 +205,49 @@ static gboolean has_close(GtkWidget *widget) {
     g_list_free(children);
     return found;
 }
+static void collect_button_rects(GtkWidget *widget, GtkWidget *window,
+                                 int32_t words[3][5], gboolean seen[3]) {
+    if (!gtk_widget_get_visible(widget) || !gtk_widget_get_child_visible(widget)) return;
+    GtkStyleContext *style = gtk_widget_get_style_context(widget);
+    if (GTK_IS_BUTTON(widget) && gtk_style_context_has_class(style, "titlebutton")) {
+        int action = -1;
+        if (gtk_style_context_has_class(style, "maximize")) action = 0;
+        else if (gtk_style_context_has_class(style, "minimize")) action = 1;
+        else if (gtk_style_context_has_class(style, "close")) action = 2;
+        if (action >= 0 && !seen[action]) {
+            GtkAllocation alloc;
+            gtk_widget_get_allocation(widget, &alloc);
+            gint wx = 0, wy = 0;
+            if (alloc.width > 0 && alloc.height > 0
+                && gtk_widget_translate_coordinates(widget, window, 0, 0, &wx, &wy)) {
+                const double cx = wx + (alloc.width - 14.0) / 2.0;
+                const double cy = wy + (alloc.height - 14.0) / 2.0;
+                if (cx >= 0.0 && cy >= 0.0) {
+                    words[action][0] = action;
+                    words[action][1] = wl_fixed_from_double(cx);
+                    words[action][2] = wl_fixed_from_double(cy);
+                    words[action][3] = wl_fixed_from_double(14.0);
+                    words[action][4] = wl_fixed_from_double(14.0);
+                    seen[action] = TRUE;
+                }
+            }
+        }
+        return;
+    }
+    if (!GTK_IS_CONTAINER(widget)) return;
+    GList *children = NULL;
+    gtk_container_forall(GTK_CONTAINER(widget), collect, &children);
+    for (GList *it = children; it; it = it->next)
+        collect_button_rects(it->data, window, words, seen);
+    g_list_free(children);
+}
+static gboolean rects_overlap(const int32_t a[5], const int32_t b[5]) {
+    const double ax = wl_fixed_to_double(a[1]), ay = wl_fixed_to_double(a[2]);
+    const double aw = wl_fixed_to_double(a[3]), ah = wl_fixed_to_double(a[4]);
+    const double bx = wl_fixed_to_double(b[1]), by = wl_fixed_to_double(b[2]);
+    const double bw = wl_fixed_to_double(b[3]), bh = wl_fixed_to_double(b[4]);
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
 static void release(WindowState *state) {
     if (state->controls) kos_window_controls_v1_destroy(state->controls);
     state->controls = NULL;
@@ -157,6 +255,9 @@ static void release(WindowState *state) {
         gdk_property_delete(state->surface, gdk_atom_intern_static_string(X_PROPERTY));
     g_clear_object(&state->surface);
     state->native = FALSE;
+    state->compositor_active = FALSE;
+    state->sent_buttons = FALSE;
+    state->last_count = 0;
 }
 static void free_state(gpointer data) { WindowState *state = data; release(state); g_free(state); }
 static gboolean inspect(gpointer unused) {
@@ -185,15 +286,46 @@ static gboolean inspect(gpointer unused) {
         if (!native) continue;
         style_buttons(bar);
         if (!state->surface) state->surface = g_object_ref(surface);
-        if (GDK_IS_WAYLAND_WINDOW(surface) && manager && !state->controls) {
-            state->controls = kos_window_controls_manager_v1_get_controls(manager, gdk_wayland_window_get_wl_surface(surface));
-            kos_window_controls_v1_add_listener(state->controls, &listener, window);
-            /* Empty, disabled layout declares existing client-owned controls. */
-            struct wl_array buttons;
-            wl_array_init(&buttons);
-            kos_window_controls_v1_set_buttons(state->controls, &buttons, 0);
-            wl_array_release(&buttons);
-            gtk_widget_queue_draw(window);
+        if (GDK_IS_WAYLAND_WINDOW(surface) && manager) {
+            if (!state->controls) {
+                state->controls = kos_window_controls_manager_v1_get_controls(manager, gdk_wayland_window_get_wl_surface(surface));
+                kos_window_controls_v1_add_listener(state->controls, &listener, window);
+                state->sent_buttons = FALSE;
+                state->last_count = 0;
+            }
+            const gboolean maximized = gtk_window_is_maximized(GTK_WINDOW(window));
+            collapse_maximized_buttons(bar, maximized && state->compositor_active);
+            int32_t found[3][5];
+            gboolean seen[3] = {FALSE, FALSE, FALSE};
+            collect_button_rects(bar, window, found, seen);
+            int32_t packed[15];
+            guint count = 0;
+            gboolean overlap = FALSE;
+            for (int action = 0; action < 3; ++action) {
+                if (!seen[action]) continue;
+                for (guint j = 0; j < count; ++j) {
+                    if (rects_overlap(found[action], &packed[j * 5])) overlap = TRUE;
+                }
+                memcpy(&packed[count * 5], found[action], sizeof(found[action]));
+                ++count;
+            }
+            if (overlap) count = 0;
+            const size_t bytes = count * 5 * sizeof(int32_t);
+            if (!state->sent_buttons || count != state->last_count
+                || (bytes > 0 && memcmp(packed, state->last_words, bytes) != 0)) {
+                struct wl_array buttons;
+                wl_array_init(&buttons);
+                if (bytes > 0) {
+                    void *dst = wl_array_add(&buttons, bytes);
+                    if (dst) memcpy(dst, packed, bytes);
+                }
+                kos_window_controls_v1_set_buttons(state->controls, &buttons, count > 0 ? 1 : 0);
+                wl_array_release(&buttons);
+                state->sent_buttons = TRUE;
+                state->last_count = count;
+                if (bytes > 0) memcpy(state->last_words, packed, bytes);
+                gtk_widget_queue_draw(window);
+            }
         } else if (GDK_IS_X11_WINDOW(surface) && !state->native) {
             const gulong value = 1;
             gdk_property_change(surface, gdk_atom_intern_static_string(X_PROPERTY),
@@ -224,7 +356,10 @@ static void removed(void *data, struct wl_registry *r, uint32_t name) {
     GList *windows = gtk_window_list_toplevels();
     for (GList *it = windows; it; it = it->next) {
         WindowState *state = g_object_get_data(G_OBJECT(it->data), STATE_KEY);
-        if (state) release(state);
+        if (state) {
+            release(state);
+            gtk_widget_queue_draw(GTK_WIDGET(it->data));
+        }
     }
     g_list_free(windows);
     kos_window_controls_manager_v1_destroy(manager);

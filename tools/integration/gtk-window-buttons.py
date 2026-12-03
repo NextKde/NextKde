@@ -25,6 +25,7 @@ OWNER = 'nextkde-native-gtk'
 # Chromium consumes this GTK setting too. Keep original right-side layouts,
 # and use the normal right-side layout when no suitable original exists.
 LAYOUT = ':minimize,maximize,close'
+LEFT_LAYOUT = 'close,minimize,maximize:'
 LEGACY_LAYOUT = 'close,minimize,maximize:'
 SCHEMA = 'org.gnome.desktop.wm.preferences'
 KEY = 'button-layout'
@@ -107,9 +108,9 @@ def glyph_css(version, mode):
             + ',\n'.join(s + ':hover > image' for s in selectors) + ' { -gtk-icon-filter: none; }\n')
 
 
-def layout_for_install(config, state):
-    # Earlier versions forcibly installed a left layout. Recover the original
-    # right layout from their backup without replacing that recovery record.
+def layout_for_install(config, state, button_position='right'):
+    # Recover a matching original layout from backup when available, or fall
+    # back to the canonical right (Windows/KDE) or left (macOS) layout.
     candidates = [state.get('gsettings')]
     for version in ('3.0', '4.0'):
         path = config / f'gtk-{version}/settings.ini'
@@ -118,6 +119,7 @@ def layout_for_install(config, state):
         if line:
             candidates.append(line.split('=', 1)[1].strip())
     controls = {'close', 'minimize', 'maximize'}
+    want_left = button_position == 'left'
     for candidate in candidates:
         if not isinstance(candidate, str):
             continue
@@ -125,12 +127,16 @@ def layout_for_install(config, state):
         if candidate.count(':') != 1:
             continue
         leading, trailing = candidate.split(':')
-        if not controls.intersection(leading.split(',')) and controls.issubset(trailing.split(',')):
-            return candidate
-    return LAYOUT
+        if want_left:
+            if controls.issubset(leading.split(',')) and not controls.intersection(trailing.split(',')):
+                return candidate
+        else:
+            if not controls.intersection(leading.split(',')) and controls.issubset(trailing.split(',')):
+                return candidate
+    return LEFT_LAYOUT if want_left else LAYOUT
 
 
-def install(config, glyph_mode='always', gtk3_module=None):
+def install(config, glyph_mode='always', gtk3_module=None, button_position='right'):
     if gtk3_module and not Path(gtk3_module).is_file():
         raise ValueError(f'GTK detection module is missing: {gtk3_module}')
     state_path = config / 'kos/gtk-buttons-state.json'
@@ -140,7 +146,7 @@ def install(config, glyph_mode='always', gtk3_module=None):
             state['gsettings'] = gsettings('get', SCHEMA, KEY)
         except subprocess.CalledProcessError:
             pass  # settings.ini remains the fallback without this schema.
-    installed_layout = layout_for_install(config, state)
+    installed_layout = layout_for_install(config, state, button_position)
     updates = []
     for version in ('3.0', '4.0'):
         css_path = config / f'gtk-{version}/gtk.css'
@@ -296,6 +302,7 @@ def main():
     sync.add_argument('--enabled', choices=['true', 'false'], required=True)
     sync.add_argument('--gtk3-module')
     sync.add_argument('--glyph-mode', choices=['always', 'hover'], required=True)
+    sync.add_argument('--button-position', choices=['right', 'left'], default='right')
     for name in ('adapt', 'fallback'):
         command = sub.add_parser(name)
         command.add_argument('app', help='Exact app ID / WM_CLASS token qualified in the VM')
@@ -305,7 +312,7 @@ def main():
     try:
         if args.action == 'sync':
             if args.enabled == 'true':
-                install(config, args.glyph_mode, args.gtk3_module)
+                install(config, args.glyph_mode, args.gtk3_module, args.button_position)
             else:
                 restore_styles(config)
             firefox_buttons.sync(config, args.enabled == 'true', args.glyph_mode)

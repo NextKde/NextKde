@@ -11,6 +11,7 @@ namespace KOS::WindowAppearance
 // Resolved logical radii, in KWin order (TL, TR, BR, BL). The bridge owns
 // policy; the decoration consumes the result without loading another config.
 inline constexpr char DecorationControlsProperty[] = "_kos_native_decoration_controls";
+inline constexpr char DecorationBridgePaintedControlsProperty[] = "_kos_bridge_painted_decoration_controls";
 inline constexpr char DecorationRadiiProperty[] = "_kos_window_appearance_radii";
 inline constexpr char DecorationShadowProperty[] = "_kos_window_appearance_shadow";
 // QVariantList of opaque QColor samples across the client's top edge.

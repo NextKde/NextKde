@@ -28,6 +28,7 @@ public:
     Q_INVOKABLE bool setAdaptivePanelFps(int fps);
     bool setAnimation(const QString &kind, const QString &style);
     Q_INVOKABLE bool setButtonGlyphMode(const QString &mode);
+    Q_INVOKABLE bool setButtonPosition(const QString &position);
     Q_INVOKABLE bool setButtonExclusion(const QString &appClass, bool excluded);
     Q_INVOKABLE bool setIndependentButtonBackground(bool enabled);
     Q_INVOKABLE bool setWindowButtonRuleMode(const QString &ruleId, const QString &mode);

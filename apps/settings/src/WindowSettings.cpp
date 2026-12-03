@@ -69,8 +69,28 @@ void reconfigure(const QString &effect) {
     message.setArguments({effect});
     QDBusConnection::sessionBus().asyncCall(message, 1000);
 }
+void reconfigureKWin() {
+    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"),
+        QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"),
+        QStringLiteral("reconfigure"));
+    QDBusConnection::sessionBus().asyncCall(message, 1000);
+}
+bool syncKWinButtonPosition(const QString &position, QString &error) {
+    auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    config->reparseConfiguration();
+    KConfigGroup decoration(config, QStringLiteral("org.kde.kdecoration2"));
+    const bool left = position == QLatin1String("left");
+    decoration.writeEntry("CustomButtonPositions", true);
+    decoration.writeEntry("ButtonsOnLeft", left ? QStringLiteral("XIA") : QString());
+    decoration.writeEntry("ButtonsOnRight", left ? QString() : QStringLiteral("IAX"));
+    if (!config->sync()) {
+        error = QStringLiteral("Could not save the KWin configuration");
+        return false;
+    }
+    return true;
+}
 
-bool syncGtkControls(bool enabled, const QString &glyphMode, QString &error) {
+bool syncGtkControls(bool enabled, const QString &glyphMode, const QString &buttonPosition, QString &error) {
     QTemporaryDir temporary;
     if (!temporary.isValid()) { error = QStringLiteral("Could not prepare GTK window controls"); return false; }
     const QStringList assets{QStringLiteral("tools/integration/gtk-window-buttons.py"),
@@ -83,9 +103,12 @@ bool syncGtkControls(bool enabled, const QString &glyphMode, QString &error) {
             error = QStringLiteral("Could not prepare GTK window control resources"); return false;
         }
     }
+    const QString normalizedPosition = buttonPosition == QLatin1String("left")
+        ? QStringLiteral("left") : QStringLiteral("right");
     QStringList arguments{temporary.filePath(assets.first()),
         QStringLiteral("sync"), QStringLiteral("--enabled"), enabled ? QStringLiteral("true") : QStringLiteral("false"),
-        QStringLiteral("--glyph-mode"), glyphMode};
+        QStringLiteral("--glyph-mode"), glyphMode,
+        QStringLiteral("--button-position"), normalizedPosition};
 #ifdef KOS_GTK_MODULE_BUILD_PATH
     QString module = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(
         QStringLiteral("../lib/gtk-3.0/modules/libkos-gtk-window-controls.so"));
@@ -126,6 +149,8 @@ QVariantMap WindowSettings::state() const {
     const auto buttonsDoc = read(path(QStringLiteral("window-buttons.json")));
     const auto buttonsDefault = buttonsDoc.value(QStringLiteral("default")).toObject();
     const QString buttonGlyphMode = buttonsDefault.value(QStringLiteral("glyphMode")).toString(QStringLiteral("always"));
+    const QString buttonPosition = buttonsDefault.value(QStringLiteral("position")).toString() == QLatin1String("left")
+        ? QStringLiteral("left") : QStringLiteral("right");
     QStringList buttonExclusions;
     const auto buttonApps = buttonsDoc.value(QStringLiteral("apps")).toObject();
     for (auto it = buttonApps.constBegin(); it != buttonApps.constEnd(); ++it) {
@@ -168,6 +193,7 @@ QVariantMap WindowSettings::state() const {
             {"closeAnimation", animation.readEntry("CloseAnimation", QStringLiteral("scale"))},
             {"decoration", decoration.readEntry("library", QStringLiteral("org.kde.breeze"))},
             {"buttonGlyphMode", buttonGlyphMode},
+            {"buttonPosition", buttonPosition},
             {"buttonExclusions", buttonExclusions},
             {"independentButtonBackground", buttonsDoc.value("independentButtonBackground").toBool(false)},
             {"windowButtonRules", windowButtonRules},
@@ -241,10 +267,11 @@ bool WindowSettings::setTakeover(bool enabled) {
     const bool gtkWasEnabled = previous.value("enabled").toBool()
         && selected == QLatin1String("kos_decoration");
     const QString glyphMode = previous.value("buttonGlyphMode").toString();
-    if (!syncGtkControls(enabled, glyphMode, m_error)) { emit changed(); return false; }
+    const QString buttonPosition = previous.value("buttonPosition").toString();
+    if (!syncGtkControls(enabled, glyphMode, buttonPosition, m_error)) { emit changed(); return false; }
     if (!patchAppearance({}, "enabled", enabled)) {
         QString ignored;
-        syncGtkControls(gtkWasEnabled, glyphMode, ignored);
+        syncGtkControls(gtkWasEnabled, glyphMode, buttonPosition, ignored);
         return false;
     }
     if (enabled || selected == "kos_decoration") {
@@ -370,17 +397,67 @@ bool WindowSettings::setButtonGlyphMode(const QString &mode) {
     const auto current = state();
     const bool gtkEnabled = current.value("enabled").toBool()
         && current.value("decoration").toString() == QLatin1String("kos_decoration");
-    if (!syncGtkControls(gtkEnabled, mode, m_error)) { emit changed(); return false; }
+    const QString buttonPosition = current.value("buttonPosition").toString();
+    if (!syncGtkControls(gtkEnabled, mode, buttonPosition, m_error)) { emit changed(); return false; }
     defaultObj.insert(QStringLiteral("glyphMode"), mode);
     doc.insert(QStringLiteral("default"), defaultObj);
     const bool saved = write(filename, doc, m_error);
     if (!saved) {
         QString ignored;
-        syncGtkControls(gtkEnabled, current.value("buttonGlyphMode").toString(), ignored);
+        syncGtkControls(gtkEnabled, current.value("buttonGlyphMode").toString(), buttonPosition, ignored);
     }
     if (saved) reconfigure(QStringLiteral("kos_bridge"));
     emit changed();
     return saved;
+}
+bool WindowSettings::setButtonPosition(const QString &position) {
+    if (position != QLatin1String("right") && position != QLatin1String("left")) return false;
+    m_error.clear();
+    const QString filename = path(QStringLiteral("window-buttons.json"));
+    QDir().mkpath(QFileInfo(filename).absolutePath());
+    QLockFile integrationLock(path(QStringLiteral("window-integration.json.lock")));
+    if (!integrationLock.tryLock(0)) {
+        m_error = QStringLiteral("Window takeover settings are being updated; please retry");
+        emit changed();
+        return false;
+    }
+    QLockFile lock(filename + QStringLiteral(".lock"));
+    if (!lock.tryLock(0)) {
+        m_error = QStringLiteral("The configuration is being updated; please retry");
+        emit changed();
+        return false;
+    }
+    auto doc = read(filename, &m_error);
+    if (!m_error.isEmpty()) { emit changed(); return false; }
+    if (doc.contains(QStringLiteral("default")) && !doc.value(QStringLiteral("default")).isObject()) {
+        m_error = QStringLiteral("default must be a configuration object");
+        emit changed();
+        return false;
+    }
+    auto defaultObj = doc.value(QStringLiteral("default")).toObject();
+    const auto current = state();
+    const bool gtkEnabled = current.value("enabled").toBool()
+        && current.value("decoration").toString() == QLatin1String("kos_decoration");
+    const QString glyphMode = current.value("buttonGlyphMode").toString();
+    const QString previousPosition = current.value("buttonPosition").toString();
+    if (!syncGtkControls(gtkEnabled, glyphMode, position, m_error)) { emit changed(); return false; }
+    defaultObj.insert(QStringLiteral("position"), position);
+    doc.insert(QStringLiteral("default"), defaultObj);
+    const bool saved = write(filename, doc, m_error);
+    if (!saved) {
+        QString ignored;
+        syncGtkControls(gtkEnabled, glyphMode, previousPosition, ignored);
+        emit changed();
+        return false;
+    }
+    if (!syncKWinButtonPosition(position, m_error)) {
+        emit changed();
+        return false;
+    }
+    reconfigure(QStringLiteral("kos_bridge"));
+    reconfigureKWin();
+    emit changed();
+    return true;
 }
 bool WindowSettings::setButtonExclusion(const QString &appClass, bool excluded) {
     m_error.clear();
@@ -581,7 +658,8 @@ bool WindowSettings::installDefaults() {
         const auto current = state();
         return syncGtkControls(current.value("enabled").toBool()
             && current.value("decoration").toString() == QLatin1String("kos_decoration"),
-            current.value("buttonGlyphMode").toString(), m_error);
+            current.value("buttonGlyphMode").toString(),
+            current.value("buttonPosition").toString(), m_error);
     }
     return setTakeover(state().value("enabled").toBool());
 }

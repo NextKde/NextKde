@@ -51,7 +51,7 @@ try {
     assert.ok(readFileSync(startup,'utf8').includes(installedModule));
     assert.match(readFileSync(join(config,'kwinrc'),'utf8'),/library=kos_decoration/);
     assert.match(readFileSync(join(config,'gtk-3.0/gtk.css'),'utf8'),/kos_native_controls/);
-    assert.match(readFileSync(join(config,'gtk-4.0/gtk.css'),'utf8'),/#28c840/);
+    assert.match(readFileSync(join(config,'gtk-4.0/gtk.css'),'utf8'),/#22d442/);
     assert.match(readFileSync(join(firefox,'chrome/userChrome.css'),'utf8'),/NextKde Firefox buttons: begin/);
     assert.match(readFileSync(join(firefox,'user.js'),'utf8'),/legacyUserProfileCustomizations.stylesheets/);
     run('--restore-window-defaults');

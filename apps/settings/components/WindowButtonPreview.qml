@@ -13,6 +13,8 @@ ColumnLayout {
     id: root
     required property var colors
     property bool materialForm: false
+    property string buttonPosition: "right"
+    readonly property bool leftSide: buttonPosition === "left"
     property real playhead: 0
     property bool ready: false
     readonly property Flickable viewport: {
@@ -52,11 +54,12 @@ ColumnLayout {
         || (playhead >= 11700 && playhead < 12000)
     readonly property bool leftPressed: (playhead >= 5700 && playhead < 7600)
         || (playhead >= 8800 && playhead < 10600)
-    readonly property real pointerX: playhead < 5300
+    readonly property real rightPointerX: playhead < 5300
         ? 344 - 48 * progress(3200, 4000)
         : playhead < 8200 ? 296 - 18 * moveProgress
         : playhead < 11100 ? 278 + 66 * progress(8300, 8750) + 26 * coverProgress
         : 370 - 74 * progress(11200, 11600)
+    readonly property real pointerX: leftSide ? (376 - rightPointerX) : rightPointerX
     readonly property real pointerY: playhead < 5300
         ? 92 - 63 * progress(3200, 4000)
         : playhead < 8200 ? 29 + 4 * moveProgress
@@ -242,8 +245,8 @@ ColumnLayout {
                     }
                 }
                 Text {
-                    x: 18; y: 20
-                    width: 196
+                    x: root.leftSide ? 126 : 18; y: 20
+                    width: root.leftSide ? 224 : 196
                     text: I18n.tr("Example app")
                     color: root.dark ? "#e1e1e5" : "#55555c"
                     font.pixelSize: 12
@@ -282,9 +285,9 @@ ColumnLayout {
                 }
 
                 Row {
-                    x: 266; y: 14
+                    x: root.leftSide ? 14 : 266; y: 14
                     Repeater {
-                        model: ["minimize", "maximize", "close"]
+                        model: root.leftSide ? ["close", "minimize", "maximize"] : ["minimize", "maximize", "close"]
                         Item {
                             required property string modelData
                             width: 32; height: 28
@@ -301,13 +304,13 @@ ColumnLayout {
                 Item {
                     id: overlay
                     width: parent.width; height: parent.height
-                    x: -18 * root.moveProgress
+                    x: (root.leftSide ? 18 : -18) * root.moveProgress
                     y: 4 * root.moveProgress
                     opacity: root.overlayOpacity
 
                     Rectangle {
                         id: cover
-                        x: 266 - 8 * root.coverProgress
+                        x: (root.leftSide ? 14 : 266) - (root.leftSide ? 4 : 8) * root.coverProgress
                         y: 14 - 4 * root.coverProgress
                         width: 96 + 34 * root.coverProgress
                         height: 28 + 8 * root.coverProgress
@@ -317,11 +320,11 @@ ColumnLayout {
                         border.color: root.dark ? "#53545b" : "#dedee3"
                     }
                     Foundation.KosWindowControls {
-                        x: 274; y: 21
+                        x: root.leftSide ? 22 : 274; y: 21
                         targetWindow: QtObject { readonly property int visibility: 0 }
                         compositorIntegration: false
                         enabled: false
-                        actions: ["minimize", "maximize", "close"]
+                        actions: root.leftSide ? ["close", "minimize", "maximize"] : ["minimize", "maximize", "close"]
                         circleSize: 14
                         buttonWidth: 14
                         buttonHeight: 14

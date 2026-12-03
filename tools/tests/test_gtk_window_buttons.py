@@ -202,6 +202,16 @@ class GtkButtonsTests(unittest.TestCase):
         self.assertNotIn('-gtk-icon-filter: opacity(0)', (self.config / 'gtk-4.0/gtk.css').read_text())
         self.assertEqual(path.read_text(), before)
 
+    def test_left_macos_button_position_and_switch_back(self):
+        ini3 = self.config / 'gtk-3.0/settings.ini'
+        ini4 = self.config / 'gtk-4.0/settings.ini'
+        module.install(self.config, button_position='left')
+        self.assertIn('gtk-decoration-layout=close,minimize,maximize:', ini3.read_text())
+        self.assertIn('gtk-decoration-layout=close,minimize,maximize:', ini4.read_text())
+        module.install(self.config, button_position='right')
+        self.assertIn('gtk-decoration-layout=:minimize,maximize,close', ini3.read_text())
+        self.assertIn('gtk-decoration-layout=:minimize,maximize,close', ini4.read_text())
+
     def test_managed_symlink_is_not_replaced(self):
         target = self.config / 'managed.css'
         target.write_text('/* Declarative theme */')

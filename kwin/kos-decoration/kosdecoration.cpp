@@ -49,7 +49,8 @@ bool KosDecoration::event(QEvent *event)
         if (change->propertyName() == WindowAppearance::DecorationContentColorsProperty) {
             updateContentColors();
             update();
-        } else if (change->propertyName() == WindowAppearance::DecorationRadiiProperty) {
+        } else if (change->propertyName() == WindowAppearance::DecorationRadiiProperty
+                   || change->propertyName() == WindowAppearance::DecorationBridgePaintedControlsProperty) {
             update();
         } else if (change->propertyName() == WindowAppearance::DecorationShadowProperty) {
             const QVariant value = property(WindowAppearance::DecorationShadowProperty);

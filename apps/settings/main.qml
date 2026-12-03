@@ -137,6 +137,9 @@ ApplicationWindow {
     // the same Material 3 roles the shell is using instead of this window
     // hard-coding a second, drifting palette.
     property string shellStyle: "macos"
+    readonly property bool buttonsOnLeft: typeof windowSettings !== "undefined"
+        && windowSettings && windowSettings.state
+        && windowSettings.state.buttonPosition === "left"
     readonly property bool materialForm: shellStyle === "material"
     property string materialSeed: ""
     // Material 3 palette, rebuilt from that accent by the same implementation
@@ -544,9 +547,9 @@ ApplicationWindow {
 
             Text {
                 objectName: "settingsSidebarTitle"
-                x: 16
+                x: (window.buttonsOnLeft && window.visibility !== Window.Maximized) ? 98 : 16
                 y: 0
-                width: parent.width - 32
+                width: parent.width - x - 16
                 height: 38
                 text: I18n.tr("Settings")
                 color: theme.primaryText
@@ -1112,24 +1115,20 @@ ApplicationWindow {
             objectName: "settingsWindowControls"
             targetWindow: window
             maximizeMode: true
+            actions: window.buttonsOnLeft ? ["close", "minimize", "maximize"] : ["minimize", "maximize", "close"]
             circleSize: 14
             buttonWidth: 14
             buttonHeight: 14
             spacing: 14
-            anchors {
-                right: parent.right
-                rightMargin: 14.5
-                top: parent.top
-                topMargin: 12.5
-            }
+            x: window.buttonsOnLeft ? 14.5 : (parent.width - width - 14.5)
+            y: 12.5
         }
 
         Demo.LiquidActionButton {
             id: kdeSettingsButton
             objectName: "settingsOpenKdeSettings"
-            anchors.right: windowControls.left
-            anchors.rightMargin: 22
-            anchors.verticalCenter: windowControls.verticalCenter
+            x: window.buttonsOnLeft ? (parent.width - width - 14.5) : (windowControls.x - width - 22)
+            y: windowControls.y + (windowControls.height - height) / 2
             width: Demo.LiquidStyle.toolbarButtonHeight
             height: Demo.LiquidStyle.toolbarButtonHeight
             z: 2

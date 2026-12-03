@@ -245,6 +245,41 @@ void drawTilePictogram(QPainter &painter, const QRectF &cell, TilePreset preset,
 ButtonRenderer::ButtonRenderer() = default;
 ButtonRenderer::~ButtonRenderer() = default;
 
+void ButtonRenderer::paintDecorationButtons(const KWin::RenderViewport &viewport,
+                                            KWin::EffectWindow *window,
+                                            const KWin::Region &deviceRegion,
+                                            const std::array<DecorationButtonVisual, TypeCount> &buttons,
+                                            bool showGlyphs,
+                                            const PaintTransform &transform)
+{
+    if (!window || deviceRegion.isEmpty()) {
+        return;
+    }
+    const QPointF windowTopLeft = window->frameGeometry().topLeft();
+    const QPointF origin = windowTopLeft + QPointF(transform.xTranslate, transform.yTranslate);
+    const qreal scale = viewport.scale();
+    const bool active = KWin::effects && KWin::effects->activeWindow() == window;
+    const KWin::Window *w = window->window();
+    const bool maximized = w && w->maximizeMode() == KWin::MaximizeFull;
+    for (int i = 0; i < TypeCount; ++i) {
+        const auto &btn = buttons[i];
+        if (btn.dot.isEmpty()) continue;
+        const QRectF padded = btn.dot.adjusted(-CooperativeLightPadding, -CooperativeLightPadding,
+                                               CooperativeLightPadding, CooperativeLightPadding);
+        const QRectF drawn(origin + QPointF(padded.x() * transform.xScale, padded.y() * transform.yScale),
+                           QSizeF(padded.width() * transform.xScale, padded.height() * transform.yScale));
+        const auto dotClip = clippedToWindow(deviceRegion, viewport, drawn);
+        if (dotClip.isEmpty()) continue;
+        const bool dotActive = active && btn.enabled;
+        const qreal dotOpacity = transform.opacity * (btn.pressed ? 0.8 : 1.0);
+        if (auto *texture = cooperativeTexture(btn.dot.size(), scale, CooperativeSlotType[i],
+                dotActive, btn.hovered, maximized, showGlyphs)) {
+            blit(viewport, dotClip, drawn, texture, Qt::white, false, true,
+                 dotOpacity, transform.brightness);
+        }
+    }
+}
+
 void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
                             const KWin::RenderViewport &viewport,
                             KWin::EffectWindow *window,
@@ -324,8 +359,11 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
         return;
     }
 
-    // Only standalone normal application windows are candidates now.
-    if (!window->isNormalWindow() && !window->isDialog()) {
+    const bool dockHost = config.cooperativeControls && window->isDock();
+
+    // Only standalone normal application windows (and explicitly cooperative
+    // dock/bar surfaces) are candidates now.
+    if (!dockHost && !window->isNormalWindow() && !window->isDialog()) {
         return;
     }
 
@@ -339,7 +377,7 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
     // Reject every popup-like role explicitly. Transient surfaces such as
     // tooltips, menus and combo boxes can otherwise slip through as "normal"
     // on some backends and end up with their own panel.
-    if (window->isSpecialWindow()
+    if (!dockHost && (window->isSpecialWindow()
         || window->isPopupWindow()
         || window->isPopupMenu()
         || window->isDropdownMenu()
@@ -354,13 +392,13 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
         || window->isUtility()
         || window->isDock()
         || window->isDesktop()
-        || window->isDNDIcon()) {
+        || window->isDNDIcon())) {
         return;
     }
 
     // Panels, docks and other shell surfaces (e.g. the Quickshell bar) claim to
     // be normal windows but are skipped by the task switcher.
-    if (window->isSkipSwitcher()) {
+    if (!dockHost && window->isSkipSwitcher()) {
         return;
     }
 
@@ -536,6 +574,7 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
     const QPointF panelOrigin = windowTopLeft + drawnLocal.topLeft();
     HitRects hit;
     hit.cooperative = config.cooperativeControls;
+    hit.position = geometry.position;
     hit.overlayMode = overlayMode;
     hit.windowOrigin = windowTopLeft;
     hit.panelRect = QRectF(panelOrigin, drawnPanelSize);
@@ -578,7 +617,7 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
     KWin::Region menuClip;
     if (m_menu.window == window && controlsReady && canPublishHits) {
         const auto menu = tileMenuRect(hit.panelRect, window->frameGeometry(),
-                                       hit.dots[zoomDotIndex()].center());
+                                       hit.dots[zoomDotIndex(geometry.position)].center());
         m_menu.rect = menu.value_or(QRectF());
         m_menu.dark = dark;
         if (menu) {
@@ -621,8 +660,8 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
         m_adjustBar = AdjustBarCache{};
     }
     if (controlsReady) {
-        if (canPublishHits) m_hits[window] = hit;
-        if (sourceCapture) m_sourceHits[window] = hit;
+        if (canPublishHits && !dockHost) m_hits[window] = hit;
+        if (sourceCapture && !dockHost) m_sourceHits[window] = hit;
     }
 
     // What this frame has to draw: the panel, and then the menu under it if one
@@ -655,22 +694,35 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
     const KWin::Region clip = clippedToWindow(panelRegion, viewport, paintBounds);
     if (!clip.isEmpty()) {
         const bool retiring = window->isMinimized() || window->isDeleted();
-        const bool active = !retiring && (KWin::effects->activeWindow() == window);
+        const bool active = dockHost || (!retiring && (KWin::effects->activeWindow() == window));
         // The hover ring is not drawn while the window is being adjusted: the
         // panel is being positioned, and a ring following the pointer across it
         // says nothing about that. Minimizing/closing windows also drop hover.
         const bool adjusting = !retiring && adjustingNow;
-        const bool interactiveHover = !retiring && !adjusting && m_hoverWindow == window;
-        const Action hovered = interactiveHover ? m_hovered : Action::None;
-        const bool lightsHovered =
-            interactiveHover && (m_hovered != Action::None || m_nearLights);
+        Action hovered = Action::None;
+        bool lightsHovered = false;
+        if (dockHost) {
+            const QPointF cursor = KWin::effects ? KWin::effects->cursorPos() : QPointF(-1e9, -1e9);
+            lightsHovered = hit.clusterRect.contains(cursor);
+            for (int i = 0; i < TypeCount; ++i) {
+                if (hit.dots[i].contains(cursor)) {
+                    hovered = actionFor(CooperativeSlotType[i]);
+                    lightsHovered = true;
+                    break;
+                }
+            }
+        } else {
+            const bool interactiveHover = !retiring && !adjusting && m_hoverWindow == window;
+            hovered = interactiveHover ? m_hovered : Action::None;
+            lightsHovered = interactiveHover && (m_hovered != Action::None || m_nearLights);
+        }
         const bool showGlyphs = (config.glyphMode == GlyphMode::Always) || lightsHovered;
         // What the green dot's glyph is drawn from. `performAction` toggles on
         // exactly this test, so the mark and the click agree by construction
         // rather than by two conditions that happen to match today.
         const KWin::Window *w = window->window();
         const bool maximized =
-            w && w->maximizeMode() == KWin::MaximizeFull;
+            dockHost || (w && w->maximizeMode() == KWin::MaximizeFull);
         // RGB changes only a uniform, not three supersampled button textures.
         const qreal scale = viewport.scale();
         const PanelWindowContour contour = resolvedWindowContour(window);
@@ -708,11 +760,13 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
                     blit(viewport, dotClip, drawn, texture, Qt::white, false, true,
                          transform.opacity, transform.brightness);
             }
-        } else if (KWin::GLTexture *tex = panelTexture(drawnPanelSize, scale, active, dark,
-                                                geometry, hovered, adjusting,
-                                                maximized, showGlyphs, contour)) {
-            blit(viewport, clip, logicalRect, tex, sameFrameTint ? panelColor : QColor(Qt::white),
-                 sameFrameTint, false, transform.opacity, transform.brightness);
+        } else {
+            if (KWin::GLTexture *tex = panelTexture(drawnPanelSize, scale, active, dark,
+                                                    geometry, hovered, adjusting,
+                                                    maximized, showGlyphs, contour)) {
+                blit(viewport, clip, logicalRect, tex, sameFrameTint ? panelColor : QColor(Qt::white),
+                     sameFrameTint, false, transform.opacity, transform.brightness);
+            }
         }
     }
 
@@ -1296,9 +1350,10 @@ KWin::GLTexture *ButtonRenderer::panelTexture(const QSizeF &panelSize, qreal sca
                             .arg(maximized ? 1 : 0)
                             .arg(showGlyphs ? 1 : 0)
                             .arg(shapeKey)
-        + QStringLiteral("_%1_%2_%3_%4_%5").arg(geometry.independentBackground)
+        + QStringLiteral("_%1_%2_%3_%4_%5_%6").arg(geometry.independentBackground)
             .arg(geometry.coverage.left()).arg(geometry.coverage.top())
-            .arg(geometry.coverage.right()).arg(geometry.coverage.bottom());
+            .arg(geometry.coverage.right()).arg(geometry.coverage.bottom())
+            .arg(static_cast<int>(geometry.position));
     auto it = m_textures.find(key);
     if (it == m_textures.end()) {
         return cacheTexture(key, buildPanel(panelSize, scale, active, dark,
@@ -1405,14 +1460,14 @@ void ButtonRenderer::captionChanged(KWin::EffectWindow *window, const AppConfig 
     repaintRect(next);
 }
 
-int ButtonRenderer::zoomDotIndex()
+int ButtonRenderer::zoomDotIndex(ButtonPosition position)
 {
     // The light the tiling menu hangs from: the one that performs the action
     // the menu is about. Asked through the order table rather than written down
     // as a number, so that reordering the panel moves the anchor with the light
     // it belongs to -- the same reason hitTest() asks.
     for (int i = 0; i < TypeCount; ++i) {
-        if (actionFor(typeAt(i)) == Action::Maximize) {
+        if (actionFor(typeAt(i, position)) == Action::Maximize) {
             return i;
         }
     }
@@ -1448,7 +1503,7 @@ bool ButtonRenderer::openTileMenu(KWin::EffectWindow *window)
     const QRectF panelRect = hit.value().panelRect;
     const std::optional<QRectF> menu =
         tileMenuRect(panelRect, window->frameGeometry(),
-                     hit.value().dots[zoomDotIndex()].center());
+                     hit.value().dots[zoomDotIndex(hit.value().position)].center());
     if (!menu) {
         return false;
     }
@@ -1601,7 +1656,7 @@ QImage ButtonRenderer::buildPanel(const QSizeF &panelSize, qreal scale, bool act
     }
 
     for (int i = 0; i < TypeCount; ++i) {
-        const Type type = typeAt(i);
+        const Type type = typeAt(i, geometry.position);
         const QRectF disc = dotRect(panelSize, geometry, i);
 
         // Hover: a delicate, smooth focus halo around the hovered dot.
@@ -1682,20 +1737,22 @@ QImage ButtonRenderer::buildTileMenu(qreal scale, bool dark,
                              Qt::SmoothTransformation);
 }
 
-Type ButtonRenderer::typeAt(int index)
+Type ButtonRenderer::typeAt(int index, ButtonPosition position)
 {
     // Which light sits in each of the three positions of the legacy panel,
     // left to right. The colours, the glyphs, the hit-testing and the actions
     // all follow this, so reordering the panel is this line and nothing else.
-    // Matches KDE's default decoration layout (IAX = minimize, maximize,
-    // close). Cooperative buttons use CooperativeSlotType instead: their slots
-    // are protocol action indices, not panel positions.
-    constexpr Type Order[TypeCount] = {Minimize, Maximize, Close};
+    // Right-pinned panels match KDE/Windows layout (IAX = minimize, maximize,
+    // close); left-pinned panels match macOS layout (XIA = close, minimize,
+    // maximize). Cooperative buttons use CooperativeSlotType instead: their
+    // slots are protocol action indices, not panel positions.
+    constexpr Type RightOrder[TypeCount] = {Minimize, Maximize, Close};
+    constexpr Type LeftOrder[TypeCount] = {Close, Minimize, Maximize};
 
     if (index < 0 || index >= TypeCount) {
         return Close;
     }
-    return Order[index];
+    return position == ButtonPosition::Left ? LeftOrder[index] : RightOrder[index];
 }
 
 ButtonRenderer::Action ButtonRenderer::actionFor(Type type)
@@ -1786,7 +1843,7 @@ ButtonRenderer::Action ButtonRenderer::hitTest(const QPointF &logicalPos,
 
         for (int i = 0; i < TypeCount; ++i) {
             if (hit.dots[i].contains(logicalPos)) {
-                return actionFor(hit.cooperative ? CooperativeSlotType[i] : typeAt(i));
+                return actionFor(hit.cooperative ? CooperativeSlotType[i] : typeAt(i, hit.position));
             }
         }
         // Inside the panel but not on a dot: swallow the click, no action.
@@ -1814,7 +1871,7 @@ void ButtonRenderer::syncHits(KWin::EffectWindow *window)
     for (auto &dot : it->dots) dot.translate(delta);
     if (m_menu.window == window) {
         m_menu.rect = tileMenuRect(it->panelRect, window->frameGeometry(),
-            it->dots[zoomDotIndex()].center()).value_or(QRectF());
+            it->dots[zoomDotIndex(it->position)].center()).value_or(QRectF());
     }
     if (m_adjustBar.window == window && m_adjustBar.hasLayout) {
         m_adjustBar.layout.rect.translate(delta);

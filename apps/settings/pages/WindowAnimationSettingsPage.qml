@@ -280,6 +280,33 @@ ColumnLayout {
             objectName: "windowButtonsPreview"
             colors: windowPage.colors
             materialForm: windowPage.materialForm
+            buttonPosition: windowPage.snapshot.buttonPosition ?? "right"
+        }
+
+        Demo.SettingsItem {
+            enabled: windowPage.backend !== null && windowPage.snapshot.enabled !== false
+            title: I18n.tr("Window button position")
+
+            Controls.SettingsNavBar {
+                colors: windowPage.colors
+                materialForm: windowPage.materialForm
+                objectName: "windowButtonPosition"
+                disabled: windowPage.backend === null || windowPage.snapshot.enabled === false
+                model: [
+                    {
+                        id: "right",
+                        label: I18n.tr("Top right (Windows)")
+                    },
+                    {
+                        id: "left",
+                        label: I18n.tr("Top left (macOS)")
+                    }
+                ]
+                currentIndex: ["right", "left"].indexOf(windowPage.snapshot.buttonPosition ?? "right")
+                onSelectionChanged: function (index) {
+                    windowPage.backend.setButtonPosition(model[index].id);
+                }
+            }
         }
 
         Demo.SettingsItem {
