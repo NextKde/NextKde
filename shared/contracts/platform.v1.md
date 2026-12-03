@@ -88,6 +88,12 @@ Current operation groups are:
   `appmenu-bridge-unavailable`, `appmenu-bridge-failed`,
   `invalid-appmenu-address`, `appmenu-unavailable`, `appmenu-layout-failed`,
   `appmenu-event-failed` and `unknown-appmenu-operation`.
+- `wallpaper.plasma.proxy` / `wallpaper.plasma.restore` answer
+  `{skipped: true}` and change nothing when no process owns
+  `org.kde.plasmashell` (masked by the user, or a session that never runs
+  Plasma). A missing mirror is not a failure: nothing on that desktop consumes
+  the Plasma wallpaper, and reporting an error would leave the Shell retrying
+  a service that does not exist.
 - `wallpaper.plasma.proxy` (replace every screen's Plasma wallpaper with a KOS
   backdrop package whose metadata carries the accent sampled from the Shell's
   wallpaper, so Plasma keeps painting a matching colour behind it; each
