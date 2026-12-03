@@ -350,21 +350,34 @@ void TitlebarBlend::forget(KWin::EffectWindow *window)
     }
 }
 
-void TitlebarBlend::update(KWin::EffectWindow *window, const SourcePainter &paint)
+void TitlebarBlend::captureInScreenPass(const SourcePainter &paint)
 {
     if (!m_enabled) return;
+    const auto windows = m_samples.keys();
+    for (auto *window : windows) {
+        const auto sample = m_samples.value(window);
+        if (!sample || sample->readback.pending() || !sample->dirty
+            || !sample->captureRequested)
+            continue;
+        captureWindow(window, paint);
+    }
+}
+
+bool TitlebarBlend::captureWindow(KWin::EffectWindow *window, const SourcePainter &paint)
+{
+    if (!m_enabled) return false;
     if (!wantsWindow(window)) {
         forget(window);
-        return;
+        return false;
     }
     if (!m_panelTimer.isActive()) refreshPanelTarget();
     const int segments = m_panelSegments;
     const auto sample = sampleFor(window);
-    if (!sample) return;
+    if (!sample) return false;
     auto *native = window->window();
     QObject *decoration = native->decoration();
     const QRectF client = native->clientGeometry();
-    if (client.width() < 16 || client.height() < 4) return;
+    if (client.width() < 16 || client.height() < 4) return false;
     // The small isolated target is sRGB; KWin performs its usual source color
     // conversion while drawing. It is independent of output origin/rotation.
     const qreal scale = std::min<qreal>(1.0, MaxWidth / client.width());
@@ -383,28 +396,28 @@ void TitlebarBlend::update(KWin::EffectWindow *window, const SourcePainter &pain
         sample->scale = scale;
         sample->dirty = true;
     }
-    if (sample->readback.pending() || !sample->dirty || !sample->captureRequested) return;
+    if (sample->readback.pending() || !sample->dirty || !sample->captureRequested) return false;
 
     // Round inward so the top sample row never crosses into the SSD itself.
     const int left = int(std::ceil(client.left() * scale));
     const int top = int(std::ceil(client.top() * scale));
     const int width = int(std::floor(client.right() * scale)) - left;
     const int height = std::min(4, int(std::floor(client.bottom() * scale)) - top);
-    if (width <= 0 || height <= 0) return;
+    if (width <= 0 || height <= 0) return false;
     const QSize pixels(width, height);
     const KWin::RectF strip(left / scale, top / scale, width / scale, height / scale);
     KWin::effects->makeOpenGLContextCurrent();
     if (!sample->texture || sample->texture->size() != pixels) {
         sample->framebuffer.reset();
         sample->texture = KWin::GLTexture::allocate(GL_RGBA8, pixels);
-        if (!sample->texture) { sample->captureRequested = false; return; }
+        if (!sample->texture) { sample->captureRequested = false; return false; }
         sample->texture->setFilter(GL_LINEAR);
         sample->texture->setWrapMode(GL_CLAMP_TO_EDGE);
         sample->framebuffer = std::make_unique<KWin::GLFramebuffer>(sample->texture.get());
     }
     if (!sample->framebuffer || !sample->framebuffer->valid()) {
         sample->captureRequested = false;
-        return;
+        return false;
     }
     KWin::RenderTarget target(sample->framebuffer.get());
     KWin::RenderViewport viewport(strip, scale, target, QPoint());
@@ -420,7 +433,7 @@ void TitlebarBlend::update(KWin::EffectWindow *window, const SourcePainter &pain
     glClear(GL_COLOR_BUFFER_BIT);
     glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
     if (scissor) glEnable(GL_SCISSOR_TEST);
-    const bool painted = paint(target, viewport);
+    const bool painted = paint(window, target, viewport);
 #ifdef KOS_KWIN_PAINT_RESULT_API
     // A reset/multi-GPU upload may lose the context while drawing. Its FBO
     // stack cannot be popped from another (or null) context; retry later,
@@ -428,7 +441,7 @@ void TitlebarBlend::update(KWin::EffectWindow *window, const SourcePainter &pain
     if (KWin::EglContext::currentContext() != sourceContext) {
         sample->dirty = true;
         sample->captureRequested = false;
-        return;
+        return false;
     }
 #endif
     const bool queued = painted && sample->readback.enqueue(target, QRect(QPoint(), pixels));
@@ -439,6 +452,7 @@ void TitlebarBlend::update(KWin::EffectWindow *window, const SourcePainter &pain
         sample->pending.start();
         if (!m_pollTimer.isActive()) m_pollTimer.start();
     }
+    return queued;
 }
 
 void TitlebarBlend::poll()

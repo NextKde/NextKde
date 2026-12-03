@@ -24,12 +24,18 @@ class TitlebarBlend : public QObject
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.kos.TitlebarBlend")
 public:
-    using SourcePainter = std::function<bool(const KWin::RenderTarget &,
+    using SourcePainter = std::function<bool(KWin::EffectWindow *,
+                                             const KWin::RenderTarget &,
                                              const KWin::RenderViewport &)>;
     TitlebarBlend();
     ~TitlebarBlend() override;
     void reload();
-    void update(KWin::EffectWindow *, const SourcePainter &);
+    // Consumes the requests queued by the sampler timer. Called from the
+    // effect's screen pass, never from a window's own draw: re-rendering a
+    // window inside its own drawWindow nests the whole effect chain and can
+    // leave the compositor's framebuffer stack pointing at the offscreen
+    // target, which loses the very window being sampled.
+    void captureInScreenPass(const SourcePainter &);
     void forget(KWin::EffectWindow *);
 
 public Q_SLOTS:
@@ -44,6 +50,7 @@ signals:
 
 private:
     struct Sample;
+    bool captureWindow(KWin::EffectWindow *, const SourcePainter &);
     void poll();
     void clear();
     void refreshPanelTarget();

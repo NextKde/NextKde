@@ -231,8 +231,11 @@ that file if you edit it by hand):
 ```
 
 The bridge renders only the window's client-edge strip into an isolated sRGB
-target, never a screen screenshot. Asynchronous readback produces one horizontal
-palette per window that feeds both consumers: the KOS decoration (through the
+target, never a screen screenshot. Captures run in the effect's screen pass,
+not inside the sampled window's own `drawWindow`: nesting the effect chain in a
+window's draw left the compositor's framebuffer stack on the offscreen target
+and lost that window. Asynchronous readback produces one horizontal palette per
+window that feeds both consumers: the KOS decoration (through the
 `_kos_titlebar_content_colors` dynamic property) and the maximized-window panel
 source. The file is watched, so a settings change applies without a KWin
 restart; `qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect

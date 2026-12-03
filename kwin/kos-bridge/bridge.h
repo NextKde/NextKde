@@ -49,6 +49,15 @@ public:
 #endif
                         ) override;
 
+    // Sampling runs here, outside any window's own draw. See TitlebarBlend.
+#ifdef KOS_KWIN_PAINT_RESULT_API
+    bool
+#else
+    void
+#endif
+    paintScreen(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                int mask, const KWin::Region &deviceRegion, KWin::LogicalOutput *screen) override;
+
 #ifdef KOS_KWIN_PAINT_RESULT_API
     bool
 #else

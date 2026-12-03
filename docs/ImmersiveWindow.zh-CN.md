@@ -40,6 +40,8 @@
                                       KOS Bar（渐变底 + 对比色墨）
 ```
 
+- 采样在特效的 **screen pass** 里做，不在被采样窗口自己的 `drawWindow` 里：把特效链嵌进
+  窗口绘制会让合成器的 framebuffer 栈停在离屏目标上，窗口随之丢失（也表现为红绿灯闪烁）。
 - 装饰消费者走 QObject 动态属性，没有 IPC。
 - 顶栏消费者走 D-Bus → platform 守护 → Shell 的 JSONL 套接字：Quickshell 没有通用
   D-Bus 客户端，所以由 platform 转发；Bar 不轮询，静态窗口不产生任何事件。

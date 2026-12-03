@@ -511,6 +511,50 @@ bool
 #else
 void
 #endif
+BridgeEffect::paintScreen(const KWin::RenderTarget &renderTarget,
+                          const KWin::RenderViewport &viewport, int mask,
+                          const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
+{
+    // Palette targets are filled before the scene paints. Drawing a window from
+    // here is a separate pass, so the source window's own drawWindow is never
+    // re-entered: nesting the effect chain inside a window's draw left the
+    // compositor's framebuffer stack on the offscreen target and lost that
+    // window. Screen transforms (overview, slide) would make the strip geometry
+    // and the sampled colours disagree, so those frames are skipped.
+    if (m_titlebarBlend
+        && !(mask & (PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS))) {
+        m_titlebarBlend->captureInScreenPass(
+            [](KWin::EffectWindow *window, const auto &target, const auto &sourceViewport) {
+                const QVariant previous = window->data(WindowSourceCaptureRole);
+                window->setData(WindowSourceCaptureRole, true);
+                KWin::WindowPaintData sourceData;
+                sourceData.setOpacity(1.0);
+#ifdef KOS_KWIN_PAINT_RESULT_API
+                const bool painted =
+#endif
+                    KWin::effects->drawWindow(target, sourceViewport, window,
+                        PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT,
+                        KWin::Region::infinite(), sourceData);
+                window->setData(WindowSourceCaptureRole, previous);
+#ifdef KOS_KWIN_PAINT_RESULT_API
+                return painted;
+#else
+                return true;
+#endif
+            });
+    }
+#ifdef KOS_KWIN_PAINT_RESULT_API
+    return Effect::paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+#else
+    Effect::paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+#endif
+}
+
+#ifdef KOS_KWIN_PAINT_RESULT_API
+bool
+#else
+void
+#endif
 BridgeEffect::drawWindow(const KWin::RenderTarget &renderTarget,
                         const KWin::RenderViewport &viewport,
                         KWin::EffectWindow *window, int mask,
@@ -519,30 +563,6 @@ BridgeEffect::drawWindow(const KWin::RenderTarget &renderTarget,
 {
     if (window->data(WindowSourceCaptureRole).toBool()) {
         return Effect::drawWindow(renderTarget, viewport, window, mask, deviceRegion, data);
-    }
-    if (m_titlebarBlend && !(mask & PAINT_WINDOW_TRANSFORMED)
-        && !window->data(DockSourceAnimationRole).toBool()) {
-        // Sampling paints the window's own client edge into an offscreen
-        // target. The transform flag stays clear so a moved/scaled copy of the
-        // window never feeds the decoration a stale palette.
-        m_titlebarBlend->update(window, [window](const auto &target, const auto &sourceViewport) {
-            const QVariant previous = window->data(WindowSourceCaptureRole);
-            window->setData(WindowSourceCaptureRole, true);
-            KWin::WindowPaintData sourceData;
-            sourceData.setOpacity(1.0);
-#ifdef KOS_KWIN_PAINT_RESULT_API
-            const bool painted =
-#endif
-                KWin::effects->drawWindow(target, sourceViewport, window,
-                    PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT,
-                    KWin::Region::infinite(), sourceData);
-            window->setData(WindowSourceCaptureRole, previous);
-#ifdef KOS_KWIN_PAINT_RESULT_API
-            return painted;
-#else
-            return true;
-#endif
-        });
     }
     const bool legacyCapture = window->data(LegacyWindowSourceCaptureRole).toBool();
     // A continuous window is marked translucent so the scene paints the
