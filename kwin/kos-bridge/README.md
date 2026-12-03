@@ -215,6 +215,58 @@ and it is edited by hand — and the second holds nothing but geometry, is writt
 only by an adjustment, and is ignored if you delete it (which undoes every
 adjustment at once).
 
+### Content-adaptive title bar and top bar
+
+`~/.config/kos/window-integration.json` carries the switch and the sampling
+budget; settings → 窗口和动画 → 沉浸式窗口 writes it (preserve the other keys in
+that file if you edit it by hand):
+
+```json
+{
+  "contentAdaptiveTitlebar": true,
+  "contentAdaptivePanel": true,
+  "adaptivePanelSegments": 320,
+  "adaptivePanelFps": 60
+}
+```
+
+The bridge renders only the window's client-edge strip into an isolated sRGB
+target, never a screen screenshot. Asynchronous readback produces one horizontal
+palette per window that feeds both consumers: the KOS decoration (through the
+`_kos_titlebar_content_colors` dynamic property) and the maximized-window panel
+source. The file is watched, so a settings change applies without a KWin
+restart; `qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.reconfigureEffect
+kos_bridge` is only a nudge for older paths.
+
+`contentAdaptiveTitlebar` blends the window's own top-edge colours into its SSD
+title bar with a subtle vertical sheen and a contrast-adjusted caption. CSD
+windows stay application-owned. Segments are bounded to 16–320 and the rate to
+1–60 fps (defaults 320 / 60). Each window owns a bounded 2048×4 target (64
+windows maximum, about 8 MiB of strip data); only the client-edge strip is
+damaged, one non-blocking GPU read is in flight per window, and completed PBO
+storage is reused. Hidden, minimized and off-desktop caches are released.
+
+`contentAdaptivePanel` additionally publishes the active, fully maximized,
+non-fullscreen window's palette — on the session bus as
+`org.kos.TitlebarBlend.paletteChanged(QString)` and through the read-only
+`org.kos.TitlebarBlend.snapshot()` method. Normal, partially maximized, tiled and
+fullscreen windows report `available: false`, and an availability transition
+emits an explicit `{"available":false}` so a consumer never keeps a stale
+colour. KOS's own Bar consumes the palette through the platform daemon
+(`titlebar.palette`); a Plasma panel would need its own adapter.
+
+JSON contains `available`, up to 320 hex `colors`, a contrasting `foreground`,
+the output `screen` name, `maximized`, `fullscreen`, `segments`, `targetFps` and
+a monotonic `sampleSerial`. Colour JSON and luminance are cached until the
+palette changes; static windows only bump the serial and emit nothing, so no
+consumer polls. `targetFps` is a configuration target, not a measurement; use
+changes in `sampleSerial` over wall-clock time for the actual rate:
+`python3 tools/check-adaptive-panel-rate.py --seconds 10` (add `--titlebar` for
+the ordinary SSD chain through `titlebarSnapshot()`).
+
+Native plugin updates require a new login; do not hot-load replaced effect or
+decoration binaries.
+
 ### window-buttons.json
 
 ```json

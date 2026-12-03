@@ -57,9 +57,17 @@ QtObject {
     // Status labels and glyphs share opaque black/white ink. The regular bar
     // follows its resolved appearance; the mac-style plate instead chooses
     // against its wallpaper/plate blend so every tint remains readable.
-    readonly property color barInk: AppearanceTokens.bar.macStyle
-        ? (AppearanceTokens.bar.macStripIsLight ? "#000000" : "#ffffff")
-        : (isDark ? "#ffffff" : "#000000")
+    readonly property color barInk: {
+        // A sampled strip is its own ground: the compositor already picked the
+        // black or white that keeps the caption readable on it.
+        const sampledInk = TitlebarBlendService.inkFor(
+            ScreenLifecycle.activeScreen ? String(ScreenLifecycle.activeScreen.name) : "")
+        if (sampledInk !== "")
+            return sampledInk
+        return AppearanceTokens.bar.macStyle
+            ? (AppearanceTokens.bar.macStripIsLight ? "#000000" : "#ffffff")
+            : (isDark ? "#ffffff" : "#000000")
+    }
     readonly property color secondaryForegroundColor: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceVariantForeground, (isDark ? darkSecondaryFg : lightSecondaryFg))
     readonly property color tertiaryForegroundColor: AppearanceTokens.surface.pick(Qt.rgba(AppearanceTokens.colors.surfaceVariantForeground.r,
             AppearanceTokens.colors.surfaceVariantForeground.g,

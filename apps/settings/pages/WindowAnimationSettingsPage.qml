@@ -46,6 +46,8 @@ ColumnLayout {
     readonly property var radiusStops: [0, 8, 12, 20, 28, 36]
     readonly property var radiusLabels: [I18n.tr("Square corner"), I18n.tr("Slight round"), I18n.tr("Small"), I18n.tr("Standard"), I18n.tr("Large"), I18n.tr("Larger")]
     property int previewRadius: -1
+    property int previewSegments: -1
+    property int previewFps: -1
     readonly property int radiusIndex: {
         let best = 0;
         for (let i = 1; i < radiusStops.length; ++i)
@@ -153,6 +155,117 @@ ColumnLayout {
                 trackColor: colors.divider
                 onToggled: function (checked) {
                     windowPage.backend.setShadow(checked);
+                }
+            }
+        }
+    }
+    Demo.SettingsGroup {
+        id: immersiveWindowRows
+        objectName: "immersiveWindowGroup"
+        title: I18n.tr("Immersive window")
+        backgroundColor: colors.card
+
+        Demo.SettingsItem {
+            title: I18n.tr("Title bar follows the window content")
+            separator: false
+            verticalPadding: 4
+            description: I18n.tr("Paints the title bar with the colour at the top edge of the window's own content, so the two read as one surface. Needs a re-login after a binary update.")
+
+            Controls.SettingsSwitch {
+                objectName: "windowContentTitlebarSwitch"
+                enabled: windowPage.backend !== null
+                checked: windowPage.snapshot.contentAdaptiveTitlebar === true
+                accentColor: colors.accent
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    windowPage.backend.setContentAdaptiveTitlebar(checked);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            title: I18n.tr("Top bar follows the maximized window")
+            separator: false
+            verticalPadding: 4
+            description: I18n.tr("Only a fully maximized, active, non-fullscreen window tints the top bar; every other window keeps the theme colour.")
+
+            Controls.SettingsSwitch {
+                objectName: "windowContentPanelSwitch"
+                enabled: windowPage.backend !== null
+                checked: windowPage.snapshot.contentAdaptivePanel === true
+                accentColor: colors.accent
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    windowPage.backend.setContentAdaptivePanel(checked);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            enabled: windowPage.backend !== null
+                && (windowPage.snapshot.contentAdaptiveTitlebar === true
+                    || windowPage.snapshot.contentAdaptivePanel === true)
+            title: I18n.tr("Sampling detail")
+
+            Text {
+                text: (windowPage.previewSegments >= 0
+                    ? windowPage.previewSegments
+                    : Number(windowPage.snapshot.adaptivePanelSegments ?? 320)) + " · " + I18n.tr("segments")
+                color: colors.secondaryText
+                font.pixelSize: 12
+            }
+            Controls.SettingsSlider {
+                objectName: "windowSamplingSegmentsSlider"
+                enabled: windowPage.backend !== null
+                accentColor: colors.accent
+                trackColor: colors.divider
+                wheelStep: 0.2
+                value: ((windowPage.previewSegments >= 0
+                    ? windowPage.previewSegments
+                    : Number(windowPage.snapshot.adaptivePanelSegments ?? 320)) - 16) / 304
+                onPreviewChanged: function (position) {
+                    windowPage.previewSegments = Math.max(16,
+                        Math.min(320, Math.round((16 + position * 304) / 16) * 16));
+                }
+                onCanceled: windowPage.previewSegments = -1
+                onCommitRequested: function (position) {
+                    windowPage.backend.setAdaptivePanelSegments(Math.max(16,
+                        Math.min(320, Math.round((16 + position * 304) / 16) * 16)));
+                    windowPage.previewSegments = -1;
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            enabled: windowPage.backend !== null
+                && (windowPage.snapshot.contentAdaptiveTitlebar === true
+                    || windowPage.snapshot.contentAdaptivePanel === true)
+            title: I18n.tr("Sampling rate")
+            separator: false
+
+            Text {
+                text: (windowPage.previewFps >= 0
+                    ? windowPage.previewFps
+                    : Number(windowPage.snapshot.adaptivePanelFps ?? 60)) + " fps"
+                color: colors.secondaryText
+                font.pixelSize: 12
+            }
+            Controls.SettingsSlider {
+                objectName: "windowSamplingFpsSlider"
+                enabled: windowPage.backend !== null
+                accentColor: colors.accent
+                trackColor: colors.divider
+                wheelStep: 0.2
+                value: ((windowPage.previewFps >= 0
+                    ? windowPage.previewFps
+                    : Number(windowPage.snapshot.adaptivePanelFps ?? 60)) - 1) / 59
+                onPreviewChanged: function (position) {
+                    windowPage.previewFps = Math.max(1, Math.min(60, Math.round(1 + position * 59)));
+                }
+                onCanceled: windowPage.previewFps = -1
+                onCommitRequested: function (position) {
+                    windowPage.backend.setAdaptivePanelFps(Math.max(1, Math.min(60, Math.round(1 + position * 59))));
+                    windowPage.previewFps = -1;
                 }
             }
         }

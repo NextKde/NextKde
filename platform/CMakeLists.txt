@@ -48,6 +48,8 @@ set(kos_platform_sources
     src/daemon/PlatformPaths.cpp
     src/daemon/PlatformProcess.cpp
     src/daemon/PlatformServerAppMenu.cpp
+    src/daemon/TitlebarBlendBridge.cpp
+    src/daemon/TitlebarBlendBridge.h
     src/daemon/GtkMenuBridge.cpp
     src/daemon/GtkMenuBridge.h
     src/daemon/PlatformServerApplications.cpp

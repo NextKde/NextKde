@@ -9,6 +9,7 @@
 #include "windowbuttons/buttonconfig.h"
 #include "windowbuttons/buttoninput.h"
 #include "windowbuttons/windowquery.h"
+#include "windowbuttons/titlebarblend.h"
 #include "windowappearance/windowappearance.h"
 #include "windowappearance/appearanceprotocol.h"
 #include <KDecoration3/Decoration>
@@ -141,6 +142,7 @@ BridgeEffect::BridgeEffect()
     , m_renderer(std::make_unique<ButtonRenderer>())
     , m_config(std::make_unique<ButtonConfig>())
     , m_input(std::make_unique<ButtonInput>(m_renderer.get(), m_config.get()))
+    , m_titlebarBlend(std::make_unique<TitlebarBlend>())
     , m_appearance(std::make_unique<WindowAppearanceManager>())
     , m_continuousClip(std::make_unique<WindowAppearance::ContinuousClip>())
 {
@@ -259,6 +261,9 @@ BridgeEffect::BridgeEffect()
                 if (m_renderer) {
                     m_renderer->forget(window);
                 }
+                if (m_titlebarBlend) {
+                    m_titlebarBlend->forget(window);
+                }
                 if (m_appearance) {
                     m_continuousClip->forget(window);
                     m_appearance->forget(window);
@@ -332,6 +337,7 @@ BridgeEffect::~BridgeEffect()
     disconnect(KWin::effects, nullptr, this, nullptr);
     disconnect(m_renderer.get(), nullptr, this, nullptr);
     disconnect(m_appearance.get(), nullptr, this, nullptr);
+    m_titlebarBlend.reset();
     m_appearance->restoreAll();
 }
 
@@ -344,6 +350,7 @@ void BridgeEffect::reconfigure(ReconfigureFlags flags)
         m_config->load();
     }
     if (m_cooperative) m_cooperative->refresh();
+    if (m_titlebarBlend) m_titlebarBlend->reload();
     // The configuration feeds the title-bar scan (position, padding, tint
     // override), so every cached measurement is stale now.
     if (m_renderer) {
@@ -512,6 +519,30 @@ BridgeEffect::drawWindow(const KWin::RenderTarget &renderTarget,
 {
     if (window->data(WindowSourceCaptureRole).toBool()) {
         return Effect::drawWindow(renderTarget, viewport, window, mask, deviceRegion, data);
+    }
+    if (m_titlebarBlend && !(mask & PAINT_WINDOW_TRANSFORMED)
+        && !window->data(DockSourceAnimationRole).toBool()) {
+        // Sampling paints the window's own client edge into an offscreen
+        // target. The transform flag stays clear so a moved/scaled copy of the
+        // window never feeds the decoration a stale palette.
+        m_titlebarBlend->update(window, [window](const auto &target, const auto &sourceViewport) {
+            const QVariant previous = window->data(WindowSourceCaptureRole);
+            window->setData(WindowSourceCaptureRole, true);
+            KWin::WindowPaintData sourceData;
+            sourceData.setOpacity(1.0);
+#ifdef KOS_KWIN_PAINT_RESULT_API
+            const bool painted =
+#endif
+                KWin::effects->drawWindow(target, sourceViewport, window,
+                    PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT,
+                    KWin::Region::infinite(), sourceData);
+            window->setData(WindowSourceCaptureRole, previous);
+#ifdef KOS_KWIN_PAINT_RESULT_API
+            return painted;
+#else
+            return true;
+#endif
+        });
     }
     const bool legacyCapture = window->data(LegacyWindowSourceCaptureRole).toBool();
     // A continuous window is marked translucent so the scene paints the

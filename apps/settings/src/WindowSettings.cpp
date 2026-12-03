@@ -16,6 +16,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QProcess>
+#include <algorithm>
 
 namespace {
 QString path(const QString &name) {
@@ -115,6 +116,7 @@ WindowSettings::WindowSettings(QObject *parent) : QObject(parent) {
 
 QVariantMap WindowSettings::state() const {
     const auto doc = read(path(QStringLiteral("window-appearance.json")));
+    const auto integration = read(path(QStringLiteral("window-integration.json")));
     const auto defaults = doc.value(QStringLiteral("defaults")).toObject();
     const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     config->reparseConfiguration();
@@ -168,7 +170,11 @@ QVariantMap WindowSettings::state() const {
             {"buttonGlyphMode", buttonGlyphMode},
             {"buttonExclusions", buttonExclusions},
             {"independentButtonBackground", buttonsDoc.value("independentButtonBackground").toBool(false)},
-            {"windowButtonRules", windowButtonRules}};
+            {"windowButtonRules", windowButtonRules},
+            {"contentAdaptiveTitlebar", integration.value(QStringLiteral("contentAdaptiveTitlebar")).toBool(false)},
+            {"contentAdaptivePanel", integration.value(QStringLiteral("contentAdaptivePanel")).toBool(false)},
+            {"adaptivePanelSegments", std::clamp(integration.value(QStringLiteral("adaptivePanelSegments")).toInt(320), 16, 320)},
+            {"adaptivePanelFps", std::clamp(integration.value(QStringLiteral("adaptivePanelFps")).toInt(60), 1, 60)}};
 }
 
 bool WindowSettings::patchAppearance(const QString &section, const QString &key,
@@ -253,6 +259,46 @@ bool WindowSettings::setTakeover(bool enabled) {
     if (!config->sync()) { m_error = QStringLiteral("Could not save the KWin configuration"); emit changed(); return false; }
     emit changed();
     return true;
+}
+
+bool WindowSettings::patchIntegration(const QString &key, const QJsonValue &value) {
+    m_error.clear();
+    const QString filename = path(QStringLiteral("window-integration.json"));
+    QDir().mkpath(QFileInfo(filename).absolutePath());
+    QLockFile lock(filename + QStringLiteral(".lock"));
+    if (!lock.tryLock(0)) {
+        m_error = QStringLiteral("Window settings are being updated; please retry");
+        emit changed();
+        return false;
+    }
+    auto integration = read(filename, &m_error);
+    if (!m_error.isEmpty()) {
+        emit changed();
+        return false;
+    }
+    integration.insert(key, value);
+    const bool saved = write(filename, integration, m_error);
+    emit changed();
+    // The effect watches the file, so this is only a nudge: it makes the new
+    // value visible without waiting for the watcher's event loop turn.
+    if (saved) reconfigure(QStringLiteral("kos_bridge"));
+    return saved;
+}
+
+bool WindowSettings::setContentAdaptiveTitlebar(bool enabled) {
+    return patchIntegration(QStringLiteral("contentAdaptiveTitlebar"), enabled);
+}
+
+bool WindowSettings::setContentAdaptivePanel(bool enabled) {
+    return patchIntegration(QStringLiteral("contentAdaptivePanel"), enabled);
+}
+
+bool WindowSettings::setAdaptivePanelSegments(int segments) {
+    return patchIntegration(QStringLiteral("adaptivePanelSegments"), std::clamp(segments, 16, 320));
+}
+
+bool WindowSettings::setAdaptivePanelFps(int fps) {
+    return patchIntegration(QStringLiteral("adaptivePanelFps"), std::clamp(fps, 1, 60));
 }
 bool WindowSettings::requestAnimation(const QString &kind, const QString &style) {
     if (m_animationBusy) return false;

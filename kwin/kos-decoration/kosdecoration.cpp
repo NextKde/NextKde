@@ -11,6 +11,8 @@
 #include <QPainter>
 #include <QDynamicPropertyChangeEvent>
 #include <QPainterPath>
+#include <QLinearGradient>
+#include <cmath>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -35,6 +37,7 @@ constexpr qreal CaptionSideMargin = 8.0;
 KosDecoration::KosDecoration(QObject *parent, const QVariantList &args)
     : KDecoration3::Decoration(parent, args)
 {
+    updateContentColors();
 }
 
 KosDecoration::~KosDecoration() = default;
@@ -43,7 +46,10 @@ bool KosDecoration::event(QEvent *event)
 {
     if (event->type() == QEvent::DynamicPropertyChange) {
         const auto *change = static_cast<QDynamicPropertyChangeEvent *>(event);
-        if (change->propertyName() == WindowAppearance::DecorationRadiiProperty) {
+        if (change->propertyName() == WindowAppearance::DecorationContentColorsProperty) {
+            updateContentColors();
+            update();
+        } else if (change->propertyName() == WindowAppearance::DecorationRadiiProperty) {
             update();
         } else if (change->propertyName() == WindowAppearance::DecorationShadowProperty) {
             const QVariant value = property(WindowAppearance::DecorationShadowProperty);
@@ -70,6 +76,7 @@ bool KosDecoration::init()
         return false;
     }
 
+    updateContentColors();
     setOpaque(false);
     setProperty(WindowAppearance::DecorationAppearanceSupportedProperty, true);
 
@@ -196,15 +203,85 @@ bool KosDecoration::showButtonGlyphs() const
     return false;
 }
 
+const QList<QColor> &KosDecoration::contentColors() const
+{
+    return m_contentColors;
+}
+
+void KosDecoration::updateContentColors()
+{
+    // Invalid or empty updates must use the live palette, not stale samples.
+    m_contentColors.clear();
+    m_contentBrush = QBrush();
+    m_contentCaptionColor = Qt::white;
+    const QVariant value = property(WindowAppearance::DecorationContentColorsProperty);
+    if (value.metaType() != QMetaType::fromType<QVariantList>()) {
+        return;
+    }
+    const QVariantList samples = value.toList();
+    if (samples.isEmpty() || samples.size() > 320) {
+        return;
+    }
+    QList<QColor> colors;
+    colors.reserve(samples.size());
+    for (const QVariant &sample : samples) {
+        if (sample.metaType() != QMetaType::fromType<QColor>()) {
+            return;
+        }
+        QColor color = sample.value<QColor>();
+        if (!color.isValid() || color.alpha() < 250) {
+            return;
+        }
+        color.setAlpha(255);
+        colors.append(color);
+    }
+    // Normalized coordinates keep the brush valid across size changes.
+    QLinearGradient horizontal(0, 0, 1, 0);
+    horizontal.setCoordinateMode(QGradient::ObjectBoundingMode);
+    horizontal.setColorAt(0, colors.first());
+    for (qsizetype i = 0; i < colors.size(); ++i) {
+        horizontal.setColorAt((qreal(i) + 0.5) / colors.size(), colors.at(i));
+    }
+    horizontal.setColorAt(1, colors.last());
+    m_contentBrush = QBrush(horizontal);
+
+    // Choose black/white by WCAG contrast against the caption's central
+    // third, not the desktop theme (which may differ from this client).
+    const auto linear = [](qreal c) {
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    qreal luminance = 0;
+    qreal weight = 0;
+    for (qsizetype i = 0; i < colors.size(); ++i) {
+        const qreal left = qMax(qreal(i) / colors.size(), 1.0 / 3.0);
+        const qreal right = qMin(qreal(i + 1) / colors.size(), 2.0 / 3.0);
+        if (right <= left) {
+            continue;
+        }
+        const QColor &c = colors.at(i);
+        luminance += (right - left) * (0.2126 * linear(c.redF())
+            + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF()));
+        weight += right - left;
+    }
+    luminance /= weight;
+    m_contentCaptionColor = (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+        ? QColor(Qt::black) : QColor(Qt::white);
+    m_contentColors = colors;
+}
+
 QColor KosDecoration::barColor() const
 {
+    const auto &colors = contentColors();
+    if (!colors.isEmpty()) {
+        return colors.at(colors.size() / 2);
+    }
     auto *client = window();
     if (!client) {
         return QColor(0x2b, 0x2f, 0x36);
     }
-
-    // The native controls share this titlebar; no background sampling.
-    return client->palette().color(QPalette::Window);
+    QColor color = client->palette().color(QPalette::Window);
+    color.setAlpha(255);
+    return color;
 }
 
 QColor KosDecoration::captionColor() const
@@ -213,7 +290,8 @@ QColor KosDecoration::captionColor() const
     if (!client) {
         return Qt::white;
     }
-    QColor text = client->palette().color(QPalette::WindowText);
+    QColor text = contentColors().isEmpty()
+        ? client->palette().color(QPalette::WindowText) : m_contentCaptionColor;
     if (!client->isActive()) {
         text.setAlphaF(0.55);
     }
@@ -231,7 +309,9 @@ void KosDecoration::paintTitleBar(QPainter *painter)
     // Without the bridge property this decoration retains its square bar.
     painter->save();
     painter->setPen(Qt::NoPen);
-    painter->setBrush(barColor());
+    const auto &colors = contentColors();
+    painter->setBrush(colors.isEmpty() ? QBrush(barColor()) : m_contentBrush);
+    QPainterPath fill;
     const QVariant resolved = property(WindowAppearance::DecorationRadiiProperty);
     if (resolved.canConvert<QVector4D>()) {
         const QVector4D radius = resolved.value<QVector4D>();
@@ -241,10 +321,21 @@ void KosDecoration::paintTitleBar(QPainter *painter)
         strip.addRect(bar);
         // Fill the intersection instead of applying an aliased painter
         // clip: the atlas must retain antialiased, transparent top corners.
-        painter->drawPath(WindowAppearance::contourPath(
-            QRectF(QPointF(), size()), corners, 0.0).intersected(strip));
+        fill = WindowAppearance::contourPath(
+            QRectF(QPointF(), size()), corners, 0.0).intersected(strip);
     } else {
-        painter->drawRect(bar);
+        fill.addRect(bar);
+    }
+    painter->drawPath(fill);
+    if (!colors.isEmpty()) {
+        // A very light top sheen fades completely before the seam. The base
+        // stays opaque; the bottom edge is exactly the sampled client colour.
+        QLinearGradient vertical(bar.topLeft(), bar.bottomLeft());
+        vertical.setColorAt(0, QColor(255, 255, 255, 9));
+        vertical.setColorAt(0.8, QColor(255, 255, 255, 0));
+        vertical.setColorAt(1, QColor(255, 255, 255, 0));
+        painter->setBrush(vertical);
+        painter->drawPath(fill);
     }
     painter->restore();
 

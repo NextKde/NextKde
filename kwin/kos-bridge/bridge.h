@@ -17,6 +17,7 @@ class ButtonRenderer;
 class ButtonConfig;
 class ButtonInput;
 class CooperativeControls;
+class TitlebarBlend;
 class WindowAppearanceManager;
 namespace WindowAppearance { class ContinuousClip; }
 
@@ -92,6 +93,7 @@ private:
     std::unique_ptr<ButtonRenderer> m_renderer;
     std::unique_ptr<ButtonConfig> m_config;
     std::unique_ptr<ButtonInput> m_input;
+    std::unique_ptr<TitlebarBlend> m_titlebarBlend;
     std::unique_ptr<CooperativeControls> m_cooperative;
     std::unique_ptr<WindowAppearanceManager> m_appearance;
     std::unique_ptr<WindowAppearance::ContinuousClip> m_continuousClip;
