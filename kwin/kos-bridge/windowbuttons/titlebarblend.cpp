@@ -42,11 +42,34 @@ bool kosDecoration(KWin::EffectWindow *window)
             WindowAppearance::DecorationAppearanceSupportedProperty).toBool();
 }
 
+bool isMaximizedOrFullscreen(KWin::EffectWindow *window)
+{
+    return window && window->isVisible() && !window->isMinimized()
+        && window->isManaged() && !window->isSpecialWindow() && !window->isSkipSwitcher()
+        && (window->isNormalWindow() || window->isDialog())
+        && window->window() && !window->window()->isInternal()
+        && (window->window()->maximizeMode() == KWin::MaximizeFull || window->isFullScreen())
+        && window->isOnCurrentDesktop();
+}
+
+KWin::EffectWindow *resolveMaximizedPanelWindow()
+{
+    if (!KWin::effects) return nullptr;
+    if (auto *active = KWin::effects->activeWindow(); isMaximizedOrFullscreen(active)) {
+        return active;
+    }
+    const auto windows = KWin::effects->stackingOrder();
+    for (auto it = windows.crbegin(); it != windows.crend(); ++it) {
+        if (isMaximizedOrFullscreen(*it)) {
+            return *it;
+        }
+    }
+    return nullptr;
+}
+
 bool maximizedPanelWindow(KWin::EffectWindow *window)
 {
-    return window && window == KWin::effects->activeWindow() && window->window()
-        && window->window()->maximizeMode() == KWin::MaximizeFull
-        && !window->isFullScreen() && window->isOnCurrentDesktop();
+    return window && window == resolveMaximizedPanelWindow();
 }
 
 bool eligible(KWin::EffectWindow *window, bool panel)
@@ -55,8 +78,7 @@ bool eligible(KWin::EffectWindow *window, bool panel)
         || window->isSpecialWindow() || window->isSkipSwitcher()
         || (!window->isNormalWindow() && !window->isDialog())
         || !window->window() || window->window()->isInternal()) return false;
-    // The external panel only follows fully maximized active windows, not
-    // ordinary, partially maximized, tiled or fullscreen windows.
+    // The external panel follows fully maximized or fullscreen active windows.
     if (panel && maximizedPanelWindow(window)) return true;
     return !window->isFullScreen() && kosDecoration(window);
 }
@@ -123,8 +145,22 @@ TitlebarBlend::TitlebarBlend()
             [this](KWin::EffectWindow *, bool, bool) { refreshPanelTarget(); });
         connect(window, &KWin::EffectWindow::windowFullScreenChanged, this,
             [this](KWin::EffectWindow *) { refreshPanelTarget(); });
+        connect(window, &KWin::EffectWindow::minimizedChanged, this,
+            [this](KWin::EffectWindow *) { refreshPanelTarget(); });
+        if (auto *native = window->window()) {
+            connect(native, &KWin::Window::maximizedChanged, this,
+                [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
+            connect(native, &KWin::Window::minimizedChanged, this,
+                [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
+            connect(native, &KWin::Window::fullScreenChanged, this,
+                [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
+        }
     };
     connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, watchMaximized);
+    connect(KWin::effects, &KWin::EffectsHandler::windowClosed, this,
+        [this](KWin::EffectWindow *) { refreshPanelTarget(); });
+    connect(KWin::effects, &KWin::EffectsHandler::desktopChanged, this,
+        [this] { refreshPanelTarget(); });
     for (auto *window : KWin::effects->stackingOrder()) watchMaximized(window);
     auto bus = QDBusConnection::sessionBus();
     if (bus.registerService(QStringLiteral("org.kos.TitlebarBlend"))) {
@@ -204,12 +240,12 @@ void TitlebarBlend::reload()
 
 QString TitlebarBlend::snapshot() const
 {
-    auto *active = KWin::effects->activeWindow();
-    const auto sample = m_samples.value(active);
-    if (!m_panelEnabled || !maximizedPanelWindow(active) || !sample
+    auto *target = resolveMaximizedPanelWindow();
+    const auto sample = m_samples.value(target);
+    if (!m_panelEnabled || !target || !sample
         || sample->panelJson.isEmpty() || sample->segments != m_panelSegments
-        || !eligible(active, true)
-        || QSizeF(active->window()->clientGeometry().size()) != sample->clientSize) {
+        || !eligible(target, true)
+        || QSizeF(target->window()->clientGeometry().size()) != sample->clientSize) {
         return QStringLiteral("{\"available\":false}");
     }
     // High-frequency consumers get an implicitly shared cached string: no per-call
@@ -255,20 +291,24 @@ std::shared_ptr<TitlebarBlend::Sample> TitlebarBlend::sampleFor(KWin::EffectWind
 
 void TitlebarBlend::refreshPanelTarget()
 {
-    auto *active = KWin::effects->activeWindow();
-    auto *target = m_panelEnabled && maximizedPanelWindow(active)
-        && eligible(active, true) ? active : nullptr;
-    if (target == m_panelWindow && m_panelTimer.isActive()) return;
-    // Panel-only CSD caches have no decoration consumer after losing focus.
-    // Release their texture, PBO, fence and CPU buffers immediately.
+    auto *target = m_panelEnabled ? resolveMaximizedPanelWindow() : nullptr;
+    if (target && !eligible(target, true)) target = nullptr;
+    if (target == m_panelWindow && m_panelTimer.isActive()
+        && (target != nullptr || !m_emittedAvailable)) return;
+    // Compute targetChanged BEFORE forget(previous), because forget() clears
+    // m_panelWindow and would otherwise hide transitions from a CSD window to nullptr.
     auto *previous = m_panelWindow.data();
+    const bool targetChanged = (previous != target);
     if (previous && previous != target
         && (!m_decorationEnabled || !kosDecoration(previous))) forget(previous);
     m_panelWindow = target;
-    // Availability is a state of its own: the next palette for the new target
-    // arrives one readback later, and consumers must not keep the old colour
-    // in the meantime.
-    if (m_dbusRegistered) emit paletteChanged(QStringLiteral("{\"available\":false}"));
+    if (targetChanged) {
+        m_panelPublished = false;
+    }
+    if (!target && m_emittedAvailable && m_dbusRegistered) {
+        m_emittedAvailable = false;
+        emit paletteChanged(QStringLiteral("{\"available\":false}"));
+    }
     if (m_panelTimer.isActive()) return;
     const auto windows = KWin::effects->stackingOrder();
     const bool any = std::any_of(windows.cbegin(), windows.cend(),
@@ -330,6 +370,11 @@ void TitlebarBlend::clear()
     m_pollTimer.stop();
     m_panelTimer.stop();
     m_panelWindow.clear();
+    m_panelPublished = false;
+    if (m_emittedAvailable && m_dbusRegistered) {
+        m_emittedAvailable = false;
+        emit paletteChanged(QStringLiteral("{\"available\":false}"));
+    }
     if (!m_samples.isEmpty()) KWin::effects->makeOpenGLContextCurrent();
     for (const auto &sample : std::as_const(m_samples)) {
         if (sample->decoration) {
@@ -341,7 +386,10 @@ void TitlebarBlend::clear()
 
 void TitlebarBlend::forget(KWin::EffectWindow *window)
 {
-    if (m_panelWindow == window) m_panelWindow.clear();
+    if (m_panelWindow == window) {
+        m_panelWindow.clear();
+        m_panelPublished = false;
+    }
     const auto sample = m_samples.take(window);
     if (!sample) return;
     KWin::effects->makeOpenGLContextCurrent();
@@ -353,6 +401,15 @@ void TitlebarBlend::forget(KWin::EffectWindow *window)
 void TitlebarBlend::captureInScreenPass(const SourcePainter &paint)
 {
     if (!m_enabled) return;
+    // Self-heal if a client-initiated maximize/minimize/restore changed the
+    // topmost maximized window without firing an EffectWindow signal first.
+    if (m_panelEnabled) {
+        auto *expected = resolveMaximizedPanelWindow();
+        if (expected != m_panelWindow || (expected && !m_panelTimer.isActive())
+            || (!expected && m_emittedAvailable)) {
+            refreshPanelTarget();
+        }
+    }
     const auto windows = m_samples.keys();
     for (auto *window : windows) {
         const auto sample = m_samples.value(window);
@@ -486,6 +543,8 @@ void TitlebarBlend::poll()
         if (m_panelEnabled && maximizedPanelWindow(sample->window)
             && sample->segments == m_panelSegments && !colors.isEmpty()) {
             const QString screen = sample->window->screen() ? sample->window->screen()->name() : QString();
+            const bool fullscreen = sample->window->isFullScreen();
+            const bool maximized = sample->window->window()->maximizeMode() == KWin::MaximizeFull;
             const bool prefixChanged = colorsChanged || sample->panelPrefix.isEmpty()
                 || sample->panelScreen != screen;
             if (prefixChanged) {
@@ -506,7 +565,7 @@ void TitlebarBlend::poll()
                     {QStringLiteral("available"), true}, {QStringLiteral("colors"), hex},
                     {QStringLiteral("foreground"), foreground},
                     {QStringLiteral("screen"), screen},
-                    {QStringLiteral("fullscreen"), false}, {QStringLiteral("maximized"), true},
+                    {QStringLiteral("fullscreen"), fullscreen}, {QStringLiteral("maximized"), maximized},
                     {QStringLiteral("segments"), m_panelSegments}, {QStringLiteral("targetFps"), m_panelFps}};
                 sample->panelPrefix = QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
                 sample->panelPrefix.chop(1);
@@ -516,8 +575,11 @@ void TitlebarBlend::poll()
             // luminance calculations on every tick.
             sample->panelJson = sample->panelPrefix + QStringLiteral(",\"sampleSerial\":")
                 + QString::number(++m_sampleSerial) + QLatin1Char('}');
-            if (prefixChanged && m_panelWindow == sample->window && m_dbusRegistered)
+            if ((prefixChanged || !m_panelPublished) && m_panelWindow == sample->window && m_dbusRegistered) {
+                m_panelPublished = true;
+                m_emittedAvailable = true;
                 emit paletteChanged(sample->panelJson);
+            }
         }
         if (!colorsChanged) continue;
         if (!sample->decoration || !m_decorationEnabled || !kosDecoration(sample->window)) continue;

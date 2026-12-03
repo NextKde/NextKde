@@ -944,6 +944,21 @@ QtObject {
     }
 
 
+    function setMaximizedWindow(windowId, value) {
+        const record = windowById(windowId);
+        if (!record)
+            return;
+        if (record.provider === "kwin") {
+            _enqueueKwinCommand({
+                action: "set-maximized",
+                id: record.handleId,
+                value: value === undefined ? true : value
+            });
+            return;
+        }
+        try { record.toplevel.maximized = value === undefined ? true : value; } catch (e) {}
+    }
+
     function closeWindow(windowId) {
         const record = windowById(windowId);
         if (!record)

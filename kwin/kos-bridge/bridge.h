@@ -3,6 +3,7 @@
 #include <effect/effect.h>
 #include "windowappearance/sharedwindowsource.h"
 #include <memory>
+#include <QFileSystemWatcher>
 #include <QSet>
 
 namespace KWin
@@ -88,7 +89,13 @@ private:
     void preserveDesktopStack();
     void updateNativeThumbnails();
     void refreshGtkNativeControls(KWin::EffectWindow *);
+    void reloadBarMaximizedControls();
+    void armAppearanceConfigWatch();
     QSet<KWin::EffectWindow *> m_gtkNativeWindows;
+    QString m_appearanceConfigPath;
+    QFileSystemWatcher m_appearanceConfigWatcher;
+    bool m_appearanceConfigWatching = false;
+    bool m_barMaximizedControls = true;
     uint32_t m_gtkNativeAtom = 0;
     void paintButtons(const KWin::RenderTarget &, const KWin::RenderViewport &,
                       KWin::EffectWindow *, int mask, const KWin::Region &,

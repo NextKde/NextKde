@@ -54,20 +54,43 @@ QtObject {
     // light surface, and light ink on a dark surface. This role is shared by
     // launcher labels, symbolic tray icons, Dock glyphs and status content.
     readonly property color foregroundColor: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceForeground, (isDark ? darkFg : lightFg))
-    // Status labels and glyphs share opaque black/white ink. The regular bar
-    // follows its resolved appearance; the mac-style plate instead chooses
-    // against its wallpaper/plate blend so every tint remains readable.
-    readonly property color barInk: {
-        // A sampled strip is its own ground: the compositor already picked the
-        // black or white that keeps the caption readable on it.
-        const sampledInk = TitlebarBlendService.inkFor(
-            ScreenLifecycle.activeScreen ? String(ScreenLifecycle.activeScreen.name) : "")
+    // Top-strip relative luminance sampled from the current wallpaper's left
+    // and right zones (0..1, or -1 before first sample). Allows independent
+    // black/white contrast on asymmetric wallpapers (e.g. bright left, dark right).
+    property real wallpaperTopLeftLuminance: -1
+    property real wallpaperTopRightLuminance: -1
+
+    function _adaptiveBarInk(regionStart, regionEnd, wallpaperLuma) {
+        const screenName = ScreenLifecycle.activeScreen ? String(ScreenLifecycle.activeScreen.name) : ""
+        const sampledInk = TitlebarBlendService.inkForRegion(screenName, regionStart, regionEnd)
         if (sampledInk !== "")
             return sampledInk
+        if (wallpaperLuma >= 0) {
+            let effectiveLuma = wallpaperLuma
+            if (AppearanceTokens.bar.macStyle) {
+                effectiveLuma = wallpaperLuma
+                    + (AppearanceTokens.bar.macPlateLuminance - wallpaperLuma) * AppearanceTokens.bar.macTint
+            } else if (!AppearanceTokens.surface.usesBackdrop
+                       && AppearanceConfigService.barLayoutMode !== "transparent") {
+                const fill = AppearanceTokens.surface.barFill
+                const fillLuma = 0.2126 * fill.r + 0.7152 * fill.g + 0.0722 * fill.b
+                effectiveLuma = wallpaperLuma + (fillLuma - wallpaperLuma) * AppearanceTokens.surface.barOpacity
+            }
+            return effectiveLuma > 0.28 ? "#000000" : "#ffffff"
+        }
         return AppearanceTokens.bar.macStyle
             ? (AppearanceTokens.bar.macStripIsLight ? "#000000" : "#ffffff")
             : (isDark ? "#ffffff" : "#000000")
     }
+
+    // Status labels and glyphs share opaque black/white ink, resolved
+    // independently for the left (logo + global menu) and right (status + clock)
+    // sides of the top Bar.
+    readonly property color barLeftInk: _adaptiveBarInk(0.0, 0.42, wallpaperTopLeftLuminance)
+    readonly property color barRightInk: _adaptiveBarInk(0.58, 1.0, wallpaperTopRightLuminance)
+    readonly property color barInk: barRightInk
+    readonly property bool barLeftIsLightInk: barLeftInk.r > 0.5
+    readonly property bool barRightIsLightInk: barRightInk.r > 0.5
     readonly property color secondaryForegroundColor: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceVariantForeground, (isDark ? darkSecondaryFg : lightSecondaryFg))
     readonly property color tertiaryForegroundColor: AppearanceTokens.surface.pick(Qt.rgba(AppearanceTokens.colors.surfaceVariantForeground.r,
             AppearanceTokens.colors.surfaceVariantForeground.g,

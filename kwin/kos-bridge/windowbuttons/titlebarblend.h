@@ -46,7 +46,7 @@ signals:
     // Pushed to the session bus whenever the maximized-window palette (or its
     // availability) changes. Consumers never poll: a static window emits
     // nothing even though its sampleSerial keeps counting.
-    void paletteChanged(const QString &snapshot);
+    Q_SCRIPTABLE void paletteChanged(const QString &snapshot);
 
 private:
     struct Sample;
@@ -74,6 +74,8 @@ private:
     QElapsedTimer m_panelClock;
     qint64 m_panelTick = 0;
     QPointer<KWin::EffectWindow> m_panelWindow;
+    bool m_panelPublished = false;
+    bool m_emittedAvailable = false;
     quint64 m_sampleSerial = 0;
 };
 

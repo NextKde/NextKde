@@ -27,8 +27,11 @@
 #include <algorithm>
 #include <cmath>
 #include <type_traits>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QStandardPaths>
 #include <QTimer>
 #include <xcb/xcb.h>
 #include <cstring>
@@ -323,6 +326,8 @@ BridgeEffect::BridgeEffect()
             this, &BridgeEffect::preserveDesktopStack, Qt::QueuedConnection);
     updateNativeThumbnails();
     preserveDesktopStack();
+    reloadBarMaximizedControls();
+    armAppearanceConfigWatch();
 }
 
 BridgeEffect::~BridgeEffect()
@@ -337,6 +342,13 @@ BridgeEffect::~BridgeEffect()
     disconnect(KWin::effects, nullptr, this, nullptr);
     disconnect(m_renderer.get(), nullptr, this, nullptr);
     disconnect(m_appearance.get(), nullptr, this, nullptr);
+    if (KWin::effects) {
+        for (auto *window : KWin::effects->stackingOrder()) {
+            if (auto *native = window ? window->window() : nullptr; native && native->decoration()) {
+                native->decoration()->setProperty(WindowAppearance::DecorationBridgePaintedControlsProperty, false);
+            }
+        }
+    }
     m_titlebarBlend.reset();
     m_appearance->restoreAll();
 }
@@ -689,6 +701,50 @@ bool BridgeEffect::drawSharedWindow(const KWin::RenderTarget &target,
     return result;
 }
 
+void BridgeEffect::reloadBarMaximizedControls()
+{
+    m_appearanceConfigPath = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)
+        + QStringLiteral("/quickshell/kos/appearance/config.json");
+    bool enabled = true;
+    QFile file(m_appearanceConfigPath);
+    if (file.exists() && file.open(QIODevice::ReadOnly) && file.size() <= 262144) {
+        QJsonParseError err;
+        const auto doc = QJsonDocument::fromJson(file.readAll(), &err);
+        if (err.error == QJsonParseError::NoError && doc.isObject()
+            && doc.object().contains(QStringLiteral("barMaximizedControls"))) {
+            enabled = doc.object().value(QStringLiteral("barMaximizedControls")).toBool(true);
+        }
+    }
+    if (m_barMaximizedControls != enabled) {
+        m_barMaximizedControls = enabled;
+        if (KWin::effects) {
+            KWin::effects->addRepaintFull();
+        }
+    }
+}
+
+void BridgeEffect::armAppearanceConfigWatch()
+{
+    if (!m_appearanceConfigWatcher.files().contains(m_appearanceConfigPath)
+        && QFileInfo::exists(m_appearanceConfigPath)) {
+        m_appearanceConfigWatcher.addPath(m_appearanceConfigPath);
+    }
+    const QString dir = QFileInfo(m_appearanceConfigPath).absolutePath();
+    if (!dir.isEmpty() && QFileInfo::exists(dir)
+        && !m_appearanceConfigWatcher.directories().contains(dir)) {
+        m_appearanceConfigWatcher.addPath(dir);
+    }
+    if (!m_appearanceConfigWatching) {
+        m_appearanceConfigWatching = true;
+        const auto onChanged = [this](const QString &) {
+            reloadBarMaximizedControls();
+            armAppearanceConfigWatch();
+        };
+        connect(&m_appearanceConfigWatcher, &QFileSystemWatcher::fileChanged, this, onChanged);
+        connect(&m_appearanceConfigWatcher, &QFileSystemWatcher::directoryChanged, this, onChanged);
+    }
+}
+
 void BridgeEffect::refreshGtkNativeControls(KWin::EffectWindow *window)
 {
 #if KWIN_BUILD_X11
@@ -726,12 +782,78 @@ void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
         return;
     }
 
-    // A native decoration owns both pixels and input. Never sample or cover
-    // its controls, even when a legacy per-app rule forces overlay rendering.
+    // A native decoration owns input and layout. Paint its three traffic-light
+    // dots directly in the compositor pass so SSD windows match the exact 4x
+    // supersampled HDR-vivid appearance of floating and cooperative controls,
+    // without touching titlebar sampling or input interception.
     if (auto *native = window->window(); native && native->decoration()
         && native->decoration()->property(WindowAppearance::DecorationControlsProperty).toBool()) {
         m_input->forgetWindow(window);
         m_renderer->forget(window); // Also stop tint timers inherited from an older decoration.
+        if (!sourceCapture && window->data(DockSourceAnimationRole).toBool()) {
+            return;
+        }
+        auto *decoration = native->decoration();
+        if (window->isFullScreen() || !window->isManaged()) {
+            return;
+        }
+        // When barMaximizedControls is enabled, maximized windows host their
+        // traffic lights on the top Bar instead. Otherwise keep painting them
+        // on the window decoration as usual.
+        if (m_barMaximizedControls && native->maximizeMode() == KWin::MaximizeFull) {
+            if (!decoration->property(WindowAppearance::DecorationBridgePaintedControlsProperty).toBool()) {
+                decoration->setProperty(WindowAppearance::DecorationBridgePaintedControlsProperty, true);
+            }
+            return;
+        }
+        std::array<ButtonRenderer::DecorationButtonVisual, TypeCount> buttons;
+        bool hasAny = false;
+        bool anyHovered = false;
+        for (auto *child : decoration->findChildren<QObject *>()) {
+            if (!child->inherits("KDecoration3::DecorationButton") || !child->property("visible").toBool()) continue;
+            const QString name = child->objectName();
+            int slot = -1;
+            if (name == QLatin1String("maximize")) slot = 0;
+            else if (name == QLatin1String("minimize")) slot = 1;
+            else if (name == QLatin1String("close")) slot = 2;
+            if (slot < 0) continue;
+            const QRectF geom = child->property("geometry").toRectF();
+            if (geom.isEmpty()) continue;
+            const QPointF center = geom.center();
+            buttons[slot].dot = QRectF(center - QPointF(7.0, 7.0), QSizeF(14.0, 14.0));
+            buttons[slot].hovered = child->property("hovered").toBool();
+            buttons[slot].pressed = child->property("pressed").toBool();
+            buttons[slot].enabled = child->property("enabled").toBool();
+            anyHovered = anyHovered || buttons[slot].hovered;
+            hasAny = true;
+        }
+        if (!hasAny) {
+            return;
+        }
+        if (!decoration->property(WindowAppearance::DecorationBridgePaintedControlsProperty).toBool()) {
+            decoration->setProperty(WindowAppearance::DecorationBridgePaintedControlsProperty, true);
+        }
+        const AppConfig config = m_config->getAppConfig(windowQueryFor(window));
+        const bool showGlyphs = (config.glyphMode != GlyphMode::Hover) || anyHovered;
+        const PaintTransform transform{
+            .xScale = data.xScale(),
+            .yScale = data.yScale(),
+            .zScale = data.zScale(),
+            .xTranslate = data.xTranslation(),
+            .yTranslate = data.yTranslation(),
+            .zTranslate = data.zTranslation(),
+            .rotationAngle = data.rotationAngle(),
+            .opacity = data.opacity(),
+            .brightness = data.brightness(),
+            .saturation = data.saturation(),
+            .transformed = !sourceCapture && (mask & PAINT_WINDOW_TRANSFORMED),
+        };
+        const KWin::Region clip = (sourceCapture || !transform.isIdentityGeometry())
+            ? deviceRegion
+            : visibleRegionFor(window, viewport, deviceRegion);
+        if (!clip.isEmpty()) {
+            m_renderer->paintDecorationButtons(viewport, window, clip, buttons, showGlyphs, transform);
+        }
         return;
     }
 
@@ -747,9 +869,10 @@ void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
     // surfaces can repaint frequently while never having a button panel.
     // Hidden/minimized windows only enter drawWindow while an animation holds
     // a visibility or deleted reference; let them keep their cached controls.
+    const bool dockHost = window->isDock();
     if (window->isFullScreen() || !window->isManaged()
-        || (!window->isNormalWindow() && !window->isDialog())
-        || window->isSkipSwitcher() || window->isSpecialWindow()) {
+        || (!dockHost && ((!window->isNormalWindow() && !window->isDialog())
+            || window->isSkipSwitcher() || window->isSpecialWindow()))) {
         m_renderer->clearHits(window, sourceCapture);
         return;
     }
@@ -766,6 +889,18 @@ void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
     AppConfig config = m_input ? m_input->configForWindow(window)
                                : m_config->getAppConfig(windowQueryFor(window));
     if (m_cooperative) m_cooperative->configureWindow(window, config);
+    if (dockHost && !config.cooperativeControls) {
+        m_renderer->clearHits(window, sourceCapture);
+        return;
+    }
+    // When barMaximizedControls is enabled, maximized non-dock windows hand
+    // their traffic lights to the top Bar. When disabled, keep painting the
+    // window's own traffic lights & CSD cover overlay normally.
+    if (m_barMaximizedControls && !dockHost && window->window()
+        && window->window()->maximizeMode() == KWin::MaximizeFull) {
+        m_renderer->clearHits(window, sourceCapture);
+        return;
+    }
     if (config.usesClientControls(window->hasDecoration())
         || (!window->hasDecoration() && !config.cooperativeControls && m_gtkNativeWindows.contains(window))) {
         // A previous overlay rule may still have live input/tint state. Give

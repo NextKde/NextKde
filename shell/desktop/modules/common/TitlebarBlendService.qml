@@ -31,13 +31,48 @@ QtObject {
         return svc.palette
     }
 
+    function _wcagInk(colors, startRatio, endRatio) {
+        if (!colors || colors.length === 0)
+            return ""
+        const n = colors.length
+        const start = Math.max(0, Math.min(n - 1, Math.floor(n * startRatio)))
+        const end = Math.max(start + 1, Math.min(n, Math.ceil(n * endRatio)))
+        const linear = function(c) {
+            return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        let lum = 0
+        let count = 0
+        for (let i = start; i < end; ++i) {
+            const hex = String(colors[i] || "")
+            if (hex.length < 7 || hex[0] !== "#") continue
+            const r = parseInt(hex.substr(1, 2), 16) / 255
+            const g = parseInt(hex.substr(3, 2), 16) / 255
+            const b = parseInt(hex.substr(5, 2), 16) / 255
+            lum += 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+            ++count
+        }
+        if (count === 0)
+            return ""
+        lum /= count
+        return (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) ? "#000000" : "#ffffff"
+    }
+
     // Ink that reads on the sampled strip. The sampler already resolved black
-    // or white against the caption's central third, so this is a lookup.
+    // or white against the whole strip, while inkForRegion() resolves left and
+    // right halves independently for split-pane / asymmetric windows.
     function inkFor(name) {
         const sampled = forScreen(name)
         if (!sampled)
             return ""
         return sampled.foreground === "#000000" ? "#000000" : "#ffffff"
+    }
+
+    function inkForRegion(name, startRatio, endRatio) {
+        const sampled = forScreen(name)
+        if (!sampled)
+            return ""
+        return _wcagInk(sampled.colors, startRatio, endRatio)
+            || (sampled.foreground === "#000000" ? "#000000" : "#ffffff")
     }
 
     function _accept(payload) {

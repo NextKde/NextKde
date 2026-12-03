@@ -1082,6 +1082,13 @@ function handleCommand(serialized) {
                 window.minimized = false;
                 window.keepBelow = true;
             }
+        } else if (command.action === "set-maximized") {
+            if (window.fullScreen && command.value === false) {
+                window.fullScreen = false;
+            } else {
+                const want = command.value !== false;
+                window.setMaximize(want, want);
+            }
         } else if (command.action === "close") {
             window.closeWindow();
         } else {
