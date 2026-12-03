@@ -179,6 +179,45 @@ QtObject {
     // settings page writes both.
     property bool barMacStyle: false
     property real barMacTint: 0.30
+    property bool barShowSeconds: false
+    property bool barShowCpuTemperature: false
+    property bool barShowNetworkTraffic: false
+    property bool barMaximizedControls: true
+    property string barClockPosition: "right"
+    property string barClockFormat: "time"
+    property string windowButtonPosition: "right"
+
+    readonly property string _windowButtonsPath:
+        (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config"))
+            + "/kos/window-buttons.json"
+
+    function _applyWindowButtonsConfig(rawText) {
+        try {
+            const parsed = JSON.parse(rawText || "{}")
+            const pos = String(parsed?.default?.position || "right").toLowerCase()
+            service.windowButtonPosition = (pos === "left") ? "left" : "right"
+        } catch (e) {
+            service.windowButtonPosition = "right"
+        }
+    }
+
+    property FileView _windowButtonsFile: FileView {
+        id: windowButtonsFile
+        path: service._windowButtonsPath
+        watchChanges: true
+        preload: true
+        printErrors: false
+        onFileChanged: windowButtonsSettle.restart()
+        onLoaded: service._applyWindowButtonsConfig(text())
+        onLoadFailed: service.windowButtonPosition = "right"
+    }
+
+    property Timer _windowButtonsSettle: Timer {
+        id: windowButtonsSettle
+        interval: 200
+        repeat: false
+        onTriggered: windowButtonsFile.reload()
+    }
     property bool reduceMotion: false
     property int startupRevealDuration: 1500
     property string dockWindowAnimationStyle: "scale"
@@ -621,6 +660,63 @@ QtObject {
         return true
     }
 
+    function updateBarShowSeconds(rawValue) {
+        const value = _toBool(rawValue)
+        if (barShowSeconds === value)
+            return false
+        barShowSeconds = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarShowCpuTemperature(rawValue) {
+        const value = _toBool(rawValue)
+        if (barShowCpuTemperature === value)
+            return false
+        barShowCpuTemperature = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarShowNetworkTraffic(rawValue) {
+        const value = _toBool(rawValue)
+        if (barShowNetworkTraffic === value)
+            return false
+        barShowNetworkTraffic = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarMaximizedControls(rawValue) {
+        const value = _toBool(rawValue)
+        if (barMaximizedControls === value)
+            return false
+        barMaximizedControls = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarClockPosition(rawValue) {
+        const s = String(rawValue || "").toLowerCase()
+        const value = (s === "left" || s === "center") ? s : "right"
+        if (barClockPosition === value)
+            return false
+        barClockPosition = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarClockFormat(rawValue) {
+        const s = String(rawValue || "").toLowerCase()
+        const valid = ["time", "weekday_time", "date_time", "full", "iso"]
+        const value = valid.indexOf(s) >= 0 ? s : "time"
+        if (barClockFormat === value)
+            return false
+        barClockFormat = value
+        saveTimer.restart()
+        return true
+    }
+
     function updateStartupMotion(reduced, duration) {
         if (!ready || !Number.isFinite(duration)) return
         reduceMotion = !!reduced
@@ -784,6 +880,12 @@ QtObject {
             barLayoutMode: service.barLayoutMode,
             barMacStyle: service.barMacStyle,
             barMacTint: service.barMacTint,
+            barShowSeconds: service.barShowSeconds,
+            barShowCpuTemperature: service.barShowCpuTemperature,
+            barShowNetworkTraffic: service.barShowNetworkTraffic,
+            barMaximizedControls: service.barMaximizedControls,
+            barClockPosition: service.barClockPosition,
+            barClockFormat: service.barClockFormat,
             reduceMotion: service.reduceMotion,
             startupRevealDuration: service.startupRevealDuration,
             dockWindowAnimationStyle: service.dockWindowAnimationStyle,
@@ -971,6 +1073,23 @@ QtObject {
                         const barMacTint = service._normalized(object.barMacTint)
                         if (Number.isFinite(barMacTint))
                             service.barMacTint = barMacTint
+                    }
+                    if (typeof object.barShowSeconds === "boolean")
+                        service.barShowSeconds = object.barShowSeconds
+                    if (typeof object.barShowCpuTemperature === "boolean")
+                        service.barShowCpuTemperature = object.barShowCpuTemperature
+                    if (typeof object.barShowNetworkTraffic === "boolean")
+                        service.barShowNetworkTraffic = object.barShowNetworkTraffic
+                    if (typeof object.barMaximizedControls === "boolean")
+                        service.barMaximizedControls = object.barMaximizedControls
+                    if (typeof object.barClockPosition === "string") {
+                        const pos = object.barClockPosition.toLowerCase()
+                        service.barClockPosition = (pos === "left" || pos === "center") ? pos : "right"
+                    }
+                    if (typeof object.barClockFormat === "string") {
+                        const fmt = object.barClockFormat.toLowerCase()
+                        if (["time", "weekday_time", "date_time", "full", "iso"].indexOf(fmt) >= 0)
+                            service.barClockFormat = fmt
                     }
                     service.reduceMotion = object.reduceMotion === true
                     if (typeof object.startupRevealDuration === "number"

@@ -9,6 +9,8 @@ GlobalMenu 1.0 GlobalMenu.qml
 SystemMenu 1.0 SystemMenu.qml
 BarStatusArea 1.0 BarStatusArea.qml
 BarPaletteTint 1.0 BarPaletteTint.qml
+BarWindowControls 1.0 BarWindowControls.qml
+BarExceptionIndicators 1.0 BarExceptionIndicators.qml
 Battery 1.0 Battery.qml
 CpuTemperature 1.0 CpuTemperature.qml
 TemperatureSensorPopups 1.0 TemperatureSensorPopups.qml

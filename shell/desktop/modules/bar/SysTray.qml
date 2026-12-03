@@ -13,8 +13,8 @@ Item {
     id: root
     objectName: "status-tray"
 
-    property int iconSize: 18
-    property int iconSpacing: 6
+    property int iconSize: 22
+    property int iconSpacing: 4
     // Visual-only adjustment; transforms preserve the item's input region
     // and the menu anchor follows the transformed icon position.
     property int visualYOffset: 0
@@ -34,7 +34,7 @@ Item {
     // Supplied by BarStatusArea. Keeping this separate from the tray's own
     // implicitHeight avoids a height/row-count binding cycle.
     property real availableHeight: 24
-    readonly property int itemSize: iconSize + 8
+    readonly property int itemSize: iconSize + 6
 
     // Width of one grid slot. Shell cells whose loaded root declares a
     // `cellExtraWidth` property overflow their square by that amount; native

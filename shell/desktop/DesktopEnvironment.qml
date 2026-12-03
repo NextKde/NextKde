@@ -541,6 +541,12 @@ Item {
                 barLayoutMode: AppearanceConfigService.barLayoutMode,
                 barMacStyle: AppearanceConfigService.barMacStyle,
                 barMacTint: AppearanceConfigService.barMacTint,
+                barShowSeconds: AppearanceConfigService.barShowSeconds,
+                barShowCpuTemperature: AppearanceConfigService.barShowCpuTemperature,
+                barShowNetworkTraffic: AppearanceConfigService.barShowNetworkTraffic,
+                barMaximizedControls: AppearanceConfigService.barMaximizedControls,
+                barClockPosition: AppearanceConfigService.barClockPosition,
+                barClockFormat: AppearanceConfigService.barClockFormat,
                 reduceMotion: AppearanceConfigService.reduceMotion,
                 startupRevealDuration: AppearanceConfigService.startupRevealDuration,
                 // Read by the splash's own Quickshell instance as well, so the
@@ -670,6 +676,36 @@ Item {
 
         function updateBarMacTint(value: real): string {
             AppearanceConfigService.updateBarMacTint(value)
+            return snapshot()
+        }
+
+        function updateBarShowSeconds(enabled: bool): string {
+            AppearanceConfigService.updateBarShowSeconds(enabled)
+            return snapshot()
+        }
+
+        function updateBarShowCpuTemperature(enabled: bool): string {
+            AppearanceConfigService.updateBarShowCpuTemperature(enabled)
+            return snapshot()
+        }
+
+        function updateBarShowNetworkTraffic(enabled: bool): string {
+            AppearanceConfigService.updateBarShowNetworkTraffic(enabled)
+            return snapshot()
+        }
+
+        function updateBarMaximizedControls(enabled: bool): string {
+            AppearanceConfigService.updateBarMaximizedControls(enabled)
+            return snapshot()
+        }
+
+        function updateBarClockPosition(position: string): string {
+            AppearanceConfigService.updateBarClockPosition(position)
+            return snapshot()
+        }
+
+        function updateBarClockFormat(format: string): string {
+            AppearanceConfigService.updateBarClockFormat(format)
             return snapshot()
         }
 

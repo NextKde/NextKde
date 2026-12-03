@@ -143,6 +143,12 @@ public:
     Q_INVOKABLE void updateBarLayoutMode(const QString& mode);
     Q_INVOKABLE void updateBarMacStyle(bool enabled);
     Q_INVOKABLE void updateBarMacTint(double tint);
+    Q_INVOKABLE void updateBarShowSeconds(bool enabled);
+    Q_INVOKABLE void updateBarShowCpuTemperature(bool enabled);
+    Q_INVOKABLE void updateBarShowNetworkTraffic(bool enabled);
+    Q_INVOKABLE void updateBarMaximizedControls(bool enabled);
+    Q_INVOKABLE void updateBarClockPosition(const QString& position);
+    Q_INVOKABLE void updateBarClockFormat(const QString& format);
     Q_INVOKABLE void updateStartupMotion(bool reduced, int duration);
     Q_INVOKABLE void updateSplashBackgroundMode(const QString& mode);
     Q_INVOKABLE void updateSplashBackgroundImage(const QString& pathOrUrl);

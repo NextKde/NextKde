@@ -26,6 +26,13 @@ ColumnLayout {
     // selector turns it on and off, and the tint slider only applies while
     // it is on. Off is the default Bar, outlines and all.
     property bool barMacStyle: false
+    property bool barShowSeconds: false
+    property bool barShowCpuTemperature: false
+    property bool barShowNetworkTraffic: false
+    property bool barMaximizedControls: true
+    property string barClockPosition: "right"
+    property string barClockFormat: "time"
+    readonly property var barClockFormats: ["time", "weekday_time", "date_time", "full", "iso"]
     // The tint opacity. The shell clamps it to 0..1 (AppearanceConfigService);
     // the slider only ever produces values inside this narrower range, which
     // runs from "barely there" to "nearly opaque plate".
@@ -52,6 +59,14 @@ ColumnLayout {
         barVisibilityModeIndex = barVisibilityModeIndexFromString(state.barVisibilityMode);
         barLayoutModeIndex = barLayoutModeIndexFromString(state.barLayoutMode);
         barMacStyle = state.barMacStyle === true;
+        barShowSeconds = state.barShowSeconds === true;
+        barShowCpuTemperature = state.barShowCpuTemperature === true;
+        barShowNetworkTraffic = state.barShowNetworkTraffic === true;
+        barMaximizedControls = state.barMaximizedControls !== false;
+        barClockPosition = (state.barClockPosition === "left" || state.barClockPosition === "center")
+            ? state.barClockPosition : "right";
+        barClockFormat = barClockFormats.indexOf(state.barClockFormat) >= 0
+            ? state.barClockFormat : "time";
         const macTint = Number(state.barMacTint);
         barMacTint = Number.isFinite(macTint) ? Math.max(minBarMacTint, Math.min(maxBarMacTint, macTint)) : 0.30;
         tintDirty = false;
@@ -72,6 +87,37 @@ ColumnLayout {
             return;
         }
         bridge.updateBarMacStyle(enabled);
+    }
+
+    function setBarShowSeconds(enabled) {
+        if (!bridge) return;
+        bridge.updateBarShowSeconds(enabled);
+    }
+
+    function setBarShowCpuTemperature(enabled) {
+        if (!bridge) return;
+        bridge.updateBarShowCpuTemperature(enabled);
+    }
+
+    function setBarShowNetworkTraffic(enabled) {
+        if (!bridge) return;
+        bridge.updateBarShowNetworkTraffic(enabled);
+    }
+
+    function setBarMaximizedControls(enabled) {
+        if (!bridge) return;
+        bridge.updateBarMaximizedControls(enabled);
+    }
+
+    function setBarClockPosition(position) {
+        if (!bridge) return;
+        bridge.updateBarClockPosition(position);
+    }
+
+    function setBarClockFormat(index) {
+        if (!bridge) return;
+        const fmt = barClockFormats[index] || "time";
+        bridge.updateBarClockFormat(fmt);
     }
 
     // The tint slider previews while dragging and commits on release, like
@@ -268,6 +314,119 @@ ColumnLayout {
                     barPage.refresh();
                 }
                 onCommitRequested: barPage.commitBarMacTint()
+            }
+        }
+    }
+
+    Demo.SettingsGroup {
+        title: I18n.tr("Status indicators")
+        backgroundColor: colors.card
+
+        Demo.SettingsItem {
+            title: I18n.tr("Maximized window controls on top bar")
+            description: I18n.tr("Host traffic-light buttons on the top bar when maximized, following the left/right window button position")
+
+            Controls.SettingsSwitch {
+                checked: barPage.barMaximizedControls
+                accentColor: colors.role("primary", "#0a84ff")
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    barPage.setBarMaximizedControls(checked);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            title: I18n.tr("Clock position")
+            description: I18n.tr("Place the top bar clock on the left, center, or right side")
+
+            Controls.SettingsNavBar {
+                colors: barPage.colors
+                materialForm: barPage.materialForm
+                model: [
+                    {
+                        id: "left",
+                        label: I18n.tr("Left")
+                    },
+                    {
+                        id: "center",
+                        label: I18n.tr("Center")
+                    },
+                    {
+                        id: "right",
+                        label: I18n.tr("Right")
+                    }
+                ]
+                itemWidthOverride: 60
+                currentIndex: barPage.barClockPosition === "left" ? 0
+                    : (barPage.barClockPosition === "center" ? 1 : 2)
+                onSelectionChanged: function (index) {
+                    barPage.setBarClockPosition(index === 0 ? "left" : (index === 1 ? "center" : "right"));
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            title: I18n.tr("Clock format")
+            description: I18n.tr("Choose how date and time appear on the top bar")
+
+            Controls.SettingsSelect {
+                textRole: "label"
+                colors: barPage.colors
+                materialForm: barPage.materialForm
+                model: [
+                    { id: "time", label: I18n.tr("Time only (07:45)") },
+                    { id: "weekday_time", label: I18n.tr("Weekday + Time (Fri 07:45)") },
+                    { id: "date_time", label: I18n.tr("Date + Time (Dec 4 07:45)") },
+                    { id: "full", label: I18n.tr("Full (Dec 4 Fri 07:45)") },
+                    { id: "iso", label: I18n.tr("Short date (12/04 07:45)") }
+                ]
+                currentIndex: Math.max(0, barPage.barClockFormats.indexOf(barPage.barClockFormat))
+                onSelectionChanged: function (index) {
+                    barPage.setBarClockFormat(index);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            title: I18n.tr("Show seconds in clock")
+            description: I18n.tr("Display HH:mm:ss instead of HH:mm on the top bar")
+
+            Controls.SettingsSwitch {
+                checked: barPage.barShowSeconds
+                accentColor: colors.role("primary", "#0a84ff")
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    barPage.setBarShowSeconds(checked);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            title: I18n.tr("Show CPU temperature")
+            description: I18n.tr("Display live CPU temperature summary on the top bar")
+
+            Controls.SettingsSwitch {
+                checked: barPage.barShowCpuTemperature
+                accentColor: colors.role("primary", "#0a84ff")
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    barPage.setBarShowCpuTemperature(checked);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            title: I18n.tr("Show network speed")
+            description: I18n.tr("Display live upload and download rates on the top bar")
+
+            Controls.SettingsSwitch {
+                checked: barPage.barShowNetworkTraffic
+                accentColor: colors.role("primary", "#0a84ff")
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    barPage.setBarShowNetworkTraffic(checked);
+                }
             }
         }
     }

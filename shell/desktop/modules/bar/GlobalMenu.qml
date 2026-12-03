@@ -53,6 +53,7 @@ Item {
         font.family: AppearanceTokens.typography.displayChain
         font.pixelSize: 13
         font.weight: Font.DemiBold
+        font.hintingPreference: Font.PreferFullHinting
     }
 
     function itemWidth(item) {
@@ -347,14 +348,14 @@ Item {
                     radius: 8
                     visible: AppearanceTokens.surface.selectionHighlightStyle !== "glass"
                     color: (pointer.containsMouse || (menuPopup.visible && root.popupRootId === modelData.id))
-                        ? Qt.rgba(ThemeService.barInk.r,
-                            ThemeService.barInk.g, ThemeService.barInk.b, 0.16) : "transparent"
+                        ? Qt.rgba(ThemeService.barLeftInk.r,
+                            ThemeService.barLeftInk.g, ThemeService.barLeftInk.b, 0.16) : "transparent"
                     z: -1
                 }
                 Text {
                     anchors.centerIn: parent
                     text: modelData.label || ""
-                    color: ThemeService.barInk
+                    color: ThemeService.barLeftInk
                     font: labelMetrics.font
                     renderType: Text.NativeRendering
                     elide: Text.ElideRight
@@ -402,11 +403,11 @@ Item {
                 radius: 8
                 visible: AppearanceTokens.surface.selectionHighlightStyle !== "glass"
                 color: (morePointer.containsMouse || (menuPopup.visible && root.popupRootId === 0))
-                    ? Qt.rgba(ThemeService.barInk.r,
-                        ThemeService.barInk.g, ThemeService.barInk.b, 0.16) : "transparent"
+                    ? Qt.rgba(ThemeService.barLeftInk.r,
+                        ThemeService.barLeftInk.g, ThemeService.barLeftInk.b, 0.16) : "transparent"
                 z: -1
             }
-            BundledIcon { anchors.centerIn: parent; name: "bar.menuOverflow"; color: ThemeService.barInk; size: 16;}
+            BundledIcon { anchors.centerIn: parent; name: "bar.menuOverflow"; color: ThemeService.barLeftInk; size: 16;}
             MouseArea {
                 id: morePointer
                 anchors.fill: parent

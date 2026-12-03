@@ -38,7 +38,7 @@ Item {
     readonly property color statusIconColor: ThemeService.barInk
     // The readability edge both glyphs carry is dropped while the mac-style
     // ground paints a plate under them.
-    readonly property bool outlined: AppearanceTokens.isDarkTheme
+    readonly property bool outlined: ThemeService.barRightIsLightInk
         && !AppearanceTokens.bar.macStyle
 
     BundledIcon {
