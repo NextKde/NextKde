@@ -853,8 +853,8 @@ QString untrustedUrlMessage(const QUrl& url)
 {
     if (url.isValid() && url.host() == QStringLiteral("github.com"))
         return QStringLiteral(
-            "该地址不是 GitHub Release 资源链接，"
-            "请使用 .../releases/download/... 形式的地址");
+            "请使用 GitHub Release 附件的 HTTPS 下载直链"
+            "（.../releases/download/...），不要附带查询参数或片段。");
     return QStringLiteral("仅支持 GitHub Release 资源链接");
 }
 

@@ -53,10 +53,8 @@ struct Theme {
 // cannot be pointed at arbitrary hosts.
 bool trustedUrl(const QUrl& url);
 
-// Message shown when trustedUrl rejects a URL. A GitHub URL that is not a
-// release-asset download points at a source repository or a page, neither of
-// which has install semantics this importer can honour, so name the required
-// shape instead of only reporting the rejection.
+// Message shown when trustedUrl rejects a URL. For GitHub URLs, explain the
+// expected HTTPS release-asset link format, including query and fragment rules.
 QString untrustedUrlMessage(const QUrl& url);
 
 // Installs a theme package from a local .tar.gz/.zip archive. Returns the

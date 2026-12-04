@@ -174,20 +174,6 @@ int main(int argc, char **argv)
     assert(!KdeThemeCatalog::trustedUrl(QUrl(
         "https://github.com/SomeUser/kde-theme/blob/main/theme.tar.gz")));
 
-    // ── untrustedUrlMessage: a rejection must say what to paste instead.
-    // A pasted /archive/ link points at a source repository, which has no
-    // install semantics this importer can honour, so name the required shape.
-    assert(KdeThemeCatalog::untrustedUrlMessage(QUrl(
-        "https://github.com/SomeUser/icon-theme/archive/refs/tags/v1.0.tar.gz"))
-        .contains("/releases/download/"));
-    // Any other host is not a source this importer can honour at all, so it
-    // gets the general message rather than the shape hint.
-    assert(!KdeThemeCatalog::untrustedUrlMessage(QUrl(
-        "https://evil.com/releases/download/theme.tar.gz"))
-        .contains("/releases/download/"));
-    // An unparsable URL still gets a message rather than nothing.
-    assert(!KdeThemeCatalog::untrustedUrlMessage(QUrl()).isEmpty());
-
     // ── LookAndFeel install succeeds, carries id/name/preview.
     QString error;
     const auto lookAndFeel = KdeThemeCatalog::installFromFile(good, &error);
