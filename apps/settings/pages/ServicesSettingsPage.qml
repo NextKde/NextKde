@@ -69,15 +69,34 @@ GridLayout {
     // this page can wait for a fresh plan; navigation destroys that intent.
     property var pendingPlanRequest: null
     property bool manualAppCheck: false
+    property bool manualUpdateRequested: false
     property bool appsUpToDateFlash: false
     readonly property bool catalogBusy: !!(store && store.catalogBusy)
     readonly property bool checkingWidgetUpdates: !!(store && store.checkingWidgetUpdates)
+    readonly property bool manualUpdateInProgress: updateFeedbackTimer.running || (manualUpdateRequested && catalogBusy)
 
+    Timer {
+        id: updateFeedbackTimer
+        interval: 350
+    }
     Timer {
         id: appsUpToDateTimer
         interval: 2500
         repeat: false
         onTriggered: page.appsUpToDateFlash = false
+    }
+    function startManualUpdate() {
+        manualUpdateRequested = true;
+        updateFeedbackTimer.restart();
+        if (selectedCategory === 0) {
+            appsUpToDateFlash = false;
+            appsUpToDateTimer.stop();
+            store.checkAllUpdates();
+            manualAppCheck = catalogBusy;
+        } else {
+            store.checkWidgetUpdates();
+        }
+        if (!catalogBusy) manualUpdateRequested = false;
     }
     function requestPlan(app, updating) {
         if (!store || store.anyBusy) return;
@@ -355,12 +374,7 @@ GridLayout {
             implicitHeight: 28
             cornerRadius: 14
             enabled: !!page.store && !page.catalogBusy && !page.store.anyBusy && !page.store.hasActiveMutation
-            onClicked: {
-                page.appsUpToDateFlash = false;
-                appsUpToDateTimer.stop();
-                page.store.checkAllUpdates();
-                page.manualAppCheck = page.catalogBusy;
-            }
+            onClicked: page.startManualUpdate()
         }
         Controls.SettingsTextButton {
             label: sourceDialog.title
@@ -395,7 +409,7 @@ GridLayout {
             implicitHeight: 28
             cornerRadius: 14
             enabled: !!page.store && !page.catalogBusy && !page.store.anyBusy && !page.store.hasActiveMutation
-            onClicked: page.store.checkWidgetUpdates()
+            onClicked: page.startManualUpdate()
         }
         Controls.SettingsTextButton {
             objectName: "importWidget"
@@ -412,28 +426,6 @@ GridLayout {
             implicitHeight: 28
             cornerRadius: 14
             onClicked: sourceDialog.open()
-        }
-    }
-
-    RowLayout {
-        id: manualUpdateProgress
-        objectName: page.selectedCategory === 2 ? "manualWidgetUpdateProgress" : "manualAppUpdateProgress"
-        visible: (page.selectedCategory === 0 && page.manualAppCheck && page.catalogBusy)
-            || (page.selectedCategory === 2 && page.checkingWidgetUpdates)
-        Layout.columnSpan: 2
-        Layout.fillWidth: true
-        spacing: 8
-        Controls.LoadingSpinner {
-            running: parent.visible
-            size: 16
-            color: page.accentColor
-        }
-        Text {
-            Layout.fillWidth: true
-            text: I18n.tr("Checking for updates…")
-            textFormat: Text.PlainText
-            color: page.colors.secondaryText
-            font.pixelSize: 12
         }
     }
 
@@ -627,6 +619,7 @@ GridLayout {
         target: page.store
         ignoreUnknownSignals: true
         function onChanged() {
+            if (!page.catalogBusy) page.manualUpdateRequested = false;
             if (page.store && page.manualAppCheck && !page.catalogBusy) {
                 page.manualAppCheck = false;
                 if (!page.store.catalogError && !page.store.flatpakMissing && !page.appUpdateCount
@@ -662,7 +655,6 @@ GridLayout {
 
     RowLayout {
         visible: page.selectedCategory === 0 && page.appIds.length === 0
-            && !manualUpdateProgress.visible
         Layout.columnSpan: 2
         Layout.fillWidth: true
         Layout.topMargin: 8
@@ -736,7 +728,7 @@ GridLayout {
     }
 
     RowLayout {
-        visible: page.selectedCategory === 2 && page.widgetIds.length === 0 && !manualUpdateProgress.visible
+        visible: page.selectedCategory === 2 && page.widgetIds.length === 0
         Layout.columnSpan: 2
         Layout.fillWidth: true
         Layout.topMargin: 8
