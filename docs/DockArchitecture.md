@@ -931,34 +931,14 @@ isolated virtual KWin and verifies that opaque cards stay at fixed coordinates
 and keep painting during a real slide, then replace without ghost cards.
 See the [Stage test guide](../tests/stage-visibility/README.md).
 
-### Desktop lyrics
+### Now-playing metadata
 
-Desktop lyrics are an accessory of the desktop music widget, not a Dock
-feature: the widget card carries the on/off switch (DeskCenterConfigService,
-persisted in deskcenter-widgets.ini), and the HUD exists only while the music
-widget itself is on the desktop — hiding the widget through the widget
-library or the Settings page also stops the lyric position polling.
-The switch itself only appears while the current track actually has lyrics
-(KOS live lines, LRC-timed or untimed plain text).
-The HUD has an always-visible Move button so placement is discoverable
-where lyrics are displayed. Normally only this button accepts pointer input.
-Placement temporarily enables pointer input over the lyric card; dragging
-stores normalized coordinates, and Done restores click-through behaviour outside the Move button. The
-position survives restarts and is bounded to the active output after resizing.
-The placement preview works even when no player supplies lyrics.
-
-`MediaService` in `qs.desktop.modules.common` owns the shared player selection,
-metadata and controls used by the Dock, control center and desktop music widget.
-Its lyric parser lives alongside the service; consumers do not select their own
-players. The KDE lock screen runs separately and reads MPRIS over D-Bus.
-
-`MediaService` prefers KOS live lyric metadata (including intentional empty
-lines). Otherwise it parses LRC in `xesam:asText`, reads the current MPRIS
-position every 500 ms only while playing with timed lyrics actually enabled
-(MPRIS position is lazy; the poll is skipped entirely for live lyrics and
-untimed text), and chooses the current/next timed line.
-Seeking recomputes the index; pauses stop polling. Untimed lyrics remain text.
-
+`MediaService` in `qs.desktop.modules.common` selects the active MPRIS player
+and supplies playback controls and metadata to the Dock, control center and
+desktop music widget. The Dock music popup and desktop music widget can display
+the current lyric from live KOS metadata or `xesam:asText`. When that text uses
+LRC timestamps, the shared widget host's playback position updates drive line
+selection. The KDE lock screen reads MPRIS separately over D-Bus.
 
 ## Test organization
 
@@ -991,7 +971,7 @@ node tests/dock/motion.test.mjs
 node tests/dock/runtime.mjs highlight /usr/lib/qt6/bin/qmltestrunner
 node tests/dock/runtime.mjs magnification quickshell
 node tests/dock/runtime.mjs middle-click quickshell
-node tests/dock/runtime.mjs lyrics /usr/lib/qt6/bin/qmltestrunner
+node tests/dock/runtime.mjs media /usr/lib/qt6/bin/qmltestrunner
 ```
 
 CTest registers the three logic suites as `kos-dock.model`, `kos-dock.policy`
