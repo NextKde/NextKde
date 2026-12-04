@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Kos.SurfaceShape 1.0
 
 // Quickshell resolves themed icons when the shell loads. KDE stores the
 // selected theme in kdeglobals. This service watches only that one setting
@@ -55,17 +56,18 @@ QtObject {
         refreshDelay.restart()
     }
 
-    // Accessing the singleton from shell.qml instantiates the FileView. Keep
-    // this function explicit so the startup dependency is obvious there.
+    // Accessing the singleton at startup instantiates the watcher and reader.
     function initialize() {}
+
+    property FileChangeWatcher _configWatcher: FileChangeWatcher {
+        path: service.configPath
+        onChanged: configSettleDelay.restart()
+    }
 
     property FileView _kdeGlobals: FileView {
         id: kdeGlobals
         path: service.configPath
-        watchChanges: true
         preload: true
-        // Delay the read until KConfig's atomic write has settled.
-        onFileChanged: configSettleDelay.restart()
         onLoaded: service.applyConfig(text())
     }
 
@@ -76,32 +78,11 @@ QtObject {
         onTriggered: kdeGlobals.reload()
     }
 
-    // FileView's inotify watch silently breaks when KConfig atomically
-    // replaces kdeglobals (rename over the watched inode). Once the inode is
-    // gone the watch never fires again, so a theme applied by the daemon
-    // (kwriteconfig6) or any atomic rewrite would never reach onFileChanged.
-    // Poll reload() as a robust fallback: it re-reads from disk on a fixed
-    // cadence and applyConfig() only refreshes consumers when the theme
-    // actually changed, so the extra reads are harmless when nothing moved.
-    property Timer _pollTimer: Timer {
-        id: pollTimer
-        interval: 2000
-        repeat: true
-        running: true
-        onTriggered: kdeGlobals.reload()
-    }
-
     property Timer _refreshDelay: Timer {
         id: refreshDelay
-        // One refresh is enough, and it must stay this way: a second "settling"
-        // refresh here used to exist and made the Dock repaint twice per theme
-        // change, visibly flickering. The daemon sends the KIconLoader
-        // iconChanged broadcast twice (see PlatformServer::notifyIconThemeChanged),
-        // so by the time this fires the icon theme in this process is already the
-        // applied one. The 350 ms settle above plus this 650 ms delay puts the
-        // repaint after that second broadcast. A targeted revision avoids a
-        // shell-wide soft reload, which can retain stale Dock delegates while
-        // their windows are remapped.
+        // Leave time for the daemon's delayed KIconLoader notification before
+        // refreshing icon sources. This is a settling delay, not a notification
+        // acknowledgement. Refresh once to avoid repainting the Dock twice.
         interval: 650
         repeat: false
         onTriggered: {

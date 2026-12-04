@@ -367,8 +367,10 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
         if (source == QStringLiteral("url")) {
             const QUrl url(payload.value(QStringLiteral("url")).toString());
             if (!KdeThemeCatalog::trustedUrl(url)) {
+                // The same helper downloadFile uses, so the pre-check here and
+                // the in-flight check cannot drift apart.
                 respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
-                        QStringLiteral("不受信任的下载地址"), false);
+                        KdeThemeCatalog::untrustedUrlMessage(url), false);
                 return true;
             }
             job = [url]() {

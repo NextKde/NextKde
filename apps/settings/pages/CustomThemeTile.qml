@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Kos.Icons as Symbols
 import "../../../shared/qml/i18n"
 
 // One installed KDE theme tile, laid out the way macOS shows pickers: a
@@ -225,12 +226,14 @@ Item {
             color: removeMouse.containsMouse
                 ? Qt.rgba(1.0, 0.27, 0.23, 0.92)
                 : Qt.rgba(0.0, 0.0, 0.0, 0.45)
-            Text {
+            // A trash glyph rather than a cross: the badge floats over the
+            // theme preview, where a "×" reads as a failed image load instead
+            // of a delete action.
+            Symbols.Icon {
                 anchors.centerIn: parent
-                text: "×"
+                name: "trash"
+                size: 12
                 color: "#ffffff"
-                font.pixelSize: 14
-                font.weight: Font.Bold
             }
             MouseArea {
                 id: removeMouse

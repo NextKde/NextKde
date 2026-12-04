@@ -40,6 +40,8 @@ ecm_add_wayland_client_protocol(protocol_sources
 
 add_library(kos_surface_shape MODULE
     cursoroverride.cpp
+    filechangewatcher.cpp
+    filechangewatcher.h
     startupinputmonitor.cpp
     surfaceshape.cpp
     windowcontrolslot.cpp

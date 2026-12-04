@@ -489,6 +489,11 @@ for (const statusSource of [networkStatus, read("../../shell/desktop/modules/bar
     assert.match(statusSource, /StatusTooltip\s*\{/,
         "built-in status items share the edge-aware tooltip component");
 }
+const temperatureSensor = read("../../shell/desktop/modules/bar/TemperatureSensorPopups.qml");
+assert.match(temperatureSensor, /ControlCenterGlass\s*\{/,
+    "the temperature sensor tooltip uses the shared glass surface");
+assert.match(temperatureSensor, /color:\s*temperatureTooltipSurface\.foregroundColor/,
+    "the temperature sensor tooltip text follows the surface color");
 assert.match(controlCenterSlider, /LiquidControls\.LiquidSlider\s*\{/,
     "Control Center sliders share one styled LiquidSlider wrapper");
 const sliderSources = ["SoundCard.qml", "BrightnessCard.qml", "SoundPage.qml", "BrightnessPage.qml"]
