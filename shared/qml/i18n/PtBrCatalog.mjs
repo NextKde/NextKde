@@ -1799,7 +1799,6 @@ export const catalog = {
     "Timer": "Temporizador",
     "Open Application": "Abrir aplicativo",
     "Choose locations, calendars and reminders in the application.": "Escolha locais, agendas e lembretes no aplicativo.",
-    "Move Desktop Lyrics": "Mover letra na área de trabalho",
     // Theme: desktop arrival
     "Desktop arrival": "Chegada à área de trabalho",
     "Reduce motion": "Reduzir movimento",
