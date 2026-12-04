@@ -2,7 +2,7 @@ import QtQuick
 import QtTest
 import "."
 TestCase {
-    name: "DesktopLyrics"
+    name: "MediaService"
     MprisPlayer { id: player }
     MprisPlayer { id: otherPlayer; dbusName: "org.mpris.MediaPlayer2.z" }
     function init() {
@@ -76,54 +76,23 @@ TestCase {
         MediaService._playerRefs = []
         MediaService._updateActivePlayer()
     }
-    SignalSpy { id: positions; target: player; signalName: "positionChanged" }
-    function test_perPlayerDesktopSwitch() {
+    function test_currentLyric() {
         MediaService.activePlayer = player
         player.position = 0
-        player.metadata = ({"xesam:asText":"[00:00]first", "kos:desktopLyricsEnabled":false})
-        player.isPlaying = true
-        compare(MediaService.desktopLyricsAllowed, false)
-        compare(MediaService.currentLyric, "first")
-        positions.clear()
-        wait(550)
-        compare(positions.count, 0)
-        player.metadata = ({"xesam:asText":"[00:00]first", "kos:desktopLyricsEnabled":true})
-        compare(MediaService.desktopLyricsAllowed, true)
-        tryVerify(() => positions.count > 0, 1000)
-        player.metadata = ({"kos:desktopLyricsEnabled": {value:false}})
-        compare(MediaService.desktopLyricsAllowed, false)
-        player.isPlaying = false
-        player.metadata = ({})
-        compare(MediaService.desktopLyricsAllowed, true)
-        MediaService.activePlayer = null
-    }
-    function test_playback() {
-        MediaService.activePlayer = player
         player.metadata = ({"xesam:asText":"[00:01]first\n[00:03]\n[00:05]last"})
         compare(MediaService.currentLyric, "")
-        compare(MediaService.nextLyric, "first")
         player.position = 1.5
         compare(MediaService.currentLyric, "first")
-        player.isPlaying = true
-        positions.clear()
-        tryVerify(function() { return positions.count > 0 }, 1000)
-        player.isPlaying = false
-        positions.clear()
-        wait(250)
-        compare(positions.count, 0)
         player.position = 3
         compare(MediaService.currentLyric, "")
-        compare(MediaService.nextLyric, "last")
         player.position = 8
         compare(MediaService.currentLyric, "last")
         player.position = 2
         compare(MediaService.currentLyric, "first")
-        player.metadata = ({"xesam:asText":"[00:00]fallback", "kos:currentLyric":"", "kos:nextLyric":"live next"})
+        player.metadata = ({"xesam:asText":"[00:00]fallback", "kos:currentLyric":""})
         compare(MediaService.currentLyric, "")
-        compare(MediaService.nextLyric, "live next")
         player.metadata = ({"xesam:asText":"plain lyrics"})
         compare(MediaService.currentLyric, "plain lyrics")
-        compare(MediaService.nextLyric, "")
         MediaService.activePlayer = null
         compare(MediaService.currentLyric, "")
     }

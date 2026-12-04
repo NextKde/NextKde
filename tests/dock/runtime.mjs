@@ -864,19 +864,16 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
             rmSync(directory, { recursive: true, force: true });
         }
     },
-    "lyrics": async () => {
-        const dir=mkdtempSync(join(tmpdir(),'kos-lyrics-'));
+    "media": async () => {
+        const dir=mkdtempSync(join(tmpdir(),'kos-media-'));
         try {
             const source=new URL('../../shell/desktop/modules/common/',import.meta.url);
-            // Keep the production service and timers, replace only the D-Bus model
-            // and the deskcenter module import (stubbed locally below).
+            // Use the production service with a local MPRIS test double.
             writeFileSync(join(dir,'MediaService.qml'),readFileSync(new URL('MediaService.qml',source),'utf8')
-                .replace('import Quickshell.Services.Mpris','import "."')
-                .replace("import qs.desktop.modules.deskcenter\n",""));
+                .replace('import Quickshell.Services.Mpris','import "."'));
             copyFileSync(new URL('TimedLyrics.mjs',source),join(dir,'TimedLyrics.mjs'));
-            copyFileSync(new URL('lyrics.qml',import.meta.url),join(dir,'tst_lyrics.qml'));
-            writeFileSync(join(dir,'qmldir'),'singleton MediaService 1.0 MediaService.qml\nsingleton DeskCenterConfigService 1.0 DeskCenterConfigService.qml\nsingleton Mpris 1.0 Mpris.qml\nsingleton MprisPlaybackState 1.0 MprisPlaybackState.qml\nMprisPlayer 1.0 MprisPlayer.qml\n');
-            writeFileSync(join(dir,'DeskCenterConfigService.qml'),'pragma Singleton\nimport QtQuick\nQtObject { readonly property bool desktopLyricsActive: true }\n');
+            copyFileSync(new URL('media.qml',import.meta.url),join(dir,'tst_media.qml'));
+            writeFileSync(join(dir,'qmldir'),'singleton MediaService 1.0 MediaService.qml\nsingleton Mpris 1.0 Mpris.qml\nsingleton MprisPlaybackState 1.0 MprisPlaybackState.qml\nMprisPlayer 1.0 MprisPlayer.qml\n');
             writeFileSync(join(dir,'Mpris.qml'),'pragma Singleton\nimport QtQuick\nQtObject { property var players: [] }\n');
             writeFileSync(join(dir,'MprisPlaybackState.qml'),'pragma Singleton\nimport QtQuick\nQtObject { readonly property int paused: 2; enum State { Stopped, Playing, Paused } }\n');
             writeFileSync(join(dir,'MprisPlayer.qml'),`import QtQuick
@@ -885,7 +882,6 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
             property bool canControl: true
             property var metadata: ({})
             property bool isPlaying: false
-            property bool positionSupported: true
             property int playbackState: 0
             property real position: 0
             property string trackArtUrl: ""
