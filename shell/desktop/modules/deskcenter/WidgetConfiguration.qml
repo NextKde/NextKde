@@ -56,17 +56,6 @@ Controls.Popup {
                     currentIndex: root.timerSelected ? 1 : 0
                     onActivated: root.clockModeChanged(currentIndex === 1)
                 }
-                Controls.Switch {
-                    visible: root.widgetId === "music"
-                    text: I18n.tr("Desktop Lyrics")
-                    checked: DeskCenterConfigService.desktopLyricsEnabled
-                    onToggled: DeskCenterConfigService.updateDesktopLyricsEnabled(checked)
-                }
-                Controls.Button {
-                    visible: root.widgetId === "music"
-                    text: I18n.tr("Move Desktop Lyrics")
-                    onClicked: { DeskCenterConfigService.editDesktopLyrics(); root.close() }
-                }
                 Text {
                     width: parent.width
                     visible: ["weather", "calendar", "todo"].indexOf(root.widgetId) >= 0
