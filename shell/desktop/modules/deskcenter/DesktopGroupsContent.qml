@@ -3,6 +3,7 @@ import QtQuick.Controls
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import "DesktopGroups.mjs" as DesktopGroups
+import "DesktopOrder.mjs" as DesktopOrder
 
 // Content of the grouped desktop widget. The widget delegate owns the card,
 // placement, edit mode and resize handles; this component draws the header,
@@ -76,11 +77,7 @@ Item {
     }
 
     function displayName(entry) {
-        const name = entry?.title || entry?.name || ""
-        if (root.showExtensions || entry?.kind === "folder")
-            return name
-        const extensionIndex = name.lastIndexOf(".")
-        return extensionIndex > 0 ? name.slice(0, extensionIndex) : name
+        return DesktopOrder.visibleDesktopName(entry, root.showExtensions)
     }
 
     function isSelected(path) {
