@@ -62,6 +62,15 @@ Item {
     property real widthUnits: 2
     property bool expanded: false
     property bool autoRotate: true
+    property bool dockRevealed: true
+    property bool allowCallouts: true
+
+    function localizedNameOf(pkg) {
+        if (!pkg) return ""
+        const loc = String(WidgetHostService.locale || "")
+        const base = loc.split(/[-_]/)[0]
+        return String(pkg.i18n?.[loc]?.name ?? pkg.i18n?.[base]?.name ?? pkg.name ?? "")
+    }
     readonly property int availablePageCount: availableIds().length
     readonly property real cardSpacing: Math.max(4, Math.round(iconSize * 0.14))
     readonly property real collapsedWidth: iconSize * widthUnits + iconSize * 0.2
@@ -256,7 +265,35 @@ Item {
                 sidePopupCloseDelay.restart()
             }
         }
-        onVisibleChanged: if (!visible) DockModelService.releaseDockPopup(sideWidgetPopup)
+        onVisibleChanged: {
+            if (!visible) {
+                DockModelService.releaseDockPopup(sideWidgetPopup)
+            } else if (sideWidgetCallout.visible && !sideWidgetCallout.sticky) {
+                sideWidgetCallout.requestClose()
+            }
+        }
+    }
+
+    DockWidgetCallout {
+        id: sideWidgetCallout
+        anchorItem: carousel
+        dockEdge: carousel.dockEdge
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockCalloutRequested(payload) {
+            if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
+            if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
+                return
+            if (sideWidgetPopup.visible && !payload.sticky)
+                return
+            sideWidgetCallout.showPayload(payload)
+        }
+        function onDockCalloutDismissRequested(targetCardId) {
+            if (sideWidgetCallout.visible && sideWidgetCallout.cardId === targetCardId)
+                sideWidgetCallout.requestClose()
+        }
     }
 
     Row {
@@ -327,7 +364,12 @@ Item {
                             anchors.topMargin: carousel.contentEndMargin
                             anchors.bottomMargin: carousel.contentEndMargin
                             packageId: String(sideSlot.packageEntry?.id ?? "")
-                            instanceId: "dock:" + String(sideSlot.packageEntry?.id ?? "")
+                            cardId: sideSlot.modelData
+                            packageTitle: carousel.localizedNameOf(sideSlot.packageEntry)
+                            instanceId: "dock:" + sideSlot.modelData
+                            legacySettingsKeys: (sideSlot.packageEntry?.id
+                                    && String(sideSlot.packageEntry.id) !== sideSlot.modelData)
+                                ? ["dock:" + String(sideSlot.packageEntry.id)] : []
                             widgetEntry: String(sideSlot.packageEntry?.widgetEntry ?? "")
                             settingsEntry: String(sideSlot.packageEntry?.settingsEntry ?? "")
                             packageRevision: String(sideSlot.packageEntry?.revision ?? "")
@@ -335,6 +377,7 @@ Item {
                             containerType: "dock"
                             containerOrientation: "vertical"
                             hostActive: carousel.visible && (carousel.expanded || carousel.activeCardId === sideSlot.modelData)
+                            dockRevealed: carousel.dockRevealed
                             surfaceOriginX: carousel.surfaceOriginX
                             surfaceOriginY: carousel.surfaceOriginY
                             widgetSize: [1, 2]

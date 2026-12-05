@@ -19,6 +19,7 @@ singleton WidgetGalleryService 1.0 WidgetGalleryService.qml
 singleton WidgetHostService 1.0 WidgetHostService.qml
 singleton WidgetCrashGuard 1.0 WidgetCrashGuard.qml
 singleton WidgetPreviewCache 1.0 WidgetPreviewCache.qml
+singleton WidgetUserDataService 1.0 WidgetUserDataService.qml
 
 WidgetResizeHandle 1.0 WidgetResizeHandle.qml
 WidgetGallery 1.0 WidgetGallery.qml

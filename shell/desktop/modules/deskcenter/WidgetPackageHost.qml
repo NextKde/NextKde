@@ -22,6 +22,9 @@ Item {
 
     property string packageId: ""
     property string instanceId: ""
+    property string cardId: ""
+    property string packageTitle: ""
+    property var legacySettingsKeys: []
     property string widgetEntry: ""
     property string settingsEntry: ""
     property string packageRevision: ""
@@ -29,6 +32,7 @@ Item {
     property string containerOrientation: "horizontal"
     property bool hasSettings: false
     property bool hostActive: true
+    property bool dockRevealed: true
     property var widgetSize: [1, 1]
     property var appearance: WidgetHostService.widgetAppearance
     property var lastActionResult: null
@@ -59,6 +63,8 @@ Item {
     // same package keep independent settings across restarts (R4).
     property var settingsData: ({})
     readonly property string _settingsKey: root.instanceId.length > 0 ? root.instanceId : root.packageId
+    readonly property string _effectiveCardId: root.cardId.length > 0 ? root.cardId : root.packageId
+    property var _lastCalloutEvent: ({ actionId: "", seq: 0 })
     property bool _completed: false
     property Item _loadedItem: null
     property var _loadedComponent: null
@@ -99,6 +105,17 @@ Item {
             root.settingsData = stored
             return
         }
+        const legacy = Array.isArray(root.legacySettingsKeys) ? root.legacySettingsKeys : []
+        for (let i = 0; i < legacy.length; ++i) {
+            const legacyKey = String(legacy[i] ?? "")
+            if (legacyKey.length === 0 || legacyKey === root._settingsKey) continue
+            const migrated = DeskCenterConfigService.instanceConfigFor(legacyKey)
+            if (migrated !== null) {
+                DeskCenterConfigService.saveInstanceConfig(root._settingsKey, migrated)
+                root.settingsData = migrated
+                return
+            }
+        }
         try {
             const parsed = JSON.parse(legacyInstanceSettings.configJson)
             if (parsed && typeof parsed === "object" && !Array.isArray(parsed)
@@ -123,6 +140,18 @@ Item {
         function onInstanceConfigChanged(changedId) {
             if (root._completed && changedId === root._settingsKey)
                 root._loadSettings()
+        }
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockCalloutActionTriggered(targetCardId, actionId) {
+            if (root._completed && targetCardId === root._effectiveCardId) {
+                root._lastCalloutEvent = {
+                    actionId: String(actionId ?? ""),
+                    seq: (root._lastCalloutEvent ? Number(root._lastCalloutEvent.seq ?? 0) : 0) + 1
+                }
+            }
         }
     }
 
@@ -158,7 +187,11 @@ Item {
         readonly property string container: root.containerType
         readonly property string orientation: root.containerOrientation
         readonly property string packageId: root.packageId
+        readonly property string cardId: root._effectiveCardId
         readonly property string instanceId: root.instanceId
+        readonly property bool hasSettings: root.hasSettings && root.settingsEntry.length > 0
+        readonly property bool dockRevealed: root.dockRevealed
+        readonly property bool sessionLocked: WidgetHostService.sessionLocked
         readonly property var clock: WidgetHostService.clock
         readonly property var media: WidgetHostService.media
         readonly property var weather: WidgetHostService.weather
@@ -168,6 +201,8 @@ Item {
         readonly property var pointer: WidgetHostService.pointer
         readonly property var settings: root.settingsData
         readonly property var lastActionResult: root.lastActionResult
+        readonly property var calloutEvent: root._lastCalloutEvent
+        readonly property int dataFileRevision: WidgetUserDataService.revision
 
         function globalCenter() {
             const p = root.mapToItem(null, root.width / 2, root.height / 2)
@@ -184,6 +219,28 @@ Item {
         }
         function patchSettings(partial) {
             return root.patchSettings(partial)
+        }
+        function dataFilePath(fileName) {
+            return WidgetUserDataService.filePath(cardId, fileName)
+        }
+        function readDataFile(fileName) {
+            return WidgetUserDataService.readText(cardId, fileName)
+        }
+        function reloadDataFile(fileName) {
+            return WidgetUserDataService.reloadFile(cardId, fileName)
+        }
+        function writeDataFile(fileName, content) {
+            return WidgetUserDataService.writeText(cardId, fileName, content)
+        }
+        function openSettings() {
+            return root.dispatchAction("dock.open-settings", {
+                cardId: cardId,
+                packageId: root.packageId,
+                instanceId: root._settingsKey,
+                settingsEntry: root.settingsEntry,
+                revision: root.packageRevision,
+                title: root.packageTitle.length > 0 ? root.packageTitle : cardId
+            })
         }
     }
 

@@ -77,6 +77,15 @@ Item {
 
     property bool expanded: false
     property bool autoRotate: true
+    property bool dockRevealed: true
+    property bool allowCallouts: true
+
+    function localizedNameOf(pkg) {
+        if (!pkg) return ""
+        const loc = String(WidgetHostService.locale || "")
+        const base = loc.split(/[-_]/)[0]
+        return String(pkg.i18n?.[loc]?.name ?? pkg.i18n?.[base]?.name ?? pkg.name ?? "")
+    }
 
     readonly property real cardGap: iconSize * 0.2
     readonly property real cardSpacing: Math.max(4, Math.round(iconSize * 0.14))
@@ -423,7 +432,46 @@ Item {
                 popupCloseDelay.restart()
             }
         }
-        onVisibleChanged: if (!visible) DockModelService.releaseDockPopup(widgetPopup)
+        onVisibleChanged: {
+            if (!visible) {
+                DockModelService.releaseDockPopup(widgetPopup)
+            } else if (widgetCallout.visible && !widgetCallout.sticky) {
+                widgetCallout.requestClose()
+            }
+        }
+    }
+
+    Item {
+        id: calloutAnchor
+        visible: false
+        y: 0
+        height: carousel.height
+        x: carousel.expanded && widgetCallout.cardId.length > 0
+            ? carousel.layoutXForId(widgetCallout.cardId) : 0
+        width: carousel.expanded && widgetCallout.cardId.length > 0
+            ? carousel.cardWidthForId(widgetCallout.cardId) : carousel.width
+    }
+
+    DockWidgetCallout {
+        id: widgetCallout
+        anchorItem: calloutAnchor
+        dockEdge: "bottom"
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockCalloutRequested(payload) {
+            if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
+            if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
+                return
+            if (widgetPopup.visible && !payload.sticky)
+                return
+            widgetCallout.showPayload(payload)
+        }
+        function onDockCalloutDismissRequested(targetCardId) {
+            if (widgetCallout.visible && widgetCallout.cardId === targetCardId)
+                widgetCallout.requestClose()
+        }
     }
 
     Repeater {
@@ -489,7 +537,11 @@ Item {
                     anchors.leftMargin: carousel.contentHorizontalMargin
                     anchors.rightMargin: carousel.contentHorizontalMargin
                     packageId: String(pkgCard.modelData.id ?? "")
-                    instanceId: "dock:" + String(pkgCard.modelData.id ?? "")
+                    cardId: pkgCard.cardId
+                    packageTitle: carousel.localizedNameOf(pkgCard.modelData)
+                    instanceId: "dock:" + pkgCard.cardId
+                    legacySettingsKeys: (pkgCard.modelData.id && String(pkgCard.modelData.id) !== pkgCard.cardId)
+                        ? ["dock:" + String(pkgCard.modelData.id)] : []
                     widgetEntry: String(pkgCard.modelData.widgetEntry ?? "")
                     settingsEntry: String(pkgCard.modelData.settingsEntry ?? "")
                     packageRevision: String(pkgCard.modelData.revision ?? "")
@@ -497,6 +549,7 @@ Item {
                     containerType: "dock"
                     containerOrientation: "horizontal"
                     hostActive: carousel.visible && pkgCard.shown
+                    dockRevealed: carousel.dockRevealed
                     surfaceOriginX: carousel.surfaceOriginX
                     surfaceOriginY: carousel.surfaceOriginY
                     widgetSize: [pkgCard.cardUnits, 1]

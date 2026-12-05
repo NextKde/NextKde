@@ -1,0 +1,284 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import qs.desktop.modules.common
+import qs.desktop.modules.deskcenter
+import "../../../Kos/Ui"
+
+// Lightweight, non-focus-stealing callout bubble anchored above/beside a Dock
+// widget card for proactive reminders (eye-care breaks, weather changes,
+// thermal alerts, upcoming calendar events). Uses a fixed reserved Wayland
+// surface height with an input Region matching the visible card so dynamic
+// message heights never stall compositor frames.
+AnimatedPopupWindow {
+    id: callout
+
+    property Item anchorItem: null
+    property string dockEdge: "bottom" // "bottom" | "left" | "right"
+    property string cardId: ""
+    property string titleText: ""
+    property string messageText: ""
+    property string category: ""
+    property string badgeText: ""
+    property string tone: "accent" // "neutral" | "accent" | "positive" | "warning"
+    property int durationMs: 6000
+    property bool sticky: false
+    property var actions: []
+
+    readonly property bool pointerInside: calloutHover.hovered
+    readonly property int fixedWidth: 316
+    readonly property int maxCardHeight: 204
+    readonly property int reservedHeight: 216
+    readonly property int clampedHeight: Math.round(
+        Math.max(66, Math.min(maxCardHeight, contentCol.implicitHeight + 24)))
+    readonly property color fgCol: ThemeService.foregroundColor
+    readonly property color subFgCol: Qt.rgba(fgCol.r, fgCol.g, fgCol.b, 0.76)
+    readonly property color toneCol: {
+        if (tone === "positive") return "#10b981"
+        if (tone === "warning") return "#f59e0b"
+        if (tone === "neutral") return Qt.rgba(fgCol.r, fgCol.g, fgCol.b, 0.45)
+        return AppearanceTokens.isMaterial
+            ? (WidgetHostService.widgetAppearance?.palette?.primary ?? "#2563eb")
+            : "#0a84ff"
+    }
+
+    property real _dismissAtMs: 0
+
+    function showPayload(payload) {
+        if (!payload || typeof payload !== "object") return
+        cardId = String(payload.cardId ?? "")
+        titleText = String(payload.title ?? "")
+        messageText = String(payload.message ?? "")
+        category = String(payload.category ?? "")
+        badgeText = String(payload.badgeText ?? "")
+        tone = String(payload.tone ?? "accent")
+        sticky = Boolean(payload.sticky)
+        durationMs = Math.max(1500, Math.min(60000, Number(payload.durationMs ?? 6000)))
+        actions = Array.isArray(payload.actions) ? payload.actions : []
+
+        const holdMs = sticky ? Math.max(durationMs, 45000) : durationMs
+        _dismissAtMs = Date.now() + holdMs
+        autoDismissTimer.interval = holdMs
+        show()
+        if (!pointerInside)
+            autoDismissTimer.restart()
+        else
+            autoDismissTimer.stop()
+    }
+
+    function requestClose() {
+        autoDismissTimer.stop()
+        hide()
+    }
+
+    motionOrigin: dockEdge === "bottom"
+        ? Item.Bottom : (dockEdge === "left" ? Item.Left : Item.Right)
+    openDuration: DockAnimation.infoPopupEntranceDuration
+    implicitWidth: fixedWidth
+    implicitHeight: reservedHeight
+    color: "transparent"
+    grabFocus: false
+    mask: callout.interactive ? panelInputRegion : panelEmptyRegion
+    Region { id: panelInputRegion; item: panel }
+    Region { id: panelEmptyRegion }
+    BackgroundEffect.blurRegion: callout.visible && callout.revealProgress > 0
+        && AppearanceTokens.surface.usesKwinBlur ? surface.blurRegion : null
+
+    PopupAnchorBinding { popupAnchor: callout.anchor; sourceItem: callout.anchorItem }
+
+    anchor {
+        edges: callout.dockEdge === "bottom" ? Edges.Top
+            : (callout.dockEdge === "left" ? Edges.Right : Edges.Left)
+        gravity: callout.dockEdge === "bottom" ? Edges.Top
+            : (callout.dockEdge === "left" ? Edges.Right : Edges.Left)
+        margins.top: callout.dockEdge === "bottom" ? -10 : 0
+        margins.right: callout.dockEdge === "left" ? -10 : 0
+        margins.left: callout.dockEdge === "right" ? -10 : 0
+    }
+
+    onPointerInsideChanged: {
+        if (!requestedOpen) return
+        if (pointerInside) {
+            autoDismissTimer.stop()
+        } else {
+            const left = Math.max(1200, Math.round(_dismissAtMs - Date.now()))
+            autoDismissTimer.interval = left
+            autoDismissTimer.restart()
+        }
+    }
+
+    Timer {
+        id: autoDismissTimer
+        repeat: false
+        onTriggered: {
+            if (!callout.pointerInside)
+                callout.hide()
+        }
+    }
+
+    Item {
+        id: panel
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: callout.dockEdge === "bottom" ? parent.bottom : undefined
+            verticalCenter: callout.dockEdge === "bottom" ? undefined : parent.verticalCenter
+        }
+        height: callout.clampedHeight
+        transformOrigin: callout.motionOrigin
+
+        LiquidGlassPanel {
+            id: surface
+            anchors.fill: parent
+            radius: 18
+            cornerExponent: AppearanceTokens.shape.cornerExponent
+            baseColor: ThemeService.backgroundColor
+            surfaceOpacity: 1.0
+            tonalOpacity: AppearanceTokens.isMaterial ? 0.94 : -1
+            scrimEnabled: AppearanceTokens.surface.usesBackdrop
+            scrimLevel: "readable"
+
+            Rectangle {
+                anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 10 }
+                width: 3.5
+                radius: 2
+                color: callout.toneCol
+            }
+
+            Column {
+                id: contentCol
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                    leftMargin: 20
+                    rightMargin: 12
+                    topMargin: 11
+                }
+                spacing: 6
+
+                Row {
+                    width: parent.width
+                    spacing: 6
+
+                    Rectangle {
+                        visible: callout.badgeText.length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: badgeLbl.implicitWidth + 10
+                        height: 17
+                        radius: 8.5
+                        color: Qt.alpha(callout.toneCol, 0.22)
+                        Text {
+                            id: badgeLbl
+                            anchors.centerIn: parent
+                            text: callout.badgeText
+                            color: callout.toneCol
+                            font { pixelSize: 10; weight: Font.Bold }
+                        }
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                            - (callout.badgeText.length > 0 ? (badgeLbl.implicitWidth + 16) : 0)
+                            - closeBtn.width - 6
+                        text: callout.titleText
+                        color: callout.fgCol
+                        elide: Text.ElideRight
+                        font { pixelSize: 13; weight: Font.Bold }
+                    }
+
+                    Rectangle {
+                        id: closeBtn
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 20
+                        height: 20
+                        radius: 10
+                        color: closeMouse.containsMouse
+                            ? Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b, 0.16)
+                            : Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b, 0.07)
+                        Text {
+                            anchors.centerIn: parent
+                            text: "×"
+                            color: callout.subFgCol
+                            font { pixelSize: 13; weight: Font.Bold }
+                        }
+                        MouseArea {
+                            id: closeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: callout.requestClose()
+                        }
+                    }
+                }
+
+                Text {
+                    visible: callout.messageText.length > 0
+                    width: parent.width
+                    text: callout.messageText
+                    color: callout.subFgCol
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                    lineHeight: 1.25
+                    font.pixelSize: 12
+                }
+
+                Flow {
+                    visible: callout.actions && callout.actions.length > 0
+                    width: parent.width
+                    spacing: 6
+
+                    Repeater {
+                        model: callout.actions
+                        delegate: Rectangle {
+                            required property var modelData
+                            readonly property string aTone: String(modelData.tone ?? "neutral")
+                            readonly property bool isColored: aTone === "accent" || aTone === "positive" || aTone === "warning"
+                            readonly property color bgColor: {
+                                if (aTone === "positive") return "#10b981"
+                                if (aTone === "warning") return "#f59e0b"
+                                if (aTone === "accent") return callout.toneCol
+                                return Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b,
+                                    actionMouse.containsMouse ? 0.20 : 0.12)
+                            }
+                            width: Math.min(parent.width, actionLabel.implicitWidth + 18)
+                            height: 24
+                            radius: 12
+                            color: bgColor
+
+                            Text {
+                                id: actionLabel
+                                anchors.centerIn: parent
+                                text: String(modelData.label ?? "")
+                                color: isColored ? "#ffffff" : callout.fgCol
+                                font { pixelSize: 11; weight: Font.DemiBold }
+                            }
+
+                            MouseArea {
+                                id: actionMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    const id = String(modelData.id ?? "")
+                                    const keep = Boolean(modelData.keepOpen)
+                                    WidgetHostService.triggerCalloutAction(callout.cardId, id)
+                                    if (!keep)
+                                        callout.requestClose()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HoverHandler {
+                id: calloutHover
+            }
+        }
+    }
+}

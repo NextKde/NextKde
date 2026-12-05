@@ -1,8 +1,12 @@
 import QtQuick
+import "BuddyTimerEngine.mjs" as TimerEngine
+import "BuddyEvents.mjs" as Events
 
-// Hover detail panel for Dock Buddy: displays current live mood explanation,
-// 20-20-20 eye-care timer controls, and character skin switcher. Host owns the
-// 300px popup shell.
+// Hover quick-control panel for Dock Buddy (300px wide):
+// - Header with CPU/temp badge, Mute toggle, and Settings gear (opens modal Settings.qml)
+// - Live mood/tip banner + "Another Tip" trigger
+// - Eye-care rhythm card (focus / short break / long break / snooze / skip / pause)
+// - 4 character skins & 4 linked widget source quick toggles
 Item {
     id: root
 
@@ -10,6 +14,7 @@ Item {
     required property var widgetSize
     required property var appearance
     property var host: null
+    property var lastActionResult: null
 
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property bool material: appearance ? appearance.style === "material" : false
@@ -36,8 +41,24 @@ Item {
             ? hostSettings.skin
             : (snapshot && snapshot.skin ? snapshot.skin : "cat")
     )
-    readonly property string eyeCarePhase: String(hostSettings.eyeCarePhase ?? "idle")
-    readonly property real eyeCareEndMs: Number(hostSettings.eyeCareEndMs ?? 0)
+    readonly property bool muted: hostSettings.muted === true
+    readonly property string lastTipText: String(hostSettings.lastTipText ?? "")
+    readonly property int tipTriggerSeq: Number(hostSettings.tipTriggerSeq ?? 0)
+    readonly property var timerConfig: TimerEngine.normalizeTimerConfig(hostSettings.timerConfig)
+    readonly property var timerState: {
+        const raw = hostSettings.timerState
+        if (raw && typeof raw === "object")
+            return TimerEngine.normalizeTimerState(raw, timerConfig)
+        if (hostSettings.eyeCarePhase && hostSettings.eyeCarePhase !== "idle") {
+            return TimerEngine.normalizeTimerState({
+                legacyPhase: String(hostSettings.eyeCarePhase),
+                endMs: Number(hostSettings.eyeCareEndMs ?? 0)
+            }, timerConfig)
+        }
+        return TimerEngine.createIdleState(timerConfig, 0)
+    }
+    readonly property string timerPhase: timerState.phase
+    readonly property var linkConfig: Events.normalizeLinkConfig(hostSettings.linkConfig)
 
     readonly property var sys: (liveMode && host) ? host.system : null
     readonly property var med: (liveMode && host) ? host.media : null
@@ -51,24 +72,21 @@ Item {
     readonly property int cpuPct: sys
         ? Math.round(Math.max(0, Math.min(1, Number(sys.cpuUsage ?? 0))) * 100)
         : Number(snapshot ? (snapshot.cpuPercent ?? 24) : 24)
-    readonly property bool hotState: (tempC >= 75) || (cpuPct >= 85)
+    readonly property bool hotState: (tempC >= linkConfig.system.tempThresholdC) || (cpuPct >= linkConfig.system.cpuThresholdPct)
     readonly property bool playingMusic: Boolean(med && med.hasPlayer && med.playing)
     readonly property int weatherCode: wea ? Number(wea.weatherCode ?? -1) : Number(snapshot ? (snapshot.weatherCode ?? -1) : -1)
     readonly property bool rainyState: weatherCode >= 51 && weatherCode <= 99
     readonly property int uptimeSec: act ? Number(act.todayUptimeSeconds ?? 0) : Number(snapshot ? (snapshot.uptimeSeconds ?? 0) : 0)
     readonly property int currentHour: clk ? Number(clk.hours ?? 12) : 12
-    readonly property bool sleepyState: uptimeSec >= 7200 || currentHour >= 23 || currentHour < 5
+    readonly property bool sleepyState: uptimeSec >= 7200 || currentHour >= linkConfig.clock.lateNightHour || currentHour < 5
 
     property real nowMs: Date.now()
-    readonly property bool focusFinished: eyeCarePhase === "focus" && eyeCareEndMs > 0 && nowMs >= eyeCareEndMs
-    readonly property bool breakActive: eyeCarePhase === "break" && eyeCareEndMs > nowMs
-    readonly property int remainingSeconds: {
-        if (eyeCarePhase === "focus" && eyeCareEndMs > nowMs)
-            return Math.max(0, Math.ceil((eyeCareEndMs - nowMs) / 1000))
-        if (eyeCarePhase === "break" && eyeCareEndMs > nowMs)
-            return Math.max(0, Math.ceil((eyeCareEndMs - nowMs) / 1000))
-        return focusFinished ? 20 : 20 * 60
-    }
+    readonly property bool breakDue: timerPhase === "breakDue"
+    readonly property bool breakActive: timerPhase === "shortBreak" || timerPhase === "longBreak"
+    readonly property bool isLongBreak: timerPhase === "longBreak" || (breakDue && timerState.nextBreakIsLong)
+    readonly property int remainingSeconds: TimerEngine.remainingSeconds(timerConfig, timerState, nowMs)
+    readonly property var roundInfo: TimerEngine.roundProgress(timerConfig, timerState)
+    readonly property color phaseColor: isLongBreak ? "#f59e0b" : ((breakDue || breakActive) ? "#10b981" : accent)
 
     function formatClock(totalSec) {
         const s = Math.max(0, Math.floor(totalSec))
@@ -86,8 +104,11 @@ Item {
     }
 
     readonly property string statusLine: {
-        if (focusFinished || breakActive)
-            return isZh ? "该远眺 20 秒放松眼睛啦" : "Look 20 ft away for 20 seconds"
+        if (lastTipText.length > 0) return lastTipText
+        if (breakDue || breakActive)
+            return isLongBreak
+                ? (isZh ? ("大休息时间 · 起身活动 " + timerConfig.longBreakMinutes + " 分钟") : ("Long break · stretch for " + timerConfig.longBreakMinutes + "m"))
+                : (isZh ? ("该远眺 " + timerConfig.shortBreakSeconds + " 秒放松眼睛啦") : ("Look 20 ft away for " + timerConfig.shortBreakSeconds + "s"))
         if (hotState)
             return isZh
                 ? ("有点烫 · CPU " + cpuPct + "%" + (tempC >= 0 ? (" · " + tempC + "°C") : ""))
@@ -95,33 +116,19 @@ Item {
         if (playingMusic)
             return (isZh ? "听歌摇摆 · " : "Vibing to · ") + String(med && med.title ? med.title : "Music")
         if (rainyState)
-            return isZh ? "窗外有雨 · 注意添衣哦" : "Rainy outside · stay cozy"
+            return isZh ? "窗外有雨 · 注意添衣带伞" : "Rainy outside · grab an umbrella"
         if (sleepyState)
             return isZh
-                ? ("在线 " + formatUptime(uptimeSec) + " · 有点犯困")
+                ? ("在线 " + formatUptime(uptimeSec) + " · 注意休息")
                 : ("Up " + formatUptime(uptimeSec) + " · feeling sleepy")
         if (livePointer && livePointer.available)
-            return isZh ? "正在全屏追踪鼠标 · 试试快速晃动或戳我" : "Tracking cursor globally · shake or poke me"
-        return isZh ? "扒在 Dock 边陪你 · 右侧会随状态自动切换" : "Peeking on your Dock · reactive bubble & meters"
+            return isZh ? "追踪鼠标中 · 试试轻抚头顶、双击或戳我" : "Tracking cursor · pet, double-click, or poke me"
+        return isZh ? "扒在 Dock 边陪你 · 支持 4 组件联动播报" : "Peeking on your Dock · reactive & linked"
     }
 
-    function startFocusTimer() {
+    function patchTimer(nextState) {
         if (!liveMode || !host || typeof host.patchSettings !== "function") return
-        const t = Date.now()
-        root.nowMs = t
-        host.patchSettings({ eyeCarePhase: "focus", eyeCareEndMs: t + 20 * 60 * 1000 })
-    }
-
-    function startBreakTimer() {
-        if (!liveMode || !host || typeof host.patchSettings !== "function") return
-        const t = Date.now()
-        root.nowMs = t
-        host.patchSettings({ eyeCarePhase: "break", eyeCareEndMs: t + 20 * 1000 })
-    }
-
-    function resetEyeCare() {
-        if (!liveMode || !host || typeof host.patchSettings !== "function") return
-        host.patchSettings({ eyeCarePhase: "idle", eyeCareEndMs: 0 })
+        host.patchSettings({ timerState: nextState })
     }
 
     function selectSkin(id) {
@@ -129,16 +136,18 @@ Item {
         host.patchSettings({ skin: id })
     }
 
+    function toggleSource(key) {
+        if (!liveMode || !host || typeof host.patchSettings !== "function") return
+        const nextLink = Events.normalizeLinkConfig(root.linkConfig)
+        nextLink[key].enabled = !nextLink[key].enabled
+        host.patchSettings({ linkConfig: nextLink })
+    }
+
     Timer {
-        interval: 500
+        interval: 400
         repeat: true
-        running: root.visible && root.eyeCarePhase !== "idle"
-        onTriggered: {
-            const t = Date.now()
-            root.nowMs = t
-            if (root.eyeCarePhase === "break" && t >= root.eyeCareEndMs)
-                root.resetEyeCare()
-        }
+        running: root.visible && root.timerPhase !== "idle"
+        onTriggered: root.nowMs = Date.now()
     }
 
     implicitHeight: bodyCol.implicitHeight + 28
@@ -146,18 +155,19 @@ Item {
     Column {
         id: bodyCol
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
-        spacing: 12
+        spacing: 10
 
-        // ── Mood Header ───────────────────────────────────────────────────
-        Column {
+        // ── Header: Title + Sys Badge + Mute + Settings Gear ──────────────
+        Item {
             width: parent.width
-            spacing: 4
+            height: 24
 
             Row {
-                width: parent.width
-                spacing: 8
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                spacing: 6
 
                 Text {
+                    anchors.verticalCenter: parent.verticalCenter
                     text: root.isZh ? "灵动小伴" : "Dock Buddy"
                     color: root.ink
                     font { pixelSize: 15; weight: Font.Bold }
@@ -165,7 +175,7 @@ Item {
 
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: sysBadgeText.implicitWidth + 12
+                    width: sysBadgeText.implicitWidth + 10
                     height: 18
                     radius: 9
                     color: root.hotState ? Qt.rgba(0.94, 0.27, 0.27, 0.20) : root.cardBg
@@ -181,71 +191,215 @@ Item {
                 }
             }
 
-            Text {
-                width: parent.width
-                text: root.statusLine
-                color: root.subInk
-                font.pixelSize: 12
-                wrapMode: Text.WordWrap
-            }
-        }
-
-        // ── 20-20-20 Eye-Care Card ────────────────────────────────────────
-        Rectangle {
-            width: parent.width
-            height: eyeCareInner.implicitHeight + 20
-            radius: 14
-            color: (root.focusFinished || root.breakActive)
-                ? Qt.rgba(0.06, 0.72, 0.50, 0.16)
-                : root.cardBg
-
             Row {
-                id: eyeCareInner
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 10 }
-                spacing: 10
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                spacing: 5
 
-                Column {
-                    width: parent.width - btnRow.width - 10
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: 2
-
+                // Mute / DND quick toggle
+                Rectangle {
+                    width: muteTxt.implicitWidth + 12
+                    height: 22
+                    radius: 11
+                    color: root.muted ? Qt.rgba(0.96, 0.62, 0.04, 0.24) : root.cardBg
                     Text {
-                        text: root.isZh ? "20-20-20 护眼计时" : "20-20-20 Eye Care"
-                        color: root.ink
-                        font { pixelSize: 12; weight: Font.DemiBold }
+                        id: muteTxt
+                        anchors.centerIn: parent
+                        text: root.muted ? (root.isZh ? "静音中" : "Muted") : (root.isZh ? "播报" : "Alert")
+                        color: root.muted ? "#f59e0b" : root.subInk
+                        font { pixelSize: 10; weight: Font.DemiBold }
                     }
-                    Text {
-                        text: root.formatClock(root.remainingSeconds) + " · " + (
-                            root.breakActive ? (root.isZh ? "远眺倒计时" : "Looking away")
-                            : root.focusFinished ? (root.isZh ? "请看远处 20 秒" : "Time for a break")
-                            : root.eyeCarePhase === "focus" ? (root.isZh ? "用眼计时中" : "Focusing")
-                            : (root.isZh ? "每 20 分钟远眺 20 秒" : "Rest 20s every 20m")
-                        )
-                        color: (root.focusFinished || root.breakActive) ? "#10b981" : root.subInk
-                        font { pixelSize: 11; weight: Font.Medium }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.liveMode && root.host && typeof root.host.patchSettings === "function")
+                                root.host.patchSettings({ muted: !root.muted })
+                        }
                     }
                 }
 
-                Row {
-                    id: btnRow
+                // Settings Gear (opens focusable modal Settings.qml)
+                Rectangle {
+                    width: 22
+                    height: 22
+                    radius: 11
+                    color: gearMouse.containsMouse ? Qt.alpha(root.accent, 0.22) : root.cardBg
+                    Text {
+                        anchors.centerIn: parent
+                        text: "⚙"
+                        color: root.ink
+                        font.pixelSize: 12
+                    }
+                    MouseArea {
+                        id: gearMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.liveMode && root.host && typeof root.host.openSettings === "function")
+                                root.host.openSettings()
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Live Status / Tip Row ─────────────────────────────────────────
+        Rectangle {
+            width: parent.width
+            height: tipRow.implicitHeight + 14
+            radius: 12
+            color: root.cardBg
+
+            Row {
+                id: tipRow
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 8 }
+                spacing: 8
+
+                Text {
+                    width: parent.width - tipBtn.width - 8
                     anchors.verticalCenter: parent.verticalCenter
+                    text: root.statusLine
+                    color: root.subInk
+                    font.pixelSize: 11
+                    lineHeight: 1.25
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                }
+
+                Rectangle {
+                    id: tipBtn
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: tipBtnTxt.implicitWidth + 12
+                    height: 22
+                    radius: 11
+                    color: Qt.alpha(root.accent, 0.16)
+                    Text {
+                        id: tipBtnTxt
+                        anchors.centerIn: parent
+                        text: root.isZh ? "换一句" : "Tip"
+                        color: root.accent
+                        font { pixelSize: 10; weight: Font.DemiBold }
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.liveMode && root.host && typeof root.host.patchSettings === "function")
+                                root.host.patchSettings({ tipTriggerSeq: root.tipTriggerSeq + 1 })
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Eye-Care & Long-Break Rhythm Card ─────────────────────────────
+        Rectangle {
+            width: parent.width
+            height: eyeCareCol.implicitHeight + 18
+            radius: 14
+            color: (root.breakDue || root.breakActive)
+                ? Qt.alpha(root.phaseColor, 0.16)
+                : root.cardBg
+
+            Column {
+                id: eyeCareCol
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 10 }
+                spacing: 8
+
+                Row {
+                    width: parent.width
+                    spacing: 8
+
+                    Column {
+                        width: parent.width - clockBadge.width - 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+
+                        Row {
+                            spacing: 6
+                            Text {
+                                text: root.isZh ? "护眼节律" : "Eye-Care Rhythm"
+                                color: root.ink
+                                font { pixelSize: 12; weight: Font.DemiBold }
+                            }
+                            Text {
+                                visible: root.roundInfo.total > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: root.isZh
+                                    ? ("第 " + root.roundInfo.currentRound + "/" + root.roundInfo.total + " 轮"
+                                        + (root.roundInfo.nextIsLong ? " · 大休" : ""))
+                                    : ("Round " + root.roundInfo.currentRound + "/" + root.roundInfo.total
+                                        + (root.roundInfo.nextIsLong ? " · Long" : ""))
+                                color: root.isLongBreak ? "#f59e0b" : root.subInk
+                                font { pixelSize: 10; weight: Font.Medium }
+                            }
+                        }
+
+                        Text {
+                            text: {
+                                if (root.timerPhase === "longBreak")
+                                    return root.isZh ? "大休息进行中 · 起身活动" : "Long break · stretch away"
+                                if (root.timerPhase === "shortBreak")
+                                    return root.isZh ? "远眺倒计时 · 放松睫状肌" : "Short break · look away"
+                                if (root.breakDue)
+                                    return root.isLongBreak
+                                        ? (root.isZh ? ("该大休息 " + root.timerConfig.longBreakMinutes + " 分钟啦") : ("Time for " + root.timerConfig.longBreakMinutes + "m long break"))
+                                        : (root.isZh ? ("请远眺 " + root.timerConfig.shortBreakSeconds + " 秒") : ("Look away for " + root.timerConfig.shortBreakSeconds + "s"))
+                                if (root.timerPhase === "snoozed")
+                                    return root.isZh ? "已延后提醒" : "Snoozed"
+                                if (root.timerPhase === "paused")
+                                    return root.isZh ? "已暂停" : "Paused"
+                                if (root.timerPhase === "focus")
+                                    return root.isZh ? "专注用眼中" : "Focus active"
+                                return root.isZh
+                                    ? ("每 " + root.timerConfig.focusMinutes + "m 休 " + root.timerConfig.shortBreakSeconds + "s")
+                                    : (root.timerConfig.focusMinutes + "m focus · " + root.timerConfig.shortBreakSeconds + "s rest")
+                            }
+                            color: (root.breakDue || root.breakActive) ? root.phaseColor : root.subInk
+                            font { pixelSize: 11; weight: Font.Medium }
+                        }
+                    }
+
+                    Text {
+                        id: clockBadge
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.formatClock(root.remainingSeconds)
+                        color: (root.breakDue || root.breakActive) ? root.phaseColor : root.ink
+                        font { pixelSize: 16; weight: Font.Bold }
+                    }
+                }
+
+                // State-aware action buttons
+                Row {
+                    width: parent.width
                     spacing: 6
 
+                    // Primary button: Start / Start Break / Pause / Resume / Skip Break
                     Rectangle {
-                        width: primaryBtnTxt.implicitWidth + 18
                         height: 26
                         radius: 13
-                        color: (root.focusFinished || root.breakActive)
-                            ? "#10b981"
-                            : (root.eyeCarePhase === "focus" ? "#ef4444" : root.accent)
+                        width: (root.breakDue || root.timerPhase === "focus" || root.timerPhase === "snoozed" || root.timerPhase === "paused" || root.breakActive)
+                            ? primaryTxt.implicitWidth + 18 : parent.width
+                        color: (root.breakDue || root.breakActive) ? root.phaseColor : root.accent
                         Text {
-                            id: primaryBtnTxt
+                            id: primaryTxt
                             anchors.centerIn: parent
-                            text: root.focusFinished
-                                ? (root.isZh ? "开始远眺" : "Rest 20s")
-                                : root.eyeCarePhase === "idle"
-                                    ? (root.isZh ? "开始" : "Start")
-                                    : (root.isZh ? "结束" : "Stop")
+                            text: {
+                                if (root.breakDue)
+                                    return root.isLongBreak ? (root.isZh ? "开始大休" : "Long Break") : (root.isZh ? "开始远眺" : "Rest Now")
+                                if (root.breakActive)
+                                    return root.isZh ? "跳过本轮" : "Skip"
+                                if (root.timerPhase === "paused")
+                                    return root.isZh ? "继续" : "Resume"
+                                if (root.timerPhase === "idle")
+                                    return root.isZh ? "开始专注计时" : "Start Focus"
+                                return root.isZh ? "暂停" : "Pause"
+                            }
                             color: root.accentInk
                             font { pixelSize: 11; weight: Font.DemiBold }
                         }
@@ -254,10 +408,93 @@ Item {
                             acceptedButtons: Qt.LeftButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (root.focusFinished) root.startBreakTimer()
-                                else if (root.eyeCarePhase === "idle") root.startFocusTimer()
-                                else root.resetEyeCare()
+                                const t = Date.now()
+                                root.nowMs = t
+                                if (root.breakDue)
+                                    root.patchTimer(TimerEngine.startBreak(root.timerConfig, root.timerState, t))
+                                else if (root.breakActive)
+                                    root.patchTimer(TimerEngine.skipBreak(root.timerConfig, root.timerState, t))
+                                else if (root.timerPhase === "paused")
+                                    root.patchTimer(TimerEngine.resume(root.timerConfig, root.timerState, t))
+                                else if (root.timerPhase === "idle")
+                                    root.patchTimer(TimerEngine.startFocus(root.timerConfig, root.timerState, t))
+                                else
+                                    root.patchTimer(TimerEngine.pause(root.timerConfig, root.timerState, t))
                             }
+                        }
+                    }
+
+                    // Snooze button (when breakDue)
+                    Rectangle {
+                        visible: root.breakDue
+                        height: 26
+                        radius: 13
+                        width: snoozeTxt.implicitWidth + 16
+                        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.12)
+                        Text {
+                            id: snoozeTxt
+                            anchors.centerIn: parent
+                            text: root.isZh ? ("延后 " + root.timerConfig.snoozeMinutes + "m") : ("+" + root.timerConfig.snoozeMinutes + "m")
+                            color: root.ink
+                            font { pixelSize: 11; weight: Font.Medium }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const t = Date.now()
+                                root.nowMs = t
+                                root.patchTimer(TimerEngine.snooze(root.timerConfig, root.timerState, t))
+                            }
+                        }
+                    }
+
+                    // Skip button (when breakDue)
+                    Rectangle {
+                        visible: root.breakDue
+                        height: 26
+                        radius: 13
+                        width: skipTxt.implicitWidth + 14
+                        color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.12)
+                        Text {
+                            id: skipTxt
+                            anchors.centerIn: parent
+                            text: root.isZh ? "跳过" : "Skip"
+                            color: root.ink
+                            font { pixelSize: 11; weight: Font.Medium }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                const t = Date.now()
+                                root.nowMs = t
+                                root.patchTimer(TimerEngine.skipBreak(root.timerConfig, root.timerState, t))
+                            }
+                        }
+                    }
+
+                    // Stop / Reset button (whenever not idle)
+                    Rectangle {
+                        visible: root.timerPhase !== "idle"
+                        height: 26
+                        radius: 13
+                        width: stopTxt.implicitWidth + 16
+                        color: Qt.rgba(0.94, 0.27, 0.27, 0.18)
+                        Text {
+                            id: stopTxt
+                            anchors.centerIn: parent
+                            text: root.isZh ? "结束" : "Stop"
+                            color: "#ef4444"
+                            font { pixelSize: 11; weight: Font.DemiBold }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.patchTimer(TimerEngine.reset(root.timerConfig))
                         }
                     }
                 }
@@ -267,7 +504,7 @@ Item {
         // ── Character Skins ───────────────────────────────────────────────
         Column {
             width: parent.width
-            spacing: 6
+            spacing: 5
 
             Text {
                 text: root.isZh ? "角色造型" : "Companion"
@@ -290,8 +527,8 @@ Item {
                         required property var modelData
                         readonly property bool selected: root.skin === modelData.id
                         width: (parent.width - 18) / 4
-                        height: 28
-                        radius: 14
+                        height: 26
+                        radius: 13
                         color: selected ? root.accent : root.cardBg
                         border.width: selected ? 1.5 : 1
                         border.color: selected
@@ -310,6 +547,56 @@ Item {
                             acceptedButtons: Qt.LeftButton
                             cursorShape: Qt.PointingHandCursor
                             onClicked: root.selectSkin(modelData.id)
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── Linked Dock Widget Sources ────────────────────────────────────
+        Column {
+            width: parent.width
+            spacing: 5
+
+            Text {
+                text: root.isZh ? "联动组件播报" : "Linked Dock Sources"
+                color: root.subInk
+                font { pixelSize: 11; weight: Font.DemiBold }
+            }
+
+            Row {
+                width: parent.width
+                spacing: 6
+
+                Repeater {
+                    model: [
+                        { key: "clock", zh: "时钟", en: "Clock" },
+                        { key: "music", zh: "音乐", en: "Music" },
+                        { key: "weather", zh: "天气", en: "Weather" },
+                        { key: "system", zh: "系统", en: "System" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool on: Boolean(root.linkConfig[modelData.key]?.enabled)
+                        width: (parent.width - 18) / 4
+                        height: 24
+                        radius: 12
+                        color: on ? Qt.alpha(root.accent, 0.18) : root.cardBg
+                        border.width: 1
+                        border.color: on ? Qt.alpha(root.accent, 0.45) : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: (on ? "● " : "○ ") + (root.isZh ? modelData.zh : modelData.en)
+                            color: on ? root.ink : root.subInk
+                            font { pixelSize: 10; weight: on ? Font.DemiBold : Font.Normal }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.toggleSource(modelData.key)
                         }
                     }
                 }
