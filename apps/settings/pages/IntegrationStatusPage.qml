@@ -163,6 +163,20 @@ ColumnLayout {
                 .arg(integrationPage.snapshot.kwinPluginVersion || "?")
                 .arg(integrationPage.snapshot.kwinCurrentVersion || "?")
             Demo.LiquidActionButton {
+                objectName: "kwinAbiRebuildNow"
+                text: I18n.tr("Rebuild Now")
+                materialForm: true
+                implicitHeight: 24
+                cornerRadius: 6
+                // The rebuild takes over the card while it runs (progress item
+                // below), so hide this and let the primary action be the log.
+                visible: integrationPage.bridge === null
+                    || !integrationPage.bridge.kwinRebuildRunning
+                enabled: integrationPage.bridge !== null
+                highlighted: true
+                onClicked: integrationPage.bridge.rebuildKwinPlugins()
+            }
+            Demo.LiquidActionButton {
                 objectName: "kwinAbiStepsButton"
                 text: integrationPage.kwinAbiExpanded ? I18n.tr("Hide Steps ▴") : I18n.tr("Fix Steps ▾")
                 materialForm: true
@@ -181,10 +195,40 @@ ColumnLayout {
         }
 
         Demo.SettingsItem {
+            objectName: "kwinAbiRebuildProgress"
+            visible: integrationPage.bridge !== null && integrationPage.bridge.kwinRebuildRunning
+            title: I18n.tr("Rebuilding KWin plugins…")
+            description: {
+                if (!integrationPage.bridge || integrationPage.bridge.kwinRebuildLog.length === 0)
+                    return I18n.tr("Compiling the KWin effects for the current KWin ABI. The administrator password is requested before installing to /usr.")
+                const log = integrationPage.bridge.kwinRebuildLog
+                return log.length > 1200 ? "…" + log.slice(-1200) : log
+            }
+            Demo.LiquidActionButton {
+                objectName: "kwinAbiRebuildCancel"
+                text: I18n.tr("Cancel")
+                materialForm: true
+                implicitHeight: 24
+                cornerRadius: 6
+                onClicked: integrationPage.bridge.cancelKwinRebuild()
+            }
+        }
+
+        Demo.SettingsItem {
+            objectName: "kwinAbiRebuildResult"
+            visible: integrationPage.bridge !== null
+                && !integrationPage.bridge.kwinRebuildRunning
+                && integrationPage.bridge.kwinRebuildSummary.length > 0
+            title: I18n.tr("Rebuild result")
+            description: integrationPage.bridge
+                ? integrationPage.bridge.kwinRebuildSummary : ""
+        }
+
+        Demo.SettingsItem {
             objectName: "kwinAbiRebuildStep"
             visible: integrationPage.snapshot.kwinAbiMismatch === true && integrationPage.kwinAbiExpanded
-            title: "↳ " + I18n.tr("Rebuild and reinstall KWin plugins")
-            description: I18n.tr("Run ./tools/kosctl install in your NextKde checkout (ensure KWin development packages match the new KWin version), then log out and log back in.")
+            title: "↳ " + I18n.tr("Manual rebuild")
+            description: I18n.tr("From a terminal, run ./tools/kosctl kwin-rebuild in your NextKde checkout (ensure KWin development packages match the new KWin version), then log out and log back in.")
         }
 
         Demo.SettingsItem {
