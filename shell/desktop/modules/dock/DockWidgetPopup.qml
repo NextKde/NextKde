@@ -18,8 +18,62 @@ AnimatedPopupWindow {
     property var packageEntry: null
     property var _latchedEntry: null
     readonly property var effectiveEntry: packageEntry ?? _latchedEntry
-    onPackageEntryChanged: if (packageEntry) _latchedEntry = packageEntry
-    onVisibleChanged: if (!visible && !requestedOpen) _latchedEntry = null
+    readonly property bool traceEnabled: Quickshell.env("KOS_DOCK_HOVER_DEBUG") === "1"
+
+    function traceState(event) {
+        if (!traceEnabled)
+            return
+        Qt.callLater(() => {
+            const item = popupHost.widgetItem
+            console.warn("[DockHover] popup-" + event + " " + JSON.stringify({
+                edge: popup.dockEdge,
+                selectedPackage: popup.packageEntry?.id ?? "",
+                effectivePackage: popup.effectiveEntry?.id ?? "",
+                requestedOpen: popup.requestedOpen,
+                effectiveOpen: popup.effectiveOpen,
+                visible: popup.visible,
+                revealProgress: popup.revealProgress,
+                contentOpacity: popup.contentItem.opacity,
+                loadEntry: popupHost.widgetEntry,
+                hasError: popupHost.hasError,
+                error: popupHost.errorMessage,
+                itemPresent: Boolean(item),
+                itemSource: popupHost.widgetItemSource,
+                itemIdentity: item ? String(item) : "",
+                itemParent: item?.parent ? String(item.parent) : "",
+                itemInContainer: popupHost.widgetItemInContainer,
+                itemGeometry: item ? {
+                    x: item.x, y: item.y, width: item.width, height: item.height,
+                    implicitHeight: item.implicitHeight,
+                    visible: item.visible, opacity: item.opacity
+                } : null,
+                hostWidth: popupHost.width,
+                hostHeight: popupHost.height,
+                preferredHeight: popupHost.preferredContentHeight,
+                viewportWidth: popupFlick.width,
+                viewportHeight: popupFlick.height,
+                contentHeight: popupFlick.contentHeight,
+                contentY: popupFlick.contentY
+            }))
+        })
+    }
+
+    Component.onCompleted: traceState("ready")
+    Connections {
+        target: popup.traceEnabled ? popup : null
+        function onRevealProgressChanged() {
+            if (popup.revealProgress === 0 || popup.revealProgress === 1)
+                popup.traceState("reveal-settled")
+        }
+    }
+    onPackageEntryChanged: {
+        if (packageEntry) _latchedEntry = packageEntry
+        traceState("selection")
+    }
+    onVisibleChanged: {
+        if (!visible && !requestedOpen) _latchedEntry = null
+        traceState("visibility")
+    }
 
     readonly property bool pointerInside: popupHover.hovered
     readonly property int fixedPopupWidth: 300
@@ -105,6 +159,13 @@ AnimatedPopupWindow {
                     widgetSize: [4, 1]
                     appearance: popup.popupAppearance
                     onPackageIdChanged: popupFlick.contentY = 0
+                }
+
+                Connections {
+                    target: popup.traceEnabled ? popupHost : null
+                    function onWidgetEntryChanged() { popup.traceState("load-entry") }
+                    function onWidgetItemChanged() { popup.traceState("load-item") }
+                    function onHasErrorChanged() { popup.traceState("load-error") }
                 }
             }
 
