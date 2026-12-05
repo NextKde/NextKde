@@ -71,7 +71,8 @@ ControlCenterCard {
             const pct = Math.round(v * 100)
             slotCard7.draggingVolumeRequested(true)
             slotCard7.volumePreviewRequested(pct)
-            slotCard7.service.previewVolume(pct)
+            if (typeof slotCard7.service.previewVolume === "function")
+                slotCard7.service.previewVolume(pct)
         }
         onCanceled: {
             slotCard7.draggingVolumeRequested(false)

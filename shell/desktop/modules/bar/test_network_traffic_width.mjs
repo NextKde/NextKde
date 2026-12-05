@@ -39,8 +39,8 @@ assert.match(splitUnit, /String\(formatted\)\.split\(" "\)/,
 
 // ── 3. Each column is reserved once, from the widest it can hold ───────────
 for (const [name, measurement, description] of [
-    ["labelColumnWidth", /Math\.max\(rateMetrics\.advanceWidth\(I18n\.tr\("Down"\)\),\s*\n\s*rateMetrics\.advanceWidth\(I18n\.tr\("Up"\)\)\)/,
-        "the wider of the two localized direction labels"],
+    ["labelColumnWidth", /Math\.max\(rateMetrics\.advanceWidth\("↓"\),\s*\n\s*rateMetrics\.advanceWidth\("↑"\)\)/,
+        "the wider of the two direction arrows"],
     ["numberColumnWidth", /rateMetrics\.advanceWidth\(rateNumber\(branch\)\)/,
         "the widest number across the formatter's branches"],
     ["unitColumnWidth", /rateMetrics\.advanceWidth\(rateUnit\(branch\)\)/,
@@ -60,7 +60,7 @@ for (const [name, measurement, description] of [
 // value, so the FontMetrics that reserves the columns and the cells that render
 // them can never measure different fonts.
 assert.match(traffic,
-    /readonly property font rateFont: \{\s*const spec = Qt\.font\(\{\s*family: AppearanceTokens\.typography\.displayFamily,\s*pixelSize: 9,\s*weight: Font\.DemiBold\s*\}\)/,
+    /readonly property font rateFont: \{\s*const spec = Qt\.font\(\{\s*family: AppearanceTokens\.typography\.textChain,\s*pixelSize: 10,\s*weight: Font\.Medium,\s*hintingPreference: Font\.PreferFullHinting\s*\}\)/,
     "the readout declares its font once, through Qt.font")
 assert.match(traffic,
     /FontMetrics \{\s*id: rateMetrics\s*font: root\.rateFont/,
@@ -100,7 +100,7 @@ assert.match(row,
     /required property string directionLabel[\s\S]*?required property string formattedRate/,
     "the row takes the label and the formatted rate as parameters")
 assert.match(traffic,
-    /Column \{[\s\S]*?RateRow \{[\s\S]*?directionLabel: I18n\.tr\("Down"\)[\s\S]*?NetworkService\.downloadBytesPerSecond[\s\S]*?RateRow \{[\s\S]*?directionLabel: I18n\.tr\("Up"\)[\s\S]*?NetworkService\.uploadBytesPerSecond/,
+    /Column \{[\s\S]*?RateRow \{[\s\S]*?directionLabel: "↓"[\s\S]*?NetworkService\.downloadBytesPerSecond[\s\S]*?RateRow \{[\s\S]*?directionLabel: "↑"[\s\S]*?NetworkService\.uploadBytesPerSecond/,
     "both live rates drive the two rows")
 
 // ── 7. The shared formatter and its other consumers are untouched ──────────

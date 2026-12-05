@@ -114,7 +114,8 @@ Item {
     // Gap between the three columns of a row.
     readonly property int columnGap: 3
 
-    implicitWidth: labelColumnWidth + columnGap + numberColumnWidth
+    implicitWidth: directionGlyph.width + trafficContent.spacing
+        + labelColumnWidth + columnGap + numberColumnWidth
         + columnGap + unitColumnWidth
     implicitHeight: 22
     width: implicitWidth
@@ -126,11 +127,15 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: 0
 
-        Item {
+        Canvas {
             id: directionGlyph
             visible: false
             width: 0
             height: 0
+            Connections {
+                target: root
+                function onGlyphInkChanged() { directionGlyph.requestPaint() }
+            }
         }
 
         Column {

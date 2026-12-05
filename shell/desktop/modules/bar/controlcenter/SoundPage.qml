@@ -68,7 +68,8 @@ Item {
                 const pct = Math.round(v * 100)
                 soundSubmenuView.draggingVolumeRequested(true)
                 soundSubmenuView.volumePreviewRequested(pct)
-                soundSubmenuView.service.previewVolume(pct)
+                if (typeof soundSubmenuView.service.previewVolume === "function")
+                    soundSubmenuView.service.previewVolume(pct)
             }
             onCanceled: {
                 soundSubmenuView.draggingVolumeRequested(false)

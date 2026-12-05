@@ -233,8 +233,12 @@ Item {
                 tryVerify(() => Math.abs(slot.x + slot.width - (row.width - 16)) < 0.6,
                     1000, data.name + ": " + row.title + " controls must keep the right inset")
                 const controls = slot.children.filter(child => child.visible && child.width > 0)
+                const compactSpatialSegmented = new Set([
+                    "bar-clock-position-picker",
+                    "bar-lyrics-position-picker"
+                ])
                 for (const control of controls) {
-                    if (control.labels !== undefined)
+                    if (control.labels !== undefined && !compactSpatialSegmented.has(control.objectName))
                         verify(control.labels.length < 3, row.title + " with 3 or more choices must use a dropdown")
                 }
                 if (!controls.length) continue

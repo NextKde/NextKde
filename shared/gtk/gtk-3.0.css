@@ -24,5 +24,7 @@ window.maximized headerbar button.titlebutton.maximize {
     min-height: 0;
     padding: 0;
     margin: 0;
-    opacity: 0;
+    opacity: 0.0;
+  color: transparent;
+  background: transparent;
 }

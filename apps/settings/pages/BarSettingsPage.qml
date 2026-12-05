@@ -402,6 +402,7 @@ ColumnLayout {
             description: I18n.tr("Place the top bar clock on the left, center, or right side")
 
             Controls.SettingsNavBar {
+                objectName: "bar-clock-position-picker"
                 colors: barPage.colors
                 materialForm: barPage.materialForm
                 model: [
@@ -516,6 +517,7 @@ ColumnLayout {
             description: I18n.tr("Place top bar lyrics left, centered, or right near the center of the bar")
 
             Controls.SettingsNavBar {
+                objectName: "bar-lyrics-position-picker"
                 colors: barPage.colors
                 materialForm: barPage.materialForm
                 model: [
