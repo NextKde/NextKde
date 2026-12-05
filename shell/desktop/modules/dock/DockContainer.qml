@@ -1354,6 +1354,8 @@ Item {
             dockPackages: container.dockPackages
             expanded: container.infoExpanded
             autoRotate: ConfigService.infoCardAutoRotate
+            dockRevealed: container.nameLabelsEnabled
+            allowCallouts: !ScreenLifecycle.activeScreen || container.targetScreen === ScreenLifecycle.activeScreen
             onEditRequested: {
                 container.editMode = true
                 WidgetGalleryService.show(container.targetScreen, "dock")
@@ -1378,6 +1380,8 @@ Item {
             dockPackages: container.dockPackages
             expanded: container.infoExpanded
             autoRotate: ConfigService.infoCardAutoRotate
+            dockRevealed: container.nameLabelsEnabled
+            allowCallouts: !ScreenLifecycle.activeScreen || container.targetScreen === ScreenLifecycle.activeScreen
             onEditRequested: {
                 container.editMode = true
                 WidgetGalleryService.show(container.targetScreen, "dock")
@@ -1436,6 +1440,33 @@ Item {
 
         TapHandler {
             onTapped: WidgetGalleryService.show(container.targetScreen, "dock")
+        }
+    }
+
+    DockWidgetSettingsWindow {
+        id: dockWidgetSettingsWindow
+        targetScreen: container.targetScreen
+    }
+
+    DockWidgetCenterOverlay {
+        id: dockWidgetCenterOverlay
+        targetScreen: container.targetScreen
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockSettingsRequested(req) {
+            if (!ScreenLifecycle.activeScreen || container.targetScreen === ScreenLifecycle.activeScreen)
+                dockWidgetSettingsWindow.openFor(req)
+        }
+        function onDockOverlayRequested(payload) {
+            if (!ScreenLifecycle.activeScreen || container.targetScreen === ScreenLifecycle.activeScreen)
+                dockWidgetCenterOverlay.showPayload(payload)
+        }
+        function onDockOverlayDismissRequested(targetCardId) {
+            if (dockWidgetCenterOverlay.visible
+                    && (targetCardId.length === 0 || dockWidgetCenterOverlay.cardId === targetCardId))
+                dockWidgetCenterOverlay.close()
         }
     }
 }

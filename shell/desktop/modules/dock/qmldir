@@ -18,6 +18,9 @@ DockInfoCarousel 1.0 DockInfoCarousel.qml
 DockSideInfoCarousel 1.0 DockSideInfoCarousel.qml
 DockMetricGlyph 1.0 DockMetricGlyph.qml
 DockWidgetPopup 1.0 DockWidgetPopup.qml
+DockWidgetCallout 1.0 DockWidgetCallout.qml
+DockWidgetCenterOverlay 1.0 DockWidgetCenterOverlay.qml
+DockWidgetSettingsWindow 1.0 DockWidgetSettingsWindow.qml
 DockWindowPreview 1.0 DockWindowPreview.qml
 
 # ── Singletons (QML type name matches code usage) ──
