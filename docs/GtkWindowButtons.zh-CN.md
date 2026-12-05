@@ -18,15 +18,26 @@ GTK 与 Qt 共用设置中的 **KOS window appearance（KOS 窗口外观）** �
 KWin 停止该窗口的浮层、输入拦截和背景采样。按钮隐藏或移除时撤销声明，恢复原有浮层策略。
 识别由 GTK 控件事件触发，不轮询进程、像素或标题栏，也不依赖 Remmina 等应用名单。
 
-未知窗口继续使用浮层。GTK 4 不支持 GTK 3 模块加载方式，本轮没有宣称 GTK 4 自动识别；
-它仍获得通用三色样式，但自动免浮层需要后续可靠的控件声明机制。
-Edge/Chromium 自绘标题栏、没有标准标题栏的 GTK 窗口，以及不能加载宿主模块的 Flatpak
-同样保留兜底。KWin 服务端装饰继续使用装饰器原生按钮。
+未知窗口继续使用浮层。GTK 4 没有 `GTK_MODULES`：标准 GTK 4 标题栏由随项目安装的
+`libkos-gtk4-window-controls.so` 自动识别。启动片段把它加入 `LD_PRELOAD`，观察者在
+`GtkApplication` 启动后或窗口 `present` 时检查实际的 `GtkWindowControls`
+（`GtkHeaderBar` 和 libadwaita 的 `AdwHeaderBar` 都内嵌它）。看到可见的 `windowcontrols` 关闭按钮后，
+沿用 GTK 3 的声明：Wayland 发送空 `set_buttons` 且 `enabled=0`，XWayland 设置
+`_KOS_GTK_NATIVE_CONTROLS_V1`。KWin 停止该窗口的浮层、输入拦截和背景采样。
+按钮隐藏、窗口解除映射或关闭时撤销声明。观察者不绘制、不隐藏按钮，不按应用 ID、
+标题或可执行文件名判断，也不轮询像素。
+
+观察者没有初始化构造函数或工具包链接依赖，只使用 libc 以及系统单独提供的 libdl。
+在未加载 GTK 4 的进程（包括 KWin、Plasma 和 shell）中，观察者不解析 GTK、Wayland
+或 X11 符号。Flatpak 会清空宿主
+`LD_PRELOAD`，沙箱内应用、Chromium/Edge 自绘标题栏，以及没有标准 `windowcontrols`
+的窗口继续使用浮层。服务端装饰继续使用装饰器原生按钮。
 
 安装与升级都会部署模块并同步现有总开关。首次安装模块或从旧版本升级后，完整注销登录一次，
 让 Plasma 自动加载生成的 `plasma-workspace/env/kos-gtk-window-controls.sh`；不需要手动导出
-环境变量。之后新启动的标准 GTK 3 应用自动参与识别。此脚本保留已有 `GTK_MODULES` 项，
-重复同步不重复添加模块；关闭开关会恢复样式并移除受管理的启动配置，已经运行的应用需退出后重开，
+环境变量。之后新启动的标准 GTK 3 应用自动参与识别，GTK 4 应用在重新登录后由同一脚本
+预加载观察者。此脚本保留已有 `GTK_MODULES` 和 `LD_PRELOAD` 项，重复同步不重复添加；
+关闭开关会恢复样式并移除受管理的启动配置，已经运行的应用需退出后重开，
 会话环境的完全恢复在下次登录生效。用户原先关闭总开关的状态会在升级中保留。
 
 `WindowSettings` 使用内置资源同步 GTK，不依赖源码目录。用户原有 CSS、其他 GTK 设置及
@@ -47,10 +58,14 @@ GSettings 布局会备份并在关闭时恢复；升级会从原始备份恢复�
 
 Firefox 的标题栏需要单独的[原生适配](FirefoxWindowButtons.zh-CN.md)，登记后共用上述开关。
 
-自动识别验收入口为 `tests/gtk-buttons/automatic-vm.py`，覆盖无应用规则的 Wayland/XWayland 窗口、
-按钮隐藏/恢复、真实 Remmina，以及安装目录运行的全新安装和已有配置升级。
-构建依赖增加 GTK 3 开发包和 Wayland scanner；`kosctl deps` 与 Nix 打包均包含所需依赖。
-安装目录缺少模块时会明确失败，不会将仅安装样式报告为识别模块已启用。
+自动识别验收入口为 `tests/gtk-buttons/automatic-vm.py`，覆盖无应用规则的 GTK 3/4
+Wayland/XWayland 窗口、按钮隐藏/恢复、真实 Remmina、全新安装和已有配置升级。
+运行器还会在开关前后启动新进程检查预加载。GNOME 2048 的结果单独写入
+`2048-result.txt`，缺少宿主包时明确标为跳过。预加载和 Wayland 生命周期检查见
+[GTK 4 实现契约](Gtk4NativeControlsPlan.zh-CN.md)。
+外层会话使用 Wayland 时传入 `--outer-wayland`，仍检查两种客户端后端，只省略可选的 Remmina 截图。
+构建依赖增加 GTK 3、GTK 4 开发包和 Wayland scanner；`kosctl deps` 与 Nix 打包均包含
+所需依赖。安装目录缺少模块或观察者时会明确失败，不会将仅安装样式报告为识别已启用。
 
 ### GTK 3 按钮外观
 
