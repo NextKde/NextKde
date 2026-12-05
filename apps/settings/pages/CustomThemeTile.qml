@@ -34,8 +34,8 @@ Item {
 
     readonly property bool hasPreview: tile.previewPath.length > 0
     readonly property bool hasDetail: tile.detail.length > 0
-    readonly property bool hovered: tileMouse.containsMouse
-    readonly property real cornerRadius: 16
+    readonly property bool hovered: tileHover.hovered
+    readonly property real cornerRadius: 8
     readonly property real plateHeight: 96
     // 2x2 grid: two glyphs per row, 10 px gutter, 18 px plate side insets.
     // The height limit matters as much as the width one: a 2x2 block sized
@@ -75,24 +75,16 @@ Item {
             NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
         }
 
-        // Preview layer is rendered offscreen and fed to the rounded mask, so
-        // the content is clipped to the plate radius without a second surface.
-        // The Loader resizes its root item to the plate, so every scene is a
-        // full-size Item with its content centred inside.
+        // Preview content is inset, so the glyphs can render directly.
         Loader {
-            id: previewScene
             anchors.fill: parent
             sourceComponent: tile.hasPreview
                 ? packPreview
                 : (tile.iconPreviews.length > 0 ? previewIcons : placeholder)
-            visible: false
         }
         Component {
             id: packPreview
-            // The screenshot is inset inside the plate (8 px breathing room on
-            // every side) and rounded like a macOS thumbnail. It needs its own
-            // mask because the plate's rounded clip does not reach the inner
-            // corners.
+            // The inset global-theme screenshot keeps its own rounded corners.
             Item {
                 Image {
                     id: shot
@@ -163,22 +155,7 @@ Item {
                 }
             }
         }
-        Rectangle {
-            id: previewMask
-            anchors.fill: parent
-            radius: tile.cornerRadius
-            layer.enabled: true
-            visible: false
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: previewScene
-            maskEnabled: true
-            maskSource: previewMask
-        }
-
-        // Outline drawn above the plate content: the plate's own border would
-        // sit under a full-bleed preview image.
+        // Draw hover and selection outlines above the preview content.
         Rectangle {
             anchors.fill: parent
             radius: tile.cornerRadius
@@ -211,16 +188,14 @@ Item {
             }
         }
 
-        // Remove action. Always visible for a removable tile rather than
-        // hover-only: the settings app also runs on touch screens, where a
-        // hidden-on-idle button is unreachable.
+        // The tile-wide hover handler keeps the action visible over the button.
         Rectangle {
             anchors.left: parent.left
             anchors.top: parent.top
             anchors.margins: 7
             width: 20; height: 20
             radius: width / 2
-            visible: tile.removable
+            visible: tile.removable && tile.hovered
             Accessible.role: Accessible.Button
             Accessible.name: I18n.tr("Remove theme")
             color: removeMouse.containsMouse
@@ -271,10 +246,13 @@ Item {
         font.pixelSize: 9
     }
 
+    HoverHandler {
+        id: tileHover
+        blocking: false
+    }
+
     MouseArea {
-        id: tileMouse
-        // Below the plate's own hit areas (the remove button): the whole tile
-        // is clickable, but the × must win where they overlap.
+        // Keep the remove button above the tile-wide click area.
         z: -1
         anchors.fill: parent
         hoverEnabled: true
