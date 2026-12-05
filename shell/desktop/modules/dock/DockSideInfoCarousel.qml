@@ -25,6 +25,7 @@ Item {
     property var cardOrder: []
     property var dockPackages: []
     property var hiddenCards: ({})
+    property var customPopupDelays: ({})
 
     function cardIdOf(pkg) { return DockInfoCardOrder.cardIdOf(pkg) }
 
@@ -39,6 +40,22 @@ Item {
         if (hidden) next[id] = true
         else delete next[id]
         hiddenCards = next
+    }
+
+    function setCardPopupDelay(id, delayMs) {
+        const val = Number(delayMs)
+        const normalized = (Number.isFinite(val) && val >= 0) ? Math.round(val) : -1
+        const prev = customPopupDelays[id] !== undefined ? customPopupDelays[id] : -1
+        if (prev === normalized) return
+        const next = Object.assign({}, customPopupDelays)
+        if (normalized >= 0) next[id] = normalized
+        else delete next[id]
+        customPopupDelays = next
+    }
+
+    function popupOpenDelayForId(id) {
+        const v = customPopupDelays[id]
+        return (v !== undefined && v >= 0) ? v : DockAnimation.infoPopupOpenDelay
     }
 
     readonly property var orderedCardIds: {
@@ -215,8 +232,10 @@ Item {
                 carousel.hoveredPackage = pkg
                 if (sideWidgetPopup.visible)
                     DockModelService.openDockPopup(sideWidgetPopup)
-                else if (!sidePopupOpenDelay.running)
+                else if (!sidePopupOpenDelay.running) {
+                    sidePopupOpenDelay.interval = carousel.popupOpenDelayForId(carousel.cardIdOf(pkg))
                     sidePopupOpenDelay.start()
+                }
             } else {
                 sidePopupOpenDelay.stop()
                 if (sideWidgetPopup.visible)
@@ -286,8 +305,12 @@ Item {
             if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
             if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
                 return
-            if (sideWidgetPopup.visible && !payload.sticky)
-                return
+            if (sideWidgetPopup.visible) {
+                if (!payload.forceShow && !payload.sticky)
+                    return
+                sidePopupOpenDelay.stop()
+                sideWidgetPopup.requestClose()
+            }
             sideWidgetCallout.showPayload(payload)
         }
         function onDockCalloutDismissRequested(targetCardId) {
@@ -390,7 +413,12 @@ Item {
                     && sidePkgHost.widgetItem.dockVisible !== undefined
                     ? Boolean(sidePkgHost.widgetItem.dockVisible) : true
                 onPackageVisibleChanged: carousel.setCardHidden(modelData, !packageVisible)
-                Component.onCompleted: carousel.setCardHidden(modelData, !packageVisible)
+                readonly property int packagePopupDelay: sidePkgHost.preferredPopupOpenDelayMs
+                onPackagePopupDelayChanged: carousel.setCardPopupDelay(modelData, packagePopupDelay)
+                Component.onCompleted: {
+                    carousel.setCardHidden(modelData, !packageVisible)
+                    carousel.setCardPopupDelay(modelData, packagePopupDelay)
+                }
             }
         }
     }

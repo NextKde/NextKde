@@ -1,6 +1,7 @@
 import QtQuick
 import "BuddyTimerEngine.mjs" as TimerEngine
 import "BuddyPhrases.mjs" as Phrases
+import "BuddyChatter.mjs" as Chatter
 import "BuddyEvents.mjs" as Events
 
 // Peeking Dock companion ("Dock Buddy"): atmospheric mini backdrop scene +
@@ -16,6 +17,7 @@ Item {
     property var host: null
     property var lastActionResult: null
 
+    readonly property int popupOpenDelayMs: 380
     readonly property bool vertical: host ? host.orientation === "vertical" : false
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property bool hostActive: host ? Boolean(host.active) : true
@@ -48,12 +50,21 @@ Item {
             : (snapshot && snapshot.skin ? snapshot.skin : "cat")
     )
     readonly property bool personalityEnabled: hostSettings.personalityEnabled !== false
-    readonly property string doubleClickAction: String(hostSettings.doubleClickAction ?? "tip")
+    readonly property string doubleClickAction: {
+        const raw = String(hostSettings.doubleClickAction ?? "")
+        if (raw === "toggleTimer" || raw === "healthTip") return raw
+        return "chatter"
+    }
     readonly property bool muted: hostSettings.muted === true
     readonly property bool soundEnabled: hostSettings.soundEnabled !== false
     readonly property bool systemNotifyFallback: hostSettings.systemNotifyFallback !== false
     readonly property int tipTriggerSeq: Number(hostSettings.tipTriggerSeq ?? 0)
+    readonly property int tipSilentSeq: Number(hostSettings.tipSilentSeq ?? 0)
+    readonly property int chatterTriggerSeq: Number(hostSettings.chatterTriggerSeq ?? 0)
+    readonly property int chatterSilentSeq: Number(hostSettings.chatterSilentSeq ?? 0)
     readonly property int previewOverlaySeq: Number(hostSettings.previewOverlaySeq ?? 0)
+    readonly property int reopenOverlaySeq: Number(hostSettings.reopenOverlaySeq ?? 0)
+    readonly property int feedTriggerSeq: Number(hostSettings.feedTriggerSeq ?? 0)
 
     readonly property var timerConfig: TimerEngine.normalizeTimerConfig(hostSettings.timerConfig)
     readonly property var timerState: {
@@ -75,22 +86,33 @@ Item {
     readonly property int dataFileRev: (liveMode && host && host.dataFileRevision !== undefined)
         ? Number(host.dataFileRevision) : 0
     property var phraseDoc: Phrases.cloneDefaultPhraseDoc()
+    property var chatterDoc: Chatter.cloneDefaultChatterDoc()
 
-    function reloadPhraseDoc() {
+    function reloadDataDocs() {
         if (liveMode && host && typeof host.readDataFile === "function") {
-            const raw = host.readDataFile("phrases.json")
-            if (raw && raw.trim().length > 0) {
-                const parsed = Phrases.parsePhraseDocument(raw)
-                if (parsed.ok && parsed.doc) {
+            const rawPhrases = host.readDataFile("phrases.json")
+            if (rawPhrases && rawPhrases.trim().length > 0) {
+                const parsed = Phrases.parsePhraseDocument(rawPhrases)
+                if (parsed.ok && parsed.doc)
                     root.phraseDoc = parsed.doc
-                    return
-                }
+            } else {
+                root.phraseDoc = Phrases.cloneDefaultPhraseDoc()
             }
+            const rawChatter = host.readDataFile("pet-chatter.json")
+            if (rawChatter && rawChatter.trim().length > 0) {
+                const parsedChat = Chatter.parseChatterDocument(rawChatter)
+                if (parsedChat.ok && parsedChat.doc)
+                    root.chatterDoc = parsedChat.doc
+            } else {
+                root.chatterDoc = Chatter.cloneDefaultChatterDoc()
+            }
+            return
         }
         root.phraseDoc = Phrases.cloneDefaultPhraseDoc()
+        root.chatterDoc = Chatter.cloneDefaultChatterDoc()
     }
-    onDataFileRevChanged: reloadPhraseDoc()
-    Component.onCompleted: reloadPhraseDoc()
+    onDataFileRevChanged: reloadDataDocs()
+    Component.onCompleted: reloadDataDocs()
 
     readonly property var sys: (liveMode && host) ? host.system : null
     readonly property var med: (liveMode && host) ? host.media : null
@@ -140,7 +162,9 @@ Item {
     property int pokeCount: 0
     property real lastPokeMs: 0
     readonly property bool isPoked: nowMs < pokedUntilMs
-    readonly property bool isGrumpy: isPoked && pokeCount >= 4
+
+    property real grumpyUntilMs: 0
+    readonly property bool isGrumpy: nowMs < grumpyUntilMs
 
     property real dizzyUntilMs: 0
     readonly property bool isDizzy: nowMs < dizzyUntilMs
@@ -148,17 +172,82 @@ Item {
     property real happyUntilMs: 0
     readonly property bool isHappy: nowMs < happyUntilMs
 
+    property real fedUntilMs: 0
+    property real feedProgress: 0.0
+    readonly property bool isFed: feedTimelineAnim.running
+    readonly property real feedMs: feedProgress * 3600.0
+    readonly property string feedStage: !isFed ? ""
+        : (feedMs < 1050 ? "fly" : (feedMs < 2400 ? "chew" : "happy"))
+    readonly property string snackAssetPath: skin === "robot"
+        ? Qt.resolvedUrl("assets/snack-battery.svg")
+        : (skin === "glasses"
+            ? Qt.resolvedUrl("assets/snack-coffee.svg")
+            : (skin === "ghost"
+                ? Qt.resolvedUrl("assets/snack-candy.svg")
+                : Qt.resolvedUrl("assets/snack-fish.svg")))
+
+    NumberAnimation {
+        id: feedTimelineAnim
+        target: root
+        property: "feedProgress"
+        from: 0.0
+        to: 1.0
+        duration: 3600
+        easing.type: Easing.Linear
+        onStopped: root.fedUntilMs = 0
+    }
+
+    property bool isHoldCharging: false
+    property bool isPettingDrag: false
+    property bool _petPressStartedInHead: false
+    property real _petStartX: 0
+    property real _petStartY: 0
+    property int _petStrokeDir: 0
+    property real _petStrokeOriginX: 0
+    property real _petStrokePeakX: 0
+    property int _petStrokeCount: 0
+    property bool _petTriggeredThisPress: false
+    property real _lastPetBubbleMs: 0
+    property int _tapBurstCount: 0
+    property string _tapBurstZone: ""
+    property real _tapBurstX: 0
+    property real _pressOriginX: 0
+    property real _pressOriginY: 0
+    property bool _consumedPressAndHold: false
+
     property string flashText: ""
     property real flashUntilMs: 0
     readonly property bool hasFlash: flashText.length > 0 && nowMs < flashUntilMs
 
     property bool showLyricInMusic: false
     property var _usedPhraseIds: []
+    property var _chatterState: Chatter.createState()
     property var _eventTracker: Events.createTracker()
     property real _lastIdleChatterMs: Date.now()
     property int _lastHandledCalloutSeq: 0
     property int _lastSeenTipSeq: -1
+    property int _lastSeenTipSilentSeq: -1
+    property int _lastSeenChatterSeq: -1
+    property int _lastSeenChatterSilentSeq: -1
     property int _lastSeenPreviewSeq: -1
+    property int _lastSeenReopenSeq: -1
+    property int _lastSeenFeedSeq: -1
+    property var _pendingSettingsPatch: ({})
+    property bool _patchFlushScheduled: false
+
+    function deferPatchSettings(partial) {
+        if (!liveMode || !host || typeof host.patchSettings !== "function" || !partial) return
+        _pendingSettingsPatch = Object.assign({}, _pendingSettingsPatch, partial)
+        if (_patchFlushScheduled) return
+        _patchFlushScheduled = true
+        Qt.callLater(() => {
+            _patchFlushScheduled = false
+            const payload = _pendingSettingsPatch
+            _pendingSettingsPatch = ({})
+            if (liveMode && host && typeof host.patchSettings === "function" && Object.keys(payload).length > 0)
+                host.patchSettings(payload)
+        })
+    }
     property bool _overlayOpen: false
     property bool _overlayShowingDone: false
     property string _overlayPhase: ""
@@ -170,7 +259,7 @@ Item {
     property real animPhase: 0
     property real scenePhase: 0
     property real blinkAmount: 0
-    property real duckAmount: isPoked ? 1.0 : 0.0
+    property real duckAmount: isPoked ? 1.0 : (isHoldCharging ? 0.45 : (isPettingDrag ? 0.22 : 0.0))
     property real idleLookX: 0.22
     property real idleLookY: -0.06
     property real targetGazeX: 0.22
@@ -200,8 +289,13 @@ Item {
     onRainyStateChanged: { buddyCanvas.requestPaint(); sceneCanvas.requestPaint() }
     onPlayingMusicChanged: buddyCanvas.requestPaint()
     onScenePhaseChanged: sceneCanvas.requestPaint()
+    onIsHoldChargingChanged: buddyCanvas.requestPaint()
+    onIsPettingDragChanged: buddyCanvas.requestPaint()
+    onFeedProgressChanged: buddyCanvas.requestPaint()
+    onFeedStageChanged: buddyCanvas.requestPaint()
     onAnimPhaseChanged: {
         if (mood === "music" || mood === "hot" || mood === "happy"
+                || mood === "fed" || mood === "grumpy"
                 || mood === "breakDue" || breakActive
                 || skin === "robot" || skin === "ghost" || rainyState)
             buddyCanvas.requestPaint()
@@ -223,6 +317,11 @@ Item {
     }
     onCpuHistChanged: if (rightMode === "hot") pulseCanvas.requestPaint()
 
+    onLinkConfigChanged: {
+        if (!linkConfig.music.showLyricsInSlot && showLyricInMusic)
+            showLyricInMusic = false
+    }
+
     onSessionLockedChanged: {
         if (!liveMode || !host || typeof host.patchSettings !== "function") return
         if (!timerConfig.pauseOnSessionLock) return
@@ -230,11 +329,11 @@ Item {
         if (sessionLocked) {
             if (timerPhase === "focus" || timerPhase === "shortBreak" || timerPhase === "longBreak" || timerPhase === "snoozed") {
                 _autoPausedByLock = true
-                host.patchSettings({ timerState: TimerEngine.pause(timerConfig, timerState, t) })
+                deferPatchSettings({ timerState: TimerEngine.pause(timerConfig, timerState, t) })
             }
         } else if (_autoPausedByLock && timerPhase === "paused") {
             _autoPausedByLock = false
-            host.patchSettings({ timerState: TimerEngine.resume(timerConfig, timerState, t) })
+            deferPatchSettings({ timerState: TimerEngine.resume(timerConfig, timerState, t) })
         }
     }
 
@@ -263,7 +362,40 @@ Item {
         }
         if (tipTriggerSeq !== _lastSeenTipSeq) {
             _lastSeenTipSeq = tipTriggerSeq
-            speakWellnessTip("idle", null, true)
+            Qt.callLater(() => speakWellnessTip("idle", null, true, true))
+        }
+    }
+
+    onTipSilentSeqChanged: {
+        if (_lastSeenTipSilentSeq < 0) {
+            _lastSeenTipSilentSeq = tipSilentSeq
+            return
+        }
+        if (tipSilentSeq !== _lastSeenTipSilentSeq) {
+            _lastSeenTipSilentSeq = tipSilentSeq
+            Qt.callLater(() => speakWellnessTip("idle", null, false, false))
+        }
+    }
+
+    onChatterTriggerSeqChanged: {
+        if (_lastSeenChatterSeq < 0) {
+            _lastSeenChatterSeq = chatterTriggerSeq
+            return
+        }
+        if (chatterTriggerSeq !== _lastSeenChatterSeq) {
+            _lastSeenChatterSeq = chatterTriggerSeq
+            Qt.callLater(() => speakPetChatter("test", true, true))
+        }
+    }
+
+    onChatterSilentSeqChanged: {
+        if (_lastSeenChatterSilentSeq < 0) {
+            _lastSeenChatterSilentSeq = chatterSilentSeq
+            return
+        }
+        if (chatterSilentSeq !== _lastSeenChatterSilentSeq) {
+            _lastSeenChatterSilentSeq = chatterSilentSeq
+            Qt.callLater(() => speakPetChatter("hoverNext", false, false))
         }
     }
 
@@ -275,10 +407,72 @@ Item {
         if (previewOverlaySeq !== _lastSeenPreviewSeq) {
             _lastSeenPreviewSeq = previewOverlaySeq
             if (liveMode) {
-                const tip = pickDecoratedPhrase("shortBreak", "eyecare")
-                    || (isZh ? "向 6 米外远眺 20 秒，让睫状肌彻底松口气。" : "Look 20 ft away for 20 seconds to relax your eyes.")
-                openEyeCareCenterOverlay("preview", false, timerState, tip, 0)
+                Qt.callLater(() => {
+                    const tip = pickDecoratedPhrase("shortBreak", "eyecare")
+                        || (isZh ? "向 6 米外远眺 20 秒，让睫状肌彻底松口气。" : "Look 20 ft away for 20 seconds to relax your eyes.")
+                    openEyeCareCenterOverlay("preview", false, timerState, tip, 0)
+                })
             }
+        }
+    }
+
+    onReopenOverlaySeqChanged: {
+        if (_lastSeenReopenSeq < 0) {
+            _lastSeenReopenSeq = reopenOverlaySeq
+            return
+        }
+        if (reopenOverlaySeq !== _lastSeenReopenSeq) {
+            _lastSeenReopenSeq = reopenOverlaySeq
+            if (liveMode && (breakDue || breakActive)) {
+                Qt.callLater(() => {
+                    const isLong = timerPhase === "longBreak" || (breakDue && timerState.nextBreakIsLong)
+                    const tip = _overlayTip || pickDecoratedPhrase(isLong ? "longBreak" : "shortBreak", isLong ? "exercise" : "eyecare")
+                    openEyeCareCenterOverlay(timerPhase, isLong, timerState, tip, 0)
+                })
+            }
+        }
+    }
+
+    function startFeedingSequence() {
+        const now = Date.now()
+        root.nowMs = now
+        clickBurstTimer.stop()
+        holdChargeTimer.stop()
+        root._tapBurstCount = 0
+        root._tapBurstZone = ""
+        root.isHoldCharging = false
+        root.isPettingDrag = false
+        root._petPressStartedInHead = false
+        root.grumpyUntilMs = 0
+        root.pokedUntilMs = 0
+        root.dizzyUntilMs = 0
+        root.happyUntilMs = 0
+        root.pokeCount = 0
+        feedTimelineAnim.stop()
+        root.feedProgress = 0.0
+        root.fedUntilMs = now + 3600
+        feedTimelineAnim.start()
+        const snackLabel = root.skin === "robot"
+            ? (root.isZh ? "⚡ 快充能量!" : "⚡ Charging!")
+            : (root.skin === "glasses"
+                ? (root.isZh ? "☕ 续命美式!" : "☕ Iced Coffee!")
+                : (root.skin === "ghost"
+                    ? (root.isZh ? "🍬 月光棉花糖!" : "🍬 Moon Candy!")
+                    : (root.isZh ? "🐟 炫小鱼干!" : "🐟 Crispy Fish!")))
+        showSlotFlash(snackLabel, 2400)
+        buddyCanvas.requestPaint()
+        if (root.liveMode)
+            Qt.callLater(() => root.speakPetChatter("feed", true, true))
+    }
+
+    onFeedTriggerSeqChanged: {
+        if (_lastSeenFeedSeq < 0) {
+            _lastSeenFeedSeq = feedTriggerSeq
+            return
+        }
+        if (feedTriggerSeq !== _lastSeenFeedSeq) {
+            _lastSeenFeedSeq = feedTriggerSeq
+            Qt.callLater(() => root.startFeedingSequence())
         }
     }
 
@@ -294,18 +488,18 @@ Item {
 
         if (actId === "start-break") {
             const next = TimerEngine.startBreak(timerConfig, timerState, t)
-            host.patchSettings({ timerState: next })
+            deferPatchSettings({ timerState: next })
             showSlotFlash(next.phase === "longBreak" ? (isZh ? "大休息开始!" : "Long break!") : (isZh ? "远眺 20s!" : "Look away!"), 5000)
             if (timerConfig.breakDisplayMode === "center" && host.hasAction("dock.show-overlay")) {
                 openEyeCareCenterOverlay(next.phase, next.phase === "longBreak", next, _overlayTip, 0)
             }
         } else if (actId === "snooze") {
             closeEyeCareCenterOverlay()
-            host.patchSettings({ timerState: TimerEngine.snooze(timerConfig, timerState, t) })
+            deferPatchSettings({ timerState: TimerEngine.snooze(timerConfig, timerState, t) })
             showSlotFlash(isZh ? ("已延后 " + timerConfig.snoozeMinutes + "m") : ("Snoozed " + timerConfig.snoozeMinutes + "m"), 4000)
         } else if (actId === "skip") {
             closeEyeCareCenterOverlay()
-            host.patchSettings({ timerState: TimerEngine.skipBreak(timerConfig, timerState, t) })
+            deferPatchSettings({ timerState: TimerEngine.skipBreak(timerConfig, timerState, t) })
             showSlotFlash(isZh ? "已跳过本轮" : "Skipped", 3500)
         } else if (actId === "hide-overlay") {
             _overlayOpen = false
@@ -317,7 +511,7 @@ Item {
                 if (nextTip.length > 0)
                     openEyeCareCenterOverlay(_overlayPhase || "breakDue", _overlayIsLong, timerState, nextTip, 0)
             } else {
-                speakWellnessTip("idle", null, true)
+                speakWellnessTip("idle", null, true, true)
             }
         } else if (actId === "open-weather") {
             host.invokeAction("app.open-weather", {})
@@ -333,9 +527,11 @@ Item {
     }
 
     readonly property string mood: {
-        if (isPoked) return isGrumpy ? "grumpy" : "poked"
-        if (isDizzy) return "dizzy"
+        if (isGrumpy) return "grumpy"
+        if (isFed) return "fed"
         if (isHappy) return "happy"
+        if (isPoked) return "poked"
+        if (isDizzy) return "dizzy"
         if (breakDue || breakActive) return "breakDue"
         if (hotState) return "hot"
         if (playingMusic) return "music"
@@ -345,7 +541,8 @@ Item {
     }
 
     readonly property string rightMode: {
-        if (hasFlash && timerPhase === "idle") return "bubble"
+        if (breakDue || breakActive) return "eyecare"
+        if (hasFlash) return "bubble"
         if (timerPhase !== "idle") return "eyecare"
         if (playingMusic) return "music"
         if (hotState) return "hot"
@@ -354,7 +551,8 @@ Item {
 
     readonly property string bubbleText: {
         if (hasFlash) return flashText
-        if (mood === "grumpy") return isZh ? "别戳啦!" : "Hey!"
+        if (mood === "grumpy") return isZh ? "哼! 生气啦" : "Hmph!"
+        if (mood === "fed") return isZh ? "真香 ★" : "Yum ★"
         if (mood === "poked") return isZh ? "哎呀!" : "Oop!"
         if (mood === "dizzy") return isZh ? "好晕 @.@" : "Dizzy!"
         if (mood === "happy") return isZh ? "好舒服~" : "Purr~"
@@ -435,31 +633,90 @@ Item {
         root.flashUntilMs = Date.now() + (durationMs || 5500)
     }
 
-    function pickDecoratedPhrase(scene, categoryFilter) {
+    function pickPhraseEntry(scene, categoryFilter) {
         const pool = Phrases.buildActivePool(root.phraseDoc, root.langCode, scene, categoryFilter)
         const picked = Phrases.pickNextPhrase(pool, root._usedPhraseIds)
         root._usedPhraseIds = picked.usedIds
-        if (!picked.phrase) return ""
-        return Phrases.decorateWithPersonality(
-            picked.phrase.text, root.skin, picked.phrase.category, root.langCode, root.personalityEnabled)
+        if (!picked.phrase) return null
+        return {
+            rawText: picked.phrase.text,
+            category: picked.phrase.category,
+            decorated: Phrases.decorateWithPersonality(
+                picked.phrase.text, root.skin, picked.phrase.category, root.langCode, root.personalityEnabled)
+        }
     }
 
-    function speakWellnessTip(scene, categoryFilter, showCallout) {
-        const msg = pickDecoratedPhrase(scene || "idle", categoryFilter)
-        if (!msg) return
-        showSlotFlash(msg, 6500)
-        if (liveMode && host && typeof host.patchSettings === "function") {
-            host.patchSettings({ lastTipText: msg })
+    function pickDecoratedPhrase(scene, categoryFilter) {
+        const entry = pickPhraseEntry(scene, categoryFilter)
+        return entry ? entry.decorated : ""
+    }
+
+    function speakPetChatter(trigger, showSpeechBubble, forceShow) {
+        const d = new Date()
+        const ctx = {
+            skin: root.skin,
+            lang: root.langCode,
+            hour: d.getHours(),
+            minute: d.getMinutes(),
+            month: d.getMonth() + 1,
+            day: d.getDate(),
+            weekday: d.getDay(),
+            playingMusic: root.playingMusic,
+            trackTitle: (root.med && root.med.title) ? String(root.med.title) : "",
+            rainyState: root.rainyState,
+            hotState: root.hotState,
+            cpuPct: root.cpuPct,
+            tempC: root.tempC,
+            trigger: trigger || "doubleClick",
+            nowMs: d.getTime()
         }
+        const res = Chatter.pickPetDialogue(root.chatterDoc, ctx, root._chatterState, Math.random)
+        root._chatterState = res.state
+        const ttlMs = res.isEasterEgg ? 15000 : (trigger === "hoverNext" ? 60000 : 45000)
+        deferPatchSettings({
+            lastChatterText: res.text,
+            lastChatterTag: res.tag,
+            lastChatterEaster: Boolean(res.isEasterEgg),
+            lastChatterExpiresAt: Date.now() + ttlMs
+        })
+        if (showSpeechBubble) {
+            if (root.timerPhase === "idle" && res.slotReaction)
+                showSlotFlash(res.slotReaction, 1600)
+            if (liveMode && host && typeof host.invokeAction === "function" && host.hasAction("dock.show-callout")) {
+                host.invokeAction("dock.show-callout", {
+                    cardId: host.cardId,
+                    style: "speech",
+                    message: res.text,
+                    tone: res.isEasterEgg ? "easter" : "neutral",
+                    tailRatio: 0.24,
+                    durationMs: res.isEasterEgg ? 6200 : 4800,
+                    forceShow: Boolean(forceShow),
+                    actions: []
+                })
+            }
+        }
+    }
+
+    function speakWellnessTip(scene, categoryFilter, showCallout, forceShow) {
+        const entry = pickPhraseEntry(scene || "idle", categoryFilter)
+        if (!entry) return
+        const msg = entry.decorated
+        showSlotFlash(msg, showCallout ? 6500 : 5000)
+        deferPatchSettings({
+            lastTipRawText: entry.rawText,
+            lastTipCategory: entry.category,
+            lastTipText: msg
+        })
         if (showCallout && liveMode && host && typeof host.invokeAction === "function" && host.hasAction("dock.show-callout")) {
             host.invokeAction("dock.show-callout", {
                 cardId: host.cardId,
                 badgeText: isZh ? "小伴贴士" : "Tip",
                 title: isZh ? "健康与护眼小贴士" : "Wellness Tip",
                 message: msg,
-                category: "wellness",
+                category: entry.category || "wellness",
                 tone: "positive",
                 durationMs: 6500,
+                forceShow: Boolean(forceShow),
                 actions: [
                     { id: "next-tip", label: isZh ? "换一句" : "Another", tone: "accent", keepOpen: true },
                     { id: "dismiss", label: isZh ? "知道了" : "Got it", tone: "neutral" }
@@ -578,15 +835,19 @@ Item {
             if (tr === "focusEnded" || tr === "snoozeEnded" || tr === "shortBreakStarted" || tr === "longBreakStarted") {
                 const isLong = nextState.nextBreakIsLong || nextState.phase === "longBreak"
                 const scene = isLong ? "longBreak" : "shortBreak"
-                const tip = pickDecoratedPhrase(scene, isLong ? "exercise" : "eyecare")
-                    || (isZh ? "起来看看远处、活动一下肩颈吧！" : "Look away and stretch for a moment!")
+                const picked = pickPhraseEntry(scene, isLong ? "exercise" : "eyecare")
+                const fallbackTip = isZh ? "起来看看远处、活动一下肩颈吧！" : "Look away and stretch for a moment!"
+                const tip = picked ? picked.decorated : fallbackTip
                 const title = isLong
                     ? (isZh ? ("大休息时间到（" + timerConfig.longBreakMinutes + " 分钟）") : ("Long Break (" + timerConfig.longBreakMinutes + "m)"))
                     : (isZh ? ("护眼小休息（" + timerConfig.shortBreakSeconds + " 秒）") : ("Eye Break (" + timerConfig.shortBreakSeconds + "s)"))
 
                 showSlotFlash(tip, 7000)
-                if (host && typeof host.patchSettings === "function")
-                    host.patchSettings({ lastTipText: tip })
+                deferPatchSettings({
+                    lastTipRawText: picked ? picked.rawText : fallbackTip,
+                    lastTipCategory: picked ? picked.category : (isLong ? "exercise" : "eyecare"),
+                    lastTipText: tip
+                })
                 playChimeIfAllowed()
 
                 if (useCenter) {
@@ -675,54 +936,65 @@ Item {
     // ── Pointer, petting & shake detection ────────────────────────────────
     property var _shakeHistory: []
     property real _lastShakeX: 0
-    property var _petHistory: []
-    property real _lastPetX: 0
-    property real _lastPetT: 0
 
     function recordMotionForShake(xVal, tMs) {
+        if (root.isHappy || root.isFed || root.isPettingDrag) return
         const dx = xVal - _lastShakeX
-        if (Math.abs(dx) < 34) return
+        if (Math.abs(dx) < 44) return
         const dir = dx > 0 ? 1 : -1
         _lastShakeX = xVal
         const kept = []
         for (let i = 0; i < _shakeHistory.length; ++i) {
-            if (tMs - _shakeHistory[i].t <= 850)
+            if (tMs - _shakeHistory[i].t <= 720)
                 kept.push(_shakeHistory[i])
         }
         if (kept.length === 0 || kept[kept.length - 1].dir !== dir)
             kept.push({ dir: dir, t: tMs })
         _shakeHistory = kept
         if (kept.length >= 6) {
+            const wasDizzy = root.isDizzy
             dizzyUntilMs = tMs + 2200
             _shakeHistory = []
+            if (!wasDizzy && root.liveMode)
+                Qt.callLater(() => root.speakPetChatter("dizzy", true, false))
         }
     }
 
-    function recordMotionForPetting(px, py, tMs) {
-        if (py > root.height * 0.65 || px > buddyCanvas.width) return
-        const dt = tMs - _lastPetT
-        const dx = px - _lastPetX
-        if (dt > 450) {
-            _petHistory = []
-        }
-        _lastPetT = tMs
-        if (Math.abs(dx) < 6 || Math.abs(dx) > 36) return
-        _lastPetX = px
-        const dir = dx > 0 ? 1 : -1
-        const kept = []
-        for (let i = 0; i < _petHistory.length; ++i) {
-            if (tMs - _petHistory[i].t <= 1800)
-                kept.push(_petHistory[i])
-        }
-        if (kept.length === 0 || kept[kept.length - 1].dir !== dir)
-            kept.push({ dir: dir, t: tMs })
-        _petHistory = kept
-        if (kept.length >= 3) {
-            happyUntilMs = tMs + 2400
-            pokeCount = 0
-            pokedUntilMs = 0
-            _petHistory = []
-            buddyCanvas.requestPaint()
+    function isInUpperHead(px, py) {
+        const w = buddyCanvas.width
+        const h = buddyCanvas.height
+        if (w <= 0 || h <= 0) return false
+        return px >= -2 && px <= w + 4 && py >= 0 && py <= h * 0.78
+    }
+
+    function isInUpperHeadKeep(px, py) {
+        const w = buddyCanvas.width
+        const h = buddyCanvas.height
+        if (w <= 0 || h <= 0) return false
+        return px >= -16 && px <= w + 18 && py >= -16 && py <= h * 0.92
+    }
+
+    function triggerPettingSuccess(tMs) {
+        const wasGrumpy = root.isGrumpy
+        clickBurstTimer.stop()
+        holdChargeTimer.stop()
+        root._tapBurstCount = 0
+        root._tapBurstZone = ""
+        happyUntilMs = tMs + 3000
+        grumpyUntilMs = 0
+        pokeCount = 0
+        pokedUntilMs = 0
+        dizzyUntilMs = 0
+        _shakeHistory = []
+        isPettingDrag = false
+        _petTriggeredThisPress = true
+        showSlotFlash(isZh ? "好舒服~" : "Purr~", 2000)
+        buddyCanvas.requestPaint()
+        if (wasGrumpy && root.liveMode) {
+            Qt.callLater(() => root.speakPetChatter("petAfterGrumpy", true, true))
+        } else if (root.liveMode && (tMs - root._lastPetBubbleMs >= 3500)) {
+            root._lastPetBubbleMs = tMs
+            Qt.callLater(() => root.speakPetChatter("pet", true, true))
         }
     }
 
@@ -761,8 +1033,7 @@ Item {
             const p = point.position
             const t = Date.now()
             root.nowMs = t
-            root.recordMotionForPetting(p.x, p.y, t)
-            root.recordMotionForShake(p.x * 5, t)
+            root.recordMotionForShake(p.x * 2.2, t)
             root.updateGazeFromDelta((p.x - buddyCanvas.width * 0.5) * 4.0, (p.y - root.height * 0.5) * 4.0)
         }
         onHoveredChanged: {
@@ -775,41 +1046,304 @@ Item {
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        acceptedButtons: Qt.LeftButton
-        cursorShape: Qt.PointingHandCursor
-        onClicked: mouse => {
-            // Clicking on music EQ toggles lyrics display when available
-            if (root.rightMode === "music" && mouse.x > buddyCanvas.width && root.med && String(root.med.lyric ?? "").length > 0) {
-                root.showLyricInMusic = !root.showLyricInMusic
+    function handleRightSingleClick() {
+        const t = Date.now()
+        root.nowMs = t
+
+        // Right zone: context-aware quick actions
+        if (root.breakDue && root.liveMode && root.host && typeof root.host.patchSettings === "function") {
+            const next = TimerEngine.startBreak(root.timerConfig, root.timerState, t)
+            root.deferPatchSettings({ timerState: next })
+            root.showSlotFlash(next.phase === "longBreak"
+                ? (root.isZh ? "大休息开始!" : "Long break!")
+                : (root.isZh ? "远眺 20s!" : "Look away!"), 5000)
+            if (root.timerConfig.breakDisplayMode === "center" && root.host.hasAction("dock.show-overlay")) {
+                const isLong = next.phase === "longBreak"
+                const tip = root._overlayTip || root.pickDecoratedPhrase(isLong ? "longBreak" : "shortBreak", isLong ? "exercise" : "eyecare")
+                root.openEyeCareCenterOverlay(next.phase, isLong, next, tip, 0)
+            }
+            return
+        }
+        if (root.breakActive) {
+            if (root.timerConfig.breakDisplayMode === "center" && root.liveMode && root.host && root.host.hasAction("dock.show-overlay")) {
+                const isLong = root.timerPhase === "longBreak"
+                const tip = root._overlayTip || root.pickDecoratedPhrase(isLong ? "longBreak" : "shortBreak", isLong ? "exercise" : "eyecare")
+                root.openEyeCareCenterOverlay(root.timerPhase, isLong, root.timerState, tip, 0)
+            } else {
+                root.showSlotFlash(root.isZh ? ("还剩 " + root.remainingSec + "s") : (root.remainingSec + "s left"), 2000)
+            }
+            return
+        }
+        if ((root.timerPhase === "focus" || root.timerPhase === "snoozed") && root.liveMode && root.host && typeof root.host.patchSettings === "function") {
+            root.deferPatchSettings({ timerState: TimerEngine.pause(root.timerConfig, root.timerState, t) })
+            root.showSlotFlash(root.isZh ? "已暂停" : "Paused", 1800)
+            return
+        }
+        if (root.timerPhase === "paused" && root.liveMode && root.host && typeof root.host.patchSettings === "function") {
+            root.deferPatchSettings({ timerState: TimerEngine.resume(root.timerConfig, root.timerState, t) })
+            root.showSlotFlash(root.isZh ? "继续专注" : "Resumed", 1800)
+            return
+        }
+        if (root.rightMode === "music" && root.linkConfig.music.showLyricsInSlot
+                && root.med && String(root.med.lyric ?? "").length > 0) {
+            root.showLyricInMusic = !root.showLyricInMusic
+            return
+        }
+        root.speakPetChatter("idleClick", true, true)
+    }
+
+    function triggerGrumpy(tMs) {
+        clickBurstTimer.stop()
+        holdChargeTimer.stop()
+        root._tapBurstCount = 0
+        root._tapBurstZone = ""
+        root.pokeCount = 0
+        root.isHoldCharging = false
+        root.isPettingDrag = false
+        root._petPressStartedInHead = false
+        root.grumpyUntilMs = tMs + 5000
+        root.happyUntilMs = 0
+        root.pokedUntilMs = 0
+        buddyCanvas.requestPaint()
+        if (root.liveMode)
+            root.speakPetChatter("grumpy", true, true)
+    }
+
+    function handleDoubleClick() {
+        if (!root.liveMode || !root.host || root.isGrumpy) return
+        root.pokedUntilMs = 0
+        root.pokeCount = 0
+        if (root.doubleClickAction === "toggleTimer") {
+            const t = Date.now()
+            if (typeof root.host.patchSettings === "function") {
+                if (root.timerPhase === "idle")
+                    root.deferPatchSettings({ timerState: TimerEngine.startFocus(root.timerConfig, root.timerState, t) })
+                else if (root.timerPhase === "paused")
+                    root.deferPatchSettings({ timerState: TimerEngine.resume(root.timerConfig, root.timerState, t) })
+                else if (root.timerPhase === "breakDue")
+                    root.deferPatchSettings({ timerState: TimerEngine.startBreak(root.timerConfig, root.timerState, t) })
+                else
+                    root.deferPatchSettings({ timerState: TimerEngine.pause(root.timerConfig, root.timerState, t) })
+            }
+        } else if (root.doubleClickAction === "healthTip") {
+            root.speakWellnessTip("idle", null, true, true)
+        } else {
+            root.speakPetChatter("doubleClick", true, true)
+        }
+    }
+
+    function flushClickBurst() {
+        const count = root._tapBurstCount
+        const zone = root._tapBurstZone
+        root._tapBurstCount = 0
+        root._tapBurstZone = ""
+        if (count <= 0) return
+
+        if (zone === "left") {
+            if (count === 2) {
+                root.handleDoubleClick()
                 return
             }
             const t = Date.now()
             root.nowMs = t
-            root.pokeCount = (t - root.lastPokeMs <= 1800) ? (root.pokeCount + 1) : 1
+            root.pokeCount = (t - root.lastPokeMs <= 2600) ? (root.pokeCount + count) : count
             root.lastPokeMs = t
+            if (root.pokeCount >= 5) {
+                root.triggerGrumpy(t)
+                return
+            }
             root.pokedUntilMs = t + (root.pokeCount >= 4 ? 1200 : 750)
+            root.showSlotFlash(root.pokeCount >= 4
+                ? (root.isZh ? "别戳啦!" : "Hey!")
+                : (root.isZh ? "哎呀!" : "Oop!"), 1400)
             buddyCanvas.requestPaint()
+            return
         }
-        onDoubleClicked: {
-            if (!root.liveMode || !root.host) return
-            root.pokedUntilMs = 0
-            root.pokeCount = 0
-            if (root.doubleClickAction === "toggleTimer") {
-                const t = Date.now()
-                if (typeof root.host.patchSettings === "function") {
-                    if (root.timerPhase === "idle")
-                        root.host.patchSettings({ timerState: TimerEngine.startFocus(root.timerConfig, root.timerState, t) })
-                    else if (root.timerPhase === "paused")
-                        root.host.patchSettings({ timerState: TimerEngine.resume(root.timerConfig, root.timerState, t) })
-                    else if (root.timerPhase === "breakDue")
-                        root.host.patchSettings({ timerState: TimerEngine.startBreak(root.timerConfig, root.timerState, t) })
-                    else
-                        root.host.patchSettings({ timerState: TimerEngine.pause(root.timerConfig, root.timerState, t) })
+
+        if (zone === "right")
+            root.handleRightSingleClick()
+    }
+
+    Timer {
+        id: clickBurstTimer
+        interval: 290
+        repeat: false
+        onTriggered: root.flushClickBurst()
+    }
+
+    Timer {
+        id: holdChargeTimer
+        interval: 180
+        repeat: false
+        onTriggered: {
+            if (!root._consumedPressAndHold && !root.isPettingDrag)
+                root.isHoldCharging = true
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+        pressAndHoldInterval: 550
+        preventStealing: root._petPressStartedInHead
+        cursorShape: Qt.PointingHandCursor
+        onPressed: mouse => {
+            root._consumedPressAndHold = false
+            root.isPettingDrag = false
+            root._petPressStartedInHead = false
+            root._petStrokeDir = 0
+            root._petStrokeCount = 0
+            root._petTriggeredThisPress = false
+            if (mouse.button === Qt.MiddleButton) {
+                if (root.liveMode)
+                    root.speakPetChatter("middleEgg", true, true)
+                return
+            }
+            if (mouse.button !== Qt.LeftButton) return
+            root._pressOriginX = mouse.x
+            root._pressOriginY = mouse.y
+            const pressZone = (root.vertical || mouse.x <= buddyCanvas.width) ? "left" : "right"
+            if (clickBurstTimer.running) {
+                if (root._tapBurstZone !== pressZone) {
+                    clickBurstTimer.stop()
+                    root.flushClickBurst()
+                } else {
+                    clickBurstTimer.stop()
                 }
+            }
+            if (pressZone === "left") {
+                const now = Date.now()
+                root.nowMs = now
+                root._petPressStartedInHead = root.isInUpperHead(mouse.x, mouse.y)
+                root._petStartX = mouse.x
+                root._petStartY = mouse.y
+                root._petStrokeOriginX = mouse.x
+                root._petStrokePeakX = mouse.x
+                holdChargeTimer.restart()
+            }
+        }
+        onPositionChanged: mouse => {
+            if (!(mouse.buttons & Qt.LeftButton) || !root._petPressStartedInHead || root._petTriggeredThisPress)
+                return
+            if (!root.isPettingDrag) {
+                if (root._consumedPressAndHold)
+                    return
+                if (Math.hypot(mouse.x - root._petStartX, mouse.y - root._petStartY) < 6)
+                    return
+                if (!root.isInUpperHeadKeep(mouse.x, mouse.y)) {
+                    root._petPressStartedInHead = false
+                    holdChargeTimer.stop()
+                    root.isHoldCharging = false
+                    return
+                }
+                root.isPettingDrag = true
+                holdChargeTimer.stop()
+                clickBurstTimer.stop()
+                root._tapBurstCount = 0
+                root._tapBurstZone = ""
+                root.isHoldCharging = false
+                root._consumedPressAndHold = true
+                root._petStrokeDir = mouse.x >= root._petStartX ? 1 : -1
+                root._petStrokeOriginX = root._petStartX
+                root._petStrokePeakX = mouse.x
+                return
+            }
+            if (!root.isInUpperHeadKeep(mouse.x, mouse.y)) {
+                root._petPressStartedInHead = false
+                root.isPettingDrag = false
+                root._petStrokeCount = 0
+                root._petStrokeDir = 0
+                return
+            }
+            const minStrokePx = 8
+            if (root._petStrokeDir === 1) {
+                if (mouse.x > root._petStrokePeakX)
+                    root._petStrokePeakX = mouse.x
+                else if (root._petStrokePeakX - mouse.x >= minStrokePx) {
+                    if (root._petStrokePeakX - root._petStrokeOriginX >= minStrokePx)
+                        root._petStrokeCount += 1
+                    root._petStrokeDir = -1
+                    root._petStrokeOriginX = root._petStrokePeakX
+                    root._petStrokePeakX = mouse.x
+                }
+            } else if (root._petStrokeDir === -1) {
+                if (mouse.x < root._petStrokePeakX)
+                    root._petStrokePeakX = mouse.x
+                else if (mouse.x - root._petStrokePeakX >= minStrokePx) {
+                    if (root._petStrokeOriginX - root._petStrokePeakX >= minStrokePx)
+                        root._petStrokeCount += 1
+                    root._petStrokeDir = 1
+                    root._petStrokeOriginX = root._petStrokePeakX
+                    root._petStrokePeakX = mouse.x
+                }
+            }
+            const effectiveStrokes = root._petStrokeCount
+                + (Math.abs(root._petStrokePeakX - root._petStrokeOriginX) >= minStrokePx ? 1 : 0)
+            if (effectiveStrokes >= 4) {
+                const tNow = Date.now()
+                root.nowMs = tNow
+                root.triggerPettingSuccess(tNow)
+            }
+        }
+        onReleased: mouse => {
+            holdChargeTimer.stop()
+            const consumed = root._consumedPressAndHold
+            root.isHoldCharging = false
+            root.isPettingDrag = false
+            root._petPressStartedInHead = false
+            if (mouse.button !== Qt.LeftButton || consumed)
+                return
+            if (Math.hypot(mouse.x - root._pressOriginX, mouse.y - root._pressOriginY) >= 10)
+                return
+
+            const zone = (root.vertical || mouse.x <= buddyCanvas.width) ? "left" : "right"
+            if (root._tapBurstCount > 0 && root._tapBurstZone !== zone)
+                root.flushClickBurst()
+            root._tapBurstZone = zone
+            root._tapBurstX = mouse.x
+            root._tapBurstCount += 1
+
+            const tNow = Date.now()
+            root.nowMs = tNow
+            if (zone === "left") {
+                if (root._tapBurstCount >= 5) {
+                    root.triggerGrumpy(tNow)
+                    return
+                }
+                if (root._tapBurstCount >= 3) {
+                    root.pokedUntilMs = tNow + 650
+                    root.showSlotFlash(root._tapBurstCount >= 4
+                        ? (root.isZh ? "别戳啦!" : "Hey!")
+                        : (root.isZh ? "哎呀!" : "Oop!"), 1200)
+                    buddyCanvas.requestPaint()
+                }
+                clickBurstTimer.restart()
             } else {
-                root.speakWellnessTip("idle", null, true)
+                if (root._tapBurstCount >= 2) {
+                    clickBurstTimer.stop()
+                    root._tapBurstCount = 0
+                    root._tapBurstZone = ""
+                    root.handleDoubleClick()
+                    return
+                }
+                clickBurstTimer.restart()
+            }
+        }
+        onCanceled: {
+            holdChargeTimer.stop()
+            root.isHoldCharging = false
+            root.isPettingDrag = false
+            root._petPressStartedInHead = false
+        }
+        onPressAndHold: mouse => {
+            if (!root._consumedPressAndHold && !root.isPettingDrag
+                    && mouse.button === Qt.LeftButton && (root.vertical || mouse.x <= buddyCanvas.width)) {
+                root._consumedPressAndHold = true
+                holdChargeTimer.stop()
+                clickBurstTimer.stop()
+                root._tapBurstCount = 0
+                root._tapBurstZone = ""
+                root.startFeedingSequence()
             }
         }
     }
@@ -818,7 +1352,7 @@ Item {
     Timer {
         interval: 400
         repeat: true
-        running: (root.visible && (root.isPoked || root.isDizzy || root.isHappy || root.hasFlash))
+        running: (root.visible && (root.isPoked || root.isGrumpy || root.isDizzy || root.isHappy || root.isFed || root.isHoldCharging || root.isPettingDrag || root.hasFlash))
             || (root.liveMode && !root.sessionLocked && root.timerPhase !== "idle")
         onTriggered: {
             const t = Date.now()
@@ -830,7 +1364,7 @@ Item {
                         || res.transitions.indexOf("longBreakFinished") >= 0
                     if (finishingBreak && root._overlayOpen)
                         root._overlayShowingDone = true
-                    root.host.patchSettings({ timerState: res.state })
+                    root.deferPatchSettings({ timerState: res.state })
                     root.handleTimerTransitions(res.transitions, res.state)
                 }
             }
@@ -861,21 +1395,22 @@ Item {
                 const intervalMs = root.linkConfig.wellness.idleChatterMinutes * 60 * 1000
                 if (t - root._lastIdleChatterMs >= intervalMs) {
                     root._lastIdleChatterMs = t
-                    root.speakWellnessTip("idle", null, false)
+                    root.speakWellnessTip("idle", null, true, false)
                 }
             }
         }
     }
 
     Timer {
-        interval: 45
+        interval: 33
         repeat: true
-        running: root.visible && (root.isDizzy || root.isHappy || root.breakDue || root.breakActive
+        running: root.visible && (root.isDizzy || root.isHappy || root.isGrumpy
+            || root.isHoldCharging || root.isPettingDrag || root.breakDue || root.breakActive
             || root.rightMode === "music" || root.mood === "hot" || root.rainyState
             || root.skin === "robot" || root.skin === "ghost")
         onTriggered: {
-            if (root.isDizzy) root.dizzyPhase += 0.45
-            root.animPhase += 0.24
+            if (root.isDizzy) root.dizzyPhase += 0.38
+            root.animPhase += 0.18
         }
     }
 
@@ -1063,11 +1598,21 @@ Item {
 
             const m = root.mood
             const skin = root.skin
+            const fStage = (m === "fed") ? root.feedStage : ""
+            const chewU = (fStage === "chew") ? Math.min(1.0, Math.max(0.0, (root.feedMs - 1050.0) / 1350.0)) : 0.0
+            const chewWave = (fStage === "chew") ? (0.5 - 0.5 * Math.cos(chewU * Math.PI * 6.0)) : 0.0
+            const happyFeedU = (fStage === "happy") ? Math.min(1.0, Math.max(0.0, (root.feedMs - 2400.0) / 1200.0)) : 0.0
             const bobY = (m === "music") ? Math.sin(root.animPhase) * 1.8
-                : (m === "happy" ? Math.abs(Math.sin(root.animPhase * 0.9)) * -2.2
-                : (skin === "ghost" ? Math.sin(root.animPhase * 0.65) * 1.4 : 0))
+                : (fStage === "fly" ? Math.sin(Math.min(1.0, root.feedMs / 1050.0) * Math.PI) * -1.6
+                : (fStage === "chew" ? (-chewWave * 1.5)
+                : (fStage === "happy" ? (-Math.sin(happyFeedU * Math.PI) * 1.6)
+                : (m === "happy" ? -(0.5 - 0.5 * Math.cos(root.animPhase * 0.72)) * 1.8
+                : (root.isPettingDrag ? Math.sin(root.animPhase * 1.0) * 0.6
+                : (root.isHoldCharging ? Math.sin(root.animPhase * 1.6) * 0.5
+                : (skin === "ghost" ? Math.sin(root.animPhase * 0.65) * 1.4 : 0)))))))
             const duckY = root.duckAmount * (h * 0.14)
-            const shakeX = (m === "hot") ? Math.sin(root.animPhase * 2.2) * 0.9 : 0
+            const shakeX = (m === "hot") ? Math.sin(root.animPhase * 2.2) * 0.9
+                : (m === "grumpy" ? Math.sin(root.animPhase * 3.0) * 1.2 : 0)
 
             const headW = Math.min(w * 0.78, h * 1.12)
             const headR = headW * 0.44
@@ -1085,6 +1630,14 @@ Item {
                 ctx.fillStyle = root.isLongBreakVisual ? "rgba(245, 158, 11, 0.25)" : "rgba(16, 185, 129, 0.24)"
                 ctx.beginPath()
                 ctx.arc(cx, headCy, headR * 1.24, 0, Math.PI * 2)
+                ctx.fill()
+                ctx.restore()
+            } else if (root.isHoldCharging && m !== "fed" && m !== "grumpy") {
+                ctx.save()
+                const pulse = 0.20 + 0.12 * Math.sin(root.animPhase * 2.2)
+                ctx.fillStyle = "rgba(251, 191, 36, " + pulse.toFixed(2) + ")"
+                ctx.beginPath()
+                ctx.arc(cx, headCy, headR * 1.18, 0, Math.PI * 2)
                 ctx.fill()
                 ctx.restore()
             }
@@ -1229,13 +1782,32 @@ Item {
                 ctx.fill()
                 ctx.clip()
 
-                if (m === "happy") {
+                if (m === "happy" || (m === "fed" && (fStage === "chew" || fStage === "happy"))) {
                     ctx.strokeStyle = (skin === "robot") ? "#f472b6" : "#111827"
                     ctx.lineWidth = Math.max(1.8, eyeR * 0.24)
                     ctx.lineCap = "round"
                     ctx.beginPath()
                     ctx.arc(ex, eyeY + eyeR * 0.22, eyeR * 0.55, Math.PI * 1.15, Math.PI * 1.85)
                     ctx.stroke()
+                } else if ((m === "fed" && fStage === "fly") || (root.isHoldCharging && m !== "grumpy")) {
+                    ctx.fillStyle = "#f59e0b"
+                    const sr = eyeR * (root.isHoldCharging ? 0.50 : 0.62)
+                    const sp = (m === "fed") ? Math.min(1.0, Math.max(0.0, (root.feedMs - 260.0) / 600.0)) : 0.0
+                    const sOffX = (m === "fed") ? (0.42 - sp * 0.42) * eyeR * 0.34 : 0
+                    const sOffY = (m === "fed") ? (-0.28 + sp * 0.50) * eyeR * 0.28 : 0
+                    const sx0 = ex + sOffX
+                    const sy0 = eyeY + sOffY
+                    ctx.beginPath()
+                    ctx.moveTo(sx0, sy0 - sr)
+                    ctx.lineTo(sx0 + sr * 0.30, sy0 - sr * 0.30)
+                    ctx.lineTo(sx0 + sr, sy0)
+                    ctx.lineTo(sx0 + sr * 0.30, sy0 + sr * 0.30)
+                    ctx.lineTo(sx0, sy0 + sr)
+                    ctx.lineTo(sx0 - sr * 0.30, sy0 + sr * 0.30)
+                    ctx.lineTo(sx0 - sr, sy0)
+                    ctx.lineTo(sx0 - sr * 0.30, sy0 - sr * 0.30)
+                    ctx.closePath()
+                    ctx.fill()
                 } else if (m === "poked" || m === "grumpy") {
                     ctx.strokeStyle = (skin === "robot") ? "#38bdf8" : "#111827"
                     ctx.lineWidth = Math.max(1.8, eyeR * 0.22)
@@ -1308,7 +1880,7 @@ Item {
                         ctx.fill()
                     }
 
-                    const droop = (m === "sleepy") ? 0.46 : 0.0
+                    const droop = Math.max((m === "sleepy") ? 0.46 : 0.0, root.isPettingDrag ? 0.34 : 0.0)
                     const closeFrac = Math.max(root.blinkAmount, droop)
                     if (closeFrac > 0.02) {
                         ctx.fillStyle = bodyFill
@@ -1358,7 +1930,7 @@ Item {
                 ctx.restore()
             } else if (skin === "ghost") {
                 ctx.save()
-                ctx.fillStyle = "rgba(244, 114, 182, 0.42)"
+                ctx.fillStyle = (m === "happy" || m === "fed") ? "rgba(244, 114, 182, 0.62)" : "rgba(244, 114, 182, 0.42)"
                 ctx.beginPath()
                 ctx.arc(leftEx - eyeR * 0.2, eyeY + eyeR * 0.95, eyeR * 0.34, 0, Math.PI * 2)
                 ctx.arc(rightEx + eyeR * 0.2, eyeY + eyeR * 0.95, eyeR * 0.34, 0, Math.PI * 2)
@@ -1366,11 +1938,64 @@ Item {
                 ctx.restore()
             }
 
-            // Paws (lift up when poked or stretching on break)
+            if (skin !== "ghost" && (m === "happy" || m === "fed" || root.isHoldCharging || root.isPettingDrag)) {
+                ctx.save()
+                ctx.fillStyle = (m === "fed" && fStage === "happy") ? "rgba(244, 114, 182, 0.55)" : "rgba(244, 114, 182, 0.42)"
+                ctx.beginPath()
+                ctx.arc(leftEx - eyeR * 0.25, eyeY + eyeR * 0.94, eyeR * 0.32, 0, Math.PI * 2)
+                ctx.arc(rightEx + eyeR * 0.25, eyeY + eyeR * 0.94, eyeR * 0.32, 0, Math.PI * 2)
+                ctx.fill()
+                ctx.restore()
+            }
+
+            // Expressive mouth during hold-charge, petting drag, feeding stages, and head-petting
+            if (m === "fed" || m === "happy" || (root.isHoldCharging && m !== "grumpy") || (root.isPettingDrag && m !== "grumpy")) {
+                const mouthY = eyeY + eyeR * 1.12
+                ctx.save()
+                if (fStage === "fly" || (root.isHoldCharging && m !== "fed")) {
+                    const openP = (fStage === "fly") ? Math.min(1.0, Math.max(0.0, (root.feedMs - 150.0) / 720.0)) : 0.5
+                    const mr = Math.max(1.4, headR * (0.08 + 0.07 * openP))
+                    ctx.fillStyle = "#9f1239"
+                    ctx.strokeStyle = "#fb7185"
+                    ctx.lineWidth = 1.0
+                    ctx.beginPath()
+                    ctx.arc(cx, mouthY, mr, 0, Math.PI * 2)
+                    ctx.fill()
+                    ctx.stroke()
+                } else if (fStage === "chew") {
+                    const chewOpen = 0.16 + 0.84 * chewWave
+                    const mw = Math.max(2.6, headR * 0.20)
+                    const mh = Math.max(1.2, headR * 0.16 * chewOpen)
+                    ctx.fillStyle = "#9f1239"
+                    ctx.beginPath()
+                    ctx.ellipse(cx - mw, mouthY - mh, mw * 2, mh * 2)
+                    ctx.fill()
+                    if (chewOpen > 0.52) {
+                        ctx.fillStyle = "#fb7185"
+                        ctx.beginPath()
+                        ctx.arc(cx, mouthY + mh * 0.25, mw * 0.45, 0, Math.PI)
+                        ctx.fill()
+                    }
+                } else {
+                    const wr = Math.max(1.9, headR * 0.13)
+                    ctx.strokeStyle = (skin === "robot") ? "#f472b6" : "#fda4af"
+                    ctx.lineWidth = Math.max(1.3, headR * 0.08)
+                    ctx.lineCap = "round"
+                    ctx.beginPath()
+                    ctx.arc(cx - wr, mouthY - wr * 0.2, wr, 0.15, Math.PI - 0.1)
+                    ctx.arc(cx + wr, mouthY - wr * 0.2, wr, 0.1, Math.PI - 0.15)
+                    ctx.stroke()
+                }
+                ctx.restore()
+            }
+
+            // Paws (lift up when poked, feeding, or stretching on break)
             const pawR = Math.max(3.2, headR * 0.28)
             const pawY = h - pawR * 0.42
             const stretchWave = (m === "breakDue") ? Math.abs(Math.sin(root.animPhase * 0.35)) * pawR * 0.65 : 0
-            const pawLift = root.isPoked ? -pawR * 0.55 : -stretchWave
+            const feedPaw = (m === "fed" && root.feedMs < 2400)
+                ? Math.sin(Math.min(1.0, root.feedMs / 2400.0) * Math.PI) * pawR * 0.52 : 0
+            const pawLift = root.isPoked ? -pawR * 0.55 : -Math.max(stretchWave, feedPaw)
             ctx.save()
             ctx.fillStyle = bodyFill
             ctx.strokeStyle = bodyStroke
@@ -1410,14 +2035,68 @@ Item {
                 ctx.restore()
             }
 
-            // Floating hearts when petted
-            if (m === "happy") {
+            // Soft fading floating hearts when petted or happily full
+            if (m === "happy" || (m === "fed" && fStage === "happy")) {
+                const drawSoftHeart = (hx, hy, hr, col, alpha) => {
+                    if (alpha <= 0.02) return
+                    ctx.save()
+                    ctx.globalAlpha = Math.min(1.0, Math.max(0.0, alpha))
+                    ctx.fillStyle = col
+                    ctx.beginPath()
+                    ctx.moveTo(hx, hy + hr * 0.48)
+                    ctx.bezierCurveTo(hx - hr * 1.15, hy - hr * 0.25, hx - hr * 0.60, hy - hr * 1.05, hx, hy - hr * 0.36)
+                    ctx.bezierCurveTo(hx + hr * 0.60, hy - hr * 1.05, hx + hr * 1.15, hy - hr * 0.25, hx, hy + hr * 0.48)
+                    ctx.closePath()
+                    ctx.fill()
+                    ctx.restore()
+                }
+                const hr = Math.max(3.6, headR * 0.23)
+                if (m === "fed") {
+                    const u1 = Math.min(1.0, happyFeedU / 0.85)
+                    const u2 = Math.min(1.0, Math.max(0.0, (happyFeedU - 0.14) / 0.82))
+                    const u3 = Math.min(1.0, Math.max(0.0, (happyFeedU - 0.28) / 0.72))
+                    drawSoftHeart(Math.max(8, cx - headR * 0.96), Math.max(6, h * 0.48 - u1 * 11), hr, "#f472b6", Math.sin(u1 * Math.PI))
+                    drawSoftHeart(Math.min(w - 8, cx + headR * 0.94), Math.max(5, h * 0.38 - u2 * 11), hr * 1.12, "#ec4899", Math.sin(u2 * Math.PI))
+                    drawSoftHeart(Math.min(w - 10, cx + headR * 0.56), Math.max(5, h * 0.24 - u3 * 8), hr * 0.82, "#fb7185", Math.sin(u3 * Math.PI))
+                } else {
+                    const p1 = root.animPhase * 0.12
+                    const u1 = p1 - Math.floor(p1)
+                    const p2 = p1 + 0.38
+                    const u2 = p2 - Math.floor(p2)
+                    const p3 = p1 + 0.72
+                    const u3 = p3 - Math.floor(p3)
+                    drawSoftHeart(Math.max(8, cx - headR * 0.96), Math.max(6, h * 0.48 - u1 * 11), hr, "#f472b6", Math.sin(u1 * Math.PI))
+                    drawSoftHeart(Math.min(w - 8, cx + headR * 0.94), Math.max(5, h * 0.38 - u2 * 11), hr * 1.12, "#ec4899", Math.sin(u2 * Math.PI))
+                    drawSoftHeart(Math.min(w - 10, cx + headR * 0.56), Math.max(5, h * 0.24 - u3 * 8), hr * 0.82, "#fb7185", Math.sin(u3 * Math.PI))
+                }
+            }
+
+            // Crumb & flavor sparkles drifting softly while chewing
+            if (m === "fed" && fStage === "chew") {
                 ctx.save()
-                ctx.fillStyle = "#f472b6"
-                ctx.font = Math.max(9, Math.round(headR * 0.45)) + "px sans-serif"
-                const lift = (root.animPhase * 2.5) % 8
-                ctx.fillText("♥", cx - headR * 0.85, headCy - headR * 0.55 - lift * 0.6)
-                ctx.fillText("♥", cx + headR * 0.62, headCy - headR * 0.75 - lift)
+                const cp = chewU
+                const easeOut = 1.0 - Math.pow(1.0 - cp, 2)
+                const spread = headR * (0.42 + easeOut * 0.58)
+                const crumbColor = skin === "robot" ? "#22d3ee"
+                    : (skin === "glasses" ? "#93c5fd"
+                    : (skin === "ghost" ? "#f472b6" : "#fbbf24"))
+                const crumbs = [
+                    { a: -2.4, r: 2.0, col: crumbColor },
+                    { a: -1.7, r: 1.6, col: "#fde047" },
+                    { a: -0.9, r: 2.1, col: crumbColor },
+                    { a: -0.4, r: 1.5, col: "#fef08a" }
+                ]
+                ctx.globalAlpha = Math.sin(cp * Math.PI)
+                for (let c = 0; c < crumbs.length; ++c) {
+                    const cr = crumbs[c]
+                    const dist = spread * (0.55 + c * 0.14)
+                    const px0 = cx + Math.cos(cr.a) * dist
+                    const py0 = (eyeY + eyeR * 0.85) + Math.sin(cr.a) * dist - easeOut * 4.5
+                    ctx.fillStyle = cr.col
+                    ctx.beginPath()
+                    ctx.arc(px0, py0, cr.r, 0, Math.PI * 2)
+                    ctx.fill()
+                }
                 ctx.restore()
             }
 
@@ -1436,16 +2115,81 @@ Item {
             } else if (m === "grumpy") {
                 ctx.save()
                 ctx.strokeStyle = "#ef4444"
-                ctx.lineWidth = 1.6
+                ctx.lineWidth = 1.8
                 ctx.lineCap = "round"
                 ctx.beginPath()
-                ctx.moveTo(leftEx - eyeR * 0.45, eyeY - eyeR * 1.15)
-                ctx.lineTo(leftEx + eyeR * 0.45, eyeY - eyeR * 0.85)
-                ctx.moveTo(rightEx + eyeR * 0.45, eyeY - eyeR * 1.15)
-                ctx.lineTo(rightEx - eyeR * 0.45, eyeY - eyeR * 0.85)
+                ctx.moveTo(leftEx - eyeR * 0.52, eyeY - eyeR * 1.18)
+                ctx.lineTo(leftEx + eyeR * 0.48, eyeY - eyeR * 0.82)
+                ctx.moveTo(rightEx + eyeR * 0.52, eyeY - eyeR * 1.18)
+                ctx.lineTo(rightEx - eyeR * 0.48, eyeY - eyeR * 0.82)
+                ctx.stroke()
+
+                // Anime anger cross-mark on upper-right forehead
+                const ax = Math.min(w - 9, cx + headR * 0.78)
+                const ay = Math.max(9, headCy - headR * 0.66)
+                const ar = Math.max(2.6, headR * 0.15)
+                ctx.lineWidth = 1.5
+                ctx.beginPath()
+                ctx.arc(ax - ar * 0.9, ay - ar * 0.9, ar * 0.7, 0.1, Math.PI * 0.45)
+                ctx.stroke()
+                ctx.beginPath()
+                ctx.arc(ax + ar * 0.9, ay - ar * 0.9, ar * 0.7, Math.PI * 0.55, Math.PI * 0.9)
+                ctx.stroke()
+                ctx.beginPath()
+                ctx.arc(ax - ar * 0.9, ay + ar * 0.9, ar * 0.7, -Math.PI * 0.45, -0.1)
+                ctx.stroke()
+                ctx.beginPath()
+                ctx.arc(ax + ar * 0.9, ay + ar * 0.9, ar * 0.7, -Math.PI * 0.9, -Math.PI * 0.55)
                 ctx.stroke()
                 ctx.restore()
             }
+        }
+
+        Image {
+            id: snackSprite
+            z: 5
+            source: root.snackAssetPath
+            sourceSize: Qt.size(64, 64)
+            width: Math.max(20, Math.round(Math.min(buddyCanvas.width, buddyCanvas.height) * 0.46))
+            height: width
+            smooth: true
+            asynchronous: false
+            visible: root.isFed && root.feedMs < 1055
+            readonly property real _tMs: root.feedMs
+            readonly property real _p0x: buddyCanvas.width * 0.82
+            readonly property real _p0y: buddyCanvas.height * 0.24
+            readonly property real _p1x: buddyCanvas.width * 0.68
+            readonly property real _p1y: Math.max(6, buddyCanvas.height * 0.06)
+            readonly property real _p2x: buddyCanvas.width * 0.50
+            readonly property real _p2y: buddyCanvas.height * 0.62
+
+            // Stage 1a (0..260ms): Soft pop-in reveal
+            readonly property real _a: Math.min(1.0, Math.max(0.0, _tMs / 260.0))
+            readonly property real _aInv: _a - 1.0
+            readonly property real _popScale: 0.25 + 0.75 * (1.0 + 2.1 * Math.pow(_aInv, 3) + 1.1 * Math.pow(_aInv, 2))
+
+            // Stage 1b (260..860ms): Smooth quadratic Bezier arc to mouth
+            readonly property real _u: Math.min(1.0, Math.max(0.0, (_tMs - 260.0) / 600.0))
+            readonly property real _s: _u * _u * (3.0 - 2.0 * _u)
+            readonly property real _invS: 1.0 - _s
+            readonly property real _arcX: _invS * _invS * _p0x + 2.0 * _invS * _s * _p1x + _s * _s * _p2x
+            readonly property real _arcY: _invS * _invS * _p0y + 2.0 * _invS * _s * _p1y + _s * _s * _p2y
+
+            // Stage 1c (860..1050ms): Gentle absorption into mouth (no shake)
+            readonly property real _v: Math.min(1.0, Math.max(0.0, (_tMs - 860.0) / 190.0))
+            readonly property real _e: _v * _v
+
+            x: (_tMs < 260.0 ? _p0x : (_tMs < 860.0 ? _arcX : _p2x)) - width * 0.5
+            y: (_tMs < 260.0 ? _p0y : (_tMs < 860.0 ? _arcY : (_p2y + 2.5 * _e))) - height * 0.5
+            scale: _tMs < 260.0
+                ? _popScale
+                : (_tMs < 860.0 ? (1.0 - 0.14 * _s) : Math.max(0.04, 0.86 * (1.0 - 0.84 * _e)))
+            rotation: _tMs < 260.0
+                ? -14.0
+                : (_tMs < 860.0 ? (-14.0 + 22.0 * _s) : (8.0 + 4.0 * _e))
+            opacity: _tMs < 260.0
+                ? Math.min(1.0, _a * 2.2)
+                : (_tMs < 860.0 ? 1.0 : Math.max(0.0, 1.0 - _e))
         }
     }
 
@@ -1635,7 +2379,7 @@ Item {
             anchors.fill: parent
 
             Row {
-                visible: !root.showLyricInMusic || !root.med || String(root.med.lyric ?? "").length === 0
+                visible: !root.linkConfig.music.showLyricsInSlot || !root.showLyricInMusic || !root.med || String(root.med.lyric ?? "").length === 0
                 anchors.centerIn: parent
                 spacing: 5
 
@@ -1683,7 +2427,7 @@ Item {
             }
 
             Rectangle {
-                visible: root.showLyricInMusic && Boolean(root.med && String(root.med.lyric ?? "").length > 0)
+                visible: root.linkConfig.music.showLyricsInSlot && root.showLyricInMusic && Boolean(root.med && String(root.med.lyric ?? "").length > 0)
                 anchors.centerIn: parent
                 width: Math.min(parent.width - 2, lyricText.implicitWidth + 12)
                 height: Math.min(parent.height - 8, lyricText.implicitHeight + 8)

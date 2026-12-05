@@ -1,12 +1,13 @@
 import QtQuick
 import "BuddyTimerEngine.mjs" as TimerEngine
+import "BuddyPhrases.mjs" as Phrases
 import "BuddyEvents.mjs" as Events
 
 // Hover quick-control panel for Dock Buddy (300px wide):
-// - Header with CPU/temp badge, Mute toggle, and Settings gear (opens modal Settings.qml)
-// - Live mood/tip banner + "Another Tip" trigger
-// - Eye-care rhythm card (focus / short break / long break / snooze / skip / pause)
-// - 4 character skins & 4 linked widget source quick toggles
+// - Default compact mode: prominent quote/tip hero card + bottom micro-toolbar
+//   (eye-care quick pill, "Another Tip", "Expand", and Settings gear)
+// - Expanded mode: in-place full control panel (status header, quote card,
+//   eye-care rhythm controls, 4 character skins, 4 linked Dock source toggles)
 Item {
     id: root
 
@@ -16,9 +17,13 @@ Item {
     property var host: null
     property var lastActionResult: null
 
+    property bool expandedPanel: false
+
     readonly property bool liveMode: Boolean(host && !host.isPreview)
+    readonly property bool hostActive: Boolean(host && host.active)
     readonly property bool material: appearance ? appearance.style === "material" : false
     readonly property bool isZh: String(appearance && appearance.locale ? appearance.locale : "").toLowerCase().startsWith("zh")
+    readonly property string langCode: isZh ? "zh-CN" : "en"
     readonly property bool isDark: Boolean(appearance && appearance.isDark)
     readonly property var pal: material && appearance && appearance.palette ? appearance.palette : ({})
     readonly property color ink: material
@@ -26,7 +31,7 @@ Item {
         : (appearance && appearance.foreground ? appearance.foreground : (isDark ? "#fbfcff" : "#0e1015"))
     readonly property color subInk: material
         ? (pal.onSurfaceVariant ?? "#64748b")
-        : Qt.rgba(ink.r, ink.g, ink.b, 0.68)
+        : Qt.rgba(ink.r, ink.g, ink.b, 0.72)
     readonly property color accent: material
         ? (pal.primary ?? "#2563eb")
         : "#0a84ff"
@@ -41,9 +46,34 @@ Item {
             ? hostSettings.skin
             : (snapshot && snapshot.skin ? snapshot.skin : "cat")
     )
+    readonly property bool personalityEnabled: hostSettings.personalityEnabled !== false
     readonly property bool muted: hostSettings.muted === true
+    readonly property string lastTipRawText: String(hostSettings.lastTipRawText ?? "")
+    readonly property string lastTipCategory: String(hostSettings.lastTipCategory ?? "eyecare")
     readonly property string lastTipText: String(hostSettings.lastTipText ?? "")
-    readonly property int tipTriggerSeq: Number(hostSettings.tipTriggerSeq ?? 0)
+    readonly property string lastChatterText: String(hostSettings.lastChatterText ?? "")
+    readonly property string lastChatterTag: String(hostSettings.lastChatterTag ?? "persona")
+    readonly property bool lastChatterEaster: hostSettings.lastChatterEaster === true
+    readonly property real lastChatterExpiresAt: Number(hostSettings.lastChatterExpiresAt ?? 0)
+    readonly property bool hasActiveChatter: lastChatterText.length > 0 && lastChatterExpiresAt > nowMs
+    readonly property int tipSilentSeq: Number(hostSettings.tipSilentSeq ?? 0)
+    readonly property int chatterSilentSeq: Number(hostSettings.chatterSilentSeq ?? 0)
+    readonly property int reopenOverlaySeq: Number(hostSettings.reopenOverlaySeq ?? 0)
+    readonly property int feedTriggerSeq: Number(hostSettings.feedTriggerSeq ?? 0)
+    readonly property string snackAssetPath: skin === "robot"
+        ? Qt.resolvedUrl("assets/snack-battery.svg")
+        : (skin === "glasses"
+            ? Qt.resolvedUrl("assets/snack-coffee.svg")
+            : (skin === "ghost"
+                ? Qt.resolvedUrl("assets/snack-candy.svg")
+                : Qt.resolvedUrl("assets/snack-fish.svg")))
+    readonly property string snackActionLabel: skin === "robot"
+        ? (isZh ? "投喂快充" : "Charge")
+        : (skin === "glasses"
+            ? (isZh ? "续杯美式" : "Coffee")
+            : (skin === "ghost"
+                ? (isZh ? "喂棉花糖" : "Treat")
+                : (isZh ? "喂小鱼干" : "Feed Fish")))
     readonly property var timerConfig: TimerEngine.normalizeTimerConfig(hostSettings.timerConfig)
     readonly property var timerState: {
         const raw = hostSettings.timerState
@@ -88,6 +118,16 @@ Item {
     readonly property var roundInfo: TimerEngine.roundProgress(timerConfig, timerState)
     readonly property color phaseColor: isLongBreak ? "#f59e0b" : ((breakDue || breakActive) ? "#10b981" : accent)
 
+    onVisibleChanged: {
+        if (visible)
+            root.nowMs = Date.now()
+        else
+            expandedPanel = false
+    }
+    onHostActiveChanged: {
+        if (!hostActive) expandedPanel = false
+    }
+
     function formatClock(totalSec) {
         const s = Math.max(0, Math.floor(totalSec))
         const mm = Math.floor(s / 60)
@@ -103,8 +143,29 @@ Item {
         return h > 0 ? (h + "h " + m + "m") : (m + "m")
     }
 
+    readonly property string skinDisplayName: {
+        if (skin === "robot") return isZh ? "机器人" : "Bot"
+        if (skin === "glasses") return isZh ? "眼镜仔" : "Specs"
+        if (skin === "ghost") return isZh ? "小幽灵" : "Ghost"
+        return isZh ? "小黑猫" : "Kitty"
+    }
+
+    readonly property string tipBadgeLabel: {
+        if (breakDue || breakActive) return isLongBreak ? (isZh ? "大休息" : "Long Break") : (isZh ? "护眼" : "Eye Care")
+        if (hasActiveChatter) {
+            if (lastChatterEaster) return isZh ? "彩蛋 ✨" : "Easter ✨"
+            if (lastChatterTag === "pet") return isZh ? "顺毛 ♥" : "Petted ♥"
+            if (lastChatterTag === "custom") return isZh ? "自定义" : "Custom"
+            if (lastChatterTag === "context") return isZh ? "此时此刻" : "Vibe"
+            return isZh ? "宠物闲聊" : "Chatter"
+        }
+        if (hotState) return isZh ? "高温负载" : "Hot"
+        if (playingMusic) return isZh ? "听歌" : "Music"
+        if (rainyState) return isZh ? "下雨" : "Rain"
+        return isZh ? "陪伴中" : "Status"
+    }
+
     readonly property string statusLine: {
-        if (lastTipText.length > 0) return lastTipText
         if (breakDue || breakActive)
             return isLongBreak
                 ? (isZh ? ("大休息时间 · 起身活动 " + timerConfig.longBreakMinutes + " 分钟") : ("Long break · stretch for " + timerConfig.longBreakMinutes + "m"))
@@ -116,19 +177,69 @@ Item {
         if (playingMusic)
             return (isZh ? "听歌摇摆 · " : "Vibing to · ") + String(med && med.title ? med.title : "Music")
         if (rainyState)
-            return isZh ? "窗外有雨 · 注意添衣带伞" : "Rainy outside · grab an umbrella"
+            return isZh ? "窗外有雨 · 小伴撑好小伞陪你听雨 ☂" : "Rainy outside · got my tiny umbrella up ☂"
         if (sleepyState)
             return isZh
-                ? ("在线 " + formatUptime(uptimeSec) + " · 注意休息")
-                : ("Up " + formatUptime(uptimeSec) + " · feeling sleepy")
+                ? ("已经陪你亮屏 " + formatUptime(uptimeSec) + " 啦，好困 zZ")
+                : ("Up " + formatUptime(uptimeSec) + " · feeling sleepy zZ")
         if (livePointer && livePointer.available)
-            return isZh ? "追踪鼠标中 · 试试轻抚头顶、双击或戳我" : "Tracking cursor · pet, double-click, or poke me"
-        return isZh ? "扒在 Dock 边陪你 · 支持 4 组件联动播报" : "Peeking on your Dock · reactive & linked"
+            return isZh ? "追鼠标中 · 双击跟我聊天，或点「换一句」抽彩蛋" : "Tracking cursor · double-click to chat or draw a surprise"
+        return isZh ? "扒在 Dock 边摸鱼中 · 戳我或摸头都有反应" : "Chilling on your Dock · poke or pet me anytime"
+    }
+
+    readonly property string displayedTip: {
+        if (breakDue || breakActive) {
+            if (lastTipRawText.length > 0)
+                return Phrases.decorateWithPersonality(lastTipRawText, root.skin, lastTipCategory, root.langCode, root.personalityEnabled)
+            if (lastTipText.length > 0)
+                return lastTipText
+            return statusLine
+        }
+        if (hasActiveChatter)
+            return lastChatterText
+        return statusLine
     }
 
     function patchTimer(nextState) {
         if (!liveMode || !host || typeof host.patchSettings !== "function") return
         host.patchSettings({ timerState: nextState })
+    }
+
+    function triggerNextTipInPlace() {
+        if (!liveMode || !host || typeof host.patchSettings !== "function") return
+        if (root.breakDue || root.breakActive)
+            host.patchSettings({ tipSilentSeq: root.tipSilentSeq + 1 })
+        else
+            host.patchSettings({ chatterSilentSeq: root.chatterSilentSeq + 1 })
+    }
+
+    function triggerReopenOverlay() {
+        if (!liveMode || !host || typeof host.patchSettings !== "function") return
+        host.patchSettings({ reopenOverlaySeq: root.reopenOverlaySeq + 1 })
+    }
+
+    function triggerFeed() {
+        if (!liveMode || !host || typeof host.patchSettings !== "function") return
+        host.patchSettings({ feedTriggerSeq: root.feedTriggerSeq + 1 })
+    }
+
+    function triggerQuickEyeCare() {
+        const t = Date.now()
+        root.nowMs = t
+        if (root.breakDue) {
+            root.patchTimer(TimerEngine.startBreak(root.timerConfig, root.timerState, t))
+        } else if (root.breakActive) {
+            if (root.timerConfig.breakDisplayMode === "center")
+                root.triggerReopenOverlay()
+            else
+                root.patchTimer(TimerEngine.skipBreak(root.timerConfig, root.timerState, t))
+        } else if (root.timerPhase === "paused") {
+            root.patchTimer(TimerEngine.resume(root.timerConfig, root.timerState, t))
+        } else if (root.timerPhase === "idle") {
+            root.patchTimer(TimerEngine.startFocus(root.timerConfig, root.timerState, t))
+        } else {
+            root.patchTimer(TimerEngine.pause(root.timerConfig, root.timerState, t))
+        }
     }
 
     function selectSkin(id) {
@@ -146,18 +257,274 @@ Item {
     Timer {
         interval: 400
         repeat: true
-        running: root.visible && root.timerPhase !== "idle"
+        running: root.visible && (root.timerPhase !== "idle" || root.hasActiveChatter)
         onTriggered: root.nowMs = Date.now()
     }
 
-    implicitHeight: bodyCol.implicitHeight + 28
+    implicitHeight: root.expandedPanel
+        ? (bodyCol.implicitHeight + 28)
+        : (compactCol.implicitHeight + 24)
 
+    // ══════════════════════════════════════════════════════════════════════
+    // Mode 1: Compact Quote Bubble (default hover state)
+    // ══════════════════════════════════════════════════════════════════════
+    Column {
+        id: compactCol
+        visible: !root.expandedPanel
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
+        spacing: 9
+
+        // Tiny subtle top tag row (only pops red alert when hot)
+        Item {
+            width: parent.width
+            height: 18
+
+            Rectangle {
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                width: metaTagTxt.implicitWidth + 12
+                height: 18
+                radius: 9
+                color: (root.breakDue || root.breakActive)
+                    ? Qt.alpha(root.phaseColor, 0.20)
+                    : (root.lastChatterEaster && root.hasActiveChatter
+                        ? Qt.rgba(0.98, 0.75, 0.24, 0.22)
+                        : root.cardBg)
+
+                Text {
+                    id: metaTagTxt
+                    anchors.centerIn: parent
+                    text: root.skinDisplayName + " · " + root.tipBadgeLabel
+                    color: (root.breakDue || root.breakActive)
+                        ? root.phaseColor
+                        : (root.lastChatterEaster && root.hasActiveChatter ? "#fbbf24" : root.subInk)
+                    font { pixelSize: 10; weight: Font.DemiBold }
+                }
+            }
+
+            Row {
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                spacing: 4
+
+                Rectangle {
+                    visible: root.hotState
+                    width: compactHotTxt.implicitWidth + 10
+                    height: 18
+                    radius: 9
+                    color: Qt.rgba(0.94, 0.27, 0.27, 0.22)
+                    Text {
+                        id: compactHotTxt
+                        anchors.centerIn: parent
+                        text: root.tempC >= 0
+                            ? ("CPU " + root.cpuPct + "% · " + root.tempC + "°C")
+                            : ("CPU " + root.cpuPct + "%")
+                        color: "#ef4444"
+                        font { pixelSize: 10; weight: Font.Bold }
+                    }
+                }
+
+                Rectangle {
+                    visible: root.muted
+                    width: compactMuteTxt.implicitWidth + 10
+                    height: 18
+                    radius: 9
+                    color: Qt.rgba(0.96, 0.62, 0.04, 0.22)
+                    Text {
+                        id: compactMuteTxt
+                        anchors.centerIn: parent
+                        text: root.isZh ? "静音中" : "Muted"
+                        color: "#f59e0b"
+                        font { pixelSize: 10; weight: Font.DemiBold }
+                    }
+                }
+            }
+        }
+
+        // Hero Quote Text (prominent, crisp, high-contrast)
+        Text {
+            width: parent.width
+            text: root.displayedTip
+            color: root.ink
+            font { pixelSize: 15; weight: Font.Medium }
+            lineHeight: 1.38
+            wrapMode: Text.WordWrap
+            maximumLineCount: 4
+            elide: Text.ElideRight
+        }
+
+        // Single-row Micro Toolbar
+        Item {
+            width: parent.width
+            height: 28
+
+            // Left: Eye-care quick pill
+            Rectangle {
+                id: eyeQuickPill
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                width: Math.min(parent.width - rightTools.width - 6, eyeQuickTxt.implicitWidth + 16)
+                height: 26
+                radius: 13
+                color: (root.breakDue || root.breakActive)
+                    ? root.phaseColor
+                    : (root.timerPhase !== "idle" ? Qt.alpha(root.accent, 0.20) : root.cardBg)
+
+                Text {
+                    id: eyeQuickTxt
+                    anchors.centerIn: parent
+                    width: Math.min(implicitWidth, parent.width - 10)
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    text: {
+                        if (root.breakDue)
+                            return root.isLongBreak ? (root.isZh ? "开始大休" : "Long Break") : (root.isZh ? "开始远眺" : "Rest Now")
+                        if (root.breakActive)
+                            return (root.isLongBreak ? (root.isZh ? "大休 " : "Long ") : (root.isZh ? "远眺 " : "Rest ")) + root.formatClock(root.remainingSeconds)
+                        if (root.timerPhase === "paused")
+                            return (root.isZh ? "继续 " : "Resume ") + root.formatClock(root.remainingSeconds)
+                        if (root.timerPhase === "snoozed")
+                            return (root.isZh ? "延后 " : "Snooze ") + root.formatClock(root.remainingSeconds)
+                        if (root.timerPhase === "focus")
+                            return (root.isZh ? "专注 " : "Focus ") + root.formatClock(root.remainingSeconds)
+                        return root.isZh ? "开始护眼" : "Eye Care"
+                    }
+                    color: (root.breakDue || root.breakActive)
+                        ? root.accentInk
+                        : (root.timerPhase !== "idle" ? root.accent : root.ink)
+                    font { pixelSize: 11; weight: Font.DemiBold }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.triggerQuickEyeCare()
+                }
+            }
+
+            // Right: Feed + Tip + Expand + Settings
+            Row {
+                id: rightTools
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                spacing: 5
+
+                Rectangle {
+                    width: compactFeedRow.implicitWidth + 12
+                    height: 26
+                    radius: 13
+                    color: compactFeedMouse.containsMouse
+                        ? Qt.rgba(0.96, 0.62, 0.04, 0.28)
+                        : Qt.rgba(0.96, 0.62, 0.04, 0.16)
+                    Row {
+                        id: compactFeedRow
+                        anchors.centerIn: parent
+                        spacing: 3
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 14
+                            height: 14
+                            sourceSize: Qt.size(32, 32)
+                            source: root.snackAssetPath
+                            smooth: true
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.isZh ? "投喂" : "Feed"
+                            color: root.isDark ? "#fde68a" : "#b45309"
+                            font { pixelSize: 11; weight: Font.DemiBold }
+                        }
+                    }
+                    MouseArea {
+                        id: compactFeedMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.triggerFeed()
+                    }
+                }
+
+                Rectangle {
+                    width: compactTipTxt.implicitWidth + 14
+                    height: 26
+                    radius: 13
+                    color: compactTipMouse.containsMouse ? Qt.alpha(root.accent, 0.26) : Qt.alpha(root.accent, 0.16)
+                    Text {
+                        id: compactTipTxt
+                        anchors.centerIn: parent
+                        text: root.isZh ? "换一句" : "Tip"
+                        color: root.accent
+                        font { pixelSize: 11; weight: Font.DemiBold }
+                    }
+                    MouseArea {
+                        id: compactTipMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.triggerNextTipInPlace()
+                    }
+                }
+
+                Rectangle {
+                    width: expandTxt.implicitWidth + 14
+                    height: 26
+                    radius: 13
+                    color: expandMouse.containsMouse
+                        ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
+                        : root.cardBg
+                    Text {
+                        id: expandTxt
+                        anchors.centerIn: parent
+                        text: root.isZh ? "展开 ▾" : "More ▾"
+                        color: root.ink
+                        font { pixelSize: 11; weight: Font.Medium }
+                    }
+                    MouseArea {
+                        id: expandMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.expandedPanel = true
+                    }
+                }
+
+                Rectangle {
+                    width: 26
+                    height: 26
+                    radius: 13
+                    color: compactGearMouse.containsMouse ? Qt.alpha(root.accent, 0.22) : root.cardBg
+                    Text {
+                        anchors.centerIn: parent
+                        text: "⚙"
+                        color: root.ink
+                        font.pixelSize: 12
+                    }
+                    MouseArea {
+                        id: compactGearMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.liveMode && root.host && typeof root.host.openSettings === "function")
+                                root.host.openSettings()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════
+    // Mode 2: Expanded Full Quick-Control Panel (in-place)
+    // ══════════════════════════════════════════════════════════════════════
     Column {
         id: bodyCol
+        visible: root.expandedPanel
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
         spacing: 10
 
-        // ── Header: Title + Sys Badge + Mute + Settings Gear ──────────────
+        // ── Header: Title + Sys Badge + Mute + Collapse + Settings Gear ───
         Item {
             width: parent.width
             height: 24
@@ -219,6 +586,31 @@ Item {
                     }
                 }
 
+                // Collapse back to compact quote bubble
+                Rectangle {
+                    width: collapseTxt.implicitWidth + 12
+                    height: 22
+                    radius: 11
+                    color: collapseMouse.containsMouse
+                        ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
+                        : root.cardBg
+                    Text {
+                        id: collapseTxt
+                        anchors.centerIn: parent
+                        text: root.isZh ? "收起 ▴" : "Less ▴"
+                        color: root.ink
+                        font { pixelSize: 10; weight: Font.Medium }
+                    }
+                    MouseArea {
+                        id: collapseMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.expandedPanel = false
+                    }
+                }
+
                 // Settings Gear (opens focusable modal Settings.qml)
                 Rectangle {
                     width: 22
@@ -246,27 +638,27 @@ Item {
             }
         }
 
-        // ── Live Status / Tip Row ─────────────────────────────────────────
+        // ── Live Quote / Tip Card (Prominent) ─────────────────────────────
         Rectangle {
             width: parent.width
-            height: tipRow.implicitHeight + 14
+            height: tipRow.implicitHeight + 16
             radius: 12
             color: root.cardBg
 
             Row {
                 id: tipRow
-                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 8 }
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 10 }
                 spacing: 8
 
                 Text {
                     width: parent.width - tipBtn.width - 8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.statusLine
-                    color: root.subInk
-                    font.pixelSize: 11
-                    lineHeight: 1.25
+                    text: root.displayedTip
+                    color: root.ink
+                    font { pixelSize: 14; weight: Font.Medium }
+                    lineHeight: 1.32
                     wrapMode: Text.WordWrap
-                    maximumLineCount: 3
+                    maximumLineCount: 4
                     elide: Text.ElideRight
                 }
 
@@ -274,9 +666,9 @@ Item {
                     id: tipBtn
                     anchors.verticalCenter: parent.verticalCenter
                     width: tipBtnTxt.implicitWidth + 12
-                    height: 22
-                    radius: 11
-                    color: Qt.alpha(root.accent, 0.16)
+                    height: 24
+                    radius: 12
+                    color: Qt.alpha(root.accent, 0.18)
                     Text {
                         id: tipBtnTxt
                         anchors.centerIn: parent
@@ -288,10 +680,7 @@ Item {
                         anchors.fill: parent
                         acceptedButtons: Qt.LeftButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (root.liveMode && root.host && typeof root.host.patchSettings === "function")
-                                root.host.patchSettings({ tipTriggerSeq: root.tipTriggerSeq + 1 })
-                        }
+                        onClicked: root.triggerNextTipInPlace()
                     }
                 }
             }
@@ -375,7 +764,7 @@ Item {
                 }
 
                 // State-aware action buttons
-                Row {
+                Flow {
                     width: parent.width
                     spacing: 6
 
@@ -421,6 +810,28 @@ Item {
                                 else
                                     root.patchTimer(TimerEngine.pause(root.timerConfig, root.timerState, t))
                             }
+                        }
+                    }
+
+                    // Reopen minimized center overlay pill
+                    Rectangle {
+                        visible: (root.breakDue || root.breakActive) && root.timerConfig.breakDisplayMode === "center"
+                        height: 26
+                        radius: 13
+                        width: reopenTxt.implicitWidth + 16
+                        color: Qt.alpha(root.phaseColor, 0.22)
+                        Text {
+                            id: reopenTxt
+                            anchors.centerIn: parent
+                            text: root.isZh ? "大卡片" : "Overlay"
+                            color: root.phaseColor
+                            font { pixelSize: 11; weight: Font.DemiBold }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.triggerReopenOverlay()
                         }
                     }
 
@@ -501,15 +912,60 @@ Item {
             }
         }
 
-        // ── Character Skins ───────────────────────────────────────────────
+        // ── Character Skins & Snack Feeding ───────────────────────────────
         Column {
             width: parent.width
             spacing: 5
 
-            Text {
-                text: root.isZh ? "角色造型" : "Companion"
-                color: root.subInk
-                font { pixelSize: 11; weight: Font.DemiBold }
+            Item {
+                width: parent.width
+                height: 22
+
+                Text {
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    text: root.isZh ? "角色造型" : "Companion"
+                    color: root.subInk
+                    font { pixelSize: 11; weight: Font.DemiBold }
+                }
+
+                Rectangle {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    width: expandedFeedRow.implicitWidth + 14
+                    height: 22
+                    radius: 11
+                    color: expandedFeedMouse.containsMouse
+                        ? Qt.rgba(0.96, 0.62, 0.04, 0.28)
+                        : Qt.rgba(0.96, 0.62, 0.04, 0.16)
+
+                    Row {
+                        id: expandedFeedRow
+                        anchors.centerIn: parent
+                        spacing: 4
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 14
+                            height: 14
+                            sourceSize: Qt.size(32, 32)
+                            source: root.snackAssetPath
+                            smooth: true
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.snackActionLabel
+                            color: root.isDark ? "#fde68a" : "#b45309"
+                            font { pixelSize: 10; weight: Font.DemiBold }
+                        }
+                    }
+
+                    MouseArea {
+                        id: expandedFeedMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.triggerFeed()
+                    }
+                }
             }
 
             Row {

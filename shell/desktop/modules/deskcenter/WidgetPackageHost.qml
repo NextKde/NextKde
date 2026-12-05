@@ -57,6 +57,12 @@ Item {
         return Number(root._loadedItem.implicitHeight) > 0
             ? Number(root._loadedItem.implicitHeight) : 0
     }
+    readonly property int preferredPopupOpenDelayMs: {
+        if (!root._loadedItem || root._loadedItem.popupOpenDelayMs === undefined || root._loadedItem.popupOpenDelayMs === null)
+            return -1
+        const n = Number(root._loadedItem.popupOpenDelayMs)
+        return Number.isFinite(n) && n >= 0 ? Math.min(2000, Math.round(n)) : -1
+    }
 
     // Per-instance persisted JSON configuration shared between Widget.qml and
     // optional Settings.qml. Keyed by instanceId so multiple placements of the
@@ -131,7 +137,8 @@ Item {
     function applySettings(next) {
         if (!DeskCenterConfigService.saveInstanceConfig(root._settingsKey, next))
             return false
-        root.settingsData = DeskCenterConfigService.instanceConfigFor(root._settingsKey) ?? ({})
+        if (!root._completed)
+            root.settingsData = DeskCenterConfigService.instanceConfigFor(root._settingsKey) ?? ({})
         return true
     }
 
@@ -192,6 +199,8 @@ Item {
         readonly property bool hasSettings: root.hasSettings && root.settingsEntry.length > 0
         readonly property bool dockRevealed: root.dockRevealed
         readonly property bool sessionLocked: WidgetHostService.sessionLocked
+        readonly property bool systemSoundEnabled: WidgetHostService.systemSoundEnabled
+        readonly property bool systemDoNotDisturb: WidgetHostService.systemDoNotDisturb
         readonly property var clock: WidgetHostService.clock
         readonly property var media: WidgetHostService.media
         readonly property var weather: WidgetHostService.weather

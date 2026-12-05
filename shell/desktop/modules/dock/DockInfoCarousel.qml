@@ -29,6 +29,7 @@ Item {
     // Card ids a package asked to hide through `dockVisible: false` (for
     // instance a music card while no player is running).
     property var hiddenCards: ({})
+    property var customPopupDelays: ({})
 
     function cardIdOf(pkg) { return DockInfoCardOrder.cardIdOf(pkg) }
 
@@ -48,6 +49,22 @@ Item {
         if (hidden) next[id] = true
         else delete next[id]
         hiddenCards = next
+    }
+
+    function setCardPopupDelay(id, delayMs) {
+        const val = Number(delayMs)
+        const normalized = (Number.isFinite(val) && val >= 0) ? Math.round(val) : -1
+        const prev = customPopupDelays[id] !== undefined ? customPopupDelays[id] : -1
+        if (prev === normalized) return
+        const next = Object.assign({}, customPopupDelays)
+        if (normalized >= 0) next[id] = normalized
+        else delete next[id]
+        customPopupDelays = next
+    }
+
+    function popupOpenDelayForId(id) {
+        const v = customPopupDelays[id]
+        return (v !== undefined && v >= 0) ? v : DockAnimation.infoPopupOpenDelay
     }
 
     readonly property var orderedCardIds: {
@@ -354,8 +371,10 @@ Item {
                 carousel.hoveredCardId = cid
                 if (widgetPopup.requestedOpen && widgetPopup.visible)
                     DockModelService.openDockPopup(widgetPopup)
-                else if (!popupOpenDelay.running)
+                else if (!popupOpenDelay.running) {
+                    popupOpenDelay.interval = carousel.popupOpenDelayForId(cid)
                     popupOpenDelay.start()
+                }
             }
         } else if (!widgetPopup.pointerInside) {
             popupOpenDelay.stop()
@@ -374,8 +393,10 @@ Item {
         carousel.hoveredCardId = cid
         if (widgetPopup.requestedOpen && widgetPopup.visible)
             DockModelService.openDockPopup(widgetPopup)
-        else if (carousel.pointerOverCarousel && !popupOpenDelay.running)
+        else if (carousel.pointerOverCarousel && !popupOpenDelay.running) {
+            popupOpenDelay.interval = carousel.popupOpenDelayForId(cid)
             popupOpenDelay.start()
+        }
     }
 
     HoverHandler {
@@ -464,8 +485,12 @@ Item {
             if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
             if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
                 return
-            if (widgetPopup.visible && !payload.sticky)
-                return
+            if (widgetPopup.visible) {
+                if (!payload.forceShow && !payload.sticky)
+                    return
+                popupOpenDelay.stop()
+                widgetPopup.requestClose()
+            }
             widgetCallout.showPayload(payload)
         }
         function onDockCalloutDismissRequested(targetCardId) {
@@ -487,7 +512,12 @@ Item {
                 && pkgHost.widgetItem.dockVisible !== undefined
                 ? Boolean(pkgHost.widgetItem.dockVisible) : true
             onPackageVisibleChanged: carousel.setCardHidden(cardId, !packageVisible)
-            Component.onCompleted: carousel.setCardHidden(cardId, !packageVisible)
+            readonly property int packagePopupDelay: pkgHost.preferredPopupOpenDelayMs
+            onPackagePopupDelayChanged: carousel.setCardPopupDelay(cardId, packagePopupDelay)
+            Component.onCompleted: {
+                carousel.setCardHidden(cardId, !packageVisible)
+                carousel.setCardPopupDelay(cardId, packagePopupDelay)
+            }
 
             anchors.verticalCenter: parent.verticalCenter
             width: carousel.iconSize * cardUnits + carousel.cardGap

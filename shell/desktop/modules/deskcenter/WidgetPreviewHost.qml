@@ -81,6 +81,8 @@ Item {
         readonly property bool hasSettings: false
         readonly property bool dockRevealed: true
         readonly property bool sessionLocked: false
+        readonly property bool systemSoundEnabled: true
+        readonly property bool systemDoNotDisturb: false
         readonly property var clock: null
         readonly property var media: null
         readonly property var weather: null

@@ -154,6 +154,48 @@ function parseHHMMMinutes(str) {
     return hh * 60 + mm;
 }
 
+function parseEventStartMs(ev, nowMs) {
+    if (!ev || typeof ev !== "object") return NaN;
+    if (ev.allDay === true) return NaN;
+
+    const numStart = Number(ev.startMs ?? ev.startTimestampMs ?? NaN);
+    if (Number.isFinite(numStart)) return numStart;
+
+    if (typeof ev.start === "string" && ev.start.trim().length > 0) {
+        const s = ev.start.trim();
+        const localIso = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+        if (localIso) {
+            const d = new Date(
+                Number(localIso[1]),
+                Number(localIso[2]) - 1,
+                Number(localIso[3]),
+                Number(localIso[4]),
+                Number(localIso[5]),
+                Number(localIso[6] ?? 0),
+                0
+            );
+            return d.getTime();
+        }
+        if (/[T ]\d{1,2}:\d{2}/.test(s)) {
+            const parsed = Date.parse(s);
+            if (Number.isFinite(parsed)) return parsed;
+        }
+    }
+
+    const hhmm = typeof ev.time === "string" && ev.time.trim().length > 0
+        ? ev.time
+        : (typeof ev.startTime === "string" ? ev.startTime : "");
+    if (hhmm.length > 0) {
+        const m = parseHHMMMinutes(hhmm);
+        if (m >= 0) {
+            const d = new Date(nowMs);
+            d.setHours(Math.floor(m / 60), m % 60, 0, 0);
+            return d.getTime();
+        }
+    }
+    return NaN;
+}
+
 function isPrecipCode(code) {
     return code >= 51 && code <= 99;
 }
@@ -267,18 +309,10 @@ export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
             for (let i = 0; i < pim.todayEvents.length; ++i) {
                 const ev = pim.todayEvents[i];
                 if (!ev || typeof ev !== "object") continue;
-                const evKey = String(ev.id ?? ev.uid ?? ((ev.title ?? ev.summary ?? "") + "@" + (ev.startMs ?? ev.startTime ?? "")));
+                const evKey = String(ev.id ?? ev.uid ?? ((ev.title ?? ev.summary ?? "") + "@" + (ev.start ?? ev.time ?? ev.startMs ?? ev.startTime ?? "")));
                 if (evKey.length === 0 || t.seenPimKeys[evKey]) continue;
 
-                let startMs = Number(ev.startMs ?? ev.startTimestampMs ?? NaN);
-                if (!Number.isFinite(startMs) && typeof ev.startTime === "string") {
-                    const m = parseHHMMMinutes(ev.startTime);
-                    if (m >= 0) {
-                        const d = new Date(nowMs);
-                        d.setHours(Math.floor(m / 60), m % 60, 0, 0);
-                        startMs = d.getTime();
-                    }
-                }
+                const startMs = parseEventStartMs(ev, nowMs);
                 if (!Number.isFinite(startMs)) continue;
                 const diff = startMs - nowMs;
                 if (diff > 0 && diff <= leadMs) {

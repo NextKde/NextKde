@@ -29,6 +29,8 @@ QtObject {
     readonly property int apiRevision: 2
     readonly property string locale: String(I18n.language || "en")
     readonly property bool sessionLocked: ScreenLifecycle.sessionLocked
+    readonly property bool systemSoundEnabled: NotificationPolicyService.ready && NotificationPolicyService.soundEnabled
+    readonly property bool systemDoNotDisturb: NotificationPolicyService.ready && NotificationPolicyService.doNotDisturbEnabled
     readonly property var availableSources: ["clock", "media", "weather", "system", "activity", "pim", "pointer"]
     readonly property var supportedActions: [
         "media.previous",
@@ -592,8 +594,11 @@ QtObject {
         const title = String(payload.title ?? "").trim().slice(0, 80)
         const message = String(payload.message ?? "").trim().slice(0, 260)
         if (title.length === 0 && message.length === 0) return null
-        const tone = ["neutral", "accent", "positive", "warning"].indexOf(String(payload.tone ?? "")) >= 0
+        const tone = ["neutral", "accent", "positive", "warning", "easter"].indexOf(String(payload.tone ?? "")) >= 0
             ? String(payload.tone) : "accent"
+        const style = payload.style === "speech" ? "speech" : "alert"
+        const rawTail = Number(payload.tailRatio)
+        const tailRatio = Number.isFinite(rawTail) ? Math.max(0.12, Math.min(0.88, rawTail)) : 0.24
         const rawDur = Number(payload.durationMs)
         const durationMs = Number.isFinite(rawDur) && rawDur > 0
             ? Math.max(1500, Math.min(60000, Math.round(rawDur))) : 6000
@@ -612,6 +617,8 @@ QtObject {
         }
         return {
             cardId: cardId,
+            style: style,
+            tailRatio: tailRatio,
             title: title,
             message: message,
             category: String(payload.category ?? "").trim().slice(0, 32),
@@ -619,6 +626,7 @@ QtObject {
             tone: tone,
             durationMs: durationMs,
             sticky: Boolean(payload.sticky),
+            forceShow: Boolean(payload.forceShow),
             actions: actions
         }
     }

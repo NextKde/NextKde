@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import "BuddyTimerEngine.mjs" as TimerEngine
 import "BuddyPhrases.mjs" as Phrases
+import "BuddyChatter.mjs" as Chatter
 import "BuddyEvents.mjs" as Events
 
 // Dedicated focusable settings UI for Dock Buddy, hosted inside DockWidgetSettingsWindow.
@@ -32,15 +33,23 @@ Item {
     readonly property color borderCol: Qt.rgba(ink.r, ink.g, ink.b, 0.14)
 
     property int activeTab: 0 // 0=timer, 1=phrases, 2=linked, 3=buddy
+    property int phraseSubTab: 0 // 0=chatter & easter eggs, 1=eyecare & health
     property string newPhraseCat: "eyecare"
+    property string newChatterSkin: "all"
     property string jsonErrorText: ""
+    property string chatterJsonErrorText: ""
     property var phraseDoc: Phrases.cloneDefaultPhraseDoc()
+    property var chatterDoc: Chatter.cloneDefaultChatterDoc()
 
     readonly property var timerConfig: TimerEngine.normalizeTimerConfig(settings?.timerConfig)
     readonly property var linkConfig: Events.normalizeLinkConfig(settings?.linkConfig)
     readonly property string skin: String(settings?.skin ?? "cat")
     readonly property bool personalityEnabled: settings?.personalityEnabled !== false
-    readonly property string doubleClickAction: String(settings?.doubleClickAction ?? "tip")
+    readonly property string doubleClickAction: {
+        const raw = String(settings?.doubleClickAction ?? "")
+        if (raw === "toggleTimer" || raw === "healthTip") return raw
+        return "chatter"
+    }
     readonly property bool muted: settings?.muted === true
     readonly property bool soundEnabled: settings?.soundEnabled !== false
     readonly property bool systemNotifyFallback: settings?.systemNotifyFallback !== false
@@ -48,6 +57,8 @@ Item {
     readonly property int dataFileRev: (host && host.dataFileRevision !== undefined) ? Number(host.dataFileRevision) : 0
     readonly property string phraseFilePath: (host && typeof host.dataFilePath === "function")
         ? host.dataFilePath("phrases.json") : "~/.config/kos/widgets/org.nextkde.dock.eyes/phrases.json"
+    readonly property string chatterFilePath: (host && typeof host.dataFilePath === "function")
+        ? host.dataFilePath("pet-chatter.json") : "~/.config/kos/widgets/org.nextkde.dock.eyes/pet-chatter.json"
 
     function reloadPhraseDoc() {
         if (!host || typeof host.readDataFile !== "function") return
@@ -61,6 +72,23 @@ Item {
         }
     }
 
+    function reloadChatterDoc() {
+        if (!host || typeof host.readDataFile !== "function") return
+        const raw = host.readDataFile("pet-chatter.json")
+        const parsed = Chatter.parseChatterDocument(raw)
+        if (parsed.ok && parsed.doc) {
+            root.chatterDoc = parsed.doc
+            root.chatterJsonErrorText = ""
+        } else {
+            root.chatterJsonErrorText = parsed.error || "Invalid JSON"
+        }
+    }
+
+    function reloadAllDocs() {
+        reloadPhraseDoc()
+        reloadChatterDoc()
+    }
+
     function savePhraseDoc(nextDoc) {
         root.phraseDoc = Phrases.normalizePhraseDoc(nextDoc)
         root.jsonErrorText = ""
@@ -68,9 +96,16 @@ Item {
             host.writeDataFile("phrases.json", Phrases.serializePhraseDocument(root.phraseDoc))
     }
 
-    onDataFileRevChanged: reloadPhraseDoc()
-    onHostChanged: reloadPhraseDoc()
-    Component.onCompleted: reloadPhraseDoc()
+    function saveChatterDoc(nextDoc) {
+        root.chatterDoc = Chatter.normalizeChatterDoc(nextDoc)
+        root.chatterJsonErrorText = ""
+        if (host && typeof host.writeDataFile === "function")
+            host.writeDataFile("pet-chatter.json", Chatter.serializeChatterDocument(root.chatterDoc))
+    }
+
+    onDataFileRevChanged: reloadAllDocs()
+    onHostChanged: reloadAllDocs()
+    Component.onCompleted: reloadAllDocs()
 
     function patchTop(partial) {
         root.apply(Object.assign({}, root.settings || ({}), partial))
@@ -418,6 +453,14 @@ Item {
                 }
                 ToggleRow {
                     label: root.isZh ? "提醒时播放提示音" : "Play gentle chime on alerts"
+                    hint: {
+                        if (!root.soundEnabled || !root.host) return ""
+                        if (root.host.systemDoNotDisturb)
+                            return root.isZh ? "系统当前处于免打扰模式，提示音会暂时静音" : "System Do Not Disturb is on—sound is currently muted"
+                        if (root.host.systemSoundEnabled === false)
+                            return root.isZh ? "系统全局通知提示音未开启，请先在系统通知设置中打开" : "Global notification sound is off in system notification settings"
+                        return ""
+                    }
                     checked: root.soundEnabled
                     onToggled: v => root.patchTop({ soundEnabled: v })
                 }
@@ -433,12 +476,372 @@ Item {
         }
 
         // ══════════════════════════════════════════════════════════════════
-        // Tab 1: Phrase Library & JSON Sync
+        // Tab 1: Phrase Libraries (Pet Chatter + Eye-Care Health) & JSON Sync
         // ══════════════════════════════════════════════════════════════════
         Column {
             visible: root.activeTab === 1
             width: parent.width
             spacing: 10
+
+            // Sub-tab Switcher
+            Row {
+                width: parent.width
+                spacing: 8
+
+                Repeater {
+                    model: [
+                        { idx: 0, zh: "宠物趣味词库 & 彩蛋", en: "Pet Chatter & Eggs" },
+                        { idx: 1, zh: "护眼健康词库", en: "Eye-Care & Health" }
+                    ]
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool sel: root.phraseSubTab === modelData.idx
+                        width: (parent.width - 8) / 2
+                        height: 30
+                        radius: 15
+                        color: sel ? Qt.alpha(root.accent, 0.22) : root.cardBg
+                        border.width: 1
+                        border.color: sel ? root.accent : root.borderCol
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.isZh ? modelData.zh : modelData.en
+                            color: sel ? root.accent : root.ink
+                            font { pixelSize: 11; weight: sel ? Font.Bold : Font.Medium }
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.phraseSubTab = modelData.idx
+                        }
+                    }
+                }
+            }
+
+            // ── Sub-tab 0: Independent Pet Chatter & Easter Eggs ──────────
+            Column {
+                visible: root.phraseSubTab === 0
+                width: parent.width
+                spacing: 10
+
+                SectionCard {
+                    Text {
+                        text: root.isZh ? "宠物对话与彩蛋机制" : "Pet Chatter & Easter Eggs"
+                        color: root.ink
+                        font { pixelSize: 13; weight: Font.Bold }
+                    }
+                    ToggleRow {
+                        label: root.isZh ? "角色专属人设台词（小黑猫 / 机器人 / 眼镜仔 / 小幽灵）" : "Character-specific persona lines"
+                        checked: root.chatterDoc.enablePersonaLines
+                        onToggled: v => {
+                            const next = Chatter.normalizeChatterDoc(root.chatterDoc)
+                            next.enablePersonaLines = v
+                            root.saveChatterDoc(next)
+                        }
+                    }
+                    ToggleRow {
+                        label: root.isZh ? "时间、天气与听歌情境互动（午饭 / 周五 / 下雨 / 热机）" : "Time, weather & music context lines"
+                        checked: root.chatterDoc.enableContextLines
+                        onToggled: v => {
+                            const next = Chatter.normalizeChatterDoc(root.chatterDoc)
+                            next.enableContextLines = v
+                            root.saveChatterDoc(next)
+                        }
+                    }
+                    ToggleRow {
+                        label: root.isZh ? "开启隐藏彩蛋（连击 3/5/7、10:24 等加密时刻、生气顺毛、随机赛博签）" : "Enable easter eggs (combos, magic clock times, fortune slips)"
+                        checked: root.chatterDoc.enableEasterEggs
+                        onToggled: v => {
+                            const next = Chatter.normalizeChatterDoc(root.chatterDoc)
+                            next.enableEasterEggs = v
+                            root.saveChatterDoc(next)
+                        }
+                    }
+                }
+
+                SectionCard {
+                    Row {
+                        width: parent.width
+                        Text {
+                            width: parent.width - testChatterBtn.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.isZh
+                                ? ("自定义趣味台词 (" + root.chatterDoc.customLines.length + " 条)")
+                                : ("Custom Pet Lines (" + root.chatterDoc.customLines.length + ")")
+                            color: root.ink
+                            font { pixelSize: 13; weight: Font.Bold }
+                        }
+                        Rectangle {
+                            id: testChatterBtn
+                            width: testChatterLbl.implicitWidth + 14
+                            height: 24; radius: 12
+                            color: Qt.alpha(root.accent, 0.18)
+                            Text {
+                                id: testChatterLbl
+                                anchors.centerIn: parent
+                                text: root.isZh ? "试聊一句" : "Test Chat"
+                                color: root.accent
+                                font { pixelSize: 11; weight: Font.DemiBold }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.patchTop({ chatterTriggerSeq: Number(root.settings?.chatterTriggerSeq ?? 0) + 1 })
+                            }
+                        }
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 4
+                        Repeater {
+                            model: [
+                                { id: "all", zh: "全部", en: "All" },
+                                { id: "cat", zh: "黑猫", en: "Kitty" },
+                                { id: "robot", zh: "机器", en: "Bot" },
+                                { id: "glasses", zh: "眼镜", en: "Specs" },
+                                { id: "ghost", zh: "幽灵", en: "Ghost" }
+                            ]
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property bool sel: root.newChatterSkin === modelData.id
+                                width: (parent.width - 16) / 5
+                                height: 24; radius: 12
+                                color: sel ? root.accent : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: root.isZh ? modelData.zh : modelData.en
+                                    color: sel ? "#ffffff" : root.ink
+                                    font { pixelSize: 10; weight: Font.DemiBold }
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.newChatterSkin = modelData.id
+                                }
+                            }
+                        }
+                    }
+
+                    Row {
+                        width: parent.width
+                        spacing: 6
+
+                        TextField {
+                            id: chatterInput
+                            width: parent.width - addChatterBtn.width - 6
+                            height: 34
+                            color: root.ink
+                            placeholderText: root.isZh ? "写一句宠物台词或梗，回车或点添加…" : "Add a fun pet line..."
+                            placeholderTextColor: root.subInk
+                            font.pixelSize: 12
+                            leftPadding: 10
+                            rightPadding: 10
+                            background: Rectangle {
+                                radius: 10
+                                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.07)
+                                border.width: 1
+                                border.color: chatterInput.activeFocus ? root.accent : root.borderCol
+                            }
+                            onAccepted: addChatterBtn.submit()
+                        }
+
+                        Rectangle {
+                            id: addChatterBtn
+                            width: 56; height: 34; radius: 10
+                            color: chatterInput.text.trim().length > 0 ? root.accent : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.10)
+                            function submit() {
+                                const txt = chatterInput.text.trim()
+                                if (txt.length === 0) return
+                                const nextDoc = Chatter.normalizeChatterDoc(root.chatterDoc)
+                                nextDoc.customLines.push({
+                                    id: "custom-chat-" + Date.now(),
+                                    skin: root.newChatterSkin,
+                                    text: txt,
+                                    enabled: true
+                                })
+                                chatterInput.text = ""
+                                root.saveChatterDoc(nextDoc)
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.isZh ? "添加" : "Add"
+                                color: chatterInput.text.trim().length > 0 ? "#ffffff" : root.subInk
+                                font { pixelSize: 11; weight: Font.Bold }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: addChatterBtn.submit()
+                            }
+                        }
+                    }
+
+                    Column {
+                        width: parent.width
+                        spacing: 5
+                        Repeater {
+                            model: root.chatterDoc.customLines
+                            delegate: Rectangle {
+                                required property var modelData
+                                required property int index
+                                width: parent.width
+                                height: Math.max(30, chatterBody.implicitHeight + 10)
+                                radius: 9
+                                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.05)
+
+                                Row {
+                                    anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 8 }
+                                    spacing: 6
+
+                                    Rectangle {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: skinChip.implicitWidth + 8; height: 18; radius: 6
+                                        color: Qt.alpha(root.accent, 0.16)
+                                        Text {
+                                            id: skinChip
+                                            anchors.centerIn: parent
+                                            text: modelData.skin
+                                            color: root.accent
+                                            font { pixelSize: 9; weight: Font.Bold }
+                                        }
+                                    }
+
+                                    Text {
+                                        id: chatterBody
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: parent.width - skinChip.implicitWidth - delChatterBtn.width - 20
+                                        text: modelData.text
+                                        color: modelData.enabled ? root.ink : root.subInk
+                                        wrapMode: Text.WordWrap
+                                        font.pixelSize: 11
+                                    }
+
+                                    Rectangle {
+                                        id: delChatterBtn
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: 22; height: 22; radius: 11
+                                        color: Qt.rgba(0.94, 0.27, 0.27, 0.15)
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "×"
+                                            color: "#ef4444"
+                                            font { pixelSize: 13; weight: Font.Bold }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                const nextDoc = Chatter.normalizeChatterDoc(root.chatterDoc)
+                                                nextDoc.customLines.splice(index, 1)
+                                                root.saveChatterDoc(nextDoc)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SectionCard {
+                    Text {
+                        text: root.isZh ? "趣味词库 JSON 接口与热加载" : "Pet Chatter JSON Interface"
+                        color: root.ink
+                        font { pixelSize: 13; weight: Font.Bold }
+                    }
+                    Text {
+                        width: parent.width
+                        text: root.chatterFilePath
+                        color: root.subInk
+                        wrapMode: Text.WrapAnywhere
+                        font.pixelSize: 10
+                    }
+                    Text {
+                        visible: root.chatterJsonErrorText.length > 0
+                        width: parent.width
+                        text: (root.isZh ? "JSON 解析错误（已保留上次有效词库）：" : "JSON parse error: ") + root.chatterJsonErrorText
+                        color: "#ef4444"
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                    }
+                    Row {
+                        width: parent.width
+                        spacing: 6
+
+                        Rectangle {
+                            height: 28; radius: 14
+                            width: openChatterJsonLbl.implicitWidth + 18
+                            color: Qt.alpha(root.accent, 0.18)
+                            Text {
+                                id: openChatterJsonLbl
+                                anchors.centerIn: parent
+                                text: root.isZh ? "打开 JSON 编辑" : "Open JSON"
+                                color: root.accent
+                                font { pixelSize: 11; weight: Font.DemiBold }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.host && typeof root.host.invokeAction === "function") {
+                                        root.host.invokeAction("shell.open-file", {
+                                            cardId: root.host.cardId,
+                                            fileName: "pet-chatter.json",
+                                            defaultContent: Chatter.serializeChatterDocument(root.chatterDoc)
+                                        })
+                                    }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 28; radius: 14
+                            width: reloadChatterJsonLbl.implicitWidth + 18
+                            color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.10)
+                            Text {
+                                id: reloadChatterJsonLbl
+                                anchors.centerIn: parent
+                                text: root.isZh ? "重新加载" : "Reload"
+                                color: root.ink
+                                font { pixelSize: 11; weight: Font.Medium }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (root.host && typeof root.host.reloadDataFile === "function")
+                                        root.host.reloadDataFile("pet-chatter.json")
+                                    root.reloadChatterDoc()
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            height: 28; radius: 14
+                            width: resetChatterJsonLbl.implicitWidth + 18
+                            color: Qt.rgba(0.94, 0.27, 0.27, 0.14)
+                            Text {
+                                id: resetChatterJsonLbl
+                                anchors.centerIn: parent
+                                text: root.isZh ? "恢复默认" : "Reset"
+                                color: "#ef4444"
+                                font { pixelSize: 11; weight: Font.Medium }
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.saveChatterDoc(Chatter.cloneDefaultChatterDoc())
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Sub-tab 1: Eye-Care & Health Phrase Library ───────────────
+            Column {
+                visible: root.phraseSubTab === 1
+                width: parent.width
+                spacing: 10
 
             SectionCard {
                 Text {
@@ -785,6 +1188,7 @@ Item {
                     }
                 }
             }
+            }
         }
 
         // ══════════════════════════════════════════════════════════════════
@@ -844,6 +1248,14 @@ Item {
                     checked: root.linkConfig.clock.lateNightAlert
                     onToggled: v => root.patchLinkSection("clock", { lateNightAlert: v })
                 }
+                StepperRow {
+                    visible: root.linkConfig.clock.enabled && root.linkConfig.clock.lateNightAlert
+                    label: root.isZh ? "深夜劝睡起始时间" : "Late-night start hour"
+                    unit: ":00"
+                    value: root.linkConfig.clock.lateNightHour
+                    minVal: 20; maxVal: 23; step: 1
+                    onValueEdited: v => root.patchLinkSection("clock", { lateNightHour: v })
+                }
             }
 
             SectionCard {
@@ -865,6 +1277,12 @@ Item {
                 }
                 ToggleRow {
                     visible: root.linkConfig.music.enabled
+                    label: root.isZh ? "听歌时支持点击右侧切歌词" : "Toggle lyrics on right-side click"
+                    checked: root.linkConfig.music.showLyricsInSlot
+                    onToggled: v => root.patchLinkSection("music", { showLyricsInSlot: v })
+                }
+                ToggleRow {
+                    visible: root.linkConfig.music.enabled
                     label: root.isZh ? "连切多首触发小伴吐槽彩蛋" : "Rapid-skip easter egg"
                     checked: root.linkConfig.music.rapidSkipEasterEgg
                     onToggled: v => root.patchLinkSection("music", { rapidSkipEasterEgg: v })
@@ -881,6 +1299,12 @@ Item {
                     label: root.isZh ? "启用天气联动（下雨撑伞等）" : "Enable weather reactions"
                     checked: root.linkConfig.weather.enabled
                     onToggled: v => root.patchLinkSection("weather", { enabled: v })
+                }
+                ToggleRow {
+                    visible: root.linkConfig.weather.enabled
+                    label: root.isZh ? "每日首次天气简报" : "Daily weather briefing"
+                    checked: root.linkConfig.weather.dailyBriefing
+                    onToggled: v => root.patchLinkSection("weather", { dailyBriefing: v })
                 }
                 ToggleRow {
                     visible: root.linkConfig.weather.enabled
@@ -945,11 +1369,27 @@ Item {
                     minVal: 50; maxVal: 99; step: 5
                     onValueEdited: v => root.patchLinkSection("system", { cpuThresholdPct: v })
                 }
+                StepperRow {
+                    visible: root.linkConfig.system.enabled && root.linkConfig.system.thermalAlert
+                    label: root.isZh ? "高负载持续触发时长" : "Sustain duration"
+                    unit: root.isZh ? "秒" : "s"
+                    value: root.linkConfig.system.cpuSustainSeconds
+                    minVal: 3; maxVal: 120; step: 3
+                    onValueEdited: v => root.patchLinkSection("system", { cpuSustainSeconds: v })
+                }
                 ToggleRow {
                     visible: root.linkConfig.system.enabled
                     label: root.isZh ? "高温回落后播报降温" : "Report when cooled down"
                     checked: root.linkConfig.system.coolDownReport
                     onToggled: v => root.patchLinkSection("system", { coolDownReport: v })
+                }
+                StepperRow {
+                    visible: root.linkConfig.system.enabled && root.linkConfig.system.coolDownReport
+                    label: root.isZh ? "降温回落温度阈值" : "Cool-down temp"
+                    unit: "°C"
+                    value: root.linkConfig.system.coolDownTempC
+                    minVal: 35; maxVal: 75; step: 5
+                    onValueEdited: v => root.patchLinkSection("system", { coolDownTempC: v })
                 }
                 StepperRow {
                     visible: root.linkConfig.system.enabled
@@ -1025,8 +1465,8 @@ Item {
                 Text {
                     width: parent.width
                     text: root.isZh
-                        ? "• 轻抚角色头顶可触发开心冒爱心（可安抚生气状态）\n• 左键戳一戳、快速左右甩鼠标会头晕"
-                        : "• Pet the top of the buddy gently for hearts (calms grumpy mood)\n• Click to poke, or shake cursor rapidly to make it dizzy"
+                        ? "• 轻抚头顶：左键按住小伴上半区头顶并左右来回揉 2 次，即可触发冒爱心与贴贴对话（生气时顺毛可触发傲娇彩蛋）\n• 连续狂戳 5 下：角色会生气皱眉并弹出傲娇抗议\n• 原地长按 0.6 秒 / 悬浮卡点「投喂」：抛入专属零食（小鱼干 / 100W快充 / 冰美式 / 月光棉花糖）触发丝滑投喂动画\n• 鼠标中键点击：直接抽一条 SSR 彩蛋（赛博运势签 / 骰子 / 硬币）\n• 快速大幅甩鼠标：触发蚊香眼头晕吐槽\n• 双击 / 右区点击：触发宠物对话与连击彩蛋，或快捷操作护眼与歌词"
+                        : "• Pet head: press & hold left button on the upper head and rub left-right twice for hearts (calms grumpy mood)\n• Rapid 5x poke: triggers grumpy brows & protest easter egg\n• Hold 0.6s / Click Feed in popup: toss custom snack with smooth fly-chomp animation\n• Middle-click: draw an instant SSR fortune, dice, or coin-flip egg\n• Rapid wide shake: triggers spiral-eyed dizzy quip\n• Double-click / Right zone: pet chat & combo eggs, or quick eye-care/lyrics"
                     color: root.subInk
                     wrapMode: Text.WordWrap
                     lineHeight: 1.3
@@ -1039,16 +1479,17 @@ Item {
                 }
                 Row {
                     width: parent.width
-                    spacing: 8
+                    spacing: 6
                     Repeater {
                         model: [
-                            { id: "tip", zh: "随机播报一条贴士", en: "Speak a wellness tip" },
-                            { id: "toggleTimer", zh: "启停 / 暂停护眼计时", en: "Start / pause timer" }
+                            { id: "chatter", zh: "趣味对话与彩蛋", en: "Pet Chat & Eggs" },
+                            { id: "toggleTimer", zh: "启停护眼计时", en: "Toggle Timer" },
+                            { id: "healthTip", zh: "护眼健康贴士", en: "Health Tip" }
                         ]
                         delegate: Rectangle {
                             required property var modelData
                             readonly property bool sel: root.doubleClickAction === modelData.id
-                            width: (parent.width - 8) / 2
+                            width: (parent.width - 12) / 3
                             height: 28; radius: 14
                             color: sel ? root.accent : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
                             Text {

@@ -86,12 +86,14 @@ KosFloatPanel {
 
         if (!requestedOpen)
             open()
+        Qt.callLater(() => { if (root.visible) cardBody.forceActiveFocus() })
         ringCanvas.requestPaint()
     }
 
     modal: true
     backdropMode: "dim"
-    backdropOpacity: 0.48
+    backdropOpacity: 0.44
+    shadowEnabled: false
     dismissOnBackdrop: false
     contentPadding: 0
     radius: 32
@@ -100,8 +102,10 @@ KosFloatPanel {
     onVisibleChanged: {
         if (!visible)
             autoCloseTimer.stop()
-        else
+        else {
+            Qt.callLater(() => { if (root.visible) cardBody.forceActiveFocus() })
             ringCanvas.requestPaint()
+        }
     }
     onRemainingRatioChanged: ringCanvas.requestPaint()
     onPulsePhaseChanged: if (phase === "breakDue" || phase === "preview") ringCanvas.requestPaint()

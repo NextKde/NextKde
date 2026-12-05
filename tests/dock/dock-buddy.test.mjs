@@ -35,6 +35,15 @@ import {
     evaluateEvents,
 } from "../../widgets/org.nextkde.dock.eyes/BuddyEvents.mjs";
 
+import {
+    PERSONA_LINES,
+    cloneDefaultChatterDoc,
+    parseChatterDocument,
+    serializeChatterDocument,
+    createState as createChatterState,
+    pickPetDialogue,
+} from "../../widgets/org.nextkde.dock.eyes/BuddyChatter.mjs";
+
 test("TimerEngine: focus -> breakDue -> shortBreak -> nextFocus -> longBreak cycle", () => {
     const cfg = normalizeTimerConfig({
         focusMinutes: 25,
@@ -249,4 +258,152 @@ test("Events: startup baseline, quiet hours, thermal sustain/cooldown, weather, 
     // Same PIM event does not fire twice
     res = evaluateEvents(tracker, rainAndPimSnaps, cfg, "zh-CN", tPim + 30_000);
     assert.equal(res.events.some(e => e.id === "pim-upcoming"), false);
+});
+
+test("Events: real PimWidgetService ISO start/time/allDay schemas & exposed linkConfig keys", () => {
+    const cfg = normalizeLinkConfig({
+        clock: { pimReminders: true, pimLeadMinutes: 10, lateNightHour: 22 },
+        music: { showLyricsInSlot: false },
+        weather: { dailyBriefing: false },
+        system: { cpuSustainSeconds: 9, coolDownTempC: 55 },
+    });
+    assert.equal(cfg.clock.lateNightHour, 22);
+    assert.equal(cfg.music.showLyricsInSlot, false);
+    assert.equal(cfg.weather.dailyBriefing, false);
+    assert.equal(cfg.system.cpuSustainSeconds, 9);
+    assert.equal(cfg.system.coolDownTempC, 55);
+
+    const tNow = new Date(2026, 11, 5, 10, 10, 0, 0).getTime();
+    let tracker = createTracker();
+    const baseSnaps = {
+        clock: { hours: 10, minutes: 10, isoDate: "2026-12-05" },
+        media: { hasPlayer: false, playing: false },
+        weather: { available: false },
+        system: { temperatureMilliC: 45000, cpuUsage: 0.2 },
+        pim: { available: true, todayEvents: [] },
+    };
+    tracker = evaluateEvents(tracker, baseSnaps, cfg, "zh-CN", tNow).tracker;
+
+    const realSnaps = Object.assign({}, baseSnaps, {
+        pim: {
+            available: true,
+            todayEvents: [
+                { id: "ev-allday", title: "Holiday", start: "2026-12-05", allDay: true },
+                { id: "ev-iso", title: "Design Review", start: "2026-12-05T10:18:00", time: "10:18", allDay: false },
+                { id: "ev-time", title: "Standup", time: "10:15", allDay: false },
+            ],
+        },
+    });
+    const res = evaluateEvents(tracker, realSnaps, cfg, "zh-CN", tNow);
+    const pimEvents = res.events.filter(e => e.id === "pim-upcoming");
+    assert.equal(pimEvents.length, 2);
+    assert.ok(pimEvents.some(e => e.message.includes("Design Review") && e.message.includes("8 分钟")));
+    assert.ok(pimEvents.some(e => e.message.includes("Standup") && e.message.includes("5 分钟")));
+    assert.equal(pimEvents.some(e => e.message.includes("Holiday")), false);
+});
+
+test("Chatter: independent pet dialogue JSON, persona isolation, combos, magic time & easter eggs", () => {
+    const bad = parseChatterDocument("[]");
+    assert.equal(bad.ok, false);
+
+    const serialized = serializeChatterDocument({
+        enablePersonaLines: false,
+        enableContextLines: false,
+        enableEasterEggs: false,
+        customLines: [
+            { id: "c-cat", skin: "cat", text: "给我小鱼干！", enabled: true },
+            { id: "c-bot", skin: "robot", text: "Beep boop", enabled: true },
+        ],
+    });
+    const parsed = parseChatterDocument(serialized);
+    assert.equal(parsed.ok, true);
+    const customPick = pickPetDialogue(parsed.doc, { skin: "cat", lang: "zh-CN", trigger: "doubleClick" }, createChatterState(), () => 0);
+    assert.equal(customPick.text, "给我小鱼干！");
+    assert.equal(customPick.isEasterEgg, false);
+
+    // Persona pools exist for all 4 skins and are distinct from health phrases
+    for (const skin of ["cat", "robot", "glasses", "ghost"]) {
+        assert.ok(PERSONA_LINES[skin].length >= 10);
+    }
+
+    // Combo escalation at 3, 5, 7 clicks
+    const defaultDoc = cloneDefaultChatterDoc();
+    let st = createChatterState();
+    const baseT = 1_000_000;
+    for (let i = 1; i <= 7; ++i) {
+        const res = pickPetDialogue(defaultDoc, {
+            skin: "cat",
+            lang: "zh-CN",
+            hour: 15,
+            minute: 10,
+            month: 5,
+            day: 6,
+            weekday: 3,
+            trigger: "doubleClick",
+            nowMs: baseT + i * 1000,
+        }, st, () => 0.99);
+        st = res.state;
+        if (i === 3 || i === 5 || i === 7)
+            assert.equal(res.isEasterEgg, true);
+        else
+            assert.equal(res.isEasterEgg, false);
+    }
+    assert.equal(st.comboCount, 0);
+
+    // Right-zone single clicks (idleClick) also advance combo easter eggs
+    let idleSt = createChatterState();
+    for (let i = 1; i <= 3; ++i) {
+        const res = pickPetDialogue(defaultDoc, {
+            skin: "cat",
+            lang: "zh-CN",
+            hour: 15,
+            minute: 10,
+            month: 5,
+            day: 6,
+            weekday: 3,
+            trigger: "idleClick",
+            nowMs: baseT + i * 1000,
+        }, idleSt, () => 0.99);
+        idleSt = res.state;
+        assert.equal(res.isEasterEgg, i === 3);
+    }
+
+    // Magic clock time 10:24 triggers once per minute
+    const magic1 = pickPetDialogue(defaultDoc, {
+        skin: "robot",
+        lang: "zh-CN",
+        hour: 10,
+        minute: 24,
+        month: 5,
+        day: 6,
+        trigger: "idleClick",
+        nowMs: baseT,
+    }, createChatterState(), () => 0.99);
+    assert.equal(magic1.isEasterEgg, true);
+    assert.match(magic1.text, /10:24/);
+
+    // petAfterGrumpy & dizzy easter eggs
+    const grumpyPet = pickPetDialogue(defaultDoc, { skin: "cat", lang: "zh-CN", trigger: "petAfterGrumpy" }, createChatterState(), () => 0);
+    assert.equal(grumpyPet.isEasterEgg, true);
+    const dizzyEgg = pickPetDialogue(defaultDoc, { skin: "ghost", lang: "zh-CN", trigger: "dizzy" }, createChatterState(), () => 0);
+    assert.equal(dizzyEgg.isEasterEgg, true);
+
+    // Normal pet, grumpy, feed (all 4 skins), and middle-click SSR egg triggers
+    const petNormal = pickPetDialogue(defaultDoc, { skin: "cat", lang: "zh-CN", trigger: "pet" }, createChatterState(), () => 0);
+    assert.equal(petNormal.tag, "pet");
+    assert.equal(petNormal.isEasterEgg, false);
+
+    const grumpyRes = pickPetDialogue(defaultDoc, { skin: "cat", lang: "zh-CN", trigger: "grumpy" }, createChatterState(), () => 0);
+    assert.equal(grumpyRes.isEasterEgg, true);
+    assert.equal(grumpyRes.slotReaction, "💢");
+
+    for (const skin of ["cat", "robot", "glasses", "ghost"]) {
+        const fedRes = pickPetDialogue(defaultDoc, { skin, lang: "zh-CN", trigger: "feed" }, createChatterState(), () => 0);
+        assert.equal(fedRes.isEasterEgg, true);
+        assert.ok(fedRes.text.length > 0);
+    }
+
+    const middleRes = pickPetDialogue(defaultDoc, { skin: "robot", lang: "zh-CN", trigger: "middleEgg" }, createChatterState(), () => 0.1);
+    assert.equal(middleRes.isEasterEgg, true);
+    assert.ok(middleRes.text.length > 0);
 });

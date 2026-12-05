@@ -1,15 +1,17 @@
 import QtQuick
 import QtQuick.Controls as Controls
+import Quickshell
 import qs.desktop.modules.common
 import qs.desktop.modules.deskcenter
 import "../../../shared/qml/i18n"
 
-// Focusable modal settings sheet for Dock widget packages declaring `Settings.qml`.
-// Hosted over KosFloatPanel so TextField/SpinBox keyboard focus and Escape
-// handling work natively while keeping DeskCenterConfigService synced live.
-KosFloatPanel {
+// Native top-level desktop settings window for Dock widget packages declaring `Settings.qml`.
+// Hosted inside Quickshell FloatingWindow so the compositor provides real window
+// chrome (titlebar, drag, minimize/maximize/close) without a fullscreen modal dim.
+FloatingWindow {
     id: root
 
+    property var targetScreen: null
     property string cardId: ""
     property string packageId: ""
     property string instanceId: ""
@@ -21,21 +23,26 @@ KosFloatPanel {
     property var _loadedItem: null
     property var _loadedComponent: null
     property string _loadedUrl: ""
-    property bool _openAfterDestroy: false
 
-    modal: true
-    backdropMode: "dim"
-    dismissOnBackdrop: true
-    contentPadding: 0
-    radius: 24
-    materialTone: "auto"
-    onBackdropClicked: root.close()
+    readonly property bool isDarkWindow: AppearanceTokens.resolvedAppearanceIsDark
+    readonly property color fgColor: isDarkWindow ? "#f4f6fb" : "#151821"
+    readonly property color bgColor: AppearanceTokens.isMaterial
+        ? AppearanceTokens.colors.surfaceContainer
+        : (isDarkWindow ? "#1c1e24" : "#f5f6f8")
+
+    visible: false
+    screen: root.targetScreen ? root.targetScreen : ScreenLifecycle.activeScreen
+    title: (root.windowTitle.length > 0 ? root.windowTitle : (root.cardId.length > 0 ? root.cardId : "Widget"))
+        + (String(WidgetHostService.locale).toLowerCase().startsWith("zh") ? " · 设置" : " · Settings")
+    implicitWidth: 560
+    implicitHeight: 660
+    color: root.bgColor
 
     readonly property var effectiveAppearance: {
         const base = WidgetHostService.widgetAppearance
         return Object.assign({}, base, {
-            isDark: root.finalGlassIsDark,
-            foreground: root.contentForegroundColor,
+            isDark: root.isDarkWindow,
+            foreground: root.fgColor,
             palette: AppearanceTokens.isMaterial ? (base.palette ?? ({})) : ({})
         })
     }
@@ -50,7 +57,17 @@ KosFloatPanel {
         windowTitle = String(req.title ?? cardId)
         _loadSettingsData()
         _loadComponent()
-        open()
+        root.visible = true
+        if (typeof root.requestActivate === "function")
+            root.requestActivate()
+        Qt.callLater(() => {
+            if (root.visible)
+                windowBody.forceActiveFocus()
+        })
+    }
+
+    function close() {
+        root.visible = false
     }
 
     function _loadSettingsData() {
@@ -141,12 +158,10 @@ KosFloatPanel {
         }
     }
 
-    onAboutToHide: {
-        // Defer item cleanup slightly until close animation completes if invisible
-    }
-
     onVisibleChanged: {
-        if (!visible && !requestedOpen)
+        if (visible)
+            Qt.callLater(() => { if (root.visible) windowBody.forceActiveFocus() })
+        else
             _destroyLoaded()
     }
 
@@ -160,6 +175,8 @@ KosFloatPanel {
         readonly property string instanceId: root.instanceId
         readonly property var settings: root._liveSettings
         readonly property int dataFileRevision: WidgetUserDataService.revision
+        readonly property bool systemSoundEnabled: WidgetHostService.systemSoundEnabled
+        readonly property bool systemDoNotDisturb: WidgetHostService.systemDoNotDisturb
 
         function hasAction(actionName) {
             return WidgetHostService.hasAction(actionName)
@@ -195,76 +212,15 @@ KosFloatPanel {
 
     Item {
         id: windowBody
-        width: Math.min(540, Math.max(360, root.width - 48))
-        height: Math.min(620, Math.max(320, root.height - 64))
+        anchors.fill: parent
         focus: true
         Keys.onEscapePressed: root.close()
-
-        // Header bar
-        Item {
-            id: header
-            anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: 50
-
-            Text {
-                anchors {
-                    left: parent.left
-                    leftMargin: 20
-                    right: closePill.left
-                    rightMargin: 12
-                    verticalCenter: parent.verticalCenter
-                }
-                text: (root.windowTitle.length > 0 ? root.windowTitle : root.cardId)
-                    + (String(WidgetHostService.locale).toLowerCase().startsWith("zh") ? " · 设置" : " · Settings")
-                color: root.contentForegroundColor
-                elide: Text.ElideRight
-                font { pixelSize: 16; weight: Font.Bold }
-            }
-
-            Rectangle {
-                id: closePill
-                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-                width: 28
-                height: 28
-                radius: 14
-                color: closeArea.containsMouse
-                    ? Qt.rgba(root.contentForegroundColor.r, root.contentForegroundColor.g, root.contentForegroundColor.b, 0.18)
-                    : root.contentControlFill
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "×"
-                    color: root.contentForegroundColor
-                    font { pixelSize: 16; weight: Font.Bold }
-                }
-
-                MouseArea {
-                    id: closeArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    acceptedButtons: Qt.LeftButton
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.close()
-                }
-            }
-        }
-
-        Rectangle {
-            id: divider
-            anchors { left: parent.left; right: parent.right; top: header.bottom; leftMargin: 16; rightMargin: 16 }
-            height: 1
-            color: root.contentControlBorder
-        }
 
         Flickable {
             id: flick
             anchors {
-                left: parent.left
-                right: parent.right
-                top: divider.bottom
-                bottom: parent.bottom
-                margins: 16
-                topMargin: 12
+                fill: parent
+                margins: 18
             }
             clip: true
             boundsBehavior: Flickable.StopAtBounds

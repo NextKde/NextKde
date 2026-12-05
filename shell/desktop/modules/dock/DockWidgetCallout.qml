@@ -6,26 +6,30 @@ import qs.desktop.modules.deskcenter
 import "../../../Kos/Ui"
 
 // Lightweight, non-focus-stealing callout bubble anchored above/beside a Dock
-// widget card for proactive reminders (eye-care breaks, weather changes,
-// thermal alerts, upcoming calendar events). Uses a fixed reserved Wayland
-// surface height with an input Region matching the visible card so dynamic
-// message heights never stall compositor frames.
+// widget card. Supports two styles:
+//   - "alert": structured card for system/weather/calendar/eye-care notifications
+//   - "speech": cute comic pet speech bubble with tail pointing at the companion
+// Uses a fixed reserved Wayland surface height with an input Region matching
+// the visible card so dynamic message heights never stall compositor frames.
 AnimatedPopupWindow {
     id: callout
 
     property Item anchorItem: null
     property string dockEdge: "bottom" // "bottom" | "left" | "right"
     property string cardId: ""
+    property string calloutStyle: "alert" // "alert" | "speech"
+    property real tailRatio: 0.24
     property string titleText: ""
     property string messageText: ""
     property string category: ""
     property string badgeText: ""
-    property string tone: "accent" // "neutral" | "accent" | "positive" | "warning"
+    property string tone: "accent" // "neutral" | "accent" | "positive" | "warning" | "easter"
     property int durationMs: 6000
     property bool sticky: false
     property var actions: []
 
-    readonly property bool pointerInside: calloutHover.hovered
+    readonly property bool isSpeech: calloutStyle === "speech"
+    readonly property bool pointerInside: isSpeech ? speechHover.hovered : calloutHover.hovered
     readonly property int fixedWidth: 316
     readonly property int maxCardHeight: 204
     readonly property int reservedHeight: 216
@@ -36,6 +40,7 @@ AnimatedPopupWindow {
     readonly property color toneCol: {
         if (tone === "positive") return "#10b981"
         if (tone === "warning") return "#f59e0b"
+        if (tone === "easter") return "#fbbf24"
         if (tone === "neutral") return Qt.rgba(fgCol.r, fgCol.g, fgCol.b, 0.45)
         return AppearanceTokens.isMaterial
             ? (WidgetHostService.widgetAppearance?.palette?.primary ?? "#2563eb")
@@ -47,6 +52,9 @@ AnimatedPopupWindow {
     function showPayload(payload) {
         if (!payload || typeof payload !== "object") return
         cardId = String(payload.cardId ?? "")
+        calloutStyle = payload.style === "speech" ? "speech" : "alert"
+        const rawTail = Number(payload.tailRatio)
+        tailRatio = Number.isFinite(rawTail) ? Math.max(0.12, Math.min(0.88, rawTail)) : 0.24
         titleText = String(payload.title ?? "")
         messageText = String(payload.message ?? "")
         category = String(payload.category ?? "")
@@ -60,6 +68,8 @@ AnimatedPopupWindow {
         _dismissAtMs = Date.now() + holdMs
         autoDismissTimer.interval = holdMs
         show()
+        if (isSpeech)
+            speechTailCanvas.requestPaint()
         if (!pointerInside)
             autoDismissTimer.restart()
         else
@@ -79,10 +89,12 @@ AnimatedPopupWindow {
     color: "transparent"
     grabFocus: false
     mask: callout.interactive ? panelInputRegion : panelEmptyRegion
-    Region { id: panelInputRegion; item: panel }
+    Region { id: panelInputRegion; item: callout.isSpeech ? speechWrap : panel }
     Region { id: panelEmptyRegion }
     BackgroundEffect.blurRegion: callout.visible && callout.revealProgress > 0
-        && AppearanceTokens.surface.usesKwinBlur ? surface.blurRegion : null
+        && AppearanceTokens.surface.usesKwinBlur
+        ? (callout.isSpeech ? speechSurface.blurRegion : surface.blurRegion)
+        : null
 
     PopupAnchorBinding { popupAnchor: callout.anchor; sourceItem: callout.anchorItem }
 
@@ -91,9 +103,9 @@ AnimatedPopupWindow {
             : (callout.dockEdge === "left" ? Edges.Right : Edges.Left)
         gravity: callout.dockEdge === "bottom" ? Edges.Top
             : (callout.dockEdge === "left" ? Edges.Right : Edges.Left)
-        margins.top: callout.dockEdge === "bottom" ? -10 : 0
-        margins.right: callout.dockEdge === "left" ? -10 : 0
-        margins.left: callout.dockEdge === "right" ? -10 : 0
+        margins.top: callout.dockEdge === "bottom" ? (callout.isSpeech ? -4 : -10) : 0
+        margins.right: callout.dockEdge === "left" ? (callout.isSpeech ? -4 : -10) : 0
+        margins.left: callout.dockEdge === "right" ? (callout.isSpeech ? -4 : -10) : 0
     }
 
     onPointerInsideChanged: {
@@ -116,8 +128,10 @@ AnimatedPopupWindow {
         }
     }
 
+    // ── Style 1: Structured Alert Callout ──────────────────────────────────
     Item {
         id: panel
+        visible: !callout.isSpeech
         anchors {
             left: parent.left
             right: parent.right
@@ -279,6 +293,156 @@ AnimatedPopupWindow {
             HoverHandler {
                 id: calloutHover
             }
+        }
+    }
+
+    // ── Style 2: Cute Comic Pet Speech Bubble ──────────────────────────────
+    Item {
+        id: speechWrap
+        visible: callout.isSpeech
+
+        readonly property bool bottomDock: callout.dockEdge === "bottom"
+        readonly property int bubbleWidth: Math.round(Math.max(118, Math.min(288, speechText.implicitWidth + 32)))
+        readonly property int bubbleHeight: Math.round(Math.max(42, Math.min(144, speechText.implicitHeight + 22)))
+
+        anchors {
+            bottom: bottomDock ? parent.bottom : undefined
+            horizontalCenter: bottomDock ? parent.horizontalCenter : undefined
+            verticalCenter: bottomDock ? undefined : parent.verticalCenter
+            left: callout.dockEdge === "left" ? parent.left : undefined
+            right: callout.dockEdge === "right" ? parent.right : undefined
+        }
+        width: bottomDock ? bubbleWidth : (bubbleWidth + 9)
+        height: bottomDock ? (bubbleHeight + 9) : bubbleHeight
+        transformOrigin: callout.motionOrigin
+
+        Item {
+            id: speechBubble
+            width: speechWrap.bubbleWidth
+            height: speechWrap.bubbleHeight
+            x: callout.dockEdge === "left" ? 9 : 0
+            y: 0
+
+            LiquidGlassPanel {
+                id: speechSurface
+                anchors.fill: parent
+                radius: 18
+                cornerExponent: AppearanceTokens.shape.cornerExponent
+                baseColor: ThemeService.backgroundColor
+                surfaceOpacity: 1.0
+                tonalOpacity: AppearanceTokens.isMaterial ? 0.94 : -1
+                scrimEnabled: AppearanceTokens.surface.usesBackdrop
+                scrimLevel: "readable"
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 18
+                    color: "transparent"
+                    border.width: callout.tone === "easter" ? 1.4 : 1
+                    border.color: callout.tone === "easter"
+                        ? Qt.rgba(0.98, 0.75, 0.24, 0.62)
+                        : Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b, 0.14)
+                }
+
+                Text {
+                    id: speechText
+                    anchors {
+                        left: parent.left
+                        right: parent.right
+                        verticalCenter: parent.verticalCenter
+                        leftMargin: 16
+                        rightMargin: 16
+                    }
+                    text: callout.messageText
+                    color: callout.fgCol
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 4
+                    elide: Text.ElideRight
+                    lineHeight: 1.38
+                    font { pixelSize: 14; weight: Font.Medium }
+                }
+            }
+        }
+
+        Canvas {
+            id: speechTailCanvas
+            width: speechWrap.bottomDock ? 18 : 9
+            height: speechWrap.bottomDock ? 9 : 16
+            x: speechWrap.bottomDock
+                ? Math.max(18, Math.min(speechBubble.width - 36, Math.round(speechBubble.width * callout.tailRatio) - 9))
+                : (callout.dockEdge === "left" ? 0 : speechBubble.width - 1)
+            y: speechWrap.bottomDock
+                ? (speechBubble.height - 1)
+                : Math.round((speechBubble.height - height) * 0.5)
+
+            onVisibleChanged: if (visible) requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            Component.onCompleted: requestPaint()
+
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                const bg = ThemeService.backgroundColor
+                const fillStr = AppearanceTokens.isDarkTheme
+                    ? Qt.rgba(bg.r, bg.g, bg.b, 0.86).toString()
+                    : Qt.rgba(bg.r, bg.g, bg.b, 0.90).toString()
+                const strokeStr = callout.tone === "easter"
+                    ? "rgba(250, 191, 61, 0.62)"
+                    : Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b, 0.16).toString()
+
+                ctx.fillStyle = fillStr
+                ctx.strokeStyle = strokeStr
+                ctx.lineWidth = 1.1
+                ctx.lineJoin = "round"
+                ctx.beginPath()
+                if (speechWrap.bottomDock) {
+                    ctx.moveTo(1, 0)
+                    ctx.lineTo(width * 0.5, height - 1)
+                    ctx.lineTo(width - 1, 0)
+                    ctx.closePath()
+                    ctx.fill()
+                    ctx.beginPath()
+                    ctx.moveTo(1, 0)
+                    ctx.lineTo(width * 0.5, height - 1)
+                    ctx.lineTo(width - 1, 0)
+                    ctx.stroke()
+                } else if (callout.dockEdge === "left") {
+                    ctx.moveTo(width, 1)
+                    ctx.lineTo(1, height * 0.5)
+                    ctx.lineTo(width, height - 1)
+                    ctx.closePath()
+                    ctx.fill()
+                    ctx.beginPath()
+                    ctx.moveTo(width, 1)
+                    ctx.lineTo(1, height * 0.5)
+                    ctx.lineTo(width, height - 1)
+                    ctx.stroke()
+                } else {
+                    ctx.moveTo(0, 1)
+                    ctx.lineTo(width - 1, height * 0.5)
+                    ctx.lineTo(0, height - 1)
+                    ctx.closePath()
+                    ctx.fill()
+                    ctx.beginPath()
+                    ctx.moveTo(0, 1)
+                    ctx.lineTo(width - 1, height * 0.5)
+                    ctx.lineTo(0, height - 1)
+                    ctx.stroke()
+                }
+            }
+        }
+
+        MouseArea {
+            anchors.fill: speechBubble
+            acceptedButtons: Qt.LeftButton
+            cursorShape: Qt.PointingHandCursor
+            onClicked: callout.requestClose()
+        }
+
+        HoverHandler {
+            id: speechHover
         }
     }
 }
