@@ -44,10 +44,10 @@ bool kosDecoration(KWin::EffectWindow *window)
 
 bool isMaximizedOrFullscreen(KWin::EffectWindow *window)
 {
-    return window && window->isVisible() && !window->isMinimized()
+    return window && !window->isDeleted() && window->isVisible() && !window->isMinimized()
         && window->isManaged() && !window->isSpecialWindow() && !window->isSkipSwitcher()
         && (window->isNormalWindow() || window->isDialog())
-        && window->window() && !window->window()->isInternal()
+        && window->window() && !window->window()->isInternal() && !window->window()->isHidden()
         && (window->window()->maximizeMode() == KWin::MaximizeFull || window->isFullScreen())
         && window->isOnCurrentDesktop();
 }
@@ -154,13 +154,30 @@ TitlebarBlend::TitlebarBlend()
                 [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
             connect(native, &KWin::Window::fullScreenChanged, this,
                 [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
+            connect(native, &KWin::Window::hiddenChanged, this,
+                [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
+            connect(native, &KWin::Window::desktopsChanged, this,
+                [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
+            connect(native, &KWin::Window::outputChanged, this,
+                [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
         }
     };
-    connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this, watchMaximized);
+    connect(KWin::effects, &KWin::EffectsHandler::windowAdded, this,
+        [this, watchMaximized](KWin::EffectWindow *window) {
+            watchMaximized(window);
+            refreshPanelTarget();
+        });
     connect(KWin::effects, &KWin::EffectsHandler::windowClosed, this,
-        [this](KWin::EffectWindow *) { refreshPanelTarget(); });
+        [this](KWin::EffectWindow *) { refreshPanelTarget(); }, Qt::QueuedConnection);
+    connect(KWin::effects, &KWin::EffectsHandler::windowDeleted, this,
+        [this](KWin::EffectWindow *window) {
+            forget(window);
+            refreshPanelTarget();
+        });
     connect(KWin::effects, &KWin::EffectsHandler::desktopChanged, this,
         [this] { refreshPanelTarget(); });
+    connect(KWin::effects, &KWin::EffectsHandler::stackingOrderChanged, this,
+        [this] { refreshPanelTarget(); }, Qt::QueuedConnection);
     for (auto *window : KWin::effects->stackingOrder()) watchMaximized(window);
     auto bus = QDBusConnection::sessionBus();
     if (bus.registerService(QStringLiteral("org.kos.TitlebarBlend"))) {
@@ -294,7 +311,7 @@ void TitlebarBlend::refreshPanelTarget()
     auto *target = m_panelEnabled ? resolveMaximizedPanelWindow() : nullptr;
     if (target && !eligible(target, true)) target = nullptr;
     if (target == m_panelWindow && m_panelTimer.isActive()
-        && (target != nullptr || !m_emittedAvailable)) return;
+        && (target != nullptr ? m_panelPublished : !m_emittedAvailable)) return;
     // Compute targetChanged BEFORE forget(previous), because forget() clears
     // m_panelWindow and would otherwise hide transitions from a CSD window to nullptr.
     auto *previous = m_panelWindow.data();
@@ -305,9 +322,17 @@ void TitlebarBlend::refreshPanelTarget()
     if (targetChanged) {
         m_panelPublished = false;
     }
-    if (!target && m_emittedAvailable && m_dbusRegistered) {
-        m_emittedAvailable = false;
-        emit paletteChanged(QStringLiteral("{\"available\":false}"));
+    if (!target) {
+        if (m_emittedAvailable && m_dbusRegistered) {
+            m_emittedAvailable = false;
+            emit paletteChanged(QStringLiteral("{\"available\":false}"));
+        }
+    } else if (targetChanged || !m_panelPublished) {
+        if (const auto sample = sampleFor(target)) {
+            sample->captureRequested = true;
+            sample->dirty = true;
+            damageClientEdge(target);
+        }
     }
     if (m_panelTimer.isActive()) return;
     const auto windows = KWin::effects->stackingOrder();
@@ -321,6 +346,24 @@ void TitlebarBlend::refreshPanelTarget()
 
 void TitlebarBlend::requestPanelSample()
 {
+    // Reconcile the active maximized panel target first so any window that
+    // minimized, closed, or changed desktops without firing a dedicated signal
+    // immediately transitions out of the old palette.
+    if (m_panelEnabled) {
+        auto *expected = resolveMaximizedPanelWindow();
+        if (expected && !eligible(expected, true)) expected = nullptr;
+        if (expected != m_panelWindow) {
+            auto *previous = m_panelWindow.data();
+            if (previous && (!m_decorationEnabled || !kosDecoration(previous))) forget(previous);
+            m_panelWindow = expected;
+            m_panelPublished = false;
+        }
+        if (!m_panelWindow && m_emittedAvailable && m_dbusRegistered) {
+            m_emittedAvailable = false;
+            emit paletteChanged(QStringLiteral("{\"available\":false}"));
+        }
+    }
+
     // One shared deadline clock serves both consumers. Hidden/minimized and
     // off-desktop windows release their caches; ordinary visible SSD windows
     // retain the same resolution/cadence as the maximized panel source.
@@ -336,16 +379,26 @@ void TitlebarBlend::requestPanelSample()
         const auto sample = sampleFor(window);
         if (!sample) continue;
         any = true;
-        // A fully occluded window may not reach drawWindow. Keep just one
-        // outstanding request instead of forcing its covering window to
-        // repaint every tick. Exposure will consume the retained request.
-        if (sample->captureRequested) continue;
+        // If the panel target hasn't published its palette yet (e.g. its
+        // previous damage landed during a transformed animation frame where
+        // captureInScreenPass was skipped), re-damage it so it cannot stall.
+        if (sample->captureRequested) {
+            if (window == m_panelWindow && !m_panelPublished && !sample->readback.pending()) {
+                sample->dirty = true;
+                damageClientEdge(window);
+            }
+            continue;
+        }
         sample->captureRequested = true;
         sample->dirty = true;
         damageClientEdge(window);
     }
     if (!any) {
         m_panelTimer.stop();
+        if (m_emittedAvailable && m_dbusRegistered) {
+            m_emittedAvailable = false;
+            emit paletteChanged(QStringLiteral("{\"available\":false}"));
+        }
         return;
     }
 
@@ -386,7 +439,8 @@ void TitlebarBlend::clear()
 
 void TitlebarBlend::forget(KWin::EffectWindow *window)
 {
-    if (m_panelWindow == window) {
+    const bool wasPanel = (m_panelWindow == window);
+    if (wasPanel) {
         m_panelWindow.clear();
         m_panelPublished = false;
     }

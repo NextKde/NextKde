@@ -285,7 +285,8 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
                             KWin::EffectWindow *window,
                             const AppConfig &config,
                             const KWin::Region &deviceRegion,
-                            const PaintTransform &transform, bool sourceCapture)
+                            const PaintTransform &transform, bool sourceCapture,
+                            bool coverOnly)
 {
     if (!window) {
         return;
@@ -659,9 +660,11 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
     } else if (m_adjustBar.window == window) {
         m_adjustBar = AdjustBarCache{};
     }
+    const bool coverOnlyMode = coverOnly && !dockHost && !config.cooperativeControls
+        && overlayMode == OverlayMode::Cover && !adjustingNow;
     if (controlsReady) {
-        if (canPublishHits && !dockHost) m_hits[window] = hit;
-        if (sourceCapture && !dockHost) m_sourceHits[window] = hit;
+        if (canPublishHits && !dockHost && !coverOnlyMode) m_hits[window] = hit;
+        if (sourceCapture && !dockHost && !coverOnlyMode) m_sourceHits[window] = hit;
     }
 
     // What this frame has to draw: the panel, and then the menu under it if one
@@ -760,7 +763,7 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
                     blit(viewport, dotClip, drawn, texture, Qt::white, false, true,
                          transform.opacity, transform.brightness);
             }
-        } else {
+        } else if (!coverOnlyMode) {
             if (KWin::GLTexture *tex = panelTexture(drawnPanelSize, scale, active, dark,
                                                     geometry, hovered, adjusting,
                                                     maximized, showGlyphs, contour)) {

@@ -74,7 +74,8 @@ public:
                KWin::EffectWindow *window,
                const AppConfig &config,
                const KWin::Region &deviceRegion,
-               const PaintTransform &transform, bool sourceCapture = false);
+               const PaintTransform &transform, bool sourceCapture = false,
+               bool coverOnly = false);
 
     enum class Action { None, Close, Minimize, Maximize };
 

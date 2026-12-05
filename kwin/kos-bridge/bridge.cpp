@@ -274,6 +274,8 @@ BridgeEffect::BridgeEffect()
                 if (m_lastActive == window) {
                     m_lastActive = nullptr;
                 }
+                m_ssdWindows.remove(window);
+                m_csdOverlayWindows.remove(window);
             });
 
     // A panel's lights are coloured by whether their window is the active one,
@@ -893,13 +895,30 @@ void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
         m_renderer->clearHits(window, sourceCapture);
         return;
     }
+    if (!dockHost && window->hasDecoration()) {
+        m_ssdWindows.insert(window);
+        m_csdOverlayWindows.remove(window);
+    }
     // When barMaximizedControls is enabled, maximized non-dock windows hand
-    // their traffic lights to the top Bar. When disabled, keep painting the
-    // window's own traffic lights & CSD cover overlay normally.
-    if (m_barMaximizedControls && !dockHost && window->window()
-        && window->window()->maximizeMode() == KWin::MaximizeFull) {
-        m_renderer->clearHits(window, sourceCapture);
-        return;
+    // their traffic lights to the top Bar. For confirmed legacy CSD Cover
+    // overlays (Chrome/Electron/QQ), keep painting the dotless cover plate in
+    // ButtonRenderer so underlying native - □ × buttons stay covered, while
+    // never covering SSD apps (Dolphin/Konsole/Kate) whose titlebar was
+    // stripped by BorderlessMaximizedWindows.
+    const bool maximized = !dockHost && window->window()
+        && window->window()->maximizeMode() == KWin::MaximizeFull;
+    bool coverOnly = false;
+    if (m_barMaximizedControls && maximized) {
+        const bool keepLegacyCsdCover = !config.cooperativeControls
+            && config.overlayMode == OverlayMode::Cover
+            && !window->hasDecoration()
+            && !m_ssdWindows.contains(window)
+            && m_csdOverlayWindows.contains(window);
+        if (!keepLegacyCsdCover) {
+            m_renderer->clearHits(window, sourceCapture);
+            return;
+        }
+        coverOnly = true;
     }
     if (config.usesClientControls(window->hasDecoration())
         || (!window->hasDecoration() && !config.cooperativeControls && m_gtkNativeWindows.contains(window))) {
@@ -912,6 +931,10 @@ void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
     if (!config.showButtons) {
         m_renderer->clearHits(window, sourceCapture);
         return;
+    }
+    if (!dockHost && !maximized && !config.cooperativeControls
+        && !window->hasDecoration() && config.overlayMode == OverlayMode::Cover) {
+        m_csdOverlayWindows.insert(window);
     }
 
     const PaintTransform transform{
@@ -944,7 +967,7 @@ void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
     }
 
     m_renderer->paint(renderTarget, viewport, window, config, clip,
-                      transform, sourceCapture);
+                      transform, sourceCapture, coverOnly);
 }
 
 KWin::Region BridgeEffect::visibleRegionFor(KWin::EffectWindow *window,

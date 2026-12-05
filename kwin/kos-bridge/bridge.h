@@ -92,6 +92,8 @@ private:
     void reloadBarMaximizedControls();
     void armAppearanceConfigWatch();
     QSet<KWin::EffectWindow *> m_gtkNativeWindows;
+    QSet<KWin::EffectWindow *> m_ssdWindows;
+    QSet<KWin::EffectWindow *> m_csdOverlayWindows;
     QString m_appearanceConfigPath;
     QFileSystemWatcher m_appearanceConfigWatcher;
     bool m_appearanceConfigWatching = false;
