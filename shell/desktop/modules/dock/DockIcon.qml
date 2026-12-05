@@ -105,6 +105,11 @@ Item {
     // same value so the larger plate cannot collide with its neighbours.
     property real activeBackgroundGap: AdaptiveMath.activeBackgroundPadding(
         iconSize, AppearanceTokens.dock.activeRadiusRatio)
+    // Cross-axis thickness of the Dock's solved content frame. Every row child
+    // shares it, so the icon slot keeps the same gap to both long surface
+    // edges. Standalone hosts (visual tests, previews) leave it at 0 and fall
+    // back to the historical artwork-sized slot.
+    property real slotThickness: 0
     // Side-dock layout: the whole row is rotated 90 degrees; the icon image
     // counter-rotates so the artwork stays upright.
     property bool   vertical: false
@@ -135,6 +140,9 @@ Item {
         Math.max(iconSize, iconPaintedWidth) + activeBackgroundGap * 2
     readonly property real iconSlotHeight:
         Math.max(iconSize, iconPaintedHeight) + activeBackgroundGap * 2
+    readonly property bool _hasContentSlot: slotThickness > 0
+    readonly property real resolvedSlotThickness: _hasContentSlot
+        ? slotThickness : iconSlotHeight
     // The item magnifies as a whole. Counter-scale the plate's padding and
     // radius so their on-screen sizes stay constant as the artwork grows.
     // Keep the reserved slot unchanged: this is paint geometry only.
@@ -149,8 +157,11 @@ Item {
         - hoverGapReduction * magnificationProgress
     readonly property real activePlateWidth:
         Math.max(iconSize, iconPaintedWidth) + 2 * _plateHoverGap / _plateHoverScale
-    readonly property real activePlateHeight:
-        Math.max(iconSize, iconPaintedHeight) + 2 * _plateHoverGap / _plateHoverScale
+    // Inside the Dock's content frame the plate spans the slot across the
+    // thickness, so its edge sits at the same fixed inset as the card frames.
+    readonly property real activePlateHeight: _hasContentSlot
+        ? resolvedSlotThickness
+        : Math.max(iconSize, iconPaintedHeight) + 2 * _plateHoverGap / _plateHoverScale
     readonly property real activePlateRadius: activeBackgroundRadius / _plateHoverScale
     readonly property bool dotIndicator:
         AppearanceTokens.dock.indicatorStyle === "dot"
@@ -164,6 +175,23 @@ Item {
     readonly property real runningIndicatorGap: Math.max(1,
         (iconSize * AppearanceTokens.dock.verticalPaddingRatio
             - runningIndicatorHeight) / 2)
+    // The running marker occupies the screen-edge side of the content frame.
+    // Keep the plate's corner clearance on the outer side and reserve the
+    // larger of that clearance and the marker's painted extent toward the
+    // edge. The reserve is kept even while the marker is hidden, so toggling
+    // run state never moves the artwork.
+    readonly property bool _indicatorOnTop: vertical && dockEdge === "right"
+    readonly property real _indicatorReserve: runningIndicatorGap
+        + (dotIndicator
+            ? Math.max(runningIndicatorHeight, runningIndicatorHeight / 2 + 2.5)
+            : runningIndicatorHeight)
+    readonly property real _slotInnerGap: Math.max(activeBackgroundGap,
+        _indicatorReserve,
+        resolvedSlotThickness - iconSize - activeBackgroundGap)
+    readonly property real _artOffset: _hasContentSlot && iconSize > 0
+        ? (_indicatorOnTop ? -1 : 1)
+            * (activeBackgroundGap - _slotInnerGap) / 2
+        : 0
     readonly property real activeBackgroundAlpha: {
         const configuredAlpha = IconAppearanceService.mode === "color"
             ? 0.5 : Math.max(0.1, IconAppearanceService.opacity)
@@ -217,7 +245,9 @@ Item {
             return null
         const slotParent = icon.parent
         const centerX = icon.x + icon.width / 2
-        const centerY = icon.y + icon.height / 2
+        // The artwork sits away from the screen edge by _artOffset inside the
+        // slot, so the compositor handoff rectangle must follow it.
+        const centerY = icon.y + icon.height / 2 + icon._artOffset
         const topLeft = slotParent
             ? slotParent.mapToItem(null, centerX - icon.iconSize / 2,
                                    centerY - icon.iconSize / 2)
@@ -276,7 +306,7 @@ Item {
     // window paints it; reserving the slot prevents focus changes from moving
     // the surrounding icons.
     width:  iconSlotWidth
-    height: iconSlotHeight
+    height: resolvedSlotThickness
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
 
     // ═══════════════════════════════════════════════════════════
@@ -819,6 +849,7 @@ Item {
         width: Math.max(icon.iconSize, icon.iconPaintedWidth)
         height: Math.max(icon.iconSize, icon.iconPaintedHeight)
         anchors.centerIn: parent
+        anchors.verticalCenterOffset: icon._artOffset
         radius: icon.activeBackgroundRadius
         color: Qt.rgba(1, 1, 1, 0.12)
         opacity: icon._hovering && !icon.showActiveBackground
@@ -843,6 +874,7 @@ Item {
         width: icon.iconSize
         height: icon.iconSize
         anchors.centerIn: parent
+        anchors.verticalCenterOffset: icon._artOffset
         radius: icon.activeBackgroundRadius
         color: Qt.rgba(1, 1, 1, 0.12)
         opacity: 0.0
@@ -884,6 +916,9 @@ Item {
         width: icon.iconSize
         height: icon.iconSize
         anchors.centerIn: parent
+        // Sit the artwork away from the screen edge, leaving the indicator's
+        // reserved band on the edge-facing side of the content frame.
+        anchors.verticalCenterOffset: icon._artOffset
         active: icon._iconRendererActive
         sourceComponent: Component {
             AppIcon {
