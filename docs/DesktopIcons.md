@@ -46,6 +46,17 @@ denser spacing keep their
 108/96 px cell-width floors, so Extra Small mainly adds rows in those modes; whether
 it adds a column depends on the actual font line height and the available width.
 
+## Arrange
+
+To arrange icons in the regular desktop grid, right-click the desktop background and
+choose **Arrange**, then **By Name**, **By Type**, or a modification-time order.
+**By Name** sorts by the icon label. A launcher with a `Name` uses that full title
+even when file extensions are hidden, so `com.brave.Browser.desktop` sorts as Brave.
+Other files sort by the displayed file name, with or without the extension according
+to **Show file extensions**. Folders come first. When two labels compare equal within
+either group, their full file names determine the order. The desktop saves the
+resulting icon positions. The grouped view keeps its own order.
+
 ## Shortcut alignment
 
 Right-click the desktop background and choose **Arrange**, then **Align Left** or
