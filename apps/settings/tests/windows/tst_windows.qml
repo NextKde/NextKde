@@ -249,12 +249,12 @@ Item {
             compare(controls.actions, ["minimize", "maximize", "close"])
             verify(controls.x > app.width / 2)
 
-            clickControl(picker, picker.width * 0.75, picker.height / 2)
+            clickControl(picker, picker.width * 0.25, picker.height / 2)
             compare(backend.state.buttonPosition, "left")
             compare(controls.actions, ["close", "minimize", "maximize"])
             verify(controls.x < app.width / 2)
 
-            clickControl(picker, picker.width * 0.25, picker.height / 2)
+            clickControl(picker, picker.width * 0.75, picker.height / 2)
             compare(backend.state.buttonPosition, "right")
             compare(controls.actions, ["minimize", "maximize", "close"])
             verify(controls.x > app.width / 2)

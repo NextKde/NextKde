@@ -294,15 +294,15 @@ ColumnLayout {
                 disabled: windowPage.backend === null || windowPage.snapshot.enabled === false
                 model: [
                     {
-                        id: "right",
-                        label: I18n.tr("Top right (Windows)")
-                    },
-                    {
                         id: "left",
                         label: I18n.tr("Top left (macOS)")
+                    },
+                    {
+                        id: "right",
+                        label: I18n.tr("Top right (Windows)")
                     }
                 ]
-                currentIndex: ["right", "left"].indexOf(windowPage.snapshot.buttonPosition ?? "right")
+                currentIndex: ["left", "right"].indexOf(windowPage.snapshot.buttonPosition ?? "right")
                 onSelectionChanged: function (index) {
                     windowPage.backend.setButtonPosition(model[index].id);
                 }
