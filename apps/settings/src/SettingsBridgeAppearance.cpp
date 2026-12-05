@@ -265,6 +265,44 @@ void SettingsBridge::updateBarClockFormat(const QString& format)
     callAppearance({ QStringLiteral("updateBarClockFormat"), format });
 }
 
+void SettingsBridge::updateBarShowLyrics(bool enabled)
+{
+    callAppearance({ QStringLiteral("updateBarShowLyrics"),
+        enabled ? QStringLiteral("true") : QStringLiteral("false") });
+}
+
+void SettingsBridge::updateBarLyricsControlsMode(const QString& mode)
+{
+    callAppearance({ QStringLiteral("updateBarLyricsControlsMode"), mode });
+}
+
+void SettingsBridge::updateBarLyricsOnlineFetch(bool enabled)
+{
+    callAppearance({ QStringLiteral("updateBarLyricsOnlineFetch"),
+        enabled ? QStringLiteral("true") : QStringLiteral("false") });
+}
+
+void SettingsBridge::updateBarLyricsFontFamily(const QString& family)
+{
+    callAppearance({ QStringLiteral("updateBarLyricsFontFamily"), family });
+}
+
+void SettingsBridge::updateBarLyricsFontSize(int size)
+{
+    callAppearance({ QStringLiteral("updateBarLyricsFontSize"), QString::number(size) });
+}
+
+void SettingsBridge::updateBarLyricsPosition(const QString& position)
+{
+    callAppearance({ QStringLiteral("updateBarLyricsPosition"), position });
+}
+
+void SettingsBridge::updateDesktopLyricsEnabled(bool enabled)
+{
+    callAppearance({ QStringLiteral("updateDesktopLyricsEnabled"),
+        enabled ? QStringLiteral("true") : QStringLiteral("false") });
+}
+
 void SettingsBridge::updateStartupMotion(bool reduced, int duration)
 {
     callAppearance({ QStringLiteral("updateStartupMotion"),
@@ -423,6 +461,20 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
             object.value(QStringLiteral("barClockPosition")).toString(QStringLiteral("right")) },
         { QStringLiteral("barClockFormat"),
             object.value(QStringLiteral("barClockFormat")).toString(QStringLiteral("time")) },
+        { QStringLiteral("barShowLyrics"),
+            object.value(QStringLiteral("barShowLyrics")).toBool(true) },
+        { QStringLiteral("barLyricsControlsMode"),
+            object.value(QStringLiteral("barLyricsControlsMode")).toString(QStringLiteral("hover")) },
+        { QStringLiteral("barLyricsOnlineFetch"),
+            object.value(QStringLiteral("barLyricsOnlineFetch")).toBool(true) },
+        { QStringLiteral("barLyricsFontFamily"),
+            object.value(QStringLiteral("barLyricsFontFamily")).toString() },
+        { QStringLiteral("barLyricsFontSize"),
+            object.value(QStringLiteral("barLyricsFontSize")).toInt(13) },
+        { QStringLiteral("barLyricsPosition"),
+            object.value(QStringLiteral("barLyricsPosition")).toString(QStringLiteral("center")) },
+        { QStringLiteral("desktopLyricsEnabled"),
+            object.value(QStringLiteral("desktopLyricsEnabled")).toBool(true) },
         { QStringLiteral("reduceMotion"), object.value(QStringLiteral("reduceMotion")).toBool() },
         { QStringLiteral("startupRevealDuration"), object.value(QStringLiteral("startupRevealDuration")).toInt(1500) },
         // Older shells have neither key; the fallbacks are the solid surface

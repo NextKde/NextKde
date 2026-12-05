@@ -185,6 +185,12 @@ QtObject {
     property bool barMaximizedControls: true
     property string barClockPosition: "right"
     property string barClockFormat: "time"
+    property bool barShowLyrics: true
+    property string barLyricsControlsMode: "hover"
+    property bool barLyricsOnlineFetch: true
+    property string barLyricsFontFamily: ""
+    property int barLyricsFontSize: 13
+    property string barLyricsPosition: "center"
     property string windowButtonPosition: "right"
 
     readonly property string _windowButtonsPath:
@@ -717,6 +723,63 @@ QtObject {
         return true
     }
 
+    function updateBarShowLyrics(rawValue) {
+        const value = !!rawValue
+        if (barShowLyrics === value)
+            return false
+        barShowLyrics = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarLyricsControlsMode(rawValue) {
+        const s = String(rawValue || "").toLowerCase()
+        const value = s === "always" ? "always" : "hover"
+        if (barLyricsControlsMode === value)
+            return false
+        barLyricsControlsMode = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarLyricsOnlineFetch(rawValue) {
+        const value = !!rawValue
+        if (barLyricsOnlineFetch === value)
+            return false
+        barLyricsOnlineFetch = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarLyricsFontFamily(rawValue) {
+        const value = String(rawValue || "").trim()
+        if (barLyricsFontFamily === value)
+            return false
+        barLyricsFontFamily = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarLyricsFontSize(rawValue) {
+        const parsed = Math.round(Number(rawValue))
+        const value = Number.isFinite(parsed) ? Math.max(10, Math.min(20, parsed)) : 13
+        if (barLyricsFontSize === value)
+            return false
+        barLyricsFontSize = value
+        saveTimer.restart()
+        return true
+    }
+
+    function updateBarLyricsPosition(rawValue) {
+        const s = String(rawValue || "").toLowerCase()
+        const value = (s === "left" || s === "right") ? s : "center"
+        if (barLyricsPosition === value)
+            return false
+        barLyricsPosition = value
+        saveTimer.restart()
+        return true
+    }
+
     function updateStartupMotion(reduced, duration) {
         if (!ready || !Number.isFinite(duration)) return
         reduceMotion = !!reduced
@@ -886,6 +949,12 @@ QtObject {
             barMaximizedControls: service.barMaximizedControls,
             barClockPosition: service.barClockPosition,
             barClockFormat: service.barClockFormat,
+            barShowLyrics: service.barShowLyrics,
+            barLyricsControlsMode: service.barLyricsControlsMode,
+            barLyricsOnlineFetch: service.barLyricsOnlineFetch,
+            barLyricsFontFamily: service.barLyricsFontFamily,
+            barLyricsFontSize: service.barLyricsFontSize,
+            barLyricsPosition: service.barLyricsPosition,
             reduceMotion: service.reduceMotion,
             startupRevealDuration: service.startupRevealDuration,
             dockWindowAnimationStyle: service.dockWindowAnimationStyle,
@@ -1090,6 +1159,20 @@ QtObject {
                         const fmt = object.barClockFormat.toLowerCase()
                         if (["time", "weekday_time", "date_time", "full", "iso"].indexOf(fmt) >= 0)
                             service.barClockFormat = fmt
+                    }
+                    if (typeof object.barShowLyrics === "boolean")
+                        service.barShowLyrics = object.barShowLyrics
+                    if (typeof object.barLyricsControlsMode === "string")
+                        service.barLyricsControlsMode = object.barLyricsControlsMode.toLowerCase() === "always" ? "always" : "hover"
+                    if (typeof object.barLyricsOnlineFetch === "boolean")
+                        service.barLyricsOnlineFetch = object.barLyricsOnlineFetch
+                    if (typeof object.barLyricsFontFamily === "string")
+                        service.barLyricsFontFamily = object.barLyricsFontFamily.trim()
+                    if (typeof object.barLyricsFontSize === "number" && Number.isFinite(object.barLyricsFontSize))
+                        service.barLyricsFontSize = Math.max(10, Math.min(20, Math.round(object.barLyricsFontSize)))
+                    if (typeof object.barLyricsPosition === "string") {
+                        const lpos = object.barLyricsPosition.toLowerCase()
+                        service.barLyricsPosition = (lpos === "left" || lpos === "right") ? lpos : "center"
                     }
                     service.reduceMotion = object.reduceMotion === true
                     if (typeof object.startupRevealDuration === "number"

@@ -418,6 +418,53 @@ QtObject {
         return { ok: false, code: "unknown-action", message: "Unsupported host action: " + name }
     }
 
+    function _findWindowForPlayer(player) {
+        const dbusBase = String(player?.dbusName ?? "")
+            .replace("org.mpris.MediaPlayer2.", "")
+            .replace(/\.instance\d+$/i, "")
+            .trim()
+        const desktopEntry = String(player?.desktopEntry ?? "").trim()
+        const identity = String(player?.identity ?? "").trim()
+        const candidates = []
+        for (const raw of [desktopEntry, dbusBase, dbusBase.split(".")[0], identity]) {
+            const v = String(raw || "").trim()
+            if (v && candidates.indexOf(v) < 0)
+                candidates.push(v)
+        }
+
+        // 1. Exact AppIdentityService match against KWin windows
+        for (let i = 0; i < candidates.length; i++) {
+            const wins = WindowService.windowsForApp(candidates[i])
+            if (wins && wins.length > 0)
+                return wins[0]
+        }
+
+        // 2. Fuzzy match across WindowService.records (appId / wmClass / desktopId / title)
+        //    Handles Electron/Qt players whose MPRIS desktopEntry or dbusName
+        //    differs slightly from KWin's resourceClass (e.g. YesPlayMusic, SPlayer, KMusic).
+        const records = WindowService.records || []
+        const tokens = candidates.map(c => c.toLowerCase().replace(/[^a-z0-9]/g, "")).filter(t => t.length >= 3)
+        const trackTitle = String(player?.trackTitle ?? "").trim().toLowerCase()
+        for (let r = 0; r < records.length; r++) {
+            const rec = records[r]
+            const haystack = [
+                rec?.appId,
+                rec?.identity?.desktopId,
+                rec?.identity?.canonicalId,
+                rec?.identity?.wmClass,
+                rec?.identity?.name,
+                rec?.title
+            ].map(s => String(s ?? "").toLowerCase().replace(/[^a-z0-9]/g, "")).join(" ")
+            for (let t = 0; t < tokens.length; t++) {
+                if (haystack.indexOf(tokens[t]) >= 0)
+                    return rec
+            }
+            if (trackTitle.length >= 3 && String(rec?.title ?? "").toLowerCase().indexOf(trackTitle) >= 0)
+                return rec
+        }
+        return null
+    }
+
     function _raiseActiveMediaPlayer() {
         const player = MediaService.activePlayer
         if (!player) {
@@ -425,14 +472,18 @@ QtObject {
                 return { ok: true, code: "ok", message: "" }
             return { ok: false, code: "unavailable", message: "No active media player" }
         }
-        if (player.canRaise) {
-            player.raise()
+        // On Wayland, KWin ignores self-initiated MPRIS Raise() without an XDG
+        // activation token. Always prefer compositor-backed WindowService.activateWindow
+        // first when a window exists; fall back to player.raise() for tray-hidden apps.
+        const win = _findWindowForPlayer(player)
+        if (win) {
+            WindowService.activateWindow(win.windowId)
+            if (player.canRaise)
+                player.raise()
             return { ok: true, code: "ok", message: "" }
         }
-        const windows = player.desktopEntry
-            ? WindowService.windowsForApp(player.desktopEntry) : []
-        if (windows.length > 0) {
-            WindowService.activateWindow(windows[0].windowId)
+        if (player.canRaise) {
+            player.raise()
             return { ok: true, code: "ok", message: "" }
         }
         if (player.desktopEntry && AppActionService.launchById(player.desktopEntry, [])) {

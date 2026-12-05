@@ -33,6 +33,21 @@ ColumnLayout {
     property string barClockPosition: "right"
     property string barClockFormat: "time"
     readonly property var barClockFormats: ["time", "weekday_time", "date_time", "full", "iso"]
+    property bool barShowLyrics: true
+    property string barLyricsControlsMode: "hover"
+    property bool barLyricsOnlineFetch: true
+    property string barLyricsFontFamily: ""
+    property int barLyricsFontSize: 13
+    property string barLyricsPosition: "center"
+    property bool desktopLyricsEnabled: true
+    readonly property var barLyricsFontSizes: [11, 12, 13, 14, 15, 16, 18]
+    readonly property var barLyricsFontModel: {
+        const list = [{ id: "", label: I18n.tr("Follow system") }];
+        const families = Qt.fontFamilies();
+        for (let i = 0; i < families.length; ++i)
+            list.push({ id: families[i], label: families[i] });
+        return list;
+    }
     // The tint opacity. The shell clamps it to 0..1 (AppearanceConfigService);
     // the slider only ever produces values inside this narrower range, which
     // runs from "barely there" to "nearly opaque plate".
@@ -67,6 +82,15 @@ ColumnLayout {
             ? state.barClockPosition : "right";
         barClockFormat = barClockFormats.indexOf(state.barClockFormat) >= 0
             ? state.barClockFormat : "time";
+        barShowLyrics = state.barShowLyrics !== false;
+        barLyricsControlsMode = state.barLyricsControlsMode === "always" ? "always" : "hover";
+        barLyricsOnlineFetch = state.barLyricsOnlineFetch !== false;
+        barLyricsFontFamily = String(state.barLyricsFontFamily || "");
+        const parsedSize = Number(state.barLyricsFontSize);
+        barLyricsFontSize = Number.isFinite(parsedSize) ? Math.max(10, Math.min(20, Math.round(parsedSize))) : 13;
+        barLyricsPosition = (state.barLyricsPosition === "left" || state.barLyricsPosition === "right")
+            ? state.barLyricsPosition : "center";
+        desktopLyricsEnabled = state.desktopLyricsEnabled !== false;
         const macTint = Number(state.barMacTint);
         barMacTint = Number.isFinite(macTint) ? Math.max(minBarMacTint, Math.min(maxBarMacTint, macTint)) : 0.30;
         tintDirty = false;
@@ -118,6 +142,43 @@ ColumnLayout {
         if (!bridge) return;
         const fmt = barClockFormats[index] || "time";
         bridge.updateBarClockFormat(fmt);
+    }
+
+    function setBarShowLyrics(enabled) {
+        if (!bridge) return;
+        bridge.updateBarShowLyrics(enabled);
+    }
+
+    function setBarLyricsControlsMode(mode) {
+        if (!bridge) return;
+        bridge.updateBarLyricsControlsMode(mode);
+    }
+
+    function setBarLyricsOnlineFetch(enabled) {
+        if (!bridge) return;
+        bridge.updateBarLyricsOnlineFetch(enabled);
+    }
+
+    function setBarLyricsFontFamily(index) {
+        if (!bridge) return;
+        const entry = barLyricsFontModel[index];
+        bridge.updateBarLyricsFontFamily(entry ? entry.id : "");
+    }
+
+    function setBarLyricsFontSize(index) {
+        if (!bridge) return;
+        const size = barLyricsFontSizes[index] || 13;
+        bridge.updateBarLyricsFontSize(size);
+    }
+
+    function setBarLyricsPosition(position) {
+        if (!bridge) return;
+        bridge.updateBarLyricsPosition(position);
+    }
+
+    function setDesktopLyricsEnabled(enabled) {
+        if (!bridge) return;
+        bridge.updateDesktopLyricsEnabled(enabled);
     }
 
     // The tint slider previews while dragging and commits on release, like
@@ -426,6 +487,142 @@ ColumnLayout {
                 trackColor: colors.divider
                 onToggled: function (checked) {
                     barPage.setBarShowNetworkTraffic(checked);
+                }
+            }
+        }
+    }
+
+    Demo.SettingsGroup {
+        title: I18n.tr("Top bar lyrics")
+        backgroundColor: colors.card
+
+        Demo.SettingsItem {
+            title: I18n.tr("Show lyrics in top bar")
+            description: I18n.tr("Display synchronized playback lyrics seamlessly inside the top bar")
+
+            Controls.SettingsSwitch {
+                checked: barPage.barShowLyrics
+                accentColor: colors.role("primary", "#0a84ff")
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    barPage.setBarShowLyrics(checked);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            visible: barPage.barShowLyrics
+            title: I18n.tr("Lyrics position")
+            description: I18n.tr("Place top bar lyrics left, centered, or right near the center of the bar")
+
+            Controls.SettingsNavBar {
+                colors: barPage.colors
+                materialForm: barPage.materialForm
+                model: [
+                    { id: "left", label: I18n.tr("Left") },
+                    { id: "center", label: I18n.tr("Center") },
+                    { id: "right", label: I18n.tr("Right") }
+                ]
+                itemWidthOverride: 60
+                currentIndex: barPage.barLyricsPosition === "left" ? 0
+                    : (barPage.barLyricsPosition === "right" ? 2 : 1)
+                onSelectionChanged: function (index) {
+                    barPage.setBarLyricsPosition(index === 0 ? "left" : (index === 2 ? "right" : "center"));
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            visible: barPage.barShowLyrics
+            title: I18n.tr("Bar playback controls")
+            description: I18n.tr("Choose whether playback buttons reveal on hover or stay visible beside lyrics")
+
+            Controls.SettingsNavBar {
+                colors: barPage.colors
+                materialForm: barPage.materialForm
+                model: [
+                    { id: "hover", label: I18n.tr("Reveal on hover") },
+                    { id: "always", label: I18n.tr("Always visible") }
+                ]
+                itemWidthOverride: 96
+                currentIndex: barPage.barLyricsControlsMode === "always" ? 1 : 0
+                onSelectionChanged: function (index) {
+                    barPage.setBarLyricsControlsMode(index === 1 ? "always" : "hover");
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            visible: barPage.barShowLyrics
+            title: I18n.tr("Lyrics font")
+            description: I18n.tr("Choose a dedicated font family for top bar lyrics")
+
+            Controls.SettingsSelect {
+                textRole: "label"
+                colors: barPage.colors
+                materialForm: barPage.materialForm
+                model: barPage.barLyricsFontModel
+                currentIndex: {
+                    if (!barPage.barLyricsFontFamily) return 0;
+                    for (let i = 1; i < barPage.barLyricsFontModel.length; ++i) {
+                        if (barPage.barLyricsFontModel[i].id === barPage.barLyricsFontFamily)
+                            return i;
+                    }
+                    return 0;
+                }
+                onSelectionChanged: function (index) {
+                    barPage.setBarLyricsFontFamily(index);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            visible: barPage.barShowLyrics
+            title: I18n.tr("Lyrics font size")
+            description: I18n.tr("Adjust the text size of top bar lyrics")
+
+            Controls.SettingsSelect {
+                textRole: "label"
+                colors: barPage.colors
+                materialForm: barPage.materialForm
+                model: barPage.barLyricsFontSizes.map(function (sz) {
+                    return { id: sz, label: sz + " px" };
+                })
+                currentIndex: {
+                    const idx = barPage.barLyricsFontSizes.indexOf(barPage.barLyricsFontSize);
+                    return idx >= 0 ? idx : 2;
+                }
+                onSelectionChanged: function (index) {
+                    barPage.setBarLyricsFontSize(index);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            visible: barPage.barShowLyrics
+            title: I18n.tr("Fetch missing lyrics online")
+            description: I18n.tr("Automatically complete lyrics via LRCLIB / AMLL when the player does not provide them")
+
+            Controls.SettingsSwitch {
+                checked: barPage.barLyricsOnlineFetch
+                accentColor: colors.role("primary", "#0a84ff")
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    barPage.setBarLyricsOnlineFetch(checked);
+                }
+            }
+        }
+
+        Demo.SettingsItem {
+            title: I18n.tr("Show floating desktop lyrics")
+            description: I18n.tr("Display the movable floating lyrics card on the desktop")
+
+            Controls.SettingsSwitch {
+                checked: barPage.desktopLyricsEnabled
+                accentColor: colors.role("primary", "#0a84ff")
+                trackColor: colors.divider
+                onToggled: function (checked) {
+                    barPage.setDesktopLyricsEnabled(checked);
                 }
             }
         }

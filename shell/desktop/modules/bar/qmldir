@@ -11,6 +11,8 @@ BarStatusArea 1.0 BarStatusArea.qml
 BarPaletteTint 1.0 BarPaletteTint.qml
 BarWindowControls 1.0 BarWindowControls.qml
 BarExceptionIndicators 1.0 BarExceptionIndicators.qml
+BarLyrics 1.0 BarLyrics.qml
+BarLyricsPopup 1.0 BarLyricsPopup.qml
 Battery 1.0 Battery.qml
 CpuTemperature 1.0 CpuTemperature.qml
 TemperatureSensorPopups 1.0 TemperatureSensorPopups.qml

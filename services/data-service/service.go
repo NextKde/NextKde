@@ -21,6 +21,7 @@ type Service struct {
 	desktopDirectory        string
 	weatherProvider         WeatherProvider
 	weatherRequestSerial    uint64
+	lyricResolver           *LyricResolver
 	// weatherCache keeps the last successful snapshot per location+units so
 	// switching cities shows real content immediately instead of blanking the
 	// window for a network round-trip. Guarded by mu.
@@ -59,6 +60,9 @@ func newService() *Service {
 		weatherProvider:    newOpenMeteoProvider(),
 		last:               time.Now(),
 	}
+	s.lyricResolver = newLyricResolver(filepath.Join(root, "lyrics-cache.json"), func() {
+		s.broadcastEvent("lyrics.changed")
+	})
 	s.state.Activity.TodayApps = map[string]AppUsage{}
 	s.state.Activity.UptimeByDay = map[string]float64{}
 	if raw, err := os.ReadFile(s.statePath); err == nil {

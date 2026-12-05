@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nextkde.org/contracts/lyrics-v1.schema.json",
+  "title": "KOS Lyrics Contract v1",
+  "description": "Canonical lyric resolution request and normalized timeline response exchanged between kos-data-service and shell consumers over kos-data.sock.",
+  "type": "object",
+  "defs": {
+    "LyricWord": {
+      "type": "object",
+      "required": ["startMs", "endMs", "text"],
+      "properties": {
+        "startMs": { "type": "integer", "minimum": 0 },
+        "endMs": { "type": "integer", "minimum": 0 },
+        "text": { "type": "string" }
+      }
+    },
+    "LyricLine": {
+      "type": "object",
+      "required": ["startMs", "endMs", "text"],
+      "properties": {
+        "startMs": { "type": "integer", "minimum": 0 },
+        "endMs": { "type": "integer", "minimum": 0 },
+        "text": { "type": "string" },
+        "translation": { "type": "string" },
+        "words": {
+          "type": "array",
+          "items": { "$ref": "#/defs/LyricWord" }
+        }
+      }
+    },
+    "LyricsResolvePayload": {
+      "type": "object",
+      "properties": {
+        "busName": { "type": "string" },
+        "trackId": { "type": "string" },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "album": { "type": "string" },
+        "durationMs": { "type": "integer", "minimum": 0 },
+        "url": { "type": "string" },
+        "allowOnline": { "type": "boolean" }
+      }
+    },
+    "LyricsSnapshot": {
+      "type": "object",
+      "required": ["trackKey", "source", "status", "wordTimed", "lines", "updatedAt"],
+      "properties": {
+        "trackKey": { "type": "string" },
+        "source": {
+          "type": "string",
+          "enum": ["local", "splayer", "yesplaymusic", "lxmusic", "lrclib", "amll-ttml", "netease", "none"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["idle", "loading", "ready", "empty", "error"]
+        },
+        "error": { "type": "string" },
+        "wordTimed": { "type": "boolean" },
+        "lines": {
+          "type": "array",
+          "items": { "$ref": "#/defs/LyricLine" }
+        },
+        "updatedAt": { "type": "integer" }
+      }
+    }
+  }
+}

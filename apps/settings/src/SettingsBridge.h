@@ -149,6 +149,13 @@ public:
     Q_INVOKABLE void updateBarMaximizedControls(bool enabled);
     Q_INVOKABLE void updateBarClockPosition(const QString& position);
     Q_INVOKABLE void updateBarClockFormat(const QString& format);
+    Q_INVOKABLE void updateBarShowLyrics(bool enabled);
+    Q_INVOKABLE void updateBarLyricsControlsMode(const QString& mode);
+    Q_INVOKABLE void updateBarLyricsOnlineFetch(bool enabled);
+    Q_INVOKABLE void updateBarLyricsFontFamily(const QString& family);
+    Q_INVOKABLE void updateBarLyricsFontSize(int size);
+    Q_INVOKABLE void updateBarLyricsPosition(const QString& position);
+    Q_INVOKABLE void updateDesktopLyricsEnabled(bool enabled);
     Q_INVOKABLE void updateStartupMotion(bool reduced, int duration);
     Q_INVOKABLE void updateSplashBackgroundMode(const QString& mode);
     Q_INVOKABLE void updateSplashBackgroundImage(const QString& pathOrUrl);

@@ -44,6 +44,7 @@ PanelWindow {
         popupOpen: (barContentLoader.item?.statusArea?.keepBarOpen ?? false)
             || (barContentLoader.item?.globalMenu?.menuOpen ?? false)
             || (barContentLoader.item?.systemMenu?.menuOpen ?? false)
+            || (barContentLoader.item?.lyrics?.popupOpen ?? false)
         launcherOpen: AppLauncherService.open
     }
 
@@ -275,6 +276,7 @@ PanelWindow {
                     readonly property alias statusArea: barStatusArea
                     readonly property alias globalMenu: barGlobalMenu
                     readonly property alias systemMenu: barSystemMenu
+                    readonly property alias lyrics: barLyrics
 
                     Item {
                         id: leftCornerSlot
@@ -339,6 +341,45 @@ PanelWindow {
                         leftSide: false
                         visible: AppearanceConfigService.barClockPosition === "center"
                         anchors.centerIn: parent
+                    }
+
+                    // Inline immersive top-bar lyrics:
+                    // - left: flush against the left UI boundary (GlobalMenu / left clock)
+                    // - center: centered in the bar (or beside centered clock)
+                    // - right: flush against the right UI boundary (BarStatusArea)
+                    BarLyrics {
+                        id: barLyrics
+                        readonly property string posMode: AppearanceConfigService.barLyricsPosition || "center"
+                        readonly property bool centerClockVisible: centerBarDateStatus.visible
+                        readonly property real leftBoundary: barGlobalMenu.x + barGlobalMenu.implicitWidth + 14
+                        readonly property real rightBoundary: barStatusArea.x - 14
+                        readonly property real leftSideRightLimit: centerClockVisible
+                            ? (centerBarDateStatus.x - 16) : rightBoundary
+                        readonly property real rightSideLeftLimit: centerClockVisible
+                            ? (centerBarDateStatus.x + centerBarDateStatus.width + 16) : leftBoundary
+                        readonly property real halfSpanToEdges: Math.max(0,
+                            Math.min(parent.width * 0.5 - leftBoundary, rightBoundary - parent.width * 0.5))
+
+                        leftSide: posMode === "left"
+                        anchors.verticalCenter: parent.verticalCenter
+                        maximumWidth: {
+                            if (posMode === "left")
+                                return Math.min(560, Math.max(0, leftSideRightLimit - leftBoundary))
+                            if (posMode === "right")
+                                return Math.min(560, Math.max(0, rightBoundary - rightSideLeftLimit))
+                            if (centerClockVisible)
+                                return Math.min(520, Math.max(0, rightBoundary - (centerBarDateStatus.x + centerBarDateStatus.width + 16)))
+                            return Math.min(560, Math.max(0, halfSpanToEdges * 2))
+                        }
+                        x: {
+                            if (posMode === "left")
+                                return Math.round(leftBoundary)
+                            if (posMode === "right")
+                                return Math.round(Math.max(rightSideLeftLimit, rightBoundary - width))
+                            if (centerClockVisible)
+                                return Math.round(centerBarDateStatus.x + centerBarDateStatus.width + 16)
+                            return Math.round((parent.width - width) * 0.5)
+                        }
                     }
 
                     BarStatusArea {
