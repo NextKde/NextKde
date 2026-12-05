@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Install native GTK traffic lights and qualify individual CSD windows.
 
-Run as the desktop user. No toolkit guessing, process injection or Flatpak overrides.
+Run as the desktop user. No application allowlists, toolkit guessing or Flatpak
+overrides. GTK 4 ownership uses a preloaded observer, installed by this script.
 """
 import argparse
 import json
@@ -130,9 +131,11 @@ def layout_for_install(config, state):
     return LAYOUT
 
 
-def install(config, glyph_mode='always', gtk3_module=None):
+def install(config, glyph_mode='always', gtk3_module=None, gtk4_observer=None):
     if gtk3_module and not Path(gtk3_module).is_file():
         raise ValueError(f'GTK detection module is missing: {gtk3_module}')
+    if gtk4_observer and not Path(gtk4_observer).is_file():
+        raise ValueError(f'GTK 4 detection observer is missing: {gtk4_observer}')
     state_path = config / 'kos/gtk-buttons-state.json'
     state = json_read(state_path, {'files': {}, 'gsettings': None})
     if shutil.which('gsettings') and state['gsettings'] is None:
@@ -167,7 +170,7 @@ def install(config, glyph_mode='always', gtk3_module=None):
             updated_ini = layout_setting(updated_ini, 'gtk-modules=' + ':'.join(modules) + '\n', write=True, key='gtk-modules')
             entry['module'] = str(gtk3_module)
         updates.extend(((css_path, updated), (ini_path, updated_ini)))
-    if gtk3_module:
+    if gtk3_module or gtk4_observer:
         # Plasma sources these before launching applications. GtkSettings' module
         # property alone is not a reliable startup loader on Wayland.
         env_path = config / 'plasma-workspace/env/kos-gtk-window-controls.sh'
@@ -175,14 +178,25 @@ def install(config, glyph_mode='always', gtk3_module=None):
             raise ValueError(f'{env_path} is managed by another configuration owner')
         original = read(env_path)
         state['files'].setdefault(str(env_path), {'original': original, 'existed': env_path.exists()})
-        quoted = shlex.quote(str(gtk3_module))
-        script = (ENV_BEGIN + '\n'
-                  'case ":${GTK_MODULES:-}:" in\n'
-                  '  *:' + quoted + ':*) ;;\n'
-                  '  *) export GTK_MODULES="${GTK_MODULES:+${GTK_MODULES}:}"' + quoted + ' ;;\n'
-                  'esac\n' + ENV_END + '\n')
+        script = [ENV_BEGIN]
+        if gtk3_module:
+            quoted = shlex.quote(str(gtk3_module))
+            script += ['case ":${GTK_MODULES:-}:" in\n'
+                       '  *:' + quoted + ':*) ;;\n'
+                       '  *) export GTK_MODULES="${GTK_MODULES:+${GTK_MODULES}:}"' + quoted + ' ;;\n'
+                       'esac']
+        if gtk4_observer:
+            # GTK 4 has no GTK_MODULES equivalent. The observer is a plain
+            # LD_PRELOAD library that does nothing until libgtk-4 is present.
+            quoted = shlex.quote(str(gtk4_observer))
+            script += ['case ":${LD_PRELOAD:-}:" in\n'
+                       '  *:' + quoted + ':*) ;;\n'
+                       '  *) export LD_PRELOAD="${LD_PRELOAD:+${LD_PRELOAD}:}"' + quoted + ' ;;\n'
+                       'esac']
+        script.append(ENV_END)
         clean = strip_env(original)
-        updates.append((env_path, clean + ('\n' if clean and not clean.endswith('\n') else '') + script))
+        updates.append((env_path, clean + ('\n' if clean and not clean.endswith('\n') else '')
+                        + '\n'.join(script) + '\n'))
     # Save recovery information before changing user settings.
     for path, updated in updates:
         state['files'][str(path)]['installed'] = updated
@@ -295,6 +309,7 @@ def main():
     sync = sub.add_parser('sync', help='Internal: apply the shared WindowSettings switch and icon mode')
     sync.add_argument('--enabled', choices=['true', 'false'], required=True)
     sync.add_argument('--gtk3-module')
+    sync.add_argument('--gtk4-observer')
     sync.add_argument('--glyph-mode', choices=['always', 'hover'], required=True)
     for name in ('adapt', 'fallback'):
         command = sub.add_parser(name)
@@ -305,7 +320,7 @@ def main():
     try:
         if args.action == 'sync':
             if args.enabled == 'true':
-                install(config, args.glyph_mode, args.gtk3_module)
+                install(config, args.glyph_mode, args.gtk3_module, args.gtk4_observer)
             else:
                 restore_styles(config)
             firefox_buttons.sync(config, args.enabled == 'true', args.glyph_mode)

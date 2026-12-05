@@ -97,6 +97,7 @@ stdenv.mkDerivation {
     cp ${kos-settings}/etc/xdg/autostart/kos-app-updates.desktop $out/etc/xdg/autostart/
     mkdir -p $out/lib/gtk-3.0/modules
     ln -s ${kos-settings}/lib/gtk-3.0/modules/libkos-gtk-window-controls.so $out/lib/gtk-3.0/modules/libkos-gtk-window-controls.so
+    ln -s ${kos-settings}/lib/libkos-gtk4-window-controls.so $out/lib/libkos-gtk4-window-controls.so
 
     # --- Weather app (optional) ---
     ${lib.optionalString buildWeather ''

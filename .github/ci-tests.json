@@ -30,6 +30,7 @@
     "kos-shell.inputmethod-status",
     "kos-shell.appmenu-refresh",
     "kos-window.gtk-buttons-install",
+    "kos-window.gtk4-wayland-lifecycle",
     "kos-window.firefox-buttons-install",
     "kos-shell.language",
     "kos-ci.inventory-contract",

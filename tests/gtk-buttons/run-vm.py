@@ -37,6 +37,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--plugin', type=Path, help='Path to newly built kos_bridge.so')
     parser.add_argument('--module', type=Path, help='GTK 3 module, required without --settings')
+    parser.add_argument('--observer', type=Path, help='GTK 4 observer, required without --settings')
     parser.add_argument('--settings', type=Path, help='Built Settings binary: exercise the shared appearance switch')
     parser.add_argument('--glyph-mode', choices=['always', 'hover'], default='always')
     parser.add_argument('--output', type=Path, required=True, help='New directory for isolated configuration and logs')
@@ -47,6 +48,8 @@ def main():
         return session(output, args.glyph_mode)
     if not args.settings and (not args.module or not args.module.is_file()):
         parser.error('--module or --settings is required for native GTK 3 rendering')
+    if not args.settings and (not args.observer or not args.observer.is_file()):
+        parser.error('--observer or --settings is required for native GTK 4 ownership')
     if not args.plugin or not args.plugin.is_file():
         parser.error('--plugin must name the built kos_bridge.so')
     output.mkdir(parents=True, exist_ok=False)
@@ -67,9 +70,10 @@ def main():
     if args.settings:
         subprocess.run([str(args.settings.resolve()), '--install-window-defaults'], env=setup_env, check=True)
     else:
-        subprocess.run(tool + ['sync', '--enabled', 'true', '--glyph-mode', args.glyph_mode, '--gtk3-module', str(args.module.resolve())], env=setup_env, check=True)
+        subprocess.run(tool + ['sync', '--enabled', 'true', '--glyph-mode', args.glyph_mode,
+                               '--gtk3-module', str(args.module.resolve()),
+                               '--gtk4-observer', str(args.observer.resolve())], env=setup_env, check=True)
     startup = config / 'plasma-workspace/env/kos-gtk-window-controls.sh'
-    env['GTK_MODULES'] = subprocess.check_output(['sh', '-c', '. "$1"; printf %s "${GTK_MODULES:-}"', 'sh', str(startup)], env=env, text=True)
     for major in (4,):
         subprocess.run(tool + ['adapt', f'org.nextkde.Gtk{major}Controls'], env=setup_env, check=True)
     (config / 'kwinrc').write_text('[org.kde.kdecoration2]\nlibrary=kos_decoration\n'
@@ -77,7 +81,7 @@ def main():
     # KWin's session option accepts an executable path, so use an argv-safe wrapper.
     import shlex
     wrapper = output / 'session.sh'
-    wrapper.write_text('#!/bin/sh\nexec ' + shlex.join([
+    wrapper.write_text('#!/bin/sh\nset -e\n. ' + shlex.quote(str(startup)) + '\nexec ' + shlex.join([
         sys.executable, str(Path(__file__).resolve()), '--session', '--output', str(output),
         '--glyph-mode', args.glyph_mode]) + '\n')
     wrapper.chmod(0o700)

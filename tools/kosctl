@@ -1114,10 +1114,10 @@ deploy_artifacts() {
     local required
     local -a required_files
     if [[ "$nix_artifact" == true ]]; then
-        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
+        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
         spatial_requested && required_files+=(libexec/kos-ai-worker)
     else
-        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
+        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
         spatial_built && required_files+=(platform/kos-ai-worker)
     fi
     for required in "${required_files[@]}"; do
@@ -1153,6 +1153,13 @@ deploy_artifacts() {
         # Replace the directory entry, never overwrite a library mapped by GTK.
         install -m 0755 "$artifact_root/apps/settings/gtk-module/libkos-gtk-window-controls.so" "$prefix/lib/gtk-3.0/modules/.libkos-gtk-window-controls.so.new"
         mv -f "$prefix/lib/gtk-3.0/modules/.libkos-gtk-window-controls.so.new" "$prefix/lib/gtk-3.0/modules/libkos-gtk-window-controls.so"
+    fi
+    if [[ "$nix_artifact" == true ]]; then
+        ln -sfn "$artifact_root/lib/libkos-gtk4-window-controls.so" "$prefix/lib/libkos-gtk4-window-controls.so"
+    else
+        # The preloaded GTK 4 observer; safe to replace while the old copy is mapped.
+        install -m 0755 "$artifact_root/apps/settings/gtk4-observer/libkos-gtk4-window-controls.so" "$prefix/lib/.libkos-gtk4-window-controls.so.new"
+        mv -f "$prefix/lib/.libkos-gtk4-window-controls.so.new" "$prefix/lib/libkos-gtk4-window-controls.so"
     fi
     local panel_library="$artifact_root/platform/fcitx-panel/libnextkde-inputpanel.so"
     [[ "$nix_artifact" == true ]] && panel_library="$artifact_root/lib/fcitx5/libnextkde-inputpanel.so"
@@ -2325,7 +2332,8 @@ uninstall() {
     if command -v systemctl >/dev/null 2>&1; then
         systemctl --user daemon-reload || true
     fi
-    rm -f "$prefix/lib/gtk-3.0/modules/libkos-gtk-window-controls.so"
+    rm -f "$prefix/lib/gtk-3.0/modules/libkos-gtk-window-controls.so" \
+        "$prefix/lib/libkos-gtk4-window-controls.so"
     rm -f "$prefix/lib/fcitx5/libnextkde-inputpanel.so" \
         "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon/nextkde-inputpanel.conf"
     rm -f "$prefix/share/kos/release.json"
