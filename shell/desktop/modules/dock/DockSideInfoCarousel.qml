@@ -54,6 +54,10 @@ Item {
 
     property int iconSize: 44
     property int dockHeight: 60
+    // Cross-axis size shared by every content frame in the Dock. The card
+    // outer frame is this thick, leaving the Dock's fixed inset on both long
+    // edges. Falls back to the historical 1.2× artwork box for standalone use.
+    property real contentThickness: iconSize * 1.2
     property real edgePadding: Math.round(iconSize * 0.18)
     property real surfaceOriginX: 0
     property real surfaceOriginY: 0
@@ -63,8 +67,12 @@ Item {
     property bool expanded: false
     property bool autoRotate: true
     readonly property int availablePageCount: availableIds().length
+    // Extra length the card frame keeps beyond its unit width. The Dock host
+    // supplies twice the icon's active-background gap, matching the slot the
+    // solver reserves; the default keeps standalone previews unchanged.
+    property real cardGap: iconSize * 0.2
     readonly property real cardSpacing: Math.max(4, Math.round(iconSize * 0.14))
-    readonly property real collapsedWidth: iconSize * widthUnits + iconSize * 0.2
+    readonly property real collapsedWidth: iconSize * widthUnits + cardGap
     readonly property real outerInset: Math.max(0, (dockHeight - height) / 2)
     readonly property real concentricInset: (outerInset + edgePadding) / 2
     readonly property real cardRadius: cornerRadius > 0
@@ -83,7 +91,7 @@ Item {
         ? availablePageCount * collapsedWidth
             + Math.max(0, availablePageCount - 1) * cardSpacing
         : collapsedWidth
-    height: iconSize * 1.2
+    height: contentThickness
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
 
     function cardVisibleId(id) {
