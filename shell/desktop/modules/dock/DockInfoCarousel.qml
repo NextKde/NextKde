@@ -213,32 +213,8 @@ Item {
         return activeCardId
     }
 
-    function tracePopupState(event) {
-        if (!widgetPopup.traceEnabled)
-            return
-        // Read after dependent bindings have settled for this input event.
-        Qt.callLater(() => {
-            const candidate = carousel.pointerCardId || carousel.activeCardId
-            const pkg = carousel.packageForId(candidate)
-            console.warn("[DockHover] " + event + " " + JSON.stringify({
-                active: carousel.activeCardId,
-                hit: carousel.pointerCardId,
-                handlerHovered: infoHover.hovered,
-                wheelHovered: wheelOverlay.containsMouse,
-                selected: carousel.hoveredCardId,
-                candidatePackage: pkg?.id ?? "",
-                hasPopup: pkg?.hasPopup ?? null,
-                candidateEntry: pkg?.popupEntry ?? "",
-                selectedPackage: widgetPopup.packageEntry?.id ?? "",
-                requestedOpen: widgetPopup.requestedOpen,
-                visible: widgetPopup.visible
-            }))
-        })
-    }
-
     Component.onCompleted: {
         ensureValidPage()
-        tracePopupState("ready")
     }
     onActiveCardIdChanged: {
         // The page can move while the pointer is nowhere near the slot: a card
@@ -255,7 +231,6 @@ Item {
                     && !carousel.hasPackagePopup(carousel.activeCardId))
                 widgetPopup.requestClose()
         }
-        tracePopupState("page")
     }
     onCardOrderChanged: ensureValidPage()
     onDockPackagesChanged: ensureValidPage()
@@ -363,7 +338,6 @@ Item {
     }
 
     onPointerOverCarouselChanged: {
-        tracePopupState("pointer")
         if (pointerOverCarousel) {
             popupCloseDelay.stop()
             const cid = carousel.popupTargetId()
@@ -381,7 +355,6 @@ Item {
     }
 
     onPointerCardIdChanged: {
-        tracePopupState("hit")
         const cid = carousel.pointerCardId
         if (cid.length === 0 || !carousel.hasPackagePopup(cid)) {
             popupOpenDelay.stop()
@@ -408,21 +381,9 @@ Item {
             const cid = carousel.pointerCardId || carousel.activeCardId
             const shouldOpen = carousel.pointerOverCarousel && cid.length > 0
                 && carousel.hasPackagePopup(cid)
-            if (widgetPopup.traceEnabled) {
-                console.warn("[DockHover] dwell-fired " + JSON.stringify({
-                    active: carousel.activeCardId,
-                    hit: carousel.pointerCardId,
-                    pointerOver: carousel.pointerOverCarousel,
-                    candidate: cid,
-                    shouldOpen: shouldOpen,
-                    requestedOpen: widgetPopup.requestedOpen
-                }))
-            }
             if (shouldOpen) {
                 carousel.hoveredCardId = cid
                 DockModelService.openDockPopup(widgetPopup)
-                carousel.tracePopupState("dwell-open-requested")
-                widgetPopup.traceState("dwell-open-requested")
             }
         }
     }
