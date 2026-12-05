@@ -28,6 +28,8 @@ AnimatedPopupWindow {
     property bool sticky: false
     property var actions: []
 
+    onToneChanged: if (isSpeech) speechTailCanvas.requestPaint()
+
     readonly property bool isSpeech: calloutStyle === "speech"
     readonly property bool pointerInside: isSpeech ? speechHover.hovered : calloutHover.hovered
     readonly property int fixedWidth: 316
@@ -302,8 +304,50 @@ AnimatedPopupWindow {
         visible: callout.isSpeech
 
         readonly property bool bottomDock: callout.dockEdge === "bottom"
-        readonly property int bubbleWidth: Math.round(Math.max(118, Math.min(288, speechText.implicitWidth + 32)))
-        readonly property int bubbleHeight: Math.round(Math.max(42, Math.min(144, speechText.implicitHeight + 22)))
+        readonly property bool hasHeader: callout.badgeText.length > 0 || callout.titleText.length > 0
+        readonly property var speechActions: {
+            const raw = callout.actions
+            if (!Array.isArray(raw) || raw.length === 0) return []
+            const out = []
+            for (let i = 0; i < raw.length; ++i) {
+                const act = raw[i]
+                if (act && String(act.id ?? "") !== "dismiss")
+                    out.push(act)
+            }
+            return out
+        }
+        readonly property color speechBorderCol: {
+            if (callout.tone === "easter") return Qt.rgba(0.98, 0.75, 0.24, 0.62)
+            if (callout.tone === "warning") return Qt.rgba(0.96, 0.62, 0.04, 0.56)
+            if (callout.tone === "positive") return Qt.rgba(0.06, 0.73, 0.51, 0.48)
+            if (callout.tone === "accent") return Qt.alpha(callout.toneCol, 0.46)
+            return Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b, 0.14)
+        }
+
+        TextMetrics {
+            id: speechTextMetrics
+            font: speechText.font
+            text: callout.messageText
+        }
+        TextMetrics {
+            id: speechBadgeMetrics
+            font { pixelSize: 10; weight: Font.Bold }
+            text: callout.badgeText
+        }
+        TextMetrics {
+            id: speechTitleMetrics
+            font { pixelSize: 11; weight: Font.DemiBold }
+            text: callout.titleText
+        }
+
+        readonly property int bubbleWidth: (hasHeader || speechActions.length > 0)
+            ? Math.round(Math.max(188, Math.min(298, Math.max(
+                speechTextMetrics.advanceWidth,
+                speechBadgeMetrics.advanceWidth + speechTitleMetrics.advanceWidth + 24,
+                speechActions.length > 0 ? 196 : 0
+            ) + 36)))
+            : Math.round(Math.max(118, Math.min(288, speechTextMetrics.advanceWidth + 36)))
+        readonly property int bubbleHeight: Math.round(Math.max(42, Math.min(188, speechCol.implicitHeight + 22)))
 
         anchors {
             bottom: bottomDock ? parent.bottom : undefined
@@ -338,14 +382,21 @@ AnimatedPopupWindow {
                     anchors.fill: parent
                     radius: 18
                     color: "transparent"
-                    border.width: callout.tone === "easter" ? 1.4 : 1
-                    border.color: callout.tone === "easter"
-                        ? Qt.rgba(0.98, 0.75, 0.24, 0.62)
-                        : Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b, 0.14)
+                    border.width: callout.tone === "neutral" ? 1 : 1.3
+                    border.color: speechWrap.speechBorderCol
                 }
 
-                Text {
-                    id: speechText
+                MouseArea {
+                    z: 1
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: callout.requestClose()
+                }
+
+                Column {
+                    id: speechCol
+                    z: 2
                     anchors {
                         left: parent.left
                         right: parent.right
@@ -353,14 +404,102 @@ AnimatedPopupWindow {
                         leftMargin: 16
                         rightMargin: 16
                     }
-                    text: callout.messageText
-                    color: callout.fgCol
-                    horizontalAlignment: Text.AlignLeft
-                    wrapMode: Text.WordWrap
-                    maximumLineCount: 4
-                    elide: Text.ElideRight
-                    lineHeight: 1.38
-                    font { pixelSize: 14; weight: Font.Medium }
+                    spacing: 7
+
+                    Row {
+                        visible: speechWrap.hasHeader
+                        width: parent.width
+                        spacing: 6
+
+                        Rectangle {
+                            id: speechBadgeBox
+                            visible: callout.badgeText.length > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: speechBadgeLbl.implicitWidth + 10
+                            height: 17
+                            radius: 8.5
+                            color: Qt.alpha(callout.toneCol, 0.20)
+                            Text {
+                                id: speechBadgeLbl
+                                anchors.centerIn: parent
+                                text: callout.badgeText
+                                color: callout.toneCol
+                                font { pixelSize: 10; weight: Font.Bold }
+                            }
+                        }
+
+                        Text {
+                            visible: callout.titleText.length > 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width - (callout.badgeText.length > 0 ? (speechBadgeBox.width + 6) : 0)
+                            text: callout.titleText
+                            color: callout.subFgCol
+                            elide: Text.ElideRight
+                            font { pixelSize: 11; weight: Font.DemiBold }
+                        }
+                    }
+
+                    Text {
+                        id: speechText
+                        width: parent.width
+                        text: callout.messageText
+                        color: callout.fgCol
+                        horizontalAlignment: Text.AlignLeft
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 4
+                        elide: Text.ElideRight
+                        lineHeight: 1.36
+                        font { pixelSize: 14; weight: Font.Medium }
+                    }
+
+                    Flow {
+                        visible: speechWrap.speechActions.length > 0
+                        width: parent.width
+                        spacing: 6
+
+                        Repeater {
+                            model: speechWrap.speechActions
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property string aTone: String(modelData.tone ?? "neutral")
+                                readonly property bool isColored: aTone === "accent" || aTone === "positive" || aTone === "warning"
+                                readonly property color bgColor: {
+                                    if (aTone === "positive") return "#10b981"
+                                    if (aTone === "warning") return "#f59e0b"
+                                    if (aTone === "accent") return callout.toneCol
+                                    return Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b,
+                                        speechActMouse.containsMouse ? 0.20 : 0.12)
+                                }
+                                width: Math.min(parent.width, speechActLbl.implicitWidth + 16)
+                                height: 22
+                                radius: 11
+                                color: bgColor
+
+                                Text {
+                                    id: speechActLbl
+                                    anchors.centerIn: parent
+                                    text: String(modelData.label ?? "")
+                                    color: isColored ? "#ffffff" : callout.fgCol
+                                    font { pixelSize: 11; weight: Font.DemiBold }
+                                }
+
+                                MouseArea {
+                                    id: speechActMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    acceptedButtons: Qt.LeftButton
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        const id = String(modelData.id ?? "")
+                                        const keep = Boolean(modelData.keepOpen)
+                                        WidgetHostService.triggerCalloutAction(callout.cardId, id)
+                                        if (!keep)
+                                            callout.requestClose()
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -388,9 +527,7 @@ AnimatedPopupWindow {
                 const fillStr = AppearanceTokens.isDarkTheme
                     ? Qt.rgba(bg.r, bg.g, bg.b, 0.86).toString()
                     : Qt.rgba(bg.r, bg.g, bg.b, 0.90).toString()
-                const strokeStr = callout.tone === "easter"
-                    ? "rgba(250, 191, 61, 0.62)"
-                    : Qt.rgba(callout.fgCol.r, callout.fgCol.g, callout.fgCol.b, 0.16).toString()
+                const strokeStr = speechWrap.speechBorderCol.toString()
 
                 ctx.fillStyle = fillStr
                 ctx.strokeStyle = strokeStr
@@ -432,13 +569,6 @@ AnimatedPopupWindow {
                     ctx.stroke()
                 }
             }
-        }
-
-        MouseArea {
-            anchors.fill: speechBubble
-            acceptedButtons: Qt.LeftButton
-            cursorShape: Qt.PointingHandCursor
-            onClicked: callout.requestClose()
         }
 
         HoverHandler {

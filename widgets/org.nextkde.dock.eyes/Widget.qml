@@ -710,6 +710,8 @@ Item {
         if (showCallout && liveMode && host && typeof host.invokeAction === "function" && host.hasAction("dock.show-callout")) {
             host.invokeAction("dock.show-callout", {
                 cardId: host.cardId,
+                style: "speech",
+                tailRatio: 0.24,
                 badgeText: isZh ? "小伴贴士" : "Tip",
                 title: isZh ? "健康与护眼小贴士" : "Wellness Tip",
                 message: msg,
@@ -857,6 +859,8 @@ Item {
                     const isWaiting = nextState.phase === "breakDue"
                     host.invokeAction("dock.show-callout", {
                         cardId: host.cardId,
+                        style: "speech",
+                        tailRatio: 0.24,
                         badgeText: isLong ? (isZh ? "大休息" : "Long Break") : (isZh ? "护眼" : "Eye Care"),
                         title: title,
                         message: tip,
@@ -888,6 +892,8 @@ Item {
                 } else if (host && host.hasAction("dock.show-callout") && root.dockRevealed) {
                     host.invokeAction("dock.show-callout", {
                         cardId: host.cardId,
+                        style: "speech",
+                        tailRatio: 0.24,
                         badgeText: isZh ? "已完成" : "Done",
                         title: nextState.phase === "focus"
                             ? (isZh ? "已开始下一轮专注" : "Next focus started")
@@ -915,6 +921,8 @@ Item {
                 if (host && host.hasAction("dock.show-callout") && root.dockRevealed) {
                     host.invokeAction("dock.show-callout", {
                         cardId: host.cardId,
+                        style: "speech",
+                        tailRatio: 0.24,
                         badgeText: ev.badge || "",
                         title: ev.title,
                         message: msg,
