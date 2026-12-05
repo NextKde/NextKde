@@ -1,10 +1,14 @@
 """Installer regressions: real file copies in temporary trees, no Shell launch."""
 import importlib.util
+import os
 from pathlib import Path
 import re
 import shutil
+import shlex
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -20,6 +24,10 @@ ALIASES += [Path('shared/Icons'), Path('Kos/Icons')]
 
 def function(name):
     return re.search(r'^' + name + r'\(\) \{.*?^\}', KOSCTL, re.M | re.S).group()
+
+
+def service_section(unit):
+    return re.search(r'^\[Service\]\n(.*?)(?=^\[|\Z)', unit, re.M | re.S).group(1)
 
 
 class ShellDeployment(unittest.TestCase):
@@ -85,6 +93,72 @@ class ShellDeployment(unittest.TestCase):
         DEPLOY.deploy(self.shell, self.shared, self.output)
         self.assert_materialized()
         self.assertTrue((self.output / 'shared/qml/future/Extra.qml').is_file())
+
+    def test_shell_unit_stops_through_graceful_ipc(self):
+        unit = (ROOT / 'packaging/systemd/kos-shell.service.in').read_text()
+        service = service_section(unit)
+        stop = re.search(r'^ExecStop=(.*)$', service, re.M).group(1)
+        self.assertEqual(
+            stop,
+            "-/bin/sh -c '@QS_EXEC@ kill --pid \"$MAINPID\" || true; "
+            "while [ -n \"$MAINPID\" ] && kill -0 \"$MAINPID\" 2>/dev/null; "
+            "do sleep 0.1; done'")
+        self.assertRegex(service, r'(?m)^TimeoutStopSec=10s$')
+
+    def test_shell_unit_waits_when_quickshell_kill_returns_early(self):
+        unit = (ROOT / 'packaging/systemd/kos-shell.service.in').read_text()
+        service = service_section(unit)
+        stop = re.search(r'^ExecStop=(.*)$', service, re.M).group(1)
+        fake_qs = self.root / 'qs-0.3.0'
+        fake_qs.write_text('#!/bin/sh\nkill -TERM "$3"\n')
+        fake_qs.chmod(0o755)
+        ready = self.root / 'ready'
+        pidfile = self.root / 'pid'
+        reaper = self.root / 'reaper.sh'
+        reaper.write_text("""#!/bin/sh
+/bin/sh -c 'trap "sleep 0.4; exit 0" TERM; : > "$READY"; while :; do sleep 0.05; done' &
+child=$!
+printf '%s\n' "$child" > "$PIDFILE"
+wait "$child"
+""")
+        reaper.chmod(0o755)
+        helper = subprocess.Popen(
+            [str(reaper)],
+            env={**os.environ, 'READY': str(ready), 'PIDFILE': str(pidfile)},
+            start_new_session=True,
+        )
+        target_pid = None
+        try:
+            deadline = time.monotonic() + 2
+            while (not ready.exists() or not pidfile.exists()) and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertTrue(ready.exists(), 'fixture process did not install its TERM trap')
+            self.assertTrue(pidfile.exists(), 'fixture process did not publish its PID')
+            target_pid = int(pidfile.read_text())
+            command = shlex.split(stop[1:].replace('@QS_EXEC@', str(fake_qs)))
+            subprocess.run(
+                command,
+                env={**os.environ, 'MAINPID': str(target_pid)},
+                check=True,
+                timeout=5,
+            )
+            with self.assertRaises(ProcessLookupError,
+                                   msg='ExecStop returned before the main process exited'):
+                os.kill(target_pid, 0)
+        finally:
+            try:
+                os.killpg(helper.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            helper.wait(timeout=2)
+
+    def test_start_does_not_prestart_units_before_restart(self):
+        start_all = function('start_all')
+        self.assertNotIn('systemctl --user enable --now', start_all)
+        enable = 'systemctl --user enable "${kos_units[@]}"'
+        restart = 'systemctl --user restart "${kos_units[@]}"'
+        self.assertLess(start_all.index(enable), start_all.index(restart))
+        self.assertNotRegex(start_all, r'systemctl --user start(?:\s|$)')
 
     def test_readonly_packaged_input(self):
         for path in [self.shell, *self.shell.rglob('*')]:

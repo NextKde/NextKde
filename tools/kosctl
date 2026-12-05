@@ -1551,7 +1551,12 @@ start_all() {
         systemctl --user import-environment "${proxy_names[@]}"
     fi
     systemctl --user daemon-reload
-    systemctl --user enable --now "${kos_units[@]}"
+    # `enable --now` followed by `restart` starts every unit and then stops it
+    # again a moment later. The shell service can stop cleanly through ExecStop,
+    # but starting it twice is still unnecessary and widens the startup race.
+    # `restart` starts inactive units too; enabling without `--now` keeps this
+    # to one start per invocation.
+    systemctl --user enable "${kos_units[@]}"
     systemctl --user restart "${kos_units[@]}"
     verify_platform_binary_currentness
     enable_kwin_effects
