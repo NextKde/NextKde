@@ -41,6 +41,9 @@ Item {
     property real surfaceOriginX: 0
     property real surfaceOriginY: 0
     readonly property Item widgetItem: root._loadedItem
+    readonly property string widgetItemSource: root._loadedItem ? root._createdItemUrl : ""
+    readonly property bool widgetItemInContainer: root._loadedItem !== null
+        && root._loadedItem.parent === widgetContainer
     readonly property real preferredContentHeight: {
         if (!root._loadedItem) return 0
         const explicitH = root._loadedItem.popupHeight
@@ -61,7 +64,24 @@ Item {
     property var _loadedComponent: null
     property bool _itemShadowsData: false
     property string _loadedUrl: ""
+    property string _createdItemUrl: ""
     property int _loadToken: 0
+    property bool _loadPending: false
+    property bool _destroyed: false
+    property var _pendingComponent: null
+
+    // One deferred load per burst of entry changes; see onWidgetEntryChanged.
+    function _scheduleLoad() {
+        if (root._loadPending || root._destroyed)
+            return
+        root._loadPending = true
+        Qt.callLater(() => {
+            root._loadPending = false
+            if (root._destroyed)
+                return
+            root._loadWidget()
+        })
+    }
 
     // Legacy per-file settings kept solely for one-time migration into
     // DeskCenterConfigService (deskcenter-widgets.ini).
@@ -184,6 +204,10 @@ Item {
         root._loadToken++
         root.backgroundSpec = null
         root.surfaceShape = "roundedRect"
+        if (root._pendingComponent) {
+            root._pendingComponent.destroy()
+            root._pendingComponent = null
+        }
         if (root._loadedItem) {
             root._loadedItem.destroy()
             root._loadedItem = null
@@ -193,12 +217,17 @@ Item {
             root._loadedComponent = null
         }
         root._itemShadowsData = false
+        root._createdItemUrl = ""
         root._loadedUrl = ""
     }
 
     function _finishCreate(component, token) {
         if (token !== root._loadToken || !component) return
         if (component.status === Component.Error) {
+            if (root._pendingComponent === component)
+                root._pendingComponent = null
+            component.destroy()
+            _destroyLoaded()
             WidgetCrashGuard.clearPending(root.packageId)
             root.errorMessage = String(component.errorString() ?? "").trim() || "QML compile error"
             root.hasError = true
@@ -230,6 +259,10 @@ Item {
             }
         }
         if (!item) {
+            if (root._pendingComponent === component)
+                root._pendingComponent = null
+            component.destroy()
+            _destroyLoaded()
             WidgetCrashGuard.clearPending(root.packageId)
             root.errorMessage = String(component.errorString() ?? "").trim() || "Failed to instantiate Widget.qml"
             root.hasError = true
@@ -241,12 +274,25 @@ Item {
         item.height = Qt.binding(() => root.useImplicitHeight
             ? (root.preferredContentHeight > 0 ? root.preferredContentHeight : widgetContainer.height)
             : widgetContainer.height)
-        root._itemShadowsData = Object.prototype.toString.call(item.data) !== "[object QML List]"
-        if (root._itemShadowsData) item.data = root._liveData
+        const shadowsData = Object.prototype.toString.call(item.data) !== "[object QML List]"
+        if (shadowsData) item.data = root._liveData
         if (item.actionRequested !== undefined && typeof item.actionRequested.connect === "function")
             item.actionRequested.connect(root.dispatchAction)
 
+        // Swap, do not blank: adopt the new instance first and only then retire
+        // the previous one, so `_loadedItem` never dips to null mid-switch. A
+        // popup that loses its item reports `preferredContentHeight === 0` and
+        // collapses to the 160px empty fallback, which is exactly the "popup is
+        // there but shows nothing" frame a card switch used to produce.
+        const previousItem = root._loadedItem
+        const previousComponent = root._loadedComponent
+        // Record the revision-qualified URL only once this load has produced an item.
+        root._createdItemUrl = root._loadedUrl
+        root._itemShadowsData = shadowsData
         root._loadedItem = item
+        root._loadedComponent = component
+        if (root._pendingComponent === component)
+            root._pendingComponent = null
         root.backgroundSpec = Qt.binding(() => item && item.backgroundSpec !== undefined ? item.backgroundSpec : null)
         root.surfaceShape = Qt.binding(() => {
             if (!item || item.surfaceShape === undefined || item.surfaceShape === null)
@@ -254,6 +300,10 @@ Item {
             const s = String(item.surfaceShape).trim()
             return s.length > 0 ? s : "roundedRect"
         })
+        if (previousItem)
+            previousItem.destroy()
+        if (previousComponent)
+            previousComponent.destroy()
         root.hasError = false
         root.errorMessage = ""
         WidgetCrashGuard.finishLoad(root.packageId)
@@ -277,19 +327,27 @@ Item {
         if (url === root._loadedUrl && (root._loadedItem || root.hasError))
             return
 
-        _destroyLoaded()
+        // Keep the current instance alive while the replacement compiles. It is
+        // retired in _finishCreate, once the new item exists. A superseded load
+        // only drops its own component; the item on screen is untouched.
         const token = ++root._loadToken
+        if (root._pendingComponent) {
+            root._pendingComponent.destroy()
+            root._pendingComponent = null
+        }
         root._loadedUrl = url
         root.hasError = false
         root.errorMessage = ""
 
         WidgetCrashGuard.beginLoad(root.packageId, root.packageRevision)
         const component = Qt.createComponent(url)
-        root._loadedComponent = component
+        root._pendingComponent = component
         if (component.status === Component.Loading) {
             component.statusChanged.connect(() => {
                 if (token === root._loadToken)
                     root._finishCreate(component, token)
+                else if (root._pendingComponent !== component)
+                    component.destroy()
             })
         } else {
             _finishCreate(component, token)
@@ -297,8 +355,18 @@ Item {
     }
 
     on_SettingsKeyChanged: if (root._completed) _loadSettings()
-    onWidgetEntryChanged: _loadWidget()
-    onPackageRevisionChanged: _loadWidget()
+    // A package switch rewrites packageId, instanceId, widgetEntry and
+    // packageRevision. Driving _loadWidget() straight from those change signals
+    // loaded the entry twice per switch: once with the new entry and the *old*
+    // revision, then again with the new revision. Each load destroys the item
+    // first, so in between `preferredContentHeight` drops to 0 and a popup
+    // collapses to its 160px empty fallback for a frame before the real content
+    // arrives. Coalesce the signals into a single load that runs once every
+    // related property has settled, and include packageId so a switch between
+    // two packages that resolve to the same entry URL cannot keep a stale item.
+    onWidgetEntryChanged: _scheduleLoad()
+    onPackageRevisionChanged: _scheduleLoad()
+    onPackageIdChanged: _scheduleLoad()
     on_LiveDataChanged: {
         if (!root._loadedItem) return
         if ("snapshot" in root._loadedItem) root._loadedItem.snapshot = root._liveData
@@ -329,7 +397,10 @@ Item {
                 root._loadWidget()
         }
     }
-    Component.onDestruction: _destroyLoaded()
+    Component.onDestruction: {
+        root._destroyed = true
+        _destroyLoaded()
+    }
 
     // Fallback hint if a widget package's Widget.qml fails to compile/load.
     Item {
