@@ -1,5 +1,6 @@
 #include "nativebutton.h"
 #include "kosdecoration.h"
+#include "../kos-bridge/windowappearance/appearanceprotocol.h"
 #include "../kos-bridge/windowbuttons/buttonglyph.h"
 #include <KDecoration3/DecoratedWindow>
 #include <QPainter>
@@ -30,6 +31,13 @@ void NativeButton::paint(QPainter *painter, const QRectF &)
     const QPointF center = geometry().center();
     const QRectF dot(center-QPointF(7,7), QSizeF(14,14));
     if (type() == ButtonType::Close || type() == ButtonType::Minimize || type() == ButtonType::Maximize) {
+        // When kos_bridge paints the three lights directly in the compositor
+        // pass, suppress sRGB QPainter drawing here to avoid double-painting
+        // while keeping native hit-testing, hover/press state, and auxiliary buttons.
+        if (owner->property(WindowAppearance::DecorationBridgePaintedControlsProperty).toBool()) {
+            painter->restore();
+            return;
+        }
         const Type light = type() == ButtonType::Close ? Close : type() == ButtonType::Minimize ? Minimize : Maximize;
         if (isHovered()) drawHoverRing(*painter, dot, light, client->palette().color(QPalette::Window).lightness()<128);
         if (isPressed()) painter->setOpacity(.8);

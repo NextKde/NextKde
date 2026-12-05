@@ -3,10 +3,10 @@
 windowcontrols button.close,
 windowcontrols button.minimize,
 windowcontrols button.maximize {
-    min-width: 22px;
-    min-height: 22px;
+    min-width: 28px;
+    min-height: 28px;
     padding: 0;
-    margin: 0 3px;
+    margin: 0;
     border: none;
     background: none;
     box-shadow: none;
@@ -14,34 +14,55 @@ windowcontrols button.maximize {
 windowcontrols button.close > image,
 windowcontrols button.minimize > image,
 windowcontrols button.maximize > image {
-    min-width: 16px;
-    min-height: 16px;
-    padding: 2px;
+    min-width: 14px;
+    min-height: 14px;
+    padding: 0;
     margin: 0;
-    border: 1px solid alpha(black, 0.18);
+    border-width: 1px;
+    border-style: solid;
     border-radius: 999px;
     background-image: none;
     box-shadow: none;
-    color: alpha(black, 0.75);
+    color: alpha(black, 0.72);
     -gtk-icon-shadow: none;
-    -gtk-icon-size: 12px;
+    -gtk-icon-size: 9px;
 }
-windowcontrols button.close > image { background-color: #ff5f57; }
-windowcontrols button.minimize > image { background-color: #febc2e; }
-windowcontrols button.maximize > image { background-color: #28c840; }
-windowcontrols button.close:hover > image,
-windowcontrols button.minimize:hover > image,
-windowcontrols button.maximize:hover > image {
-    background-image: linear-gradient(alpha(white, 0.18), alpha(white, 0.18));
-}
+windowcontrols button.close > image { background-color: #ff4d45; border-color: #e0322b; }
+windowcontrols button.minimize > image { background-color: #ffbc14; border-color: #de9800; }
+windowcontrols button.maximize > image { background-color: #22d442; border-color: #14b030; }
+windowcontrols button.close:hover > image { box-shadow: 0 0 0 1.5px alpha(#e0322b, 0.55); }
+windowcontrols button.minimize:hover > image { box-shadow: 0 0 0 1.5px alpha(#de9800, 0.62); }
+windowcontrols button.maximize:hover > image { box-shadow: 0 0 0 1.5px alpha(#14b030, 0.55); }
 windowcontrols button.close:active > image,
 windowcontrols button.minimize:active > image,
 windowcontrols button.maximize:active > image {
-    background-image: linear-gradient(alpha(black, 0.16), alpha(black, 0.16));
+    opacity: 0.8;
 }
 windowcontrols button.close:backdrop > image,
 windowcontrols button.minimize:backdrop > image,
-windowcontrols button.maximize:backdrop > image { background-color: #b8b8bd; }
+windowcontrols button.maximize:backdrop > image {
+    background-color: #9a9a9e;
+    border-color: #828286;
+    box-shadow: none;
+}
 windowcontrols button.close:disabled > image,
 windowcontrols button.minimize:disabled > image,
 windowcontrols button.maximize:disabled > image { opacity: 0.45; }
+window.maximized windowcontrols button.close,
+window.maximized windowcontrols button.minimize,
+window.maximized windowcontrols button.maximize {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    opacity: 0.0;
+  color: transparent;
+  background: transparent;
+}
+window.maximized windowcontrols button.close > image,
+window.maximized windowcontrols button.minimize > image,
+window.maximized windowcontrols button.maximize > image {
+    min-width: 0;
+    min-height: 0;
+    border-width: 0;
+}

@@ -5,6 +5,7 @@
 #include <QCryptographicHash>
 #include <QCoreApplication>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusInterface>
@@ -206,6 +207,12 @@ bool setPlasmaWallpaper(const QString &plugin, const QVariantMap &parameters,
 }
 
 } // namespace
+
+bool PlasmaWallpaperAdapter::available()
+{
+    const auto *bus = QDBusConnection::sessionBus().interface();
+    return bus && bus->isServiceRegistered(QStringLiteral("org.kde.plasmashell"));
+}
 
 bool PlasmaWallpaperAdapter::applyProxy(const QString &accent, bool dark,
                                          int screenCount, QString *error)

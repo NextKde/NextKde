@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import QtCore
 import Quickshell
+import Quickshell.Io
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
@@ -50,6 +51,38 @@ QtObject {
     readonly property real themeSpeed: Math.max(0.1, Math.min(1.5, config.themeSpeed))
     readonly property int themeParticleCount: Math.max(24, Math.min(160, config.themeParticleCount))
     readonly property url wallpaperUrl: config.image || WallpaperColorSource.wallpaperUrl
+
+    // Stable path to the image currently on screen, for consumers that only
+    // know how to read a file. Plasma used to answer this question over D-Bus
+    // (org.kde.PlasmaShell.wallpaper); with plasmashell masked or absent that
+    // read fails, so tools such as kde-material-you-colors follow this link
+    // instead. It is state, not configuration: nothing reads it back.
+    readonly property string currentWallpaperPath:
+        Quickshell.stateDir + "/current-wallpaper"
+
+    function syncWallpaperPath() {
+        // An animated theme has no single image; keep the last file so colour
+        // tools do not fall back to querying Plasma (and reporting an error).
+        if (service.mode !== "image")
+            return
+        const path = localPath(service.wallpaperUrl)
+        if (!path || path === service.linkedWallpaperPath)
+            return
+        service.linkedWallpaperPath = path
+        wallpaperLink.command = ["/usr/bin/ln", "-sfn", path, service.currentWallpaperPath]
+        wallpaperLink.running = true
+    }
+
+    property string linkedWallpaperPath: ""
+
+    property Process wallpaperLink: Process {
+        running: false
+        onExited: exitCode => {
+            if (exitCode !== 0)
+                console.warn("[Wallpaper] could not publish the current wallpaper path")
+        }
+    }
+
     readonly property bool takeoverEnabled: config.takeoverEnabled
     readonly property bool takeoverAvailable:
         PlatformClient.supports("wallpaper.plasma.proxy")
@@ -472,9 +505,11 @@ QtObject {
         readyOutputNames = []
         settledOutputNames = []
         appliedProxyKey = ""
+        Qt.callLater(service.syncWallpaperPath)
     }
 
     Component.onCompleted: {
+        Qt.callLater(service.syncWallpaperPath)
         if (!config.libraryMigrated) {
             const merged = _parseJsonList(config.libraryJson).filter(entry =>
                 entry && (entry.type === "image" || entry.type === "folder") && localPath(entry.path))

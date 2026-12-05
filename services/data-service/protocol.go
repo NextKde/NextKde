@@ -129,6 +129,44 @@ func (s *Service) handleRequest(request DataRequest) DataResponse {
 			return dataError(request, "invalid-units", weatherErrorMessage(err), false)
 		}
 		return DataResponse{Version: 1, RequestID: request.RequestID, OK: true}
+	case "lyrics.snapshot":
+		snap := s.lyricResolver.Snapshot()
+		return DataResponse{Version: 1, RequestID: request.RequestID, OK: true,
+			Result: map[string]interface{}{"lyrics": snap}}
+	case "lyrics.resolve":
+		req := LyricsRequest{
+			AllowOnline: true,
+		}
+		if v, ok := request.Payload["busName"].(string); ok {
+			req.BusName = v
+		}
+		if v, ok := request.Payload["trackId"].(string); ok {
+			req.TrackID = v
+		}
+		if v, ok := request.Payload["title"].(string); ok {
+			req.Title = v
+		}
+		if v, ok := request.Payload["artist"].(string); ok {
+			req.Artist = v
+		}
+		if v, ok := request.Payload["album"].(string); ok {
+			req.Album = v
+		}
+		if v, ok := request.Payload["url"].(string); ok {
+			req.URL = v
+		}
+		if v, ok := request.Payload["durationMs"].(float64); ok && v > 0 {
+			req.DurationMs = int64(v)
+		}
+		if v, ok := request.Payload["allowOnline"].(bool); ok {
+			req.AllowOnline = v
+		}
+		snap := s.lyricResolver.Resolve(req)
+		return DataResponse{Version: 1, RequestID: request.RequestID, OK: true,
+			Result: map[string]interface{}{"lyrics": snap}}
+	case "lyrics.clear-cache":
+		s.lyricResolver.ClearCache()
+		return DataResponse{Version: 1, RequestID: request.RequestID, OK: true}
 	case "activity.active-app":
 		appID, _ := request.Payload["appID"].(string)
 		name, _ := request.Payload["name"].(string)

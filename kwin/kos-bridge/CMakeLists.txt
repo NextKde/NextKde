@@ -43,6 +43,7 @@ add_library(kos_bridge MODULE
     windowbuttons/panelgeometry.cpp
     windowbuttons/tilemenu.cpp
     windowbuttons/titlebarmetrics.cpp
+    windowbuttons/titlebarblend.cpp
     windowbuttons/titlebargputint.cpp
     windowbuttons/titlebarreadback.cpp
     windowbuttons/titlebartint.cpp
@@ -154,6 +155,11 @@ if(KOS_BRIDGE_BUILD_TESTS)
     target_include_directories(titlebar_tint_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_link_libraries(titlebar_tint_test PRIVATE Qt6::Gui)
     add_test(NAME titlebar_tint_test COMMAND titlebar_tint_test)
+
+    add_executable(contentcolors_test tests/contentcolors_test.cpp)
+    target_include_directories(contentcolors_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(contentcolors_test PRIVATE Qt6::Gui)
+    add_test(NAME contentcolors_test COMMAND contentcolors_test)
 
     add_executable(titlebar_readback_test tests/titlebar_readback_test.cpp
         windowbuttons/titlebarreadback.cpp)

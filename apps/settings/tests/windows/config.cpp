@@ -248,6 +248,44 @@ int main(int argc, char **argv) {
     CHECK(!settings.setIndependentButtonBackground(true));
     CHECK(getButtons() == "malformed");
 
+    // Button position (right = Windows default, left = macOS top-left):
+    // updates window-buttons.json default.position and kwinrc decoration buttons.
+    QFile::remove(gtkCss);
+    putButtons(R"({"default":{"glyphMode":"hover","background":"dark"}})");
+    CHECK(settings.state()["buttonPosition"].toString() == "right");
+    CHECK(!settings.setButtonPosition("center"));
+    CHECK(settings.setButtonPosition("left"));
+    CHECK(settings.state()["buttonPosition"].toString() == "left");
+    {
+        const auto doc = QJsonDocument::fromJson(getButtons()).object();
+        CHECK(doc["default"].toObject()["position"].toString() == "left");
+        CHECK(doc["default"].toObject()["glyphMode"].toString() == "hover");
+        auto kwin = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+        kwin->reparseConfiguration();
+        const KConfigGroup dec(kwin, QStringLiteral("org.kde.kdecoration2"));
+        CHECK(dec.readEntry("CustomButtonPositions", false));
+        CHECK(dec.readEntry("ButtonsOnLeft", QString()) == "XIA");
+        CHECK(dec.readEntry("ButtonsOnRight", QString()).isEmpty());
+    }
+    CHECK(settings.setButtonPosition("right"));
+    CHECK(settings.state()["buttonPosition"].toString() == "right");
+    {
+        const auto doc = QJsonDocument::fromJson(getButtons()).object();
+        CHECK(doc["default"].toObject()["position"].toString() == "right");
+        auto kwin = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+        kwin->reparseConfiguration();
+        const KConfigGroup dec(kwin, QStringLiteral("org.kde.kdecoration2"));
+        CHECK(dec.readEntry("CustomButtonPositions", false));
+        CHECK(dec.readEntry("ButtonsOnLeft", QString()).isEmpty());
+        CHECK(dec.readEntry("ButtonsOnRight", QString()) == "IAX");
+    }
+    const auto beforePosFailure = getButtons();
+    { QLockFile lock(buttonsFilename + ".lock"); CHECK(lock.tryLock(0)); CHECK(!settings.setButtonPosition("left")); }
+    CHECK(getButtons() == beforePosFailure);
+    putButtons("malformed");
+    CHECK(!settings.setButtonPosition("left"));
+    CHECK(getButtons() == "malformed");
+
     const QString rulesFilename = temporary.path() + "/data/kos/window-buttons-rules.json";
     auto putRules = [&](const QByteArray &bytes) {
         QDir().mkpath(temporary.path() + "/data/kos");
@@ -300,5 +338,40 @@ int main(int argc, char **argv) {
     const auto beforeRuleFailure = getRules();
     { QLockFile lock(rulesFilename + ".lock"); CHECK(lock.tryLock(0)); CHECK(!settings.removeWindowButtonRule(broadenedId)); }
     CHECK(getRules() == beforeRuleFailure);
+
+    // Immersive window: defaults, clamping and persistence in the integration
+    // document (the same file the compositor reads).
+    CHECK(!settings.state()["contentAdaptiveTitlebar"].toBool());
+    CHECK(!settings.state()["contentAdaptivePanel"].toBool());
+    CHECK(settings.state()["adaptivePanelSegments"].toInt() == 320);
+    CHECK(settings.state()["adaptivePanelFps"].toInt() == 60);
+    CHECK(settings.setContentAdaptiveTitlebar(true));
+    CHECK(settings.state()["contentAdaptiveTitlebar"].toBool());
+    CHECK(settings.setContentAdaptivePanel(true));
+    CHECK(settings.state()["contentAdaptivePanel"].toBool());
+    CHECK(settings.setAdaptivePanelSegments(4));
+    CHECK(settings.state()["adaptivePanelSegments"].toInt() == 16);
+    CHECK(settings.setAdaptivePanelSegments(4096));
+    CHECK(settings.state()["adaptivePanelSegments"].toInt() == 320);
+    CHECK(settings.setAdaptivePanelFps(0));
+    CHECK(settings.state()["adaptivePanelFps"].toInt() == 1);
+    CHECK(settings.setAdaptivePanelFps(120));
+    CHECK(settings.state()["adaptivePanelFps"].toInt() == 60);
+    const QString integrationFilename = temporary.path() + "/kos/window-integration.json";
+    {
+        QFile file(integrationFilename);
+        CHECK(file.open(QIODevice::ReadOnly));
+        const auto integration = QJsonDocument::fromJson(file.readAll()).object();
+        CHECK(integration["contentAdaptiveTitlebar"].toBool());
+        CHECK(integration["contentAdaptivePanel"].toBool());
+        CHECK(integration["adaptivePanelSegments"].toInt() == 320);
+    }
+    // A concurrent writer wins: the locked file must not be rewritten.
+    {
+        QLockFile lock(integrationFilename + ".lock");
+        CHECK(lock.tryLock(0));
+        CHECK(!settings.setContentAdaptivePanel(false));
+    }
+    CHECK(settings.state()["contentAdaptivePanel"].toBool());
     qInfo("Window settings configuration checks passed");
 }

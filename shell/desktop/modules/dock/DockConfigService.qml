@@ -63,7 +63,7 @@ QtObject {
     // screen height so their column cap never overlaps the bar. The bar reads
     // this value too, keeping one source of truth; a future bar-visibility
     // setting will decide whether it is applied at all.
-    property real   barHeight:    35
+    property real   barHeight:    32
     // Icon appearance source of truth. Shader inputs are derived from iconMode
     // instead of persisted separately, preventing impossible mixed states.
     property string iconMode:        "color"       // "color" | "grayscale" | "tint"

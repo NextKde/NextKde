@@ -32,6 +32,7 @@ class KeepAwakeLease;
 class KimpanelBridge;
 struct NmConnectRequest;
 namespace WidgetPackageIndex { class WidgetPackageWatcher; }
+class TitlebarBlendBridge;
 
 class PlatformServer final : public QObject {
     Q_OBJECT
@@ -236,6 +237,7 @@ private:
     QHash<int, int> m_appMenuGtkOpen;
     KimpanelBridge *m_kimpanelBridge = nullptr;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
+    TitlebarBlendBridge *m_titlebarBlend = nullptr;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;
     // A Shell can reconnect after Quickshell reloads while KWin has no new
     // window event to broadcast. Retain the authoritative last snapshot so a

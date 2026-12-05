@@ -541,6 +541,19 @@ Item {
                 barLayoutMode: AppearanceConfigService.barLayoutMode,
                 barMacStyle: AppearanceConfigService.barMacStyle,
                 barMacTint: AppearanceConfigService.barMacTint,
+                barShowSeconds: AppearanceConfigService.barShowSeconds,
+                barShowCpuTemperature: AppearanceConfigService.barShowCpuTemperature,
+                barShowNetworkTraffic: AppearanceConfigService.barShowNetworkTraffic,
+                barMaximizedControls: AppearanceConfigService.barMaximizedControls,
+                barClockPosition: AppearanceConfigService.barClockPosition,
+                barClockFormat: AppearanceConfigService.barClockFormat,
+                barShowLyrics: AppearanceConfigService.barShowLyrics,
+                barLyricsControlsMode: AppearanceConfigService.barLyricsControlsMode,
+                barLyricsOnlineFetch: AppearanceConfigService.barLyricsOnlineFetch,
+                barLyricsFontFamily: AppearanceConfigService.barLyricsFontFamily,
+                barLyricsFontSize: AppearanceConfigService.barLyricsFontSize,
+                barLyricsPosition: AppearanceConfigService.barLyricsPosition,
+                desktopLyricsEnabled: DeskCenterConfigService.desktopLyricsEnabled,
                 reduceMotion: AppearanceConfigService.reduceMotion,
                 startupRevealDuration: AppearanceConfigService.startupRevealDuration,
                 // Read by the splash's own Quickshell instance as well, so the
@@ -670,6 +683,71 @@ Item {
 
         function updateBarMacTint(value: real): string {
             AppearanceConfigService.updateBarMacTint(value)
+            return snapshot()
+        }
+
+        function updateBarShowSeconds(enabled: bool): string {
+            AppearanceConfigService.updateBarShowSeconds(enabled)
+            return snapshot()
+        }
+
+        function updateBarShowCpuTemperature(enabled: bool): string {
+            AppearanceConfigService.updateBarShowCpuTemperature(enabled)
+            return snapshot()
+        }
+
+        function updateBarShowNetworkTraffic(enabled: bool): string {
+            AppearanceConfigService.updateBarShowNetworkTraffic(enabled)
+            return snapshot()
+        }
+
+        function updateBarMaximizedControls(enabled: bool): string {
+            AppearanceConfigService.updateBarMaximizedControls(enabled)
+            return snapshot()
+        }
+
+        function updateBarClockPosition(position: string): string {
+            AppearanceConfigService.updateBarClockPosition(position)
+            return snapshot()
+        }
+
+        function updateBarClockFormat(format: string): string {
+            AppearanceConfigService.updateBarClockFormat(format)
+            return snapshot()
+        }
+
+        function updateBarShowLyrics(enabled: bool): string {
+            AppearanceConfigService.updateBarShowLyrics(enabled)
+            return snapshot()
+        }
+
+        function updateBarLyricsControlsMode(mode: string): string {
+            AppearanceConfigService.updateBarLyricsControlsMode(mode)
+            return snapshot()
+        }
+
+        function updateBarLyricsOnlineFetch(enabled: bool): string {
+            AppearanceConfigService.updateBarLyricsOnlineFetch(enabled)
+            return snapshot()
+        }
+
+        function updateBarLyricsFontFamily(family: string): string {
+            AppearanceConfigService.updateBarLyricsFontFamily(family)
+            return snapshot()
+        }
+
+        function updateBarLyricsFontSize(size: int): string {
+            AppearanceConfigService.updateBarLyricsFontSize(size)
+            return snapshot()
+        }
+
+        function updateBarLyricsPosition(position: string): string {
+            AppearanceConfigService.updateBarLyricsPosition(position)
+            return snapshot()
+        }
+
+        function updateDesktopLyricsEnabled(enabled: bool): string {
+            DeskCenterConfigService.updateDesktopLyricsEnabled(enabled)
             return snapshot()
         }
 

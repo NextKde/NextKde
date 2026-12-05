@@ -20,8 +20,8 @@ ControlCenterCard {
     Behavior on cardScale { NumberAnimation { duration: AppearanceTokens.motion.fastDuration; easing.type: AppearanceTokens.motion.enterCurve } }
     Rectangle {
         id: wifiToggleDisc
-        width: 39; height: 39; radius: width / 2
-        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+        width: 42; height: 42; radius: width / 2
+        anchors { left: parent.left; leftMargin: 11; verticalCenter: parent.verticalCenter }
         color: wifiCard.network.wifiEnabled
             ? ThemeService.tileActiveFill
             : (AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.05)))
@@ -36,7 +36,7 @@ ControlCenterCard {
             outlined: AppearanceTokens.isDarkTheme
             outlineColor: Qt.rgba(0, 0, 0, 0.40)
             anchors.centerIn: parent
-            width: 20; height: 20
+            width: 22; height: 22
             opacity: wifiCard.network.wifiToggleInProgress ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve } }
             wifiEnabled: wifiCard.network.wifiEnabled
@@ -101,13 +101,13 @@ ControlCenterCard {
         }
     }
     Column {
-        anchors { left: parent.left; right: parent.right; leftMargin: 58; rightMargin: 18; verticalCenter: parent.verticalCenter }
-        spacing: 1
+        anchors { left: parent.left; right: parent.right; leftMargin: 62; rightMargin: 20; verticalCenter: parent.verticalCenter }
+        spacing: 2
         GlassText {
             width: parent.width
             text: "Wi‑Fi"
             color: wifiCard.materialForegroundColor
-            font { pixelSize: 12; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: 13; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
         GlassText {
             width: parent.width
@@ -116,7 +116,7 @@ ControlCenterCard {
             elide: Text.ElideRight
             color: wifiCard.materialSecondaryForegroundColor
             opacity: 1.0
-            font { pixelSize: 10; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: 11; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
         }
     }
     BundledIcon {

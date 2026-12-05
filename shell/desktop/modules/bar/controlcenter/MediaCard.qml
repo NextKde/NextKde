@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
+import qs.desktop.modules.deskcenter
 import qs.desktop.modules.dock
 import "../../../../shared/qml/i18n"
 
@@ -41,6 +42,14 @@ ControlCenterCard {
             radius: artwork.radius
             visible: false
             layer.enabled: true
+        }
+        MouseArea {
+            id: artworkClickArea
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: mediaCard.player !== null
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: WidgetHostService.invokeAction("media.raise-player", {})
         }
     }
     Column {

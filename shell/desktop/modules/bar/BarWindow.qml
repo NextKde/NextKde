@@ -3,6 +3,7 @@ import Quickshell.Wayland
 import QtQuick
 import qs.desktop.modules.dock
 import qs.desktop.modules.common
+import qs.desktop.modules.wallpaper
 import qs.desktop.modules.applauncher
 import qs.desktop.modules.platform
 
@@ -43,6 +44,7 @@ PanelWindow {
         popupOpen: (barContentLoader.item?.statusArea?.keepBarOpen ?? false)
             || (barContentLoader.item?.globalMenu?.menuOpen ?? false)
             || (barContentLoader.item?.systemMenu?.menuOpen ?? false)
+            || (barContentLoader.item?.lyrics?.popupOpen ?? false)
         launcherOpen: AppLauncherService.open
     }
 
@@ -73,6 +75,79 @@ PanelWindow {
     onScreenChanged: publishWorkspaceReservation()
     onReservedWorkspaceHeightChanged: publishWorkspaceReservation()
     Component.onCompleted: publishWorkspaceReservation()
+
+    // One-shot offscreen sampler for the wallpaper's top 4% strip (left vs right
+    // zones), so asymmetric wallpapers (bright left, dark right) get independent
+    // black/white contrast on each side of the top Bar with zero steady-state cost.
+    Canvas {
+        id: wallpaperStripSampler
+        x: 0
+        y: 0
+        z: -10
+        width: 64
+        height: 2
+        opacity: 0.004
+        enabled: false
+        renderTarget: Canvas.Image
+        property string loadedSource: ""
+        readonly property string targetSource: {
+            if (WallpaperService.mode !== "image") return ""
+            const raw = String(WallpaperService.wallpaperUrl || WallpaperColorSource.wallpaperUrl || "")
+            if (!raw) return ""
+            return raw.startsWith("/") ? ("file://" + raw) : raw
+        }
+        function sampleSource(src) {
+            if (!src) {
+                if (loadedSource) {
+                    unloadImage(loadedSource)
+                    loadedSource = ""
+                }
+                ThemeService.wallpaperTopLeftLuminance = -1
+                ThemeService.wallpaperTopRightLuminance = -1
+                return
+            }
+            if (src === loadedSource) return
+            if (loadedSource)
+                unloadImage(loadedSource)
+            loadedSource = src
+            if (isImageLoaded(src))
+                requestPaint()
+            else
+                loadImage(src)
+        }
+        onTargetSourceChanged: sampleSource(targetSource)
+        Component.onCompleted: sampleSource(targetSource)
+        onImageLoaded: requestPaint()
+        onPaint: {
+            if (!loadedSource || !isImageLoaded(loadedSource)) return
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.drawImage(loadedSource, 0, 0, width, height * 25)
+            const data = ctx.getImageData(0, 0, width, height).data
+            const linear = function(c) {
+                return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)
+            }
+            const zoneLuma = function(x0, x1) {
+                let sum = 0
+                let count = 0
+                for (let y = 0; y < height; ++y) {
+                    for (let x = x0; x < x1; ++x) {
+                        const idx = (y * width + x) * 4
+                        const r = data[idx] / 255
+                        const g = data[idx + 1] / 255
+                        const b = data[idx + 2] / 255
+                        sum += 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+                        ++count
+                    }
+                }
+                return count > 0 ? sum / count : -1
+            }
+            const leftLuma = zoneLuma(0, 27)
+            const rightLuma = zoneLuma(37, 64)
+            ThemeService.wallpaperTopLeftLuminance = leftLuma
+            ThemeService.wallpaperTopRightLuminance = rightLuma
+        }
+    }
 
     // The transparent layout deliberately leaves only the content: it must not
     // register a backdrop region, otherwise KWin adds blur/refraction behind
@@ -168,6 +243,23 @@ PanelWindow {
             z: -1
         }
 
+        // The maximized window's own top edge. It replaces the theme fill
+        // while such a window is active on this output and the user enabled
+        // "Top bar follows the maximized window"; every other state leaves the
+        // layers above untouched.
+        BarPaletteTint {
+            objectName: "barPaletteTint"
+            anchors.fill: parent
+            radius: AppearanceConfigService.barLayoutMode === "floating"
+                ? barWrapper.height * 0.5 : 0
+            colors: {
+                const sampled = TitlebarBlendService.forScreen(
+                    root.screen ? String(root.screen.name) : "")
+                return sampled ? sampled.colors : []
+            }
+            z: -1
+        }
+
         HoverHandler {
             id: contentHoverHandler
         }
@@ -184,18 +276,48 @@ PanelWindow {
                     readonly property alias statusArea: barStatusArea
                     readonly property alias globalMenu: barGlobalMenu
                     readonly property alias systemMenu: barSystemMenu
+                    readonly property alias lyrics: barLyrics
 
-                    SystemMenu {
-                        id: barSystemMenu
+                    Item {
+                        id: leftCornerSlot
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
+                        width: barWindowControls.shown
+                            ? barWindowControls.expandedWidth
+                            : barSystemMenu.implicitWidth
+                        height: parent.height
+
+                        Behavior on width {
+                            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                        }
+
+                        SystemMenu {
+                            id: barSystemMenu
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            opacity: barWindowControls.shown ? 0 : 1
+                            visible: opacity > 0.01
+                            Behavior on opacity {
+                                NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
+                            }
+                        }
+
+                        BarWindowControls {
+                            id: barWindowControls
+                            side: "left"
+                            targetScreen: root.screen
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                     }
 
                     BarDateStatus {
-                        id: barDateStatus
+                        id: leftBarDateStatus
+                        leftSide: true
+                        visible: AppearanceConfigService.barClockPosition === "left"
                         anchors {
-                            left: barSystemMenu.right
-                            leftMargin: 8
+                            left: leftCornerSlot.right
+                            leftMargin: 10
                             verticalCenter: parent.verticalCenter
                         }
                     }
@@ -206,16 +328,67 @@ PanelWindow {
                     // fetches an application menu.
                     GlobalMenu {
                         id: barGlobalMenu
-                        anchors.left: barDateStatus.right
-                        anchors.leftMargin: 12
+                        anchors.left: leftBarDateStatus.visible
+                            ? leftBarDateStatus.right : leftCornerSlot.right
+                        anchors.leftMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        maximumWidth: Math.max(0, barStatusArea.x - x - 18)
+                        maximumWidth: Math.max(0,
+                            (centerBarDateStatus.visible ? (centerBarDateStatus.x - 16) : (barStatusArea.x - 18)) - x)
+                    }
+
+                    BarDateStatus {
+                        id: centerBarDateStatus
+                        leftSide: false
+                        visible: AppearanceConfigService.barClockPosition === "center"
+                        anchors.centerIn: parent
+                    }
+
+                    // Inline immersive top-bar lyrics:
+                    // - left: flush against the left UI boundary (GlobalMenu / left clock)
+                    // - center: centered in the bar (or beside centered clock)
+                    // - right: flush against the right UI boundary (BarStatusArea)
+                    BarLyrics {
+                        id: barLyrics
+                        readonly property string posMode: AppearanceConfigService.barLyricsPosition || "center"
+                        readonly property bool centerClockVisible: centerBarDateStatus.visible
+                        readonly property real leftBoundary: barGlobalMenu.x + barGlobalMenu.implicitWidth + 14
+                        readonly property real rightBoundary: barStatusArea.x - 14
+                        readonly property real leftSideRightLimit: centerClockVisible
+                            ? (centerBarDateStatus.x - 16) : rightBoundary
+                        readonly property real rightSideLeftLimit: centerClockVisible
+                            ? (centerBarDateStatus.x + centerBarDateStatus.width + 16) : leftBoundary
+                        readonly property real halfSpanToEdges: Math.max(0,
+                            Math.min(parent.width * 0.5 - leftBoundary, rightBoundary - parent.width * 0.5))
+
+                        leftSide: posMode === "left"
+                        anchors.verticalCenter: parent.verticalCenter
+                        maximumWidth: {
+                            if (posMode === "left")
+                                return Math.min(560, Math.max(0, leftSideRightLimit - leftBoundary))
+                            if (posMode === "right")
+                                return Math.min(560, Math.max(0, rightBoundary - rightSideLeftLimit))
+                            if (centerClockVisible)
+                                return Math.min(520, Math.max(0, rightBoundary - (centerBarDateStatus.x + centerBarDateStatus.width + 16)))
+                            return Math.min(560, Math.max(0, halfSpanToEdges * 2))
+                        }
+                        x: {
+                            if (posMode === "left")
+                                return Math.round(leftBoundary)
+                            if (posMode === "right")
+                                return Math.round(Math.max(rightSideLeftLimit, rightBoundary - width))
+                            if (centerClockVisible)
+                                return Math.round(centerBarDateStatus.x + centerBarDateStatus.width + 16)
+                            return Math.round((parent.width - width) * 0.5)
+                        }
                     }
 
                     BarStatusArea {
                         id: barStatusArea
                         anchors {
-                            right: parent.right
+                            right: rightBarDateStatus.visible
+                                ? rightBarDateStatus.left : rightCornerSlot.left
+                            rightMargin: rightBarDateStatus.visible
+                                ? 12 : (rightBarWindowControls.shown ? 10 : 0)
                             verticalCenter: parent.verticalCenter
                         }
                         // The popup surfaces anchored to this cluster must know
@@ -223,6 +396,38 @@ PanelWindow {
                         // anchor rectangle is measured only when its window is
                         // created (see ControlCenterPanel.anchorSettled).
                         barRevealProgress: hide.revealProgress * StartupReveal.barProgress
+                    }
+
+                    BarDateStatus {
+                        id: rightBarDateStatus
+                        leftSide: false
+                        visible: AppearanceConfigService.barClockPosition === "right"
+                        anchors {
+                            right: rightCornerSlot.left
+                            rightMargin: rightBarWindowControls.shown ? 10 : 0
+                            verticalCenter: parent.verticalCenter
+                        }
+                    }
+
+                    Item {
+                        id: rightCornerSlot
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: rightBarWindowControls.shown
+                            ? rightBarWindowControls.expandedWidth : 0
+                        height: parent.height
+
+                        Behavior on width {
+                            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                        }
+
+                        BarWindowControls {
+                            id: rightBarWindowControls
+                            side: "right"
+                            targetScreen: root.screen
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                     }
                 }
             }

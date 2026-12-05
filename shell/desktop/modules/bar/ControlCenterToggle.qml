@@ -34,7 +34,7 @@ Item {
     }
     BundledIcon {
         // Same readability edge the bar text carries (Text.Outline).
-        outlined: AppearanceTokens.isDarkTheme && !AppearanceTokens.bar.macStyle
+        outlined: ThemeService.barRightIsLightInk && !AppearanceTokens.bar.macStyle
         outlineColor: Qt.rgba(0, 0, 0, 0.40)
         anchors.centerIn: parent
         width: root.iconSize

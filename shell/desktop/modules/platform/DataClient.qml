@@ -25,6 +25,8 @@ JsonlClient {
         "activity.snapshot": true,
         "desktop.refresh": true,
         "desktop.snapshot": true,
+        "lyrics.resolve": true,
+        "lyrics.snapshot": true,
         "metrics.snapshot": true,
         "weather.refresh": true,
         "weather.snapshot": true

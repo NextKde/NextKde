@@ -11,7 +11,7 @@ Item {
     id: root
 
     property real size: 18
-    property color color: ThemeService.barInk
+    property color color: ThemeService.barLeftInk
     readonly property bool menuOpen: menu.visible
     implicitWidth: 30
     implicitHeight: 28
@@ -68,7 +68,7 @@ Item {
         name: "bar.systemMenu"
         size: root.size
         color: root.color
-        outlined: !AppearanceTokens.bar.macStyle
+        outlined: ThemeService.barLeftIsLightInk && !AppearanceTokens.bar.macStyle
     }
 
     MouseArea {

@@ -3,6 +3,7 @@
 #include <effect/effect.h>
 #include "windowappearance/sharedwindowsource.h"
 #include <memory>
+#include <QFileSystemWatcher>
 #include <QSet>
 
 namespace KWin
@@ -17,6 +18,7 @@ class ButtonRenderer;
 class ButtonConfig;
 class ButtonInput;
 class CooperativeControls;
+class TitlebarBlend;
 class WindowAppearanceManager;
 namespace WindowAppearance { class ContinuousClip; }
 
@@ -48,6 +50,15 @@ public:
 #endif
                         ) override;
 
+    // Sampling runs here, outside any window's own draw. See TitlebarBlend.
+#ifdef KOS_KWIN_PAINT_RESULT_API
+    bool
+#else
+    void
+#endif
+    paintScreen(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                int mask, const KWin::Region &deviceRegion, KWin::LogicalOutput *screen) override;
+
 #ifdef KOS_KWIN_PAINT_RESULT_API
     bool
 #else
@@ -78,7 +89,15 @@ private:
     void preserveDesktopStack();
     void updateNativeThumbnails();
     void refreshGtkNativeControls(KWin::EffectWindow *);
+    void reloadBarMaximizedControls();
+    void armAppearanceConfigWatch();
     QSet<KWin::EffectWindow *> m_gtkNativeWindows;
+    QSet<KWin::EffectWindow *> m_ssdWindows;
+    QSet<KWin::EffectWindow *> m_csdOverlayWindows;
+    QString m_appearanceConfigPath;
+    QFileSystemWatcher m_appearanceConfigWatcher;
+    bool m_appearanceConfigWatching = false;
+    bool m_barMaximizedControls = true;
     uint32_t m_gtkNativeAtom = 0;
     void paintButtons(const KWin::RenderTarget &, const KWin::RenderViewport &,
                       KWin::EffectWindow *, int mask, const KWin::Region &,
@@ -92,6 +111,7 @@ private:
     std::unique_ptr<ButtonRenderer> m_renderer;
     std::unique_ptr<ButtonConfig> m_config;
     std::unique_ptr<ButtonInput> m_input;
+    std::unique_ptr<TitlebarBlend> m_titlebarBlend;
     std::unique_ptr<CooperativeControls> m_cooperative;
     std::unique_ptr<WindowAppearanceManager> m_appearance;
     std::unique_ptr<WindowAppearance::ContinuousClip> m_continuousClip;

@@ -88,8 +88,9 @@ void CooperativeControls::offer(Entry *entry) {
     auto *window = windowFor(entry->surface);
     const auto config = window ? m_config(window) : AppConfig{};
     const QRectF rect = entry->pendingRect;
+    const bool dockHost = window && window->isDock();
     const bool accepted = m_enabled && entry->requested && entry->valid && window && window->isManaged()
-        && (window->isNormalWindow() || window->isDialog()) && !window->isSpecialWindow()
+        && (dockHost || ((window->isNormalWindow() || window->isDialog()) && !window->isSpecialWindow()))
         // showButtons is the legacy overlay policy. Existing self-drawn apps
         // are excluded there; their explicit surface negotiation supersedes it.
         && !window->isFullScreen() && !window->hasDecoration()

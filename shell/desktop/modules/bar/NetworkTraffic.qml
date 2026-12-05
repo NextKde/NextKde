@@ -23,8 +23,7 @@ Item {
     // and is dropped while the ground paints a plate under the mark. The two
     // labels take the same condition (see the Texts below), where the edge was
     // unconditional.
-    readonly property bool arrowOutlined: AppearanceTokens.isDarkTheme
-        && !AppearanceTokens.bar.macStyle
+    readonly property bool arrowOutlined: false
 
     // ── Fixed rate slot ──────────────────────────────────────────────────
     // The readout used to size itself from its own text, so every 1 Hz sample
@@ -44,9 +43,10 @@ Item {
     // member.
     readonly property font rateFont: {
         const spec = Qt.font({
-            family: AppearanceTokens.typography.displayFamily,
-            pixelSize: 9,
-            weight: Font.DemiBold
+            family: AppearanceTokens.typography.textChain,
+            pixelSize: 10,
+            weight: Font.Medium,
+            hintingPreference: Font.PreferFullHinting
         })
         try {
             spec.features = ({ "tnum": 1 })
@@ -93,8 +93,8 @@ Item {
     // `advanceWidth()` is a method and would not re-measure on its own.
     readonly property real labelColumnWidth: {
         const _font = rateMetrics.font
-        return Math.ceil(Math.max(rateMetrics.advanceWidth(I18n.tr("Down")),
-            rateMetrics.advanceWidth(I18n.tr("Up")))) + 1
+        return Math.ceil(Math.max(rateMetrics.advanceWidth("↓"),
+            rateMetrics.advanceWidth("↑"))) + 1
     }
     readonly property real numberColumnWidth: {
         const _font = rateMetrics.font
@@ -125,63 +125,28 @@ Item {
     Row {
         id: trafficContent
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 3
+        spacing: 0
 
-        // Draw arrows ourselves so their white foreground is as dependable as
-        // NetworkStatus on transparent glass, independent of icon themes.
         Canvas {
             id: directionGlyph
-            width: 13
-            height: 18
-            // glyphInk lives on the root item, so the change signal is
-            // reconnected here instead of as a Canvas-scoped handler.
+            visible: false
+            width: 0
+            height: 0
             Connections {
                 target: root
                 function onGlyphInkChanged() { directionGlyph.requestPaint() }
-            }
-            // The two labels beside this glyph carry Text.Outline; the arrows
-            // are painted, not typeset, so they draw the same edge themselves:
-            // the whole mark once more with a wider stroke underneath.
-            function traceArrows(ctx) {
-                ctx.beginPath()
-                // Keep the opposing arrows offset: together they read as one
-                // compact traffic glyph, rather than two independent controls.
-                // The adjacent labels explicitly identify the two data rows.
-                // Download arrow.
-                ctx.moveTo(3.5, 2.5); ctx.lineTo(3.5, 7.5)
-                ctx.moveTo(1.4, 5.5); ctx.lineTo(3.5, 7.7); ctx.lineTo(5.6, 5.5)
-                // Upload arrow.
-                ctx.moveTo(9.5, 15.5); ctx.lineTo(9.5, 10.5)
-                ctx.moveTo(7.4, 12.5); ctx.lineTo(9.5, 10.3); ctx.lineTo(11.6, 12.5)
-                ctx.stroke()
-            }
-            onPaint: {
-                const ctx = getContext("2d")
-                ctx.reset()
-                ctx.lineCap = "round"
-                ctx.lineJoin = "round"
-                if (root.arrowOutlined) {
-                    ctx.save()
-                    ctx.strokeStyle = Qt.rgba(0, 0, 0, 0.38)
-                    ctx.lineWidth = 1.35 + 2.2
-                    traceArrows(ctx)
-                    ctx.restore()
-                }
-                ctx.strokeStyle = root.glyphInk
-                ctx.lineWidth = 1.35
-                traceArrows(ctx)
             }
         }
 
         Column {
             spacing: -1
             RateRow {
-                directionLabel: I18n.tr("Down")
+                directionLabel: "↓"
                 formattedRate: NetworkService.formatRate(
                     NetworkService.downloadBytesPerSecond)
             }
             RateRow {
-                directionLabel: I18n.tr("Up")
+                directionLabel: "↑"
                 formattedRate: NetworkService.formatRate(
                     NetworkService.uploadBytesPerSecond)
             }
@@ -197,8 +162,7 @@ Item {
         width: columnWidth
         horizontalAlignment: cellAlignment
         color: ThemeService.barInk
-        style: AppearanceTokens.bar.macStyle ? Text.Normal : Text.Outline
-        styleColor: Qt.rgba(0, 0, 0, 0.38)
+        renderType: Text.NativeRendering
         font: root.rateFont
     }
 

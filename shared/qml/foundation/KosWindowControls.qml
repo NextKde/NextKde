@@ -83,7 +83,7 @@ Row {
                 Rectangle {
                     anchors.centerIn: parent
                     width: root.circleSize; height: root.circleSize; radius: width / 2
-                    color: button.modelData === "maximize" ? "#2fc866" : button.modelData === "minimize" ? "#ffbf18" : "#ff5f57"
+                    color: button.modelData === "maximize" ? "#22d442" : button.modelData === "minimize" ? "#ffbc14" : "#ff4d45"
                     border.width: button.activeFocus ? 2 : 1
                     border.color: button.activeFocus ? AppTheme.text : Qt.darker(color, 1.28)
                     scale: button.down ? .88 : button.hovered ? 1.04 : 1

@@ -15,3 +15,16 @@ headerbar button.titlebutton.maximize {
     box-shadow: none;
     -gtk-icon-shadow: none;
 }
+/* Maximized windows host traffic lights on the top Bar; collapse the
+ * titlebutton space so headerbar content shifts cleanly to the edge. */
+window.maximized headerbar button.titlebutton.close,
+window.maximized headerbar button.titlebutton.minimize,
+window.maximized headerbar button.titlebutton.maximize {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    opacity: 0.0;
+  color: transparent;
+  background: transparent;
+}

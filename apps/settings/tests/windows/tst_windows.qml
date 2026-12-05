@@ -15,7 +15,7 @@ Item {
     }
     QtObject {
         id: backend
-        property var state: ({enabled:true, radius:20, shadow:true, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:[], independentButtonBackground:false, windowButtonRules:[]})
+        property var state: ({enabled:true, radius:20, shadow:true, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonPosition:"right", buttonExclusions:[], independentButtonBackground:false, windowButtonRules:[]})
         property bool animationBusy: false
         property string error: ""
         property var calls: []
@@ -31,6 +31,7 @@ Item {
         function requestAnimation(kind, value) { change(kind + "Animation", value); return true }
         function setIndependentButtonBackground(value) { change("independentButtonBackground", value); return true }
         function setButtonGlyphMode(value) { change("buttonGlyphMode", value); return true }
+        function setButtonPosition(value) { change("buttonPosition", value); return true }
         function setButtonExclusion(value, excluded) {
             const klass = value.trim()
             if (!klass) return false
@@ -64,7 +65,7 @@ Item {
         property var app: null
         function init() {
             backend.calls = []
-            backend.state = {enabled:true, radius:20, shadow:true, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:[], independentButtonBackground:false, windowButtonRules:[]}
+            backend.state = {enabled:true, radius:20, shadow:true, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonPosition:"right", buttonExclusions:[], independentButtonBackground:false, windowButtonRules:[]}
             bridgeBackend.apps = [{name:"Firefox", appId:"firefox", windowClasses:["firefox"]}, {name:"Obsidian", appId:"md.obsidian.Obsidian", windowClasses:["obsidian"]}]
             bridgeBackend.runningAppsRequests = 0
             const component = Qt.createComponent("../../main.qml")
@@ -239,6 +240,24 @@ Item {
                 clickControl(picker, picker.width * (i + 0.5) / 2, picker.height / 2)
                 compare(backend.state.buttonGlyphMode, modes[i])
             }
+        }
+        function test_button_position() {
+            const picker = control("windowButtonPosition")
+            const controls = findChild(app.contentItem, "settingsWindowControls")
+            verify(controls !== null)
+            compare(backend.state.buttonPosition, "right")
+            compare(controls.actions, ["minimize", "maximize", "close"])
+            verify(controls.x > app.width / 2)
+
+            clickControl(picker, picker.width * 0.25, picker.height / 2)
+            compare(backend.state.buttonPosition, "left")
+            compare(controls.actions, ["close", "minimize", "maximize"])
+            verify(controls.x < app.width / 2)
+
+            clickControl(picker, picker.width * 0.75, picker.height / 2)
+            compare(backend.state.buttonPosition, "right")
+            compare(controls.actions, ["minimize", "maximize", "close"])
+            verify(controls.x > app.width / 2)
         }
         function test_remembered_window_button_rules() {
             backend.state = Object.assign({}, backend.state, {

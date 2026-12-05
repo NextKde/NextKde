@@ -311,7 +311,11 @@ void WindowAppearanceManager::prepare(KWin::EffectWindow *window, bool continuou
     state.outline->setInnerRect(KWin::RectF(innerStroke, innerStroke,
         std::max(0.0, size.width() - 2 * innerStroke),
         std::max(0.0, size.height() - 2 * innerStroke)));
-    state.outline->setVisible(!dropped && !continuous && innerStroke > 0);
+    // Maximized windows with square corners sit flush against the top Bar;
+    // suppress the 1px inner outline, outer frame, and shadow so there is no
+    // hairline seam breaking borderless immersion.
+    const bool suppressChrome = dropped || (maximized && !continuous);
+    state.outline->setVisible(!suppressChrome && !continuous && innerStroke > 0);
     const qreal frameWidth = std::round(eff.frame.width() * scale) / scale;
     if (!state.frame) {
         state.frame = new KWin::OutlinedBorderItem(frameRect, KWin::BorderOutline(), item);
@@ -321,12 +325,12 @@ void WindowAppearanceManager::prepare(KWin::EffectWindow *window, bool continuou
     state.frame->setOutline(KWin::BorderOutline(frameWidth,
         eff.fill.colorFor(dark), nativeRadii(state.radii)));
     state.frame->setInnerRect(frameRect);
-    state.frame->setVisible(!dropped && !continuous && frameWidth > 0);
+    state.frame->setVisible(!suppressChrome && !continuous && frameWidth > 0);
     if (state.tierDirty) {
         state.tier = tierFor(window);
         state.tierDirty = false;
     }
-    retarget(window, state, eff, dropped);
+    retarget(window, state, eff, suppressChrome);
 
     if (continuous) {
         state.continuous = ContinuousStyle{size, radius, eff.corners.smoothness,

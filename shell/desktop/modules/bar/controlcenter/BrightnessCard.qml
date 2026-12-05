@@ -19,32 +19,32 @@ ControlCenterCard {
         pressed: brightnessPagePointer.pressed || brightnessSlider._pressed
     }
     Row {
-        anchors { left: parent.left; top: parent.top; leftMargin: 14; topMargin: 8 }
+        anchors { left: parent.left; top: parent.top; leftMargin: 15; topMargin: 10 }
         spacing: 4
         GlassText {
             text: I18n.tr("Display Brightness")
             color: ThemeService.foregroundColor
-            font { pixelSize: 11; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: 13; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
     }
     GlassText {
-        anchors { right: parent.right; top: parent.top; rightMargin: 30; topMargin: 8 }
+        anchors { right: parent.right; top: parent.top; rightMargin: 34; topMargin: 11 }
         text: slotCard6.service.brightnessAvailable
             ? Math.round(slotCard6.brightnessPreview) + "%" : I18n.tr("No brightness device")
         color: ThemeService.foregroundColor
-        opacity: 0.50
-        font { pixelSize: 9; family: AppearanceTokens.typography.textFamily }
+        opacity: 0.72
+        font { pixelSize: 11; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
     }
     BundledIcon {
-        anchors { right: parent.right; top: parent.top; rightMargin: 13; topMargin: 5 }
+        anchors { right: parent.right; top: parent.top; rightMargin: 13; topMargin: 9 }
         name: "brightness.details"
         color: ThemeService.foregroundColor
-        size: 15
+        size: 16
     }
     MouseArea {
         id: brightnessPagePointer
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: 27
+        height: 32
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: slotCard6.pageRequested("brightness")
@@ -52,7 +52,7 @@ ControlCenterCard {
     ControlCenterSlider {
         id: brightnessSlider
         objectName: "brightnessSlider"
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 31; rightMargin: 31; bottomMargin: 8 }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 38; rightMargin: 16; bottomMargin: 9 }
         value: slotCard6.brightnessPreview / 100
         enabled: slotCard6.service.brightnessAvailable
         onPreviewChanged: function(v) {
@@ -69,10 +69,10 @@ ControlCenterCard {
         }
     }
     BundledIcon {
-        anchors { left: parent.left; leftMargin: 12; bottom: parent.bottom; bottomMargin: 12 }
+        anchors { left: parent.left; leftMargin: 14; verticalCenter: brightnessSlider.verticalCenter }
         name: "brightness.level"
         color: ThemeService.foregroundColor
-        opacity: 0.65
-        size: 13
+        opacity: 0.88
+        size: 17
     }
 }

@@ -28,8 +28,8 @@ Item {
     // The visible tray may then fold to two rows without feeding a discrete
     // row-count change back into the Dock height calculation.
     readonly property real layoutMaximumWidth: collectionSlot.width + cpuSlot.width
-        + systemTray.singleRowImplicitWidth
-        + statusArea.spacing * (cpuSlot.width > 0 ? 2 : 1)
+        + exceptionSlot.width + systemTray.singleRowImplicitWidth
+        + statusArea.spacing * ((cpuSlot.width > 0 ? 1 : 0) + (exceptionSlot.width > 0 ? 1 : 0) + 1)
 
     // The shell-owned cells, paired with the component that renders each one.
     // One table feeds both the rendered components and their reorder keys, so a
@@ -254,7 +254,7 @@ Item {
                     // a flat capsule; both read visually smaller than the filled
                     // control-center mark at the same nominal box size, so they
                     // get a bit more room within the shared tray slot.
-                    iconSize: systemTray.iconSize + 3
+                    iconSize: root.dockHosted ? systemTray.iconSize + 2 : 18
                     dockHosted: root.dockHosted
                     dockEdge: root.dockEdge
                     verticalDock: root.verticalDock && !SysTrayOrderService.isCollected("cell:network")
@@ -273,7 +273,10 @@ Item {
                 NetworkTraffic {
                     id: networkTraffic
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: !root.dockHosted && !SysTrayOrderService.isCollected("cell:network")
+                    visible: !root.dockHosted
+                        && (AppearanceConfigService.barShowNetworkTraffic
+                            || exceptionIndicators.highTrafficActive)
+                        && !SysTrayOrderService.isCollected("cell:network")
                         && NetworkService.available
                         && NetworkService.deviceState === "connected"
                     onPanelToggleRequested: {
@@ -304,7 +307,7 @@ Item {
                     batteryPanel.toggle(battery)
                 }
                 anchors.centerIn: parent
-                iconSize: systemTray.iconSize + 3
+                iconSize: root.dockHosted ? systemTray.iconSize + 2 : 18
                 dockHosted: root.dockHosted
                 dockEdge: root.dockEdge
                 verticalDock: root.verticalDock && !SysTrayOrderService.isCollected("cell:battery")
@@ -317,7 +320,7 @@ Item {
         Item {
             SettingsButton {
                 anchors.centerIn: parent
-                iconSize: systemTray.iconSize
+                iconSize: root.dockHosted ? systemTray.iconSize : 17
                 dockHosted: root.dockHosted
                 verticalDock: root.verticalDock && !SysTrayOrderService.isCollected("cell:settings")
             }
@@ -331,7 +334,7 @@ Item {
             NotificationHistoryToggle {
                 id: notificationToggle
                 anchors.centerIn: parent
-                iconSize: systemTray.iconSize
+                iconSize: root.dockHosted ? systemTray.iconSize : 17
                 panelOpen: notificationPanel.requestedOpen
                 dockHosted: root.dockHosted
                 dockEdge: root.dockEdge
@@ -360,7 +363,7 @@ Item {
             ControlCenterToggle {
                 id: controlCenterToggle
                 anchors.centerIn: parent
-                iconSize: systemTray.iconSize
+                iconSize: root.dockHosted ? systemTray.iconSize : 17
                 panelOpen: root.controlCenterOpen
                 dockHosted: root.dockHosted
                 dockEdge: root.dockEdge
@@ -388,15 +391,31 @@ Item {
         Item {
             id: cpuSlot
             // In integrated mode the permanent Dock carousel temperature page
-            // is the single compact entry. The standalone top Bar keeps this
-            // summary and both views still consume MetricsService.
+            // is the single compact entry. On the standalone top Bar it stays
+            // hidden by default unless always-on or in thermal warning.
             visible: !root.dockHosted
+                && (AppearanceConfigService.barShowCpuTemperature
+                    || exceptionIndicators.highTempActive)
             width: visible ? cpuTemperature.implicitWidth : 0
             height: root.height
             CpuTemperature {
                 id: cpuTemperature
                 anchors.centerIn: parent
                 dockHosted: root.dockHosted
+                thermalWarning: exceptionIndicators.highTempActive
+            }
+        }
+        Item {
+            id: exceptionSlot
+            visible: !root.dockHosted
+                && (exceptionIndicators.hasVisibleBadges || exceptionIndicators.width > 0.5)
+            width: !root.dockHosted ? exceptionIndicators.width : 0
+            height: root.height
+            BarExceptionIndicators {
+                id: exceptionIndicators
+                anchors.centerIn: parent
+                dockHosted: root.dockHosted
+                dockEdge: root.dockEdge
             }
         }
         Item {
@@ -407,7 +426,7 @@ Item {
                 id: systemTray
                 collectionToggleHost: collectionSlot
                 anchors.centerIn: parent
-                iconSize: 18
+                iconSize: root.dockHosted ? 18 : 20
                 visualYOffset: 0
                 dockHosted: root.dockHosted
                 dockEdge: root.dockEdge

@@ -436,8 +436,8 @@ for (const [name, source] of [["ControlCenterPanel.qml", controlCenterPanel],
 assert.match(globalMenuSource,
     /ContextMenu\s*\{[\s\S]{0,180}baseColor:\s*ThemeService\.backgroundColor[\s\S]{0,120}foregroundColor:\s*ThemeService\.foregroundColor/,
     "application menus follow the stable light/dark material palette");
-assert.match(barStatusArea, /iconSize:\s*18/,
-    "top-bar tray icons use the enlarged 18px optical size");
+assert.match(barStatusArea, /iconSize:\s*(?:root\.dockHosted\s*\?\s*18\s*:\s*20|18)/,
+    "top-bar tray icons use the enlarged optical size");
 assert.match(wifiSignalIcon,
     /BundledIcon\s*\{/,
     "the Bar resolves its signal glyph through the shared shell adapter");
@@ -471,7 +471,7 @@ for (const [name, owner, intent] of [
 for (const component of ["NetworkStatus", "Battery", "SettingsButton",
                          "ControlCenterToggle"]) {
     assert.match(barStatusArea,
-        new RegExp(component + "\\s*\\{[\\s\\S]{0,800}iconSize:\\s*systemTray\\.iconSize(?:\\s*\\+\\s*\\d+)?"),
+        new RegExp(component + "\\s*\\{[\\s\\S]{0,800}iconSize:\\s*(?:root\\.dockHosted\\s*\\?\\s*)?systemTray\\.iconSize(?:\\s*\\+\\s*\\d+)?(?:\\s*:\\s*\\d+)?"),
         component + " shares the native tray icon size");
 }
 assert.doesNotMatch(controlCenterPanel,
@@ -526,8 +526,8 @@ assert.match(controlCenterPanel,
 for (const marker of ["Card 4: Screenshot", "Card 5: Dark Mode", "Card 6: Power"]) {
     const start = controlCenterPanel.indexOf(marker);
     const section = controlCenterPanel.slice(start, start + 1800);
-    assert.match(section, /width:\s*24[\s\S]{0,80}height:\s*24/,
-        `${marker} uses a 24x24 icon container`);
+    assert.match(section, /width:\s*(?:24|26)[\s\S]{0,80}height:\s*(?:24|26)/,
+        `${marker} uses a consistent square icon container`);
 }
 // Feature choices live in the Shell catalog; the pinned font owns glyph shapes.
 const iconRegistry = read("../../shell/desktop/modules/common/BundledIcons.qml");

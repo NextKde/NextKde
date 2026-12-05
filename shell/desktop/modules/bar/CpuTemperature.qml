@@ -12,6 +12,8 @@ Item {
     id: root
 
     property bool dockHosted: false
+    property bool thermalWarning: false
+    readonly property color inkColor: thermalWarning ? "#ff9f0a" : ThemeService.barInk
 
     property bool available: MetricsService.currentMilliC >= 0
         && MetricsService.maximum5MinuteMilliC >= 0
@@ -33,45 +35,39 @@ Item {
         // Reuse the Dock temperature page's dedicated glyph so the entry
         // point and its Stack page always identify the feature the same way.
         DockMetricGlyph {
-            width: 19
-            height: 19
+            width: 17
+            height: 17
             kind: "temperature"
-            glyphColor: ThemeService.barInk
-            // The labels beside this glyph carry a Text.Outline edge; the
-            // glyph takes the same one so the row reads as a single mark. The
-            // mac-style ground drops the edge on both halves at once.
-            outlined: ThemeService.isDark && !AppearanceTokens.bar.macStyle
-            outlineColor: Qt.rgba(0, 0, 0, 0.40)
+            glyphColor: root.inkColor
+            outlined: false
             anchors.verticalCenter: parent.verticalCenter
         }
 
         Column {
-            spacing: 0
+            spacing: -1
             anchors.verticalCenter: parent.verticalCenter
 
             Text {
-                text: I18n.tr("Avg temperature %1°").arg(root.currentC)
-                color: ThemeService.barInk
-                style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
-                    ? Text.Outline : Text.Normal
-                styleColor: Qt.rgba(0, 0, 0, 0.40)
+                text: "AVG " + root.currentC + "°"
+                color: root.inkColor
+                renderType: Text.NativeRendering
                 font {
                     family: AppearanceTokens.typography.textChain
-                    pixelSize: 9
-                    weight: Font.Normal
+                    pixelSize: 10
+                    weight: Font.DemiBold
+                    hintingPreference: Font.PreferFullHinting
                 }
             }
 
             Text {
-                text: I18n.tr("Max temperature %1°").arg(root.maximum5MinuteC)
-                color: ThemeService.barInk
-                style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
-                    ? Text.Outline : Text.Normal
-                styleColor: Qt.rgba(0, 0, 0, 0.40)
+                text: "MAX " + root.maximum5MinuteC + "°"
+                color: root.inkColor
+                renderType: Text.NativeRendering
                 font {
                     family: AppearanceTokens.typography.textChain
-                    pixelSize: 9
-                    weight: Font.Normal
+                    pixelSize: 10
+                    weight: Font.DemiBold
+                    hintingPreference: Font.PreferFullHinting
                 }
             }
         }

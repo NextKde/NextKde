@@ -25,7 +25,7 @@ Item {
     property bool configReady: false
     property bool windowDataReady: false
     property var targetScreen: null          // Quickshell ShellScreen
-    property real barHeight: 35
+    property real barHeight: 32
     property real edgeMargin: 15
     property bool pointerInsideBar: false
     property bool popupOpen: false

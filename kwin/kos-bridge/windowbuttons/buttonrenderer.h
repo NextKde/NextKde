@@ -52,12 +52,30 @@ public:
     ButtonRenderer();
     ~ButtonRenderer() override;
 
+    struct DecorationButtonVisual {
+        QRectF dot; // window-local logical 14x14 rect (empty = absent)
+        bool hovered = false;
+        bool pressed = false;
+        bool enabled = true;
+    };
+
+    // Paint native kos_decoration traffic-light dots directly in the compositor
+    // pass so SSD windows match the exact 4x supersampled HDR-vivid appearance
+    // of floating and cooperative controls while keeping native decoration input.
+    void paintDecorationButtons(const KWin::RenderViewport &viewport,
+                                KWin::EffectWindow *window,
+                                const KWin::Region &deviceRegion,
+                                const std::array<DecorationButtonVisual, TypeCount> &buttons,
+                                bool showGlyphs,
+                                const PaintTransform &transform);
+
     void paint(const KWin::RenderTarget &renderTarget,
                const KWin::RenderViewport &viewport,
                KWin::EffectWindow *window,
                const AppConfig &config,
                const KWin::Region &deviceRegion,
-               const PaintTransform &transform, bool sourceCapture = false);
+               const PaintTransform &transform, bool sourceCapture = false,
+               bool coverOnly = false);
 
     enum class Action { None, Close, Minimize, Maximize };
 
@@ -196,7 +214,7 @@ private:
     // order without touching the colours, the glyphs, the hit-testing or the
     // actions. The lights themselves are drawn by buttonglyph.h, which owns
     // everything about one light and nothing about where it goes.
-    static Type typeAt(int index);
+    static Type typeAt(int index, ButtonPosition position = ButtonPosition::Right);
     // The action a light performs. The inverse of nothing: `typeAt` says where a
     // light is, this says what it does.
     static Action actionFor(Type type);
@@ -270,7 +288,7 @@ private:
     // The light that opens the tiling menu: the one that performs Action::Maximize.
     // Found through typeAt() so that reordering the panel moves the menu's
     // anchor with the light it belongs to.
-    static int zoomDotIndex();
+    static int zoomDotIndex(ButtonPosition position = ButtonPosition::Right);
 
     std::map<QString, std::unique_ptr<KWin::GLTexture>> m_textures;
     qsizetype m_textureBytes = 0;
@@ -310,6 +328,7 @@ private:
 
     struct HitRects {
         bool cooperative = false;
+        ButtonPosition position = ButtonPosition::Right;
         // A transparent overlay draws no plate, so gaps between the lights
         // stay the application's drag area -- except while that window is
         // being adjusted, when the whole draft panel has to remain grabbable.

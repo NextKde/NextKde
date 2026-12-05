@@ -31,6 +31,7 @@
 | GTK 原生三色按钮与浮层回退 | [GTK 窗口按钮](GtkWindowButtons.zh-CN.md) |
 | Firefox 原生按钮与主题兼容 | [Firefox 窗口按钮](FirefoxWindowButtons.zh-CN.md) |
 | 自有应用预留位置、透明按钮与自动回退 | [协作式窗口按钮](CooperativeWindowControls.zh-CN.md) |
+| 标题栏/顶栏跟随窗口内容的取色链路 | [沉浸式窗口](ImmersiveWindow.zh-CN.md) |
 | KDE 应用的原生装饰器按钮 | [原生窗口装饰](NativeWindowDecoration.zh-CN.md) |
 | Dock 输入、生命周期、动画 | [Dock](DockArchitecture.md) |
 | 壁纸所有权及主题格式 | [壁纸](WallpaperArchitecture.zh-CN.md)、[主题包](ThemePackFormat.zh-CN.md)、[深度引擎](DepthEngine.md) |
