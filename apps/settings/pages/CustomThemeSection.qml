@@ -164,8 +164,22 @@ ColumnLayout {
 
     // ── Global themes ───────────────────────────────────────────
     Demo.SettingsGroup {
-        title: I18n.tr("Global themes")
+        objectName: "customThemeGlobalGroup"
         backgroundColor: customTheme.colors.card
+
+        Text {
+            objectName: "customThemeGlobalHeading"
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 12
+            Layout.bottomMargin: 2
+            text: I18n.tr("Global themes")
+            color: customTheme.colors.primaryText
+            font.pixelSize: 12
+            font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
+        }
 
         // Global themes rewrite the window decoration; this switch decides
         // whether KOS's own window buttons/effects win (default) or the
@@ -255,11 +269,26 @@ ColumnLayout {
     }
 
     // ── Icon themes ─────────────────────────────────────────────
-    // Icon themes ship no preview.png; their tiles show a row of the theme's
-    // own icons instead.
     Demo.SettingsGroup {
-        title: I18n.tr("Icon themes")
+        objectName: "customThemeIconGroup"
         backgroundColor: customTheme.colors.card
+
+        Text {
+            objectName: "customThemeIconHeading"
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 12
+            Layout.bottomMargin: 2
+            text: I18n.tr("Icon themes")
+            color: customTheme.colors.primaryText
+            font.pixelSize: 12
+            font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
+        }
+
+        // Icon themes ship no preview.png; their tiles show a row of the
+        // theme's own icons instead.
 
         GridLayout {
             id: iconGrid
@@ -311,12 +340,28 @@ ColumnLayout {
     }
 
     // ── Cursor themes ───────────────────────────────────────────
-    // Cursor themes have no preview.png; the daemon decodes a few of their
-    // Xcursor pointers into PNGs (the `icons` slot), each with a light outline
-    // baked in so both white and black pointer glyphs read on the dark tile.
     Demo.SettingsGroup {
-        title: I18n.tr("Cursor themes")
+        objectName: "customThemeCursorGroup"
         backgroundColor: customTheme.colors.card
+
+        Text {
+            objectName: "customThemeCursorHeading"
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 12
+            Layout.bottomMargin: 2
+            text: I18n.tr("Cursor themes")
+            color: customTheme.colors.primaryText
+            font.pixelSize: 12
+            font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
+        }
+
+        // Cursor themes have no preview.png; the daemon decodes a few of their
+        // Xcursor pointers into PNGs (the `icons` slot), each with a light
+        // outline baked in so both white and black pointer glyphs read on the
+        // dark tile.
 
         GridLayout {
             id: cursorGrid
@@ -370,37 +415,89 @@ ColumnLayout {
         }
     }
 
-    // ── Install from archive ────────────────────────────────────
+    // ── Install themes ──────────────────────────────────────────
     Demo.SettingsGroup {
-        title: I18n.tr("Install themes")
+        objectName: "customThemeInstallGroup"
         backgroundColor: customTheme.colors.card
+
+        Text {
+            objectName: "customThemeInstallHeading"
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 12
+            Layout.bottomMargin: 2
+            text: I18n.tr("Install themes")
+            color: customTheme.colors.primaryText
+            font.pixelSize: 12
+            font.weight: Font.Bold
+            Accessible.role: Accessible.Heading
+        }
 
         // ── GitHub release import ──────────────────────────────────
         Demo.SettingsItem {
             objectName: "customThemeUrlEntry"
+            // The error text below must sit above this row's separator, so the
+            // separator is drawn manually after it instead.
+            separator: false
             title: I18n.tr("Install from GitHub release")
             description: I18n.tr(
                 "Paste a release asset download link (the \".../releases/download/...\" URL).")
-            RowLayout {
-                spacing: 8
-                Demo.SettingsTextField {
-                    id: urlField
-                    objectName: "customThemeUrlField"
-                    filled: true
-                    placeholderText: "https://github.com/.../releases/download/..."
-                    Layout.fillWidth: true
-                    enabled: !customTheme.installing
-                    onAccepted: customTheme.startUrlImport()
-                }
-                Controls.SettingsTextButton {
-                    objectName: "customThemeUrlImport"
-                    label: I18n.tr("Import")
-                    colors: customTheme.colors
-                    loading: customTheme.installing
-                    enabled: !customTheme.installing && urlField.text.trim().length > 0
-                    onClicked: customTheme.startUrlImport()
-                }
+        }
+
+        // The URL field gets its own full-width row: inside SettingsItem's
+        // controls column it was squeezed next to the title and too narrow.
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.topMargin: 2
+            // Keep breathing room above the separator even when the error text
+            // is hidden (ColumnLayout then collapses it away).
+            Layout.bottomMargin: 8
+            spacing: 8
+            Demo.SettingsTextField {
+                id: urlField
+                objectName: "customThemeUrlField"
+                filled: true
+                placeholderText: "https://github.com/.../releases/download/..."
+                Layout.fillWidth: true
+                enabled: !customTheme.installing
+                onAccepted: customTheme.startUrlImport()
             }
+            Controls.SettingsTextButton {
+                objectName: "customThemeUrlImport"
+                label: I18n.tr("Import")
+                colors: customTheme.colors
+                loading: customTheme.installing
+                enabled: !customTheme.installing && urlField.text.trim().length > 0
+                onClicked: customTheme.startUrlImport()
+            }
+        }
+
+        // Import errors sit next to the URL row that triggers them, above the
+        // row separator and with breathing room on both sides.
+        Text {
+            objectName: "customThemeError"
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            Layout.bottomMargin: 8
+            visible: customTheme.errorText.length > 0
+            text: customTheme.errorText
+            color: "#ff453a"
+            font.pixelSize: 10
+            wrapMode: Text.Wrap
+        }
+
+        // The row separator, drawn after the error text so the error reads as
+        // part of the URL row rather than a line above the next row.
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.leftMargin: 16
+            Layout.rightMargin: 16
+            height: 1
+            color: customTheme.colors.separator
         }
 
         // ── Local file import ──────────────────────────────────────
@@ -484,14 +581,5 @@ ColumnLayout {
                 }
             }
         }
-    }
-
-    Text {
-        Layout.fillWidth: true
-        visible: customTheme.errorText.length > 0
-        text: customTheme.errorText
-        color: "#ff453a"
-        font.pixelSize: 10
-        wrapMode: Text.Wrap
     }
 }

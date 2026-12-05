@@ -1,12 +1,11 @@
 pragma Singleton
 import QtQuick
-import qs.desktop.modules.deskcenter
 import "TimedLyrics.mjs" as TimedLyrics
 import Quickshell.Services.Mpris
 
 // ────────────────────────────────────────────────────────────────
 // MediaService — Shared MPRIS player selection, metadata and controls.
-// Used by the Dock, control center, desktop music widget and desktop lyrics.
+// Used by the Dock, control center and desktop music widget.
 //
 // Uses a hidden Repeater to capture MprisPlayer references since
 // Quickshell's UntypedObjectModel doesn't support .get(index).
@@ -116,10 +115,6 @@ QtObject {
     // Any lyric source counts: KOS live lines, LRC-timed, external resolved or
     // untimed plain text.
     readonly property bool lyricsAvailable: _hasLiveLyrics || _lyricText.length > 0 || _usingExternalLyrics
-    readonly property bool desktopLyricsAllowed: {
-        const revision = metadataRevision
-        return metadataString("kos:desktopLyricsEnabled") !== "false"
-    }
     readonly property string currentLyric: {
         const revision = metadataRevision
         if (_hasLiveLyrics) return metadataString("kos:currentLyric")
@@ -134,9 +129,7 @@ QtObject {
         if (_usingExternalLyrics) return richLines[currentRichIndex + 1]?.text ?? ""
         return ""
     }
-    readonly property bool _anyLyricsConsumerActive:
-        (DeskCenterConfigService.desktopLyricsActive && svc.desktopLyricsAllowed)
-        || svc.barLyricsActive
+    readonly property bool _anyLyricsConsumerActive: svc.barLyricsActive
 
     function currentPositionMs() {
         if (_anchorReady) {
@@ -328,7 +321,7 @@ QtObject {
             player?.trackArtist ?? "", metadataString("kos:currentLyric"),
             metadataString("kos:nextLyric"), metadataString("xesam:asText"),
             metadataString("kos:playbackStatus"),
-            metadataString("kos:playbackState"), metadataString("kos:desktopLyricsEnabled"), player?.isPlaying ?? false].join("\u001f")
+            metadataString("kos:playbackState"), player?.isPlaying ?? false].join("\u001f")
         if (signature !== _metadataSignature) {
             _metadataSignature = signature
             metadataRevision++

@@ -276,6 +276,8 @@ Item {
 
     HoverHandler {
         id: localHover
+        // Keep Dock hover tracking active while the companion follows the pointer.
+        blocking: false
         onPointChanged: {
             const p = point.position
             const t = Date.now()

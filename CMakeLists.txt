@@ -298,11 +298,11 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs highlight
                     ${KOS_QMLTESTRUNNER_EXECUTABLE})
             set_tests_properties(kos-shell.dock-selection-highlight PROPERTIES LABELS "ui;headless" TIMEOUT 20)
-            add_test(NAME kos-shell.desktop-lyrics
+            add_test(NAME kos-shell.media-service
                 COMMAND ${KOS_NODE_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs lyrics
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs media
                     ${KOS_QMLTESTRUNNER_EXECUTABLE})
-            set_tests_properties(kos-shell.desktop-lyrics PROPERTIES LABELS "ui;headless" TIMEOUT 15)
+            set_tests_properties(kos-shell.media-service PROPERTIES LABELS "ui;headless" TIMEOUT 15)
             add_test(NAME kos-shell.date-projection
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/date-projection/run.mjs

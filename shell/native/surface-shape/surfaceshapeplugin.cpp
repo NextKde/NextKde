@@ -1,4 +1,5 @@
 #include "cursoroverride.h"
+#include "filechangewatcher.h"
 #include "surfaceshape.h"
 #include "startupinputmonitor.h"
 #include "windowcontrolslot.h"
@@ -15,6 +16,7 @@ class SurfaceShapePlugin : public QQmlExtensionPlugin
 public:
     void registerTypes(const char *uri) override
     {
+        qmlRegisterType<FileChangeWatcher>(uri, 1, 0, "FileChangeWatcher");
         qmlRegisterType<SurfaceShape>(uri, 1, 0, "SurfaceShape");
         qmlRegisterType<StartupInputMonitor>(uri, 1, 0, "StartupInputMonitor");
         qmlRegisterType<WindowControlSlot>(uri, 1, 0, "WindowControlSlot");

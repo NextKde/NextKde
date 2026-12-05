@@ -280,8 +280,10 @@ void SettingsBridge::setLastError(const QString& error)
 
 void SettingsBridge::setCustomThemeError(const QString& error)
 {
-    if (m_customThemeError == error)
-        return;
+    // Always notify: the QML section uses this signal to end its busy state
+    // (installing/removing). A repeated identical error -- e.g. importing the
+    // same rejected URL twice -- must still clear the spinner, so the value
+    // comparison cannot suppress the signal.
     m_customThemeError = error;
     emit customThemeErrorChanged();
 }

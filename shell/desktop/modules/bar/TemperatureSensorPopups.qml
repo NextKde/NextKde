@@ -113,17 +113,23 @@ Item {
             margins.bottom: root.dockHosted ? 0 : -6
         }
 
-        Rectangle {
+        BackgroundEffect.blurRegion: temperatureTooltip.visible && AppearanceTokens.surface.usesBackdrop
+            ? temperatureTooltipSurface.blurRegion : null
+
+        // One hover tooltip per Bar surface family: the tray, battery, network,
+        // notification and Control Center tooltips all use ControlCenterGlass,
+        // so the temperature readout must not draw its own flat tint here.
+        ControlCenterGlass {
+            id: temperatureTooltipSurface
             anchors.fill: parent
             radius: 6
-            color: ThemeService.tooltipBackground
 
             Text {
                 id: tooltipText
                 anchors.centerIn: parent
                 text: I18n.tr("CPU avg %1°C · 5 min max %2°C")
                     .arg(root.currentC).arg(root.maximum5MinuteC)
-                color: ThemeService.foregroundColor
+                color: temperatureTooltipSurface.foregroundColor
                 font {
                     family: AppearanceTokens.typography.textFamily
                     pixelSize: 12

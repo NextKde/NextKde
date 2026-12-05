@@ -213,7 +213,25 @@ Item {
         return activeCardId
     }
 
-    Component.onCompleted: ensureValidPage()
+    Component.onCompleted: {
+        ensureValidPage()
+    }
+    onActiveCardIdChanged: {
+        // The page can move while the pointer is nowhere near the slot: a card
+        // asking to hide re-picks the page through ensureValidPage(), and the
+        // rotation timer flips it on its own. `hoveredCardId` is what the popup
+        // renders and it used to be written *only* from the pointer handlers, so
+        // an open popup kept rendering whichever card was hovered before the page
+        // moved -- moving the pointer onto the newly shown card then still
+        // displayed the previous card's popup. Re-point the popup at the page
+        // whenever the pointer is not the thing driving it.
+        if (!carousel.pointerOverCarousel) {
+            carousel.hoveredCardId = carousel.activeCardId
+            if (widgetPopup.visible
+                    && !carousel.hasPackagePopup(carousel.activeCardId))
+                widgetPopup.requestClose()
+        }
+    }
     onCardOrderChanged: ensureValidPage()
     onDockPackagesChanged: ensureValidPage()
     onOrderedCardIdsChanged: ensureValidPage()
@@ -305,10 +323,24 @@ Item {
     readonly property bool canShowPopup: pointerCardId.length > 0
         && carousel.hasPackagePopup(pointerCardId)
 
+    // `canShowPopup` is a *binding* over `pointerCardId`, so it is re-evaluated
+    // only after `pointerCardIdChanged` has already been delivered. Reading it
+    // inside that handler therefore sees the previous value. On pointer enter
+    // the order is: pointerOverCarouselChanged arms the dwell timer, then
+    // pointerCardIdChanged runs with a stale `canShowPopup === false` and stops
+    // the timer again -- which is why hovering the slot directly never opened a
+    // popup, while scrolling to a card (where canShowPopup was already true)
+    // always did. Both handlers now decide from the fresh id plus
+    // `hasPackagePopup()`, which is a plain function and cannot lag.
+    function popupTargetId() {
+        return carousel.pointerCardId.length > 0
+            ? carousel.pointerCardId : carousel.activeCardId
+    }
+
     onPointerOverCarouselChanged: {
         if (pointerOverCarousel) {
             popupCloseDelay.stop()
-            const cid = carousel.pointerCardId || carousel.activeCardId
+            const cid = carousel.popupTargetId()
             if (cid.length > 0 && carousel.hasPackagePopup(cid)) {
                 carousel.hoveredCardId = cid
                 if (widgetPopup.requestedOpen && widgetPopup.visible)
@@ -323,13 +355,14 @@ Item {
     }
 
     onPointerCardIdChanged: {
-        if (!canShowPopup) {
+        const cid = carousel.pointerCardId
+        if (cid.length === 0 || !carousel.hasPackagePopup(cid)) {
             popupOpenDelay.stop()
             if (carousel.pointerOverCarousel && widgetPopup.visible)
                 widgetPopup.requestClose()
             return
         }
-        carousel.hoveredCardId = pointerCardId
+        carousel.hoveredCardId = cid
         if (widgetPopup.requestedOpen && widgetPopup.visible)
             DockModelService.openDockPopup(widgetPopup)
         else if (carousel.pointerOverCarousel && !popupOpenDelay.running)
@@ -346,7 +379,9 @@ Item {
         repeat: false
         onTriggered: {
             const cid = carousel.pointerCardId || carousel.activeCardId
-            if (carousel.pointerOverCarousel && cid.length > 0 && carousel.hasPackagePopup(cid)) {
+            const shouldOpen = carousel.pointerOverCarousel && cid.length > 0
+                && carousel.hasPackagePopup(cid)
+            if (shouldOpen) {
                 carousel.hoveredCardId = cid
                 DockModelService.openDockPopup(widgetPopup)
             }
@@ -368,8 +403,16 @@ Item {
         anchorItem: infoAnchor
         dockEdge: "bottom"
         packageEntry: {
-            const id = carousel.hoveredCardId || carousel.activeCardId
-            return carousel.hasPackagePopup(id) ? carousel.packageForId(id) : null
+            // Prefer the card the pointer picked, but only while it still resolves
+            // to an installed package with a popup. Otherwise fall back to the
+            // page the slot is actually showing, so a stale id can never pin the
+            // popup to a card that is no longer there.
+            const hovered = carousel.hoveredCardId
+            if (hovered.length > 0 && carousel.hasPackagePopup(hovered))
+                return carousel.packageForId(hovered)
+            const active = carousel.activeCardId
+            return carousel.hasPackagePopup(active)
+                ? carousel.packageForId(active) : null
         }
         onPointerInsideChanged: {
             if (pointerInside) {

@@ -192,6 +192,9 @@ private:
                      const QString &errorCode,
                      std::function<std::pair<QJsonObject, QString>()> job,
                      std::function<void()> onFinished = {});
+    // Broadcasts the icon-theme change to running apps, twice: the second
+    // broadcast is what actually applies the new theme (see the implementation).
+    void notifyIconThemeChanged();
     bool handleDesktopOperation(QLocalSocket *socket, const QJsonObject &request);
     bool handleTrayOperation(QLocalSocket *socket, const QJsonObject &request);
     bool handleStateOperation(QLocalSocket *socket, const QJsonObject &request);
