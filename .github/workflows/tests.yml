@@ -85,7 +85,7 @@ jobs:
       - name: Install fixture dependencies
         # Upgrade the image together with its repositories; a partial upgrade
         # can mix new OpenSSL with image packages linked to the previous ABI.
-        run: bash -c "$KOS_CI_PACMAN" -- -Syu --noconfirm --needed git nodejs qt6-base qt6-declarative cmake ninja kconfig kcmutils plasma-workspace kio kservice dbus gtk3 wayland pkgconf flatpak ostree xorg-server-xvfb xorg-xauth
+        run: bash -c "$KOS_CI_PACMAN" -- -Syu --noconfirm --needed git nodejs qt6-base qt6-declarative cmake ninja kconfig kcmutils plasma-workspace kio kservice dbus gtk3 gtk4 wayland pkgconf flatpak ostree xorg-server-xvfb xorg-xauth
       - uses: actions/checkout@v7
       - name: Run native target identity and publication regressions
         env:
@@ -165,7 +165,7 @@ jobs:
         run: |
           bash -c "$KOS_CI_PACMAN" -- -S --noconfirm --needed \
             cmake ninja gcc qt6-base qt6-declarative kconfig kcmutils \
-            plasma-workspace kio kservice dbus gtk3 wayland pkgconf \
+            plasma-workspace kio kservice dbus gtk3 gtk4 wayland pkgconf \
             flatpak ostree xorg-server-xvfb xorg-xauth
       # Keep the saved cache to what this snapshot actually installed: the
       # image upgrade leaves superseded archives that only cost quota.
@@ -387,7 +387,7 @@ jobs:
         id: dependencies
         run: |
           bash -c "$KOS_CI_PACMAN" -- -S --noconfirm --needed \
-            cmake ninja gcc gtk3 pkgconf flatpak ostree gnupg \
+            cmake ninja gcc gtk3 gtk4 pkgconf flatpak ostree gnupg \
             qt6-base qt6-declarative qt6-wayland qt6-tools qt6-translations qt6-5compat \
             extra-cmake-modules wayland plasma-workspace libplasma kpackage \
             kwindowsystem kiconthemes kglobalaccel kio kconfig \

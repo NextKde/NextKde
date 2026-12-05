@@ -69,7 +69,7 @@ ensure_build_dependencies
             {'core_build', 'spatial_build', 'kwin_build', 'optional_runtime'},
         )
         self.assertTrue(
-            {'flatpak-devel', 'libostree-devel', 'fcitx5-devel'}
+            {'flatpak-devel', 'libostree-devel', 'fcitx5-devel', 'gtk3-devel', 'gtk4-devel'}
             <= groups['core_build']
         )
         self.assertIn('opencv-devel', groups['spatial_build'])
@@ -98,9 +98,9 @@ ensure_build_dependencies
 
     def test_only_missing_required_packages_are_installed(self):
         self.assertEqual(
-            self.run_selection('cmake kwin6-devel opencv-devel cliphist'),
+            self.run_selection('cmake gtk4-devel kwin6-devel opencv-devel cliphist'),
             (0, ['zypper', '--non-interactive', 'install', '--',
-                 'cmake', 'kwin6-devel', 'opencv-devel']),
+                 'cmake', 'gtk4-devel', 'kwin6-devel', 'opencv-devel']),
         )
 
     def test_disabled_features_and_optional_runtime_are_not_installed(self):
