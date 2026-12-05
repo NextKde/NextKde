@@ -283,7 +283,9 @@ KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<versi
 `./tools/kosctl doctor`、`./tools/kosctl start` 以及 **设置 → 集成状态** 会检测已安装插件与当前系统 KWin 版本的 ABI 差异。确保 KWin 开发包已同步升级后，重新编译并安装：
 
 ```sh
-./tools/kosctl install
+./tools/kosctl kwin-rebuild    # 只重建 KWin 特效，再安装到 /usr
 ```
+
+`kwin-rebuild` 是针对性修复：只为当前 KWin ABI 编译特效插件与玻璃效果并安装（会提示管理员权限），不重建或重部署 KOS 的其他组件。在开发会话中，**设置 → 集成状态 → 立即重建** 会代为执行同一命令并流式显示进度；手动执行完整的 `./tools/kosctl install` 也可以，但会额外重建并重部署 KOS 其余部分。
 
 完成后注销并重新登录（或重启），使 KWin 加载新编译的插件。
