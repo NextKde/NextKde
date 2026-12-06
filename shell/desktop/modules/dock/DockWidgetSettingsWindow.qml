@@ -22,7 +22,9 @@ FloatingWindow {
     property var _liveSettings: ({})
     property var _loadedItem: null
     property var _loadedComponent: null
+    property var _pendingComponent: null
     property string _loadedUrl: ""
+    property int _loadToken: 0
 
     readonly property bool isDarkWindow: AppearanceTokens.resolvedAppearanceIsDark
     readonly property color fgColor: isDarkWindow ? "#f4f6fb" : "#151821"
@@ -47,22 +49,39 @@ FloatingWindow {
         })
     }
 
+    function _activateBackingWindow() {
+        const qwin = windowBody.Window.window
+        if (qwin) {
+            if (typeof qwin.raise === "function")
+                qwin.raise()
+            if (typeof qwin.requestActivate === "function")
+                qwin.requestActivate()
+        }
+    }
+
     function openFor(req) {
         if (!req || typeof req !== "object") return
+        const entry = String(req.settingsEntry ?? "").trim()
+        if (entry.length === 0) return
+        if (!root.visible || !root.backingWindowVisible)
+            root.visible = false
         cardId = String(req.cardId ?? "")
         packageId = String(req.packageId ?? cardId)
         instanceId = String(req.instanceId ?? ("dock:" + cardId))
-        settingsEntry = String(req.settingsEntry ?? "")
+        settingsEntry = entry
         packageRevision = String(req.revision ?? "")
         windowTitle = String(req.title ?? cardId)
         _loadSettingsData()
         _loadComponent()
         root.visible = true
-        if (typeof root.requestActivate === "function")
-            root.requestActivate()
+        if (root.minimized)
+            root.minimized = false
+        root._activateBackingWindow()
         Qt.callLater(() => {
-            if (root.visible)
+            if (root.visible) {
+                root._activateBackingWindow()
                 windowBody.forceActiveFocus()
+            }
         })
     }
 
@@ -78,6 +97,11 @@ FloatingWindow {
     }
 
     function _destroyLoaded() {
+        root._loadToken++
+        if (root._pendingComponent) {
+            root._pendingComponent.destroy()
+            root._pendingComponent = null
+        }
         if (root._loadedItem) {
             root._loadedItem.destroy()
             root._loadedItem = null
@@ -89,14 +113,23 @@ FloatingWindow {
         root._loadedUrl = ""
     }
 
-    function _finishCreate(comp) {
-        if (!comp) return
+    function _finishCreate(comp, token) {
+        if (token !== root._loadToken || !comp) {
+            if (comp && comp !== root._pendingComponent && comp !== root._loadedComponent)
+                comp.destroy()
+            return
+        }
         if (comp.status === Component.Error) {
             console.warn("[DockWidgetSettingsWindow] Failed to compile Settings.qml:", comp.errorString())
+            if (root._pendingComponent === comp)
+                root._pendingComponent = null
             comp.destroy()
             return
         }
         if (comp.status !== Component.Ready) return
+
+        if (root._pendingComponent === comp)
+            root._pendingComponent = null
 
         const item = comp.createObject(settingsSlot, {
             width: settingsSlot.width,
@@ -141,12 +174,19 @@ FloatingWindow {
         if (url === root._loadedUrl && root._loadedItem)
             return
         _destroyLoaded()
+        const token = ++root._loadToken
         root._loadedUrl = url
         const comp = Qt.createComponent(url)
+        root._pendingComponent = comp
         if (comp.status === Component.Loading) {
-            comp.statusChanged.connect(() => root._finishCreate(comp))
+            comp.statusChanged.connect(() => {
+                if (token === root._loadToken)
+                    root._finishCreate(comp, token)
+                else if (root._pendingComponent !== comp)
+                    comp.destroy()
+            })
         } else {
-            _finishCreate(comp)
+            _finishCreate(comp, token)
         }
     }
 
@@ -158,11 +198,26 @@ FloatingWindow {
         }
     }
 
+    onClosed: {
+        // Quickshell 0.3.1 ProxyFloatingWindow keeps its internal bWantsVisible
+        // flag set to true after compositor-initiated closes (titlebar X / Alt+F4),
+        // causing later `visible = true` writes to short-circuit as no-ops until
+        // `visible = false` is explicitly written.
+        root.visible = false
+        _destroyLoaded()
+    }
+
     onVisibleChanged: {
-        if (visible)
-            Qt.callLater(() => { if (root.visible) windowBody.forceActiveFocus() })
-        else
+        if (visible) {
+            Qt.callLater(() => {
+                if (root.visible) {
+                    root._activateBackingWindow()
+                    windowBody.forceActiveFocus()
+                }
+            })
+        } else {
             _destroyLoaded()
+        }
     }
 
     QtObject {

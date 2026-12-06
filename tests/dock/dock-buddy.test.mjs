@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
     normalizeTimerConfig,
@@ -459,4 +463,258 @@ test("Break-end sound chime replaces post-break popup and decouples from notific
     assert.match(hostQml, /pw-play/);
     assert.doesNotMatch(playSlice, /NotificationSoundService/);
     assert.doesNotMatch(playSlice, /NotificationPolicyService\.soundEnabled/);
+});
+
+test("DockWidgetSettingsWindow reopens cleanly after WM close, Escape close, and minimize", () => {
+    const winQml = readFileSync(new URL("../../shell/desktop/modules/dock/DockWidgetSettingsWindow.qml", import.meta.url), "utf8");
+    assert.match(winQml, /onClosed:\s*\{[\s\S]*?root\.visible\s*=\s*false[\s\S]*?_destroyLoaded\(\)/);
+    assert.match(winQml, /if\s*\(!root\.visible\s*\|\|\s*!root\.backingWindowVisible\)\s*\n\s*root\.visible\s*=\s*false/);
+    assert.match(winQml, /if\s*\(root\.minimized\)\s*\n\s*root\.minimized\s*=\s*false/);
+    assert.match(winQml, /windowBody\.Window\.window[\s\S]*?raise\(\)[\s\S]*?requestActivate\(\)/);
+
+    const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+    const tmpDir = mkdtempSync(join(tmpdir(), "kos-dock-buddy-settings-"));
+    try {
+        const qsRoot = join(tmpDir, "shell");
+        const dockDir = join(qsRoot, "desktop/modules/dock");
+        const commonDir = join(qsRoot, "desktop/modules/common");
+        const deskcenterDir = join(qsRoot, "desktop/modules/deskcenter");
+        const i18nDir = join(qsRoot, "shared/qml/i18n");
+        const widgetDir = join(tmpDir, "widgets/org.nextkde.dock.eyes");
+
+        mkdirSync(dockDir, { recursive: true });
+        mkdirSync(commonDir, { recursive: true });
+        mkdirSync(deskcenterDir, { recursive: true });
+        mkdirSync(i18nDir, { recursive: true });
+        mkdirSync(join(tmpDir, "widgets"), { recursive: true });
+
+        symlinkSync(join(repoRoot, "shell/desktop/modules/dock/DockWidgetSettingsWindow.qml"),
+            join(dockDir, "DockWidgetSettingsWindow.qml"));
+        symlinkSync(join(repoRoot, "shell/desktop/modules/deskcenter/WidgetPackageHost.qml"),
+            join(deskcenterDir, "WidgetPackageHost.qml"));
+        cpSync(join(repoRoot, "widgets/org.nextkde.dock.eyes"), widgetDir, { recursive: true });
+
+        writeFileSync(join(dockDir, "qmldir"), "DockWidgetSettingsWindow 1.0 DockWidgetSettingsWindow.qml\n");
+        writeFileSync(join(commonDir, "qmldir"), [
+            "module qs.desktop.modules.common",
+            "singleton AppearanceTokens 1.0 AppearanceTokens.qml",
+            "singleton ScreenLifecycle 1.0 ScreenLifecycle.qml",
+        ].join("\n") + "\n");
+        writeFileSync(join(commonDir, "AppearanceTokens.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    readonly property bool resolvedAppearanceIsDark: true",
+            "    readonly property bool isMaterial: false",
+            "    readonly property var colors: ({ surfaceContainer: '#222' })",
+            "}",
+        ].join("\n") + "\n");
+        writeFileSync(join(commonDir, "ScreenLifecycle.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject { property var activeScreen: null }",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(deskcenterDir, "qmldir"), [
+            "module qs.desktop.modules.deskcenter",
+            "WidgetPackageHost 1.0 WidgetPackageHost.qml",
+            "singleton WidgetHostService 1.0 WidgetHostService.qml",
+            "singleton DeskCenterConfigService 1.0 DeskCenterConfigService.qml",
+            "singleton WidgetUserDataService 1.0 WidgetUserDataService.qml",
+            "singleton WidgetCrashGuard 1.0 WidgetCrashGuard.qml",
+        ].join("\n") + "\n");
+        writeFileSync(join(deskcenterDir, "WidgetHostService.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    signal dockCalloutActionTriggered(string cardId, string actionId)",
+            "    signal dockSettingsRequested(var payload)",
+            "    readonly property int sdkVersion: 1",
+            "    readonly property int apiRevision: 2",
+            "    readonly property string locale: 'zh-CN'",
+            "    readonly property bool sessionLocked: false",
+            "    readonly property bool systemSoundEnabled: true",
+            "    readonly property bool systemDoNotDisturb: false",
+            "    readonly property var availableSources: ['clock', 'media', 'weather', 'system', 'activity', 'pim', 'pointer']",
+            "    readonly property var widgetAppearance: ({ isDark: true, foreground: '#fff', style: 'macos', locale: 'zh-CN', palette: {} })",
+            "    readonly property var clock: ({ hours: 11 })",
+            "    readonly property var media: ({ hasPlayer: false, playing: false, title: '' })",
+            "    readonly property var weather: ({ weatherCode: 0 })",
+            "    readonly property var system: ({ cpuUsage: 0.24, temperatureMilliC: 55000 })",
+            "    readonly property var activity: ({ todayUptimeSeconds: 600 })",
+            "    readonly property var pim: ({ status: 'idle' })",
+            "    readonly property var pointer: ({ available: true, x: 0, y: 0 })",
+            "    function hasAction() { return true }",
+            "    function invokeAction(a, p) {",
+            "        if (a === 'dock.open-settings') dockSettingsRequested(p)",
+            "        return { ok: true, code: 'ok' }",
+            "    }",
+            "}",
+        ].join("\n") + "\n");
+        writeFileSync(join(deskcenterDir, "DeskCenterConfigService.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    signal instanceConfigChanged(string id)",
+            "    property var store: ({})",
+            "    function instanceConfigFor(id) { return store[id] || ({}) }",
+            "    function saveInstanceConfig(id, v) { store[id] = v; instanceConfigChanged(id); return true }",
+            "}",
+        ].join("\n") + "\n");
+        writeFileSync(join(deskcenterDir, "WidgetUserDataService.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    property int revision: 0",
+            "    function filePath(c, n) { return '/tmp/' + n }",
+            "    function readText() { return '' }",
+            "    function reloadFile() {}",
+            "    function writeText() { return true }",
+            "}",
+        ].join("\n") + "\n");
+        writeFileSync(join(deskcenterDir, "WidgetCrashGuard.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    property int revision: 0",
+            "    function isBlocked() { return false }",
+            "    function beginLoad() {}",
+            "    function finishLoad() {}",
+            "    function clearPending() {}",
+            "}",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(i18nDir, "qmldir"), "singleton I18n 1.0 I18n.qml\n");
+        writeFileSync(join(i18nDir, "I18n.qml"), "pragma Singleton\nimport QtQuick\nQtObject { property string language: 'zh-CN' }\n");
+
+        const popupPath = join(widgetDir, "Popup.qml");
+        const settingsPath = join(widgetDir, "Settings.qml");
+        writeFileSync(join(qsRoot, "shell.qml"), `import QtQuick
+import Quickshell
+import qs.desktop.modules.dock
+import qs.desktop.modules.deskcenter
+
+Scope {
+    id: root
+    property bool failed: false
+    function check(cond, msg) {
+        if (!cond) {
+            failed = true
+            console.info("FAIL: " + msg)
+        }
+    }
+
+    DockWidgetSettingsWindow {
+        id: settingsWin
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockSettingsRequested(req) {
+            settingsWin.openFor(req)
+        }
+    }
+
+    FloatingWindow {
+        id: hostWin
+        visible: true
+        implicitWidth: 300
+        implicitHeight: 480
+
+        WidgetPackageHost {
+            id: popupHost
+            width: 300
+            height: 480
+            useImplicitHeight: true
+            packageId: "org.nextkde.dock.eyes.macos"
+            cardId: "org.nextkde.dock.eyes"
+            packageTitle: "灵动小伴"
+            instanceId: "dock:org.nextkde.dock.eyes"
+            widgetEntry: ${JSON.stringify(popupPath)}
+            settingsEntry: ${JSON.stringify(settingsPath)}
+            packageRevision: "1"
+            hasSettings: true
+            containerType: "dock"
+            containerOrientation: "horizontal"
+            hostActive: true
+            widgetSize: [4, 1]
+        }
+    }
+
+    property int step: 0
+    Timer {
+        interval: 150
+        repeat: true
+        running: true
+        onTriggered: {
+            root.step++
+            const p = popupHost.widgetItem
+            if (root.step === 1) {
+                root.check(!!p && p.expandedPanel === false, "popup starts compact")
+                p.host.openSettings()
+            } else if (root.step === 2) {
+                root.check(settingsWin.visible && settingsWin.backingWindowVisible && settingsWin._loadedItem !== null,
+                    "direct compact gear opens settings")
+                settingsWin.contentItem.Window.window.close()
+            } else if (root.step === 3) {
+                root.check(!settingsWin.visible && !settingsWin.backingWindowVisible && settingsWin._loadedItem === null,
+                    "WM close clears visible and loaded settings item")
+                p.expandedPanel = true
+                p.host.openSettings()
+            } else if (root.step === 4) {
+                root.check(settingsWin.visible && settingsWin.backingWindowVisible && settingsWin._loadedItem !== null,
+                    "expanded gear reopens settings after WM close")
+                settingsWin.contentItem.Window.window.close()
+            } else if (root.step === 5) {
+                root.check(!settingsWin.visible && !settingsWin.backingWindowVisible && settingsWin._loadedItem === null,
+                    "second WM close clears state")
+                p.expandedPanel = false
+                p.host.openSettings()
+            } else if (root.step === 6) {
+                root.check(settingsWin.visible && settingsWin.backingWindowVisible && settingsWin._loadedItem !== null,
+                    "compact gear still opens settings after expanded/WM close")
+                settingsWin.close()
+            } else if (root.step === 7) {
+                root.check(!settingsWin.visible && !settingsWin.backingWindowVisible && settingsWin._loadedItem === null,
+                    "Escape/close() hides window and clears item")
+                p.host.openSettings()
+            } else if (root.step === 8) {
+                root.check(settingsWin.visible && settingsWin.backingWindowVisible && settingsWin._loadedItem !== null,
+                    "reopens after Escape/close()")
+                settingsWin.minimized = true
+                p.host.openSettings()
+            } else if (root.step === 9) {
+                root.check(settingsWin.visible && !settingsWin.minimized && settingsWin._loadedItem !== null,
+                    "re-invoking openSettings clears minimized state")
+                if (!root.failed)
+                    console.info("DOCK_BUDDY_SETTINGS_REOPEN_PASS")
+                Qt.quit()
+            }
+        }
+    }
+}
+`);
+
+        const result = spawnSync("quickshell", ["-p", qsRoot], {
+            encoding: "utf8",
+            timeout: 15000,
+            env: {
+                ...process.env,
+                QT_QPA_PLATFORM: "offscreen",
+                QT_QUICK_BACKEND: "software",
+                WAYLAND_DISPLAY: "",
+                DISPLAY: "",
+                XDG_CONFIG_HOME: join(tmpDir, "config"),
+                XDG_STATE_HOME: join(tmpDir, "state"),
+                XDG_RUNTIME_DIR: join(tmpDir, "runtime"),
+            },
+        });
+        const output = (result.stdout || "") + (result.stderr || "");
+        assert.equal(result.error, undefined, String(result.error));
+        assert.equal(result.status, 0, output);
+        assert.doesNotMatch(output, /FAIL:|ReferenceError|TypeError|Binding loop|Failed to compile|Failed to instantiate/, output);
+        assert.match(output, /DOCK_BUDDY_SETTINGS_REOPEN_PASS/, output);
+    } finally {
+        rmSync(tmpDir, { recursive: true, force: true });
+    }
 });
