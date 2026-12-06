@@ -128,7 +128,7 @@ Dock 支持底部横向与左/右侧边竖向停靠，组件通过 `host` 区分
   - `host.settings` & `host.patchSettings(partial)`：与同一包的 Dock `Widget.qml` 共享实例键 `"dock:<dockCardId>"`（兼容迁移旧版按子组件 ID 存储的配置），在弹框或设置窗里调整设置会实时持久化并同步到 Dock 槽位视图；
   - `host.openSettings()`：打开可聚焦的模态设置窗（`Settings.qml`），支持文本框与快捷键输入；
   - `host.readDataFile(name)` / `writeDataFile(name, text)` / `dataFilePath(name)` / `dataFileRevision`：读写并热监听 `$XDG_CONFIG_HOME/kos/widgets/<dockCardId>/<name>` 下的 `.json` 用户数据文件；
-  - `host.invokeAction(action, payload)`：除媒体与独立应用动作外，`apiRevision: 2` 新增 `dock.show-callout`（Dock 上方不抢焦点轻量主动气泡，支持快捷动作回传 `host.calloutEvent`）、`dock.dismiss-callout`、`dock.show-overlay` / `dock.dismiss-overlay`（屏幕中央置顶大卡片提醒）、`dock.open-settings`、`shell.play-sound`、`shell.notify` 与 `shell.open-file`。
+  - `host.invokeAction(action, payload)`：除媒体与独立应用动作外，`apiRevision: 2` 新增 `dock.show-callout`（Dock 上方不抢焦点轻量主动气泡，支持快捷动作回传 `host.calloutEvent`）、`dock.dismiss-callout`、`dock.show-overlay` / `dock.dismiss-overlay`（屏幕中央置顶大卡片提醒）、`dock.open-settings`、`shell.play-sound`（可选 `{ tone: "alert" | "break-start" | "break-end", ignoreDnd?: bool }`，独立于全局通知提示音开关）、`shell.notify` 与 `shell.open-file`。
 
 ### 5.3 极简 `Popup.qml` 示例
 

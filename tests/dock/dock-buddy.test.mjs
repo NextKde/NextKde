@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import {
     normalizeTimerConfig,
@@ -419,4 +420,43 @@ test("Chatter: independent pet dialogue JSON, persona isolation, combos, magic t
     const middleRes = pickPetDialogue(defaultDoc, { skin: "robot", lang: "zh-CN", trigger: "middleEgg" }, createChatterState(), () => 0.1);
     assert.equal(middleRes.isEasterEgg, true);
     assert.ok(middleRes.text.length > 0);
+});
+
+test("Break-end sound chime replaces post-break popup and decouples from notification sound gate", () => {
+    for (const fileName of ["break-end.wav", "alert.wav"]) {
+        const buf = readFileSync(new URL(`../../shell/desktop/modules/deskcenter/sounds/${fileName}`, import.meta.url));
+        assert.equal(buf.toString("ascii", 0, 4), "RIFF", `${fileName} has RIFF header`);
+        assert.equal(buf.toString("ascii", 8, 12), "WAVE", `${fileName} has WAVE header`);
+        const sampleRate = buf.readUInt32LE(24);
+        const byteRate = buf.readUInt32LE(28);
+        const dataSize = buf.readUInt32LE(40);
+        assert.equal(sampleRate, 48000, `${fileName} is 48 kHz`);
+        assert.ok(dataSize / byteRate >= 1.0, `${fileName} duration is >= 1.0s`);
+        let peak = 0;
+        for (let off = 44; off + 1 < buf.length; off += 2) {
+            const amp = Math.abs(buf.readInt16LE(off));
+            if (amp > peak) peak = amp;
+        }
+        assert.ok(peak > 15000, `${fileName} has audible non-clipped PCM peak (${peak})`);
+    }
+
+    const widgetQml = readFileSync(new URL("../../widgets/org.nextkde.dock.eyes/Widget.qml", import.meta.url), "utf8");
+    const doneIdx = widgetQml.indexOf('tr === "shortBreakFinished" || tr === "longBreakFinished"');
+    assert.ok(doneIdx >= 0, "Widget handles break finished transitions");
+    const doneSlice = widgetQml.slice(doneIdx, doneIdx + 800);
+    assert.match(doneSlice, /closeEyeCareCenterOverlay\(\)/);
+    assert.match(doneSlice, /host\.invokeAction\("dock\.dismiss-callout"/);
+    assert.match(doneSlice, /playChimeIfAllowed\("break-end"\)/);
+    assert.doesNotMatch(widgetQml, /openEyeCareCenterOverlay\("done"/);
+    assert.doesNotMatch(doneSlice, /dock\.show-callout/);
+
+    const hostQml = readFileSync(new URL("../../shell/desktop/modules/deskcenter/WidgetHostService.qml", import.meta.url), "utf8");
+    const playIdx = hostQml.indexOf('case "shell.play-sound":');
+    assert.ok(playIdx >= 0, "WidgetHostService handles shell.play-sound");
+    const playSlice = hostQml.slice(playIdx, playIdx + 1200);
+    assert.match(hostQml, /sounds\/break-end\.wav/);
+    assert.match(hostQml, /sounds\/alert\.wav/);
+    assert.match(hostQml, /pw-play/);
+    assert.doesNotMatch(playSlice, /NotificationSoundService/);
+    assert.doesNotMatch(playSlice, /NotificationPolicyService\.soundEnabled/);
 });

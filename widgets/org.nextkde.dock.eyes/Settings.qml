@@ -456,13 +456,42 @@ Item {
                     hint: {
                         if (!root.soundEnabled || !root.host) return ""
                         if (root.host.systemDoNotDisturb)
-                            return root.isZh ? "系统当前处于免打扰模式，提示音会暂时静音" : "System Do Not Disturb is on—sound is currently muted"
-                        if (root.host.systemSoundEnabled === false)
-                            return root.isZh ? "系统全局通知提示音未开启，请先在系统通知设置中打开" : "Global notification sound is off in system notification settings"
-                        return ""
+                            return root.isZh ? "系统当前处于免打扰模式，自动提示音会暂时静音" : "System Do Not Disturb is on—automatic chimes are muted"
+                        return root.isZh
+                            ? "休息结束时不再弹窗，直接播放结束提示音（远眺无需看屏）"
+                            : "Dismisses the break card and plays a chime when breaks end—no need to watch the screen"
                     }
                     checked: root.soundEnabled
                     onToggled: v => root.patchTop({ soundEnabled: v })
+                }
+                Row {
+                    width: parent.width
+                    spacing: 8
+                    Item { width: Math.max(0, parent.width - testChimeBtn.width - 8); height: 1 }
+                    Rectangle {
+                        id: testChimeBtn
+                        width: testChimeLbl.implicitWidth + 16
+                        height: 22
+                        radius: 11
+                        color: testChimeMouse.containsMouse ? Qt.alpha(root.accent, 0.24) : Qt.alpha(root.accent, 0.16)
+                        Text {
+                            id: testChimeLbl
+                            anchors.centerIn: parent
+                            text: root.isZh ? "试听提示音" : "Test Chime"
+                            color: root.accent
+                            font { pixelSize: 10; weight: Font.DemiBold }
+                        }
+                        MouseArea {
+                            id: testChimeMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.host && typeof root.host.invokeAction === "function" && root.host.hasAction("shell.play-sound"))
+                                    root.host.invokeAction("shell.play-sound", { tone: "break-end", ignoreDnd: true })
+                            }
+                        }
+                    }
                 }
                 ToggleRow {
                     label: root.isZh ? "Dock 隐藏时发送右上角系统通知兜底" : "Fallback to corner notification when Dock is hidden"

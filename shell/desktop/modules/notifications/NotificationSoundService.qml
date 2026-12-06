@@ -39,19 +39,4 @@ QtObject {
         if (now - lastPlayTime < 600) return
         if (backend.item.play()) lastPlayTime = now
     }
-
-    function playTone() {
-        if (startupGuard.running || !NotificationPolicyService.ready
-                || !NotificationPolicyService.soundEnabled
-                || NotificationPolicyService.doNotDisturbEnabled)
-            return false
-        if (!backend.item || backend.item.busy) return false
-        const now = Date.now()
-        if (now - lastPlayTime < 600) return false
-        if (backend.item.play()) {
-            lastPlayTime = now
-            return true
-        }
-        return false
-    }
 }

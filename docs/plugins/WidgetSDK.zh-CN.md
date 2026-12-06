@@ -278,7 +278,7 @@ function triggerAction(action, payload) {
 | `dock.show-callout` / `dock.dismiss-callout` | 在 Dock 组件槽位上方显示或关闭不抢焦点的轻量主动提醒气泡（`apiRevision >= 2`）。 |
 | `dock.show-overlay` / `dock.dismiss-overlay` | 在屏幕中央显示或关闭置顶大卡片提醒（`apiRevision >= 2`）。 |
 | `dock.open-settings` | 打开 Dock 组件的可聚焦设置窗口 `Settings.qml`（`apiRevision >= 2`）。 |
-| `shell.play-sound` / `shell.notify` / `shell.open-file` | 播放系统提示音（受勿扰约束）、发送桌面通知兜底或用默认编辑器打开组件 `$XDG_CONFIG_HOME/kos/widgets/<cardId>/*.json`（`apiRevision >= 2`）。 |
+| `shell.play-sound` / `shell.notify` / `shell.open-file` | 播放组件独立提示音（可选 `{ tone: "alert" \| "break-start" \| "break-end", ignoreDnd?: bool }`，不依赖全局通知提示音开关，默认受勿扰约束）、发送桌面通知兜底或用默认编辑器打开组件 `$XDG_CONFIG_HOME/kos/widgets/<cardId>/*.json`（`apiRevision >= 2`）。 |
 
 返回码枚举：`ok`、`unknown-action`、`unavailable`、`invalid-argument`。
 

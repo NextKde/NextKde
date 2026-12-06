@@ -61,6 +61,60 @@ QtObject {
         dockCalloutActionTriggered(String(cardId ?? ""), String(actionId ?? ""))
     }
 
+    readonly property string _alertSoundPath:
+        decodeURIComponent(String(Qt.resolvedUrl("sounds/alert.wav")).replace(/^file:\/\//, ""))
+    readonly property string _breakEndSoundPath:
+        decodeURIComponent(String(Qt.resolvedUrl("sounds/break-end.wav")).replace(/^file:\/\//, ""))
+
+    property double _lastSoundPlayMs: 0
+    property string _pendingSoundPath: ""
+    property bool _pendingSoundIgnoreDnd: false
+    property bool _soundIgnoreDnd: false
+    property Process _soundProc: Process {
+        onExited: {
+            host._soundDeadlineTimer.stop()
+            host._soundIgnoreDnd = false
+            const nextPath = host._pendingSoundPath
+            const nextIgnoreDnd = host._pendingSoundIgnoreDnd
+            host._pendingSoundPath = ""
+            host._pendingSoundIgnoreDnd = false
+            if (nextPath.length > 0)
+                host._launchSoundProcess(nextPath, nextIgnoreDnd)
+        }
+    }
+    property Timer _soundDeadlineTimer: Timer {
+        interval: 4500
+        onTriggered: {
+            if (host._soundProc.running)
+                host._soundProc.running = false
+        }
+    }
+    property Connections _soundDndConn: Connections {
+        target: NotificationPolicyService
+        function onDoNotDisturbEnabledChanged() {
+            if (NotificationPolicyService.doNotDisturbEnabled && host._soundProc.running && !host._soundIgnoreDnd) {
+                host._pendingSoundPath = ""
+                host._pendingSoundIgnoreDnd = false
+                host._soundProc.running = false
+            }
+        }
+    }
+
+    function _launchSoundProcess(soundPath, ignoreDnd) {
+        _soundIgnoreDnd = Boolean(ignoreDnd)
+        _soundProc.command = [
+            "sh", "-c",
+            "if command -v pw-play >/dev/null 2>&1; then exec pw-play \"$1\"; "
+            + "elif command -v paplay >/dev/null 2>&1; then exec paplay \"$1\"; "
+            + "elif command -v aplay >/dev/null 2>&1; then exec aplay -q \"$1\"; "
+            + "else exit 127; fi",
+            "kos-widget-sound",
+            soundPath
+        ]
+        _soundProc.running = true
+        _soundDeadlineTimer.restart()
+    }
+
     property var _notifyQueue: []
     property Process _notifyProc: Process {
         onExited: host._drainNotifyQueue()
@@ -500,13 +554,32 @@ QtObject {
         }
 
         case "shell.play-sound": {
-            const ok = typeof NotificationSoundService !== "undefined"
-                && typeof NotificationSoundService.playTone === "function"
-                ? NotificationSoundService.playTone()
-                : false
-            return ok
-                ? { ok: true, code: "ok", message: "" }
-                : { ok: false, code: "unavailable", message: "Notification sound suppressed or unavailable" }
+            const req = _sanitizePlaySoundPayload(payload)
+            if (req === null)
+                return { ok: false, code: "invalid-argument", message: "Invalid play-sound payload" }
+            if (!req.ignoreDnd
+                    && typeof NotificationPolicyService !== "undefined"
+                    && NotificationPolicyService.doNotDisturbEnabled)
+                return { ok: false, code: "unavailable", message: "Sound suppressed by Do Not Disturb" }
+            const soundPath = (req.tone === "break-end" || req.tone === "complete")
+                ? _breakEndSoundPath : _alertSoundPath
+            const highPriority = req.ignoreDnd || req.tone === "break-end" || req.tone === "complete"
+            const nowMs = Date.now()
+            if (!highPriority && (nowMs - _lastSoundPlayMs) < 600)
+                return { ok: false, code: "unavailable", message: "Sound throttled" }
+            if (_soundProc.running) {
+                if (highPriority) {
+                    _pendingSoundPath = soundPath
+                    _pendingSoundIgnoreDnd = req.ignoreDnd
+                    _soundProc.running = false
+                    _lastSoundPlayMs = nowMs
+                    return { ok: true, code: "ok", message: "" }
+                }
+                return { ok: false, code: "unavailable", message: "Sound playback busy" }
+            }
+            _lastSoundPlayMs = nowMs
+            _launchSoundProcess(soundPath, req.ignoreDnd)
+            return { ok: true, code: "ok", message: "" }
         }
 
         case "shell.notify": {
@@ -695,6 +768,20 @@ QtObject {
             settingsEntry: settingsEntry,
             revision: String(payload.revision ?? ""),
             title: String(payload.title ?? cardId).trim().slice(0, 80)
+        }
+    }
+
+    function _sanitizePlaySoundPayload(payload) {
+        if (payload === undefined || payload === null)
+            return { tone: "alert", ignoreDnd: false }
+        if (typeof payload !== "object" || Array.isArray(payload))
+            return null
+        const rawTone = String(payload.tone ?? "alert").trim()
+        const tone = ["alert", "break-start", "break-end", "complete"].indexOf(rawTone) >= 0
+            ? rawTone : "alert"
+        return {
+            tone: tone,
+            ignoreDnd: Boolean(payload.ignoreDnd)
         }
     }
 

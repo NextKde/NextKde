@@ -249,7 +249,6 @@ Item {
         })
     }
     property bool _overlayOpen: false
-    property bool _overlayShowingDone: false
     property string _overlayPhase: ""
     property bool _overlayIsLong: false
     property string _overlayTip: ""
@@ -349,7 +348,7 @@ Item {
                 const isLong = timerPhase === "longBreak"
                 const fallbackTip = _overlayTip || pickDecoratedPhrase(isLong ? "longBreak" : "shortBreak", isLong ? "exercise" : "eyecare")
                 openEyeCareCenterOverlay(timerPhase, isLong, timerState, fallbackTip, 0)
-            } else if (_overlayOpen && !_overlayShowingDone
+            } else if (_overlayOpen
                     && (timerPhase === "idle" || timerPhase === "snoozed" || timerPhase === "focus")) {
                 closeEyeCareCenterOverlay()
             }
@@ -504,7 +503,6 @@ Item {
             showSlotFlash(isZh ? "已跳过本轮" : "Skipped", 3500)
         } else if (actId === "hide-overlay") {
             _overlayOpen = false
-            _overlayShowingDone = false
         } else if (actId === "next-tip") {
             if (_overlayOpen) {
                 const scene = _overlayIsLong ? "longBreak" : "shortBreak"
@@ -728,10 +726,10 @@ Item {
         }
     }
 
-    function playChimeIfAllowed() {
+    function playChimeIfAllowed(tone) {
         if (!liveMode || !host || root.isQuietNow || !root.soundEnabled) return
         if (host.hasAction("shell.play-sound"))
-            host.invokeAction("shell.play-sound", {})
+            host.invokeAction("shell.play-sound", { tone: String(tone || "alert") })
     }
 
     function sendSystemNotifyFallback(title, body, urgency, category) {
@@ -765,21 +763,14 @@ Item {
         root._overlayPhase = phase
         root._overlayIsLong = Boolean(isLong)
         root._overlayTip = cleanTip
-        root._overlayOpen = (phase !== "done")
-        root._overlayShowingDone = (phase === "done")
+        root._overlayOpen = true
 
         let badge = isLong ? (isZh ? "大休息" : "Long Break") : (isZh ? "护眼休息" : "Eye Care")
         let title = ""
         let tone = isLong ? "warning" : "positive"
         let actions = []
 
-        if (phase === "done") {
-            badge = isZh ? "已完成" : "Done"
-            title = st.phase === "focus"
-                ? (isZh ? "休息结束，已开始下一轮专注" : "Break complete · Next focus started")
-                : (isZh ? "本轮休息已完成" : "Break complete")
-            tone = "positive"
-        } else if (phase === "preview") {
+        if (phase === "preview") {
             badge = isZh ? "样式预览" : "Preview"
             title = isZh ? ("护眼小休息（" + timerConfig.shortBreakSeconds + " 秒）") : ("Eye Break (" + timerConfig.shortBreakSeconds + "s)")
             actions = [{ id: "hide-overlay", label: isZh ? "关闭预览" : "Close Preview", tone: "accent" }]
@@ -817,14 +808,13 @@ Item {
             roundCompleted: rInfo.completed,
             roundTotal: rInfo.total,
             autoCloseMs: autoCloseMs || 0,
-            showNextTipButton: phase !== "done",
+            showNextTipButton: true,
             actions: actions
         })
     }
 
     function closeEyeCareCenterOverlay() {
         root._overlayOpen = false
-        root._overlayShowingDone = false
         if (liveMode && host && host.hasAction("dock.dismiss-overlay"))
             host.invokeAction("dock.dismiss-overlay", { cardId: host.cardId })
     }
@@ -856,7 +846,7 @@ Item {
                     lastTipCategory: picked ? picked.category : (isLong ? "exercise" : "eyecare"),
                     lastTipText: tip
                 })
-                playChimeIfAllowed()
+                playChimeIfAllowed("break-start")
 
                 if (useCenter) {
                     // Screen-center overlay replaces both Dock callout and top-right notifications
@@ -893,27 +883,11 @@ Item {
                 const msg = wasLong
                     ? (isZh ? "大休息完成！元气满满继续吧。" : "Long break complete! Ready for a fresh cycle.")
                     : (isZh ? "远眺完成，继续保持好状态~" : "Eye break complete—keep up the rhythm!")
-                showSlotFlash(msg, 5000)
-                playChimeIfAllowed()
-                if (useCenter) {
-                    if (root._overlayOpen || root._overlayShowingDone)
-                        openEyeCareCenterOverlay("done", wasLong, nextState, msg, 1800)
-                } else if (host && host.hasAction("dock.show-callout") && root.dockRevealed) {
-                    host.invokeAction("dock.show-callout", {
-                        cardId: host.cardId,
-                        style: "speech",
-                        tailRatio: 0.24,
-                        badgeText: isZh ? "已完成" : "Done",
-                        title: nextState.phase === "focus"
-                            ? (isZh ? "已开始下一轮专注" : "Next focus started")
-                            : (isZh ? "休息结束" : "Break finished"),
-                        message: msg,
-                        category: "eyecare",
-                        tone: "accent",
-                        durationMs: 4500,
-                        actions: []
-                    })
-                }
+                showSlotFlash(msg, 4000)
+                closeEyeCareCenterOverlay()
+                if (host && host.hasAction("dock.dismiss-callout"))
+                    host.invokeAction("dock.dismiss-callout", { cardId: host.cardId })
+                playChimeIfAllowed("break-end")
             }
         }
     }
@@ -943,7 +917,7 @@ Item {
                 } else if (ev.priority >= 70) {
                     sendSystemNotifyFallback(ev.title, msg, "normal", ev.source)
                 }
-                if (ev.priority >= 70) playChimeIfAllowed()
+                if (ev.priority >= 70) playChimeIfAllowed("alert")
             } else {
                 showSlotFlash(ev.slotText || ev.title, 5000)
             }
@@ -1377,10 +1351,6 @@ Item {
             if (root.liveMode && root.timerPhase !== "idle") {
                 const res = TimerEngine.tick(root.timerConfig, root.timerState, t)
                 if (res.transitions.length > 0 && root.host && typeof root.host.patchSettings === "function") {
-                    const finishingBreak = res.transitions.indexOf("shortBreakFinished") >= 0
-                        || res.transitions.indexOf("longBreakFinished") >= 0
-                    if (finishingBreak && root._overlayOpen)
-                        root._overlayShowingDone = true
                     root.deferPatchSettings({ timerState: res.state })
                     root.handleTimerTransitions(res.transitions, res.state)
                 }
