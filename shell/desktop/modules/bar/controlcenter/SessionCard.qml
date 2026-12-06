@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
@@ -78,12 +79,44 @@ ControlCenterCard {
                 }
 
                 Rectangle {
+                    id: avatarBadge
                     width: 28
                     height: 28
                     radius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 14)
                     color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(0, 0, 0, 0.06))
                     border.width: 1
                     border.color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.25) : Qt.rgba(0, 0, 0, 0.10))
+
+                    readonly property string avatarUrl: String(sessionCard.service.currentUserAvatar || "")
+
+                    Image {
+                        id: avatarImage
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        source: avatarBadge.avatarUrl
+                        sourceSize: Qt.size(56, 56)
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        visible: false
+                    }
+
+                    Rectangle {
+                        id: avatarMask
+                        anchors.fill: avatarImage
+                        radius: width / 2
+                        color: "black"
+                        visible: false
+                    }
+
+                    MultiEffect {
+                        anchors.fill: avatarImage
+                        visible: avatarBadge.avatarUrl.length > 0 && avatarImage.status === Image.Ready
+                        sourceItem: avatarImage
+                        maskEnabled: true
+                        maskSource: avatarMask
+                        maskThresholdMin: 0.5
+                        maskSpreadAtMin: 1.0
+                    }
 
                     BundledIcon {
 
@@ -93,6 +126,7 @@ ControlCenterCard {
 
                         outlineColor: Qt.rgba(0, 0, 0, 0.40)
                         anchors.centerIn: parent
+                        visible: avatarBadge.avatarUrl.length === 0 || avatarImage.status !== Image.Ready
                         width: 16
                         height: 16
                         name: "session.switch"

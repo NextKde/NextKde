@@ -20,8 +20,10 @@
 #include <QSet>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QUrl>
 #include <QVariant>
 #include <memory>
+#include <unistd.h>
 
 namespace {
 
@@ -51,6 +53,73 @@ QVariant loginProperty(const QString &path, const QString &interface, const QStr
     if (value.metaType() == QMetaType::fromType<QDBusVariant>())
         return qvariant_cast<QDBusVariant>(value).variant();
     return value;
+}
+
+QJsonObject readSessionUserProfile()
+{
+    const QString userName = qEnvironmentVariable("USER").trimmed();
+    QString displayName;
+    QString avatarPath;
+
+    const auto existingFile = [](const QString &candidate) -> QString {
+        if (candidate.isEmpty())
+            return {};
+        const QFileInfo info(candidate);
+        if (info.exists() && info.isFile() && info.isReadable() && info.size() > 0)
+            return info.canonicalFilePath();
+        return {};
+    };
+
+    const QDBusConnection bus = QDBusConnection::systemBus();
+    if (KosPlatform::Detail::dbusServiceRegistered(bus, QStringLiteral("org.freedesktop.Accounts"))) {
+        const QString userPath = QStringLiteral("/org/freedesktop/Accounts/User%1")
+            .arg(static_cast<qulonglong>(geteuid()));
+        const auto accountsProp = [&](const QString &prop) -> QString {
+            const QDBusMessage reply = systemBusCall(
+                QStringLiteral("org.freedesktop.Accounts"),
+                userPath,
+                QStringLiteral("org.freedesktop.DBus.Properties"),
+                QStringLiteral("Get"),
+                {QStringLiteral("org.freedesktop.Accounts.User"), prop});
+            if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+                return {};
+            const QVariant value = reply.arguments().first();
+            const QVariant unwrapped = value.metaType() == QMetaType::fromType<QDBusVariant>()
+                ? qvariant_cast<QDBusVariant>(value).variant() : value;
+            return unwrapped.toString().trimmed();
+        };
+        displayName = accountsProp(QStringLiteral("RealName"));
+        avatarPath = existingFile(accountsProp(QStringLiteral("IconFile")));
+    }
+
+    if (avatarPath.isEmpty()) {
+        const QString home = QDir::homePath();
+        QStringList candidates{
+            home + QStringLiteral("/.face.icon"),
+            home + QStringLiteral("/.face"),
+        };
+        if (!userName.isEmpty() && !userName.contains(QLatin1Char('/'))
+            && userName != QStringLiteral(".") && userName != QStringLiteral("..")) {
+            candidates.append(QStringLiteral("/var/lib/AccountsService/icons/") + userName);
+        }
+        for (const QString &candidate : candidates) {
+            avatarPath = existingFile(candidate);
+            if (!avatarPath.isEmpty())
+                break;
+        }
+    }
+
+    if (displayName.isEmpty())
+        displayName = userName;
+
+    const QString avatarUrl = avatarPath.isEmpty()
+        ? QString() : QUrl::fromLocalFile(avatarPath).toString();
+    return QJsonObject{
+        {QStringLiteral("userName"), userName},
+        {QStringLiteral("displayName"), displayName},
+        {QStringLiteral("avatarPath"), avatarPath},
+        {QStringLiteral("avatarUrl"), avatarUrl},
+    };
 }
 
 // True for errors that mean "this bus has no such service/object/method",
@@ -429,6 +498,10 @@ bool PlatformServer::handleDesktopOperation(QLocalSocket *socket, const QJsonObj
     if (op == QStringLiteral("shortcuts.uninstall")) {
         removeShortcuts();
         respond(socket, request, true, QJsonObject{{QStringLiteral("uninstalled"), true}});
+        return true;
+    }
+    if (op == QStringLiteral("session.user")) {
+        respond(socket, request, true, readSessionUserProfile());
         return true;
     }
     if (op == QStringLiteral("session.lock")) {
