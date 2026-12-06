@@ -24,7 +24,8 @@ KWin 停止该窗口的浮层、输入拦截和背景采样。按钮隐藏或移
 （`GtkHeaderBar` 和 libadwaita 的 `AdwHeaderBar` 都内嵌它）。看到可见的 `windowcontrols` 关闭按钮后，
 沿用 GTK 3 的声明：Wayland 发送空 `set_buttons` 且 `enabled=0`，XWayland 设置
 `_KOS_GTK_NATIVE_CONTROLS_V1`。KWin 停止该窗口的浮层、输入拦截和背景采样。
-按钮隐藏、窗口解除映射或关闭时撤销声明。观察者不绘制、不隐藏按钮，不按应用 ID、
+按钮隐藏、窗口解除映射或关闭时撤销声明。关闭和最小化的行为见
+[GTK 4 归属契约](Gtk4NativeControlsPlan.zh-CN.md#判定)。观察者不绘制、不隐藏按钮，不按应用 ID、
 标题或可执行文件名判断，也不轮询像素。
 
 观察者没有初始化构造函数或工具包链接依赖，只使用 libc 以及系统单独提供的 libdl。
@@ -55,6 +56,8 @@ GSettings 布局会备份并在关闭时恢复；升级会从原始备份恢复�
 
 这不是另一套用户开关。安装/卸载低层样式命令仅供开发验证，不作为日常启用步骤。
 所有项目安装、运行和验证只在虚拟机执行。测试入口与边界见[英文说明](GtkWindowButtons.md#vm-acceptance)。
+`run-vm.py` 在深浅色下验证 GTK 3、GTK 4 和 libadwaita。libadwaita 夹具还会检查失焦时
+实际绘制的圆点和边框颜色。需要 PyGObject、Pycairo、Pillow 及 GTK 和 libadwaita 的自省包。
 
 Firefox 的标题栏需要单独的[原生适配](FirefoxWindowButtons.zh-CN.md)，登记后共用上述开关。
 
@@ -67,6 +70,8 @@ Wayland/XWayland 窗口、按钮隐藏/恢复、真实 Remmina、全新安装和
 构建依赖增加 GTK 3、GTK 4 开发包和 Wayland scanner；`kosctl deps` 与 Nix 打包均包含
 所需依赖。安装目录缺少模块或观察者时会明确失败，不会将仅安装样式报告为识别已启用。
 
-### GTK 3 按钮外观
+### GTK 按钮外观
 
 模块直接绘制标准 GtkHeaderBar 中已有的 GtkButton，保留 GTK 的点击行为和无障碍语义，不创建浮层。圆点使用与 KWin 装饰器相同的 14 像素尺寸、0.75 像素边框、颜色及符号比例；按钮点击区域至少 28 像素。绿色按钮在最大化和还原时切换双三角符号，并遵循统一的符号显示设置。关闭集成、移除托管样式后，绘制回调让回 GTK 默认外观。
+
+GTK 4 使用同一套几何尺寸，但不接管绘制：`gtk-4.0.css` 在原有 `windowcontrols` 按钮上画出居中的 14 像素圆点，点击区域为 28 像素，并接管按钮间距，使 GTK 与 libadwaita 的样式都保持装饰器的 28 像素中心距。圆点颜色和失焦颜色与 GTK 3 模块一致，符号仍来自图标主题。

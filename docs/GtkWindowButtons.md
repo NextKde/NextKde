@@ -71,8 +71,9 @@ and libadwaita's `AdwHeaderBar`). A visible `windowcontrols` close button declar
 client-owned controls: an empty `set_buttons` with `enabled=0` on Wayland, or
 `_KOS_GTK_NATIVE_CONTROLS_V1` on XWayland. KWin then drops the overlay, input
 interception and background sampling; hiding the buttons or unmapping the
-window revokes the declaration. The observer never draws or hides a button and
-never matches app IDs, titles or executable names.
+window revokes the declaration. See the [GTK 4 ownership contract](Gtk4NativeControlsPlan.md#detection-and-fallback)
+for close and minimize behavior. The observer never draws or hides a button
+and never matches app IDs, titles or executable names.
 
 The observer has no initialization constructor or toolkit link dependencies.
 It uses libc and, on systems where it is separate, libdl. KWin, Plasma and shell
@@ -116,9 +117,11 @@ python3 tests/gtk-buttons/run-vm.py --plugin .build/gtk-buttons/kos_bridge.so --
 
 The nested KWin runner uses the candidate plugin and an isolated configuration.
 With `--settings`, styles are enabled through the real shared default-install
-backend, using embedded resources. It runs GTK 3/4 in light/dark appearance and
-checks native controls, maximize/restore (not fullscreen), minimize and close.
-It requires PyGObject and the corresponding GTK introspection packages.
+backend, using embedded resources. It runs GTK 3, GTK 4 and libadwaita in light
+and dark appearance and checks native controls, maximize/restore (not fullscreen),
+minimize and close. The libadwaita cases also sample the unfocused title buttons'
+rendered fill and border. It requires PyGObject, Pycairo, Pillow and the GTK and
+libadwaita introspection packages.
 
 Wayland does not report minimized state to clients; `minimize-probe.js` observes
 it in the nested compositor. The standalone `native_controls.py` accepts
@@ -155,6 +158,8 @@ with an explicit skip when the host package is missing. It captures only the
 nested compositor output. See the [GTK 4 contract](Gtk4NativeControlsPlan.md)
 for the preload and Wayland lifecycle checks.
 
-### GTK 3 button appearance
+### GTK button appearance
 
 The module draws existing GtkHeaderBar buttons, preserving GTK input and accessibility without an overlay. Lights use the KWin decoration’s 14 px diameter, 0.75 px border, colors and glyph proportions, inside a minimum 28 px hit target. The green button switches between maximize and restore wedges, and glyph visibility follows the shared setting. Removing the managed style returns drawing to GTK.
+
+GTK 4 uses the same geometry without drawing its buttons: `gtk-4.0.css` paints a 14 px light centered in a 28 px hit target over the stock `windowcontrols` buttons, and takes over their spacing so the GTK and libadwaita styles both give the decoration's 28 px center-to-center pitch. Light and backdrop colors match the GTK 3 module; the glyphs remain the icon theme's symbolic ones.

@@ -33,7 +33,7 @@ GTK 4 窗口**会自动声明，浮层停下；不按应用 ID 登记，也不�
 - 自绘框，例如 Firefox、Chromium/Edge。它们没有 `windowcontrols`。
 - `GtkWindowControls:use-native-controls`。GTK 写明该属性只在 macOS 换成系统按钮，在 Linux 上没有效果，不能当作“改由合成器绘制”。
 
-按钮隐藏、窗口解除映射或 surface 更换时撤销声明，与 GTK 3 模块相同。识别由控件的 map/unmap 事件触发，不轮询进程、像素或标题文字。
+按钮隐藏、窗口解除映射或 surface 更换时撤销声明，与 GTK 3 模块相同。最小化或关闭时，合成器用客户端最后一帧播放动画；声明随表面消失后，浮层也不会补画到这一帧上。窗口被遮挡时，Bridge 仍记录归属声明及已提交的接管状态。已接管的协作控件继续绘制；声明撤销后，活动窗口绘制回退浮层时清除记忆的归属状态。识别由控件的 map/unmap 事件触发，不轮询进程、像素或标题文字。
 
 关闭按钮的无障碍标签是 `_("Close")`，会随语言变成“关闭”等译文。AT-SPI 动作描述同样走翻译。所以不能在合成器里匹配英文字符串 `Close`。进程内的 CSS 类 `close` 和动作名 `window.close` 不随语言变化。
 
@@ -98,6 +98,9 @@ Flatpak 会清掉宿主的 `LD_PRELOAD`（`flatpak-run.c` 的 `default_exports` 
 
 离线 CTest `kos-window.gtk4-wayland-lifecycle` 检查本地销毁、重新绑定和连接隔离。
 图形验收时，合成器重启会断开旧 Wayland 客户端。在新会话启动 GTK 客户端，确认能自动恢复归属声明。
+Bridge 的 `rules_test` 覆盖两次绘制之间发生的归属变化。VM 中还需检查先遮挡窗口、
+恢复客户端按钮再关闭的动画，以及协作窗口刚完成接管就最小化的动画。确认动画中始终
+只显示一组按钮，并确认活动 GTK 窗口隐藏按钮后恢复浮层。
 
 ## 来源
 

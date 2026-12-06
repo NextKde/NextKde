@@ -15,6 +15,12 @@ contains a mapped, visible button with the CSS class `close` inside a
 This also covers dialogs and allows two windows from the same app to qualify
 independently. Widget map and unmap signals schedule a scan, which revokes the
 declaration when the button disappears, the window unmaps or its surface changes.
+A minimizing or closing window keeps its own last frame for the animation; the
+fallback overlay stays off that frame even after the declaration goes away with
+the client's surface. Bridge records declarations and committed handoffs even
+while the window is covered. An active cooperative layout keeps drawing its
+negotiated controls. A live fallback paint after revocation clears the remembered
+ownership.
 
 The observer uses public GTK 4.0 APIs and stable CSS names. It does not inspect
 titles, application IDs, localized accessibility labels, pixels or compositor
@@ -82,3 +88,8 @@ The offline `kos-window.gtk4-wayland-lifecycle` CTest checks local-only
 destruction, rebind and display isolation. During graphical acceptance, a
 compositor restart disconnects the old Wayland clients. Start new GTK clients
 against the new session and verify that automatic ownership returns.
+The Bridge `rules_test` covers ownership transitions without an intervening paint.
+In the VM, verify the close animation after restoring client buttons while the
+window is covered, and minimize a cooperative window just after takeover. Check
+that one set of controls is visible during each animation and that hiding
+buttons on a live GTK window restores the overlay.
