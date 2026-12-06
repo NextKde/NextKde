@@ -476,6 +476,13 @@ test("DockWidgetSettingsWindow reopens cleanly after WM close, Escape close, and
     assert.doesNotMatch(winQml, /requestActivate\s*\(/,
         "DockWidgetSettingsWindow must not call requestActivate() to avoid KWin xdg_activation_v1 StartupFeedback cursor bounce");
     assert.match(winQml, /WindowService\.activateWindow\(/);
+    assert.match(winQml, /WindowService\.registerShellWindowPresentation\(/);
+
+    const winSvcQml = readFileSync(new URL("../../shell/desktop/modules/dock/WindowService.qml", import.meta.url), "utf8");
+    assert.match(winSvcQml, /function registerShellWindowPresentation\s*\(/);
+    assert.match(winSvcQml, /AppIdentityService\.resolve\(shellPres\.iconAppId\)/);
+    assert.match(winSvcQml, /identity\s*=\s*Object\.assign\(\{\},\s*identity,\s*\{/);
+    assert.doesNotMatch(winSvcQml, /Object\.assign\(\{\},\s*identity,\s*\{[^}]*desktopId:/);
 
     const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
     const tmpDir = mkdtempSync(join(tmpdir(), "kos-dock-buddy-settings-"));
@@ -510,9 +517,18 @@ test("DockWidgetSettingsWindow reopens cleanly after WM close, Escape close, and
             "    property var records: []",
             "    property int revision: 0",
             "    property var activatedIds: []",
+            "    property var registeredPresentations: ({})",
             "    function activateWindow(id) {",
             "        activatedIds = activatedIds.concat([id])",
             "        return true",
+            "    }",
+            "    function registerShellWindowPresentation(title, pres) {",
+            "        const key = String(title || '').trim()",
+            "        if (!key) return",
+            "        const next = Object.assign({}, registeredPresentations)",
+            "        if (pres && typeof pres === 'object') next[key] = pres",
+            "        else delete next[key]",
+            "        registeredPresentations = next",
             "    }",
             "}",
         ].join("\n") + "\n");
@@ -686,10 +702,18 @@ Scope {
             } else if (root.step === 2) {
                 root.check(settingsWin.visible && settingsWin.backingWindowVisible && settingsWin._loadedItem !== null,
                     "direct compact gear opens settings")
+                const openPres = WindowService.registeredPresentations[settingsWin.title]
+                root.check(!!openPres && openPres.iconAppId === "kos-settings"
+                    && openPres.iconName === "preferences-system"
+                    && openPres.displayName === settingsWin.title
+                    && openPres.hasDesktopEntry === false,
+                    "open settings registers unified kos-settings icon presentation")
                 settingsWin.contentItem.Window.window.close()
             } else if (root.step === 3) {
                 root.check(!settingsWin.visible && !settingsWin.backingWindowVisible && settingsWin._loadedItem === null,
                     "WM close clears visible and loaded settings item")
+                root.check(WindowService.registeredPresentations[settingsWin.title] === undefined,
+                    "WM close unregisters shell window presentation")
                 p.expandedPanel = true
                 p.host.openSettings()
             } else if (root.step === 4) {
@@ -708,6 +732,8 @@ Scope {
             } else if (root.step === 7) {
                 root.check(!settingsWin.visible && !settingsWin.backingWindowVisible && settingsWin._loadedItem === null,
                     "Escape/close() hides window and clears item")
+                root.check(WindowService.registeredPresentations[settingsWin.title] === undefined,
+                    "Escape/close() unregisters shell window presentation")
                 p.host.openSettings()
             } else if (root.step === 8) {
                 root.check(settingsWin.visible && settingsWin.backingWindowVisible && settingsWin._loadedItem !== null,
@@ -726,6 +752,12 @@ Scope {
                     "re-invoking openSettings clears minimized state")
                 root.check(WindowService.activatedIds.indexOf("win-settings-1") >= 0,
                     "re-invoking openSettings activates existing window via WindowService")
+                const reopenPres = WindowService.registeredPresentations[settingsWin.title]
+                root.check(!!reopenPres && reopenPres.iconAppId === "kos-settings"
+                    && reopenPres.iconName === "preferences-system"
+                    && reopenPres.displayName === settingsWin.title
+                    && reopenPres.hasDesktopEntry === false,
+                    "reopened settings keeps unified kos-settings icon presentation")
                 const inputs = root.findAllByObjectName(settingsWin._loadedItem, "stepperInput")
                 root.check(inputs.length >= 2, "stepperInput fields exist in Settings Tab 0")
                 const focusInput = inputs[0]

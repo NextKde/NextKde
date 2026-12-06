@@ -26,6 +26,7 @@ FloatingWindow {
     property string _loadedUrl: ""
     property int _loadToken: 0
     property bool _pendingRaise: false
+    property string _registeredPresentationTitle: ""
 
     readonly property bool isDarkWindow: AppearanceTokens.resolvedAppearanceIsDark
     readonly property color fgColor: isDarkWindow ? "#f4f6fb" : "#151821"
@@ -80,6 +81,27 @@ FloatingWindow {
         return true
     }
 
+    function _syncShellWindowPresentation() {
+        if (typeof WindowService === "undefined" || !WindowService
+                || typeof WindowService.registerShellWindowPresentation !== "function")
+            return
+        const nextTitle = root.visible ? String(root.title || "").trim() : ""
+        if (root._registeredPresentationTitle.length > 0
+                && root._registeredPresentationTitle !== nextTitle) {
+            WindowService.registerShellWindowPresentation(root._registeredPresentationTitle, null)
+            root._registeredPresentationTitle = ""
+        }
+        if (nextTitle.length > 0) {
+            WindowService.registerShellWindowPresentation(nextTitle, {
+                iconAppId: "kos-settings",
+                iconName: "preferences-system",
+                displayName: nextTitle,
+                hasDesktopEntry: false
+            })
+            root._registeredPresentationTitle = nextTitle
+        }
+    }
+
     Timer {
         id: _raiseExpireTimer
         interval: 1500
@@ -102,6 +124,7 @@ FloatingWindow {
         _loadSettingsData()
         _loadComponent()
         root.visible = true
+        root._syncShellWindowPresentation()
         if (root.minimized)
             root.minimized = false
         root._pendingRaise = true
@@ -234,6 +257,8 @@ FloatingWindow {
         }
     }
 
+    onTitleChanged: root._syncShellWindowPresentation()
+
     onClosed: {
         // Quickshell 0.3.1 ProxyFloatingWindow keeps its internal bWantsVisible
         // flag set to true after compositor-initiated closes (titlebar X / Alt+F4),
@@ -242,10 +267,12 @@ FloatingWindow {
         root._pendingRaise = false
         _raiseExpireTimer.stop()
         root.visible = false
+        root._syncShellWindowPresentation()
         _destroyLoaded()
     }
 
     onVisibleChanged: {
+        root._syncShellWindowPresentation()
         if (visible) {
             Qt.callLater(() => {
                 if (root.visible)
@@ -255,6 +282,15 @@ FloatingWindow {
             root._pendingRaise = false
             _raiseExpireTimer.stop()
             _destroyLoaded()
+        }
+    }
+
+    Component.onDestruction: {
+        if (typeof WindowService !== "undefined" && WindowService
+                && typeof WindowService.registerShellWindowPresentation === "function"
+                && root._registeredPresentationTitle.length > 0) {
+            WindowService.registerShellWindowPresentation(root._registeredPresentationTitle, null)
+            root._registeredPresentationTitle = ""
         }
     }
 
