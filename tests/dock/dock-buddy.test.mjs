@@ -831,3 +831,28 @@ Scope {
         rmSync(tmpDir, { recursive: true, force: true });
     }
 });
+
+test("DockWidgetCenterOverlay stays non-modal so keyboard and outside-card input pass through", () => {
+    const overlayQml = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockWidgetCenterOverlay.qml", import.meta.url),
+        "utf8"
+    );
+    assert.match(overlayQml, /\bmodal:\s*false\b/);
+    assert.doesNotMatch(overlayQml, /\bmodal:\s*true\b/);
+    assert.doesNotMatch(overlayQml, /\bforceActiveFocus\s*\(/);
+    assert.doesNotMatch(overlayQml, /\bfocus:\s*true\b/);
+    assert.doesNotMatch(overlayQml, /\bKeys\.onEscapePressed\b/);
+
+    const floatPanelQml = readFileSync(
+        new URL("../../shell/desktop/modules/common/KosFloatPanel.qml", import.meta.url),
+        "utf8"
+    );
+    assert.match(
+        floatPanelQml,
+        /WlrLayershell\.keyboardFocus:\s*root\.modal\s*&&\s*root\.requestedOpen\s*\?\s*WlrKeyboardFocus\.OnDemand\s*:\s*WlrKeyboardFocus\.None/
+    );
+    assert.match(
+        floatPanelQml,
+        /mask:\s*!root\.requestedOpen\s*\?\s*emptyInputRegion\s*:\s*\(root\.modal\s*\?\s*null\s*:\s*cardRegion\)/
+    );
+});

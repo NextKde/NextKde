@@ -3,8 +3,9 @@ import qs.desktop.modules.common
 import qs.desktop.modules.deskcenter
 
 // Top-most screen-center eye-care break overlay card (LookAway / Stretchly style).
-// Hosted on KosFloatPanel (WlrLayer.Overlay) so it sits above all windows and
-// fullscreen apps without competing with Dock callouts or top-right banners.
+// Hosted on KosFloatPanel (WlrLayer.Overlay) as a non-modal surface (modal: false)
+// so it stays above fullscreen apps without stealing keyboard focus or blocking
+// pointer input outside the card.
 KosFloatPanel {
     id: root
 
@@ -86,11 +87,10 @@ KosFloatPanel {
 
         if (!requestedOpen)
             open()
-        Qt.callLater(() => { if (root.visible) cardBody.forceActiveFocus() })
         ringCanvas.requestPaint()
     }
 
-    modal: true
+    modal: false
     backdropMode: "none"
     dismissOnBackdrop: false
     contentPadding: 0
@@ -100,10 +100,8 @@ KosFloatPanel {
     onVisibleChanged: {
         if (!visible)
             autoCloseTimer.stop()
-        else {
-            Qt.callLater(() => { if (root.visible) cardBody.forceActiveFocus() })
+        else
             ringCanvas.requestPaint()
-        }
     }
     onRemainingRatioChanged: ringCanvas.requestPaint()
     onPulsePhaseChanged: if (phase === "breakDue" || phase === "preview") ringCanvas.requestPaint()
@@ -134,12 +132,6 @@ KosFloatPanel {
         id: cardBody
         width: Math.min(500, Math.max(360, root.width - 64))
         height: contentCol.implicitHeight + 48
-        focus: true
-        Keys.onEscapePressed: {
-            if (root.cardId.length > 0)
-                WidgetHostService.triggerCalloutAction(root.cardId, "hide-overlay")
-            root.close()
-        }
 
         Column {
             id: contentCol
