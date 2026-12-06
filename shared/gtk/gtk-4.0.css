@@ -1,22 +1,29 @@
 /* GTK 4 stretches the button's hit target over the header bar. Paint the
-   centered image node, so the light stays circular at any header bar height. */
+   centered image node, so the light stays circular at any header bar height.
+   Match the KOS decoration and the GTK 3 module: a 14 px light centered in a
+   28 px hit target, giving the same 28 px center-to-center pitch. The stock
+   themes space the buttons apart, so take over the spacing as well. */
+windowcontrols {
+    border-spacing: 0;
+}
 windowcontrols button.close,
 windowcontrols button.minimize,
 windowcontrols button.maximize {
-    min-width: 22px;
-    min-height: 22px;
+    min-width: 28px;
+    min-height: 28px;
     padding: 0;
-    margin: 0 3px;
+    margin: 0;
     border: none;
+    border-radius: 0;
     background: none;
     box-shadow: none;
 }
 windowcontrols button.close > image,
 windowcontrols button.minimize > image,
 windowcontrols button.maximize > image {
-    min-width: 16px;
-    min-height: 16px;
-    padding: 2px;
+    min-width: 12px;
+    min-height: 12px;
+    padding: 0;
     margin: 0;
     border: 1px solid alpha(black, 0.18);
     border-radius: 999px;
@@ -26,9 +33,9 @@ windowcontrols button.maximize > image {
     -gtk-icon-shadow: none;
     -gtk-icon-size: 12px;
 }
-windowcontrols button.close > image { background-color: #ff5f57; }
-windowcontrols button.minimize > image { background-color: #febc2e; }
-windowcontrols button.maximize > image { background-color: #28c840; }
+windowcontrols button.close > image { background-color: #ff5f57; border-color: #e0443e; }
+windowcontrols button.minimize > image { background-color: #febc2e; border-color: #dea123; }
+windowcontrols button.maximize > image { background-color: #28c840; border-color: #1aab29; }
 windowcontrols button.close:hover > image,
 windowcontrols button.minimize:hover > image,
 windowcontrols button.maximize:hover > image {
@@ -39,9 +46,20 @@ windowcontrols button.minimize:active > image,
 windowcontrols button.maximize:active > image {
     background-image: linear-gradient(alpha(black, 0.16), alpha(black, 0.16));
 }
+headerbar:backdrop > windowhandle {
+    filter: none;
+}
+headerbar:backdrop > windowhandle > box > widget > :not(.start):not(.end),
+headerbar:backdrop > windowhandle > box > widget > box.start > :not(windowcontrols),
+headerbar:backdrop > windowhandle > box > widget > box.end > :not(windowcontrols) {
+    filter: opacity(0.5);
+}
 windowcontrols button.close:backdrop > image,
 windowcontrols button.minimize:backdrop > image,
-windowcontrols button.maximize:backdrop > image { background-color: #b8b8bd; }
+windowcontrols button.maximize:backdrop > image {
+    background-color: #9a9a9e;
+    border-color: #828286;
+}
 windowcontrols button.close:disabled > image,
 windowcontrols button.minimize:disabled > image,
 windowcontrols button.maximize:disabled > image { opacity: 0.45; }

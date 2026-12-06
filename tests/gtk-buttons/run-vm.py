@@ -11,6 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+FIXTURES = (('gtk3.0', '3.0', []), ('gtk4.0', '4.0', []), ('adwaita', '4.0', ['--adwaita']))
 
 
 def session(output, glyph_mode):
@@ -18,12 +19,12 @@ def session(output, glyph_mode):
                     'org.kde.kwin.Scripting.loadScript', str(HERE / 'minimize-probe.js'), 'gtk201'], check=True)
     subprocess.run(['qdbus6', 'org.kde.KWin', '/Scripting', 'org.kde.kwin.Scripting.start'], check=True)
     failures = []
-    for version in ('3.0', '4.0'):
+    for fixture, version, options in FIXTURES:
         for dark in (False, True):
-            name = f'gtk{version}-' + ('dark' if dark else 'light')
+            name = f'{fixture}-' + ('dark' if dark else 'light')
             command = [sys.executable, str(HERE / 'native_controls.py'), version,
                        '--glyph-mode', glyph_mode,
-                       '--kwin-log', str(output / 'kwin.log')]
+                       '--kwin-log', str(output / 'kwin.log'), *options]
             if dark:
                 command.append('--dark')
             with (output / f'{name}.log').open('w') as log:
@@ -104,7 +105,7 @@ def main():
                     process.wait()
                 raise
     # KWin can exit successfully even when the session helper fails.
-    logs = [output / f'gtk{version}-{mode}.log' for version in ('3.0', '4.0') for mode in ('light', 'dark')]
+    logs = [output / f'{fixture}-{mode}.log' for fixture, _, _ in FIXTURES for mode in ('light', 'dark')]
     loaded_candidate = any(str(destination / 'kos_bridge.so') in line and 'loaded library' in line
                            for line in (output / 'kwin.log').read_text().splitlines())
     ok = loaded_candidate and returncode == 0 and all(path.exists() and '"red closes"' in path.read_text()
