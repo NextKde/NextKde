@@ -2,6 +2,7 @@
 
 #include <effect/effect.h>
 #include "windowappearance/sharedwindowsource.h"
+#include "windowbuttons/controlownership.h"
 #include <memory>
 #include <QSet>
 
@@ -18,6 +19,7 @@ class ButtonConfig;
 class ButtonInput;
 class CooperativeControls;
 class WindowAppearanceManager;
+struct AppConfig;
 namespace WindowAppearance { class ContinuousClip; }
 
 // Simple KWin effect that draws window buttons on top of CSD windows, and
@@ -78,7 +80,10 @@ private:
     void preserveDesktopStack();
     void updateNativeThumbnails();
     void refreshGtkNativeControls(KWin::EffectWindow *);
+    ControlsOwner controlsOwner(KWin::EffectWindow *, AppConfig &) const;
+    void rememberControls(KWin::EffectWindow *, ControlsOwner, bool liveFrame);
     QSet<KWin::EffectWindow *> m_gtkNativeWindows;
+    QSet<KWin::EffectWindow *> m_clientControlsBeforeAnimation;
     uint32_t m_gtkNativeAtom = 0;
     void paintButtons(const KWin::RenderTarget &, const KWin::RenderViewport &,
                       KWin::EffectWindow *, int mask, const KWin::Region &,

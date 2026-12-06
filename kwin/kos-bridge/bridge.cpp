@@ -184,6 +184,8 @@ BridgeEffect::BridgeEffect()
     connect(m_cooperative.get(), &CooperativeControls::changed, this, [this](KWin::SurfaceInterface *surface) {
         for (auto *window : KWin::effects->stackingOrder()) {
             if (!window->window() || (surface && window->window()->surface() != surface)) continue;
+            AppConfig config;
+            rememberControls(window, controlsOwner(window, config), false);
             m_input->forgetWindow(window);
             m_renderer->forget(window); // Drops pending tint timers/readbacks on handoff.
             m_continuousClip->invalidate(window);
@@ -195,6 +197,8 @@ BridgeEffect::BridgeEffect()
         if (m_input) {
             m_input->trackWindow(window);
         }
+        AppConfig config;
+        rememberControls(window, controlsOwner(window, config), false);
         connect(window, &KWin::EffectWindow::windowDamaged, this,
                 [this, window] { m_renderer->contentChanged(window); });
         if (auto *native = window->window()) {
@@ -263,6 +267,7 @@ BridgeEffect::BridgeEffect()
                     m_continuousClip->forget(window);
                     m_appearance->forget(window);
                 }
+                m_clientControlsBeforeAnimation.remove(window);
                 if (m_lastActive == window) {
                     m_lastActive = nullptr;
                 }
@@ -659,12 +664,33 @@ void BridgeEffect::refreshGtkNativeControls(KWin::EffectWindow *window)
     const bool previous = m_gtkNativeWindows.contains(window);
     if (native) m_gtkNativeWindows.insert(window); else m_gtkNativeWindows.remove(window);
     if (previous != native) {
+        AppConfig config;
+        rememberControls(window, controlsOwner(window, config), false);
         m_input->forgetWindow(window);
         m_renderer->forget(window);
         m_continuousClip->invalidate(window);
         window->addRepaintFull();
     }
 #endif
+}
+
+ControlsOwner BridgeEffect::controlsOwner(KWin::EffectWindow *window, AppConfig &config) const
+{
+    const bool declared = m_cooperative && m_cooperative->configureWindow(window, config);
+    if (declared)
+        return config.showButtons ? ControlsOwner::Cooperative : ControlsOwner::Client;
+    if (config.usesClientControls(window->hasDecoration())
+        || (!window->hasDecoration() && m_gtkNativeWindows.contains(window)))
+        return ControlsOwner::Client;
+    return ControlsOwner::Fallback;
+}
+
+void BridgeEffect::rememberControls(KWin::EffectWindow *window, ControlsOwner owner, bool liveFrame)
+{
+    if (rememberClientControls(m_clientControlsBeforeAnimation.contains(window), owner, liveFrame))
+        m_clientControlsBeforeAnimation.insert(window);
+    else
+        m_clientControlsBeforeAnimation.remove(window);
 }
 
 void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
@@ -714,9 +740,10 @@ void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
     // to know what an effect window is.
     AppConfig config = m_input ? m_input->configForWindow(window)
                                : m_config->getAppConfig(windowQueryFor(window));
-    if (m_cooperative) m_cooperative->configureWindow(window, config);
-    if (config.usesClientControls(window->hasDecoration())
-        || (!window->hasDecoration() && !config.cooperativeControls && m_gtkNativeWindows.contains(window))) {
+    const ControlsOwner owner = controlsOwner(window, config);
+    const bool animating = window->isDeleted() || window->isMinimized();
+    rememberControls(window, owner, !animating);
+    if (skipLegacyControls(owner, animating, m_clientControlsBeforeAnimation.contains(window))) {
         // A previous overlay rule may still have live input/tint state. Give
         // ownership back completely, including the sampling timer and PBO.
         m_input->forgetWindow(window);
