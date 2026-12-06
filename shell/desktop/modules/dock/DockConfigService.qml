@@ -27,7 +27,6 @@ QtObject {
 
     // ── Default proportion constants ──
     readonly property var defaultProportions: ({
-        vpad:      0.20,
         spacing:   0.09,
         divmargin: 0.20,
     })

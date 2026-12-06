@@ -753,7 +753,7 @@ test("dock separators", () => {
 
     // Layout width. Each separator adds its floored slot plus the Row's normal
     // gap on top of the existing spacing.
-    const proportions = { spacing: 0.1, vpad: 0.2, divmargin: 0.2 };
+    const proportions = { spacing: 0.1, divmargin: 0.2 };
     const plain = computeLayout(60, 3, 0, false, 1920, proportions);
     const withSeps = computeLayout(60, 3, 0, false, 1920, proportions, 0.98, 4, false, 2);
     assert.equal(withSeps.separatorCount, 2);
