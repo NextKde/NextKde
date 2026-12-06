@@ -91,9 +91,7 @@ KosFloatPanel {
     }
 
     modal: true
-    backdropMode: "dim"
-    backdropOpacity: 0.44
-    shadowEnabled: false
+    backdropMode: "none"
     dismissOnBackdrop: false
     contentPadding: 0
     radius: 32

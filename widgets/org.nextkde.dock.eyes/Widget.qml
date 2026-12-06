@@ -344,7 +344,8 @@ Item {
             _autoPausedByLock = false
 
         if (liveMode && timerConfig.breakDisplayMode === "center") {
-            if ((timerPhase === "shortBreak" || timerPhase === "longBreak") && (_overlayOpen || prev === "breakDue")) {
+            if ((timerPhase === "shortBreak" || timerPhase === "longBreak")
+                    && ((_overlayOpen && _overlayPhase !== timerPhase) || prev === "breakDue")) {
                 const isLong = timerPhase === "longBreak"
                 const fallbackTip = _overlayTip || pickDecoratedPhrase(isLong ? "longBreak" : "shortBreak", isLong ? "exercise" : "eyecare")
                 openEyeCareCenterOverlay(timerPhase, isLong, timerState, fallbackTip, 0)
@@ -787,6 +788,7 @@ Item {
                 ? (isZh ? ("起身大休息 · 放松 " + timerConfig.longBreakMinutes + " 分钟") : ("Long Break · Stretch for " + timerConfig.longBreakMinutes + "m"))
                 : (isZh ? ("请向 6 米外远眺 " + timerConfig.shortBreakSeconds + " 秒") : ("Look 20 ft away for " + timerConfig.shortBreakSeconds + "s"))
             actions = [
+                { id: "snooze", label: isZh ? ("延后 " + timerConfig.snoozeMinutes + " 分钟") : ("Snooze " + timerConfig.snoozeMinutes + "m"), tone: "neutral" },
                 { id: "skip", label: isZh ? "提前结束" : "Skip Break", tone: "neutral" },
                 { id: "hide-overlay", label: isZh ? "最小化到 Dock" : "Minimize", tone: "neutral" }
             ]
@@ -831,10 +833,14 @@ Item {
         if (!transitions || transitions.length === 0) return
         const useCenter = timerConfig.breakDisplayMode === "center"
             && host && host.hasAction("dock.show-overlay")
+        let handledBreakAlert = false
+        let handledBreakDone = false
 
         for (let i = 0; i < transitions.length; ++i) {
             const tr = transitions[i]
             if (tr === "focusEnded" || tr === "snoozeEnded" || tr === "shortBreakStarted" || tr === "longBreakStarted") {
+                if (handledBreakAlert) continue
+                handledBreakAlert = true
                 const isLong = nextState.nextBreakIsLong || nextState.phase === "longBreak"
                 const scene = isLong ? "longBreak" : "shortBreak"
                 const picked = pickPhraseEntry(scene, isLong ? "exercise" : "eyecare")
@@ -873,6 +879,7 @@ Item {
                             { id: "snooze", label: isZh ? ("延后 " + timerConfig.snoozeMinutes + "m") : ("Snooze " + timerConfig.snoozeMinutes + "m"), tone: "neutral" },
                             { id: "skip", label: isZh ? "跳过" : "Skip", tone: "neutral" }
                         ] : [
+                            { id: "snooze", label: isZh ? ("延后 " + timerConfig.snoozeMinutes + "m") : ("Snooze " + timerConfig.snoozeMinutes + "m"), tone: "neutral" },
                             { id: "skip", label: isZh ? "跳过本轮" : "Skip", tone: "neutral" }
                         ]
                     })
@@ -880,6 +887,8 @@ Item {
                     sendSystemNotifyFallback(title, tip, isLong ? "normal" : "low", "eyecare")
                 }
             } else if (tr === "shortBreakFinished" || tr === "longBreakFinished") {
+                if (handledBreakDone) continue
+                handledBreakDone = true
                 const wasLong = tr === "longBreakFinished"
                 const msg = wasLong
                     ? (isZh ? "大休息完成！元气满满继续吧。" : "Long break complete! Ready for a fresh cycle.")

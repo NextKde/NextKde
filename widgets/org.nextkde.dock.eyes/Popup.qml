@@ -835,9 +835,9 @@ Item {
                         }
                     }
 
-                    // Snooze button (when breakDue)
+                    // Snooze button (when breakDue or breakActive)
                     Rectangle {
-                        visible: root.breakDue
+                        visible: root.breakDue || root.breakActive
                         height: 26
                         radius: 13
                         width: snoozeTxt.implicitWidth + 16

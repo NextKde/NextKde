@@ -132,6 +132,15 @@ test("TimerEngine: autoStartBreak, snooze, pause/resume, and disabled long break
     assert.deepEqual(res.transitions, ["focusEnded", "shortBreakStarted"]);
     assert.equal(res.state.phase, "shortBreak");
 
+    // Snooze directly from an auto-started shortBreak preserves round progress and re-enters shortBreak on expiry
+    const autoSnoozed = snooze(cfg, res.state, res.state.endMs - 5000);
+    assert.equal(autoSnoozed.phase, "snoozed");
+    assert.equal(autoSnoozed.completedRounds, res.state.completedRounds);
+    assert.equal(autoSnoozed.nextBreakIsLong, res.state.nextBreakIsLong);
+    const afterSnooze = tick(cfg, autoSnoozed, autoSnoozed.endMs);
+    assert.deepEqual(afterSnooze.transitions, ["snoozeEnded", "shortBreakStarted"]);
+    assert.equal(afterSnooze.state.phase, "shortBreak");
+
     // Snooze test from breakDue
     const manualCfg = normalizeTimerConfig({ snoozeMinutes: 4, autoStartBreak: false });
     let due = { phase: "breakDue", completedRounds: 0, nextBreakIsLong: false, totalMs: 20_000 };
@@ -144,6 +153,10 @@ test("TimerEngine: autoStartBreak, snooze, pause/resume, and disabled long break
 
     // Reset returns to idle
     assert.equal(reset(cfg).phase, "idle");
+
+    // autoStartBreak defaults to true and respects explicit false
+    assert.equal(normalizeTimerConfig({}).autoStartBreak, true);
+    assert.equal(normalizeTimerConfig({ autoStartBreak: false }).autoStartBreak, false);
 
     // Break display mode defaults to center and validates callout vs invalid values
     assert.equal(normalizeTimerConfig({}).breakDisplayMode, "center");
