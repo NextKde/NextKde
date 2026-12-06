@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { CONTENT_INSET, MIN_ICON_SIZE, activeBackgroundPadding, computeLayout, dockContentEndInset, iconSlotThickness } from "../../shell/desktop/modules/dock/AdaptiveMath.mjs";
+import { CONTENT_INSET, MIN_ICON_SIZE, activeBackgroundPadding, computeLayout, dockContentEndInset } from "../../shell/desktop/modules/dock/AdaptiveMath.mjs";
 import { avoidanceRect, dockOpacity, dockScale, effectiveVisibilityMode, handleOpacity, handleSizes, hasAutoHideApp, hasConflict, intentionalOverlapRect, intersects, policyWantsHidden, releaseRect, shouldBeVisible, visibleDockRect, windowEligible } from "../../shell/desktop/modules/dock/DockAutoHideMath.mjs";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -22,7 +22,7 @@ test("adaptive", async () => {
         console.log('FAIL:', desc, '-', message);
         errors++;
     }
-    function checkLayout(r, desc, available, ratio = 0.98, proportions = {}) {
+    function checkLayout(r, desc, available, ratio = 0.98) {
         if (r.iconUnits > 0 || r.contentThickness > 0) {
             if (r.dockHeight > 100)
                 fail(desc, 'dockHeight exceeds max: ' + r.dockHeight);
@@ -34,13 +34,12 @@ test("adaptive", async () => {
             if (r.iconSize > 0) {
                 if (r.iconSize < MIN_ICON_SIZE)
                     fail(desc, 'iconSize below min');
-                const required = iconSlotThickness(r.iconSize, proportions);
-                if (required > r.contentThickness + 1e-6)
-                    fail(desc, 'icon slot exceeds the content thickness');
-                if (r.iconSize + 1 <= Math.floor(r.contentThickness)
-                        && iconSlotThickness(r.iconSize + 1, proportions)
-                            <= r.contentThickness + 1e-6)
-                    fail(desc, 'iconSize is not the largest cross-axis fit');
+                // The artwork fills the content frame; the running marker is
+                // painted in the inset band and never takes room from it.
+                if (r.iconSize > r.contentThickness + 1e-6)
+                    fail(desc, 'artwork exceeds the content thickness');
+                if (r.iconSize + 1 <= r.contentThickness)
+                    fail(desc, 'artwork does not fill the content thickness');
             }
             if (r.dockWidth > available * ratio + 2)
                 fail(desc, 'dockWidth exceeds the available length');
@@ -67,9 +66,9 @@ test("adaptive", async () => {
     // Spacing proportions must affect the calculation, while the width cap stays
     // fixed at 98% for every caller.
     const configured = computeLayout(60, 5, 3, false, 1920, {
-        vpad: 0.2, spacing: 0.1, divmargin: 0.25,
+        spacing: 0.1, divmargin: 0.25,
     });
-    checkLayout(configured, 'configured proportions', 1920, 0.98, { vpad: 0.2 });
+    checkLayout(configured, 'configured proportions', 1920);
     if (configured.dockWidth > 1920 * 0.98 + 2)
         fail('configured proportions', 'fixed 98% max width ignored');
     if (configured.itemSpacing !== Math.round(configured.iconSize * 0.1))
@@ -81,7 +80,7 @@ test("adaptive", async () => {
     // the same content inset as the long edges, so a leftover hpad cannot
     // reintroduce a size-dependent edge distance.
     const withLegacyHpad = computeLayout(60, 5, 3, false, 1920, {
-        vpad: 0.2, spacing: 0.1, divmargin: 0.25, hpad: 0.9,
+        spacing: 0.1, divmargin: 0.25, hpad: 0.9,
     });
     if (withLegacyHpad.edgeInset !== configured.edgeInset
             || withLegacyHpad.dockWidth !== configured.dockWidth)
@@ -102,16 +101,18 @@ test("adaptive", async () => {
         previousIcon = r.iconSize;
     }
 
-    // A rounded floating end needs more room than the straight inset; a
-    // square taskbar keeps exactly the straight-edge inset.
+    // A square taskbar keeps exactly the straight-edge inset, while a rounded
+    // floating end reserves whatever its actual frame needs. A frame that
+    // fills the content thickness is concentric with the surface, so it needs
+    // no extra room; a small frame in a tall surface does.
     const taskbar = computeLayout(60, 5, 3, false, 1920, { surfaceRadiusRatio: 0 });
     if (taskbar.edgeInset !== CONTENT_INSET)
         fail('taskbar', 'straight end did not keep the content inset');
     const tall = computeLayout(100, 5, 3, false, 3840);
-    if (tall.edgeInset <= CONTENT_INSET)
-        fail('rounded ends', 'rounded end did not reserve corner clearance');
     if (tall.edgeInset !== dockContentEndInset(tall.iconSize, tall.dockHeight))
         fail('rounded ends', 'end inset does not follow the solved outline');
+    if (dockContentEndInset(MIN_ICON_SIZE, 100) <= CONTENT_INSET)
+        fail('rounded ends', 'outline clearance is not reserved for a small frame');
 
     const normal = computeLayout(60, 1, 1, false, 1920);
     if (Math.abs(normal.activeBackgroundGap - activeBackgroundPadding(normal.iconSize)) > 0.001)
@@ -127,14 +128,8 @@ test("adaptive", async () => {
             if (clearance < size * 0.035 - 0.001)
                 errors++, console.log('FAIL: rounded corner clearance', size, radiusRatio);
             const layout = computeLayout(60, 5, 3, false, 1920,
-                { vpad: 0.12, activeRadiusRatio: radiusRatio });
-            checkLayout(layout, 'rounded corner ' + size + '/' + radiusRatio,
-                1920, 0.98, { vpad: 0.12, activeRadiusRatio: radiusRatio });
-            if (layout.contentThickness + 0.5
-                    < iconSlotThickness(layout.iconSize,
-                        { vpad: 0.12, activeRadiusRatio: radiusRatio }))
-                fail('rounded corner ' + size + '/' + radiusRatio,
-                    'active plate exceeds the content thickness');
+                { activeRadiusRatio: radiusRatio });
+            checkLayout(layout, 'rounded corner ' + size + '/' + radiusRatio, 1920);
         }
     }
 
@@ -639,6 +634,8 @@ test("dock content frame wiring", async () => {
     // Five DockIcon instances: launcher, trash, pinned app, extra window, task.
     assert.equal((container.match(/slotThickness: container\.contentThickness/g) ?? []).length, 5,
         "every DockIcon must receive the solved content thickness");
+    assert.equal((container.match(/slotInset: container\.contentInset/g) ?? []).length, 5,
+        "every DockIcon must receive the screen-edge inset band");
     assert.equal((container.match(/contentThickness: container\.contentThickness/g) ?? []).length, 7,
         "both carousels and all five divider slots must receive the solved content thickness");
     assert.equal((container.match(/cardGap: container\.activeBackgroundGap \* 2/g) ?? []).length, 2,
@@ -648,7 +645,8 @@ test("dock content frame wiring", async () => {
     assert.match(container, /leftPadding: container\.edgeInset/);
     assert.match(container, /rightPadding: container\.edgeInset/);
     assert.match(icon, /height: resolvedSlotThickness/);
-    assert.match(icon, /anchors\.verticalCenterOffset: icon\._artOffset/);
+    // The marker is anchored into the inset band, not inside the artwork.
+    assert.match(icon, /icon\._indicatorBand - icon\.runningIndicatorHeight/);
     assert.match(divider, /height: contentThickness/);
     assert.match(divider, /height: divider\.dockHeight \* divider\.lineHeightRatio/);
     assert.doesNotMatch(config, /\bhpad\s*:/,

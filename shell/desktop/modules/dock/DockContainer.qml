@@ -124,12 +124,8 @@ Item {
     readonly property var proportions: ({
         activeRadiusRatio: AppearanceTokens.dock.activeRadiusRatio,
         surfaceRadiusRatio: stretched ? 0 : AppearanceTokens.dock.radiusRatio,
-        vpad: AppearanceTokens.dock.verticalPaddingRatio,
         spacing: AppearanceTokens.dock.itemSpacingRatio,
         divmargin: AppearanceTokens.dock.dividerMarginRatio,
-        indicatorStyle: AppearanceTokens.dock.indicatorStyle,
-        indicatorLengthRatio: AppearanceTokens.dock.indicatorLengthRatio,
-        indicatorThicknessRatio: AppearanceTokens.dock.indicatorThicknessRatio,
     })
     // Side docks (left/right) stack icons vertically instead of horizontally.
     readonly property bool vertical: ConfigService.position === "left"
@@ -911,6 +907,7 @@ Item {
             dockEdge: ConfigService.position
             iconSize: container.iconSize
             slotThickness: container.contentThickness
+            slotInset: container.contentInset
             activeBackgroundGap: container.activeBackgroundGap
             // 启动器使用仓库中的 SVG，避免系统图标主题改变这个固定入口。
             iconSource: BundledIcons.source("dock.launcher")
@@ -953,6 +950,7 @@ Item {
             dockEdge: ConfigService.position
             iconSize: container.iconSize
             slotThickness: container.contentThickness
+            slotInset: container.contentInset
             activeBackgroundGap: container.activeBackgroundGap
             // 回收站是这条统一链路的例外：图案跟随系统图标主题。
             iconSource: SystemIconResolver.source("trash",
@@ -1209,6 +1207,7 @@ Item {
                                 dockEdge: ConfigService.position
                                 iconSize: container.iconSize
                                 slotThickness: container.contentThickness
+                                slotInset: container.contentInset
                                 activeBackgroundGap: container.activeBackgroundGap
                                 iconSource: pinnedItemLoader.itemData.icon ?? ""
                                 displayName: pinnedItemLoader.itemData.name ?? ""
@@ -1249,6 +1248,7 @@ Item {
                                     dockEdge: ConfigService.position
                                     iconSize: container.iconSize
                                     slotThickness: container.contentThickness
+                                    slotInset: container.contentInset
                                     activeBackgroundGap: container.activeBackgroundGap
                                     iconSource: modelData.iconSource
                                         ?? modelData.identity.iconSource ?? ""
@@ -1304,6 +1304,7 @@ Item {
                 dockEdge: ConfigService.position
                 iconSize: container.iconSize
                 slotThickness: container.contentThickness
+                slotInset: container.contentInset
                 activeBackgroundGap: container.activeBackgroundGap
                 iconSource: model.icon ?? ""
                 displayName: model.title ?? ""

@@ -110,6 +110,10 @@ Item {
     // edges. Standalone hosts (visual tests, previews) leave it at 0 and fall
     // back to the historical artwork-sized slot.
     property real slotThickness: 0
+    // Distance from the content frame's edge to the Dock surface on the
+    // screen-edge side. The running marker is painted in this band, so it can
+    // never take room from the artwork. 0 keeps standalone hosts unchanged.
+    property real slotInset: 0
     // Side-dock layout: the whole row is rotated 90 degrees; the icon image
     // counter-rotates so the artwork stays upright.
     property bool   vertical: false
@@ -168,29 +172,28 @@ Item {
     readonly property real runningIndicatorWidth: dotIndicator
         ? Math.max(4, Math.round(iconSize * AppearanceTokens.dock.indicatorLengthRatio))
         : Math.max(12, Math.round(iconSize * AppearanceTokens.dock.indicatorLengthRatio))
-    readonly property real runningIndicatorHeight: dotIndicator
+    readonly property real _indicatorPaintedHeight: dotIndicator
         ? runningIndicatorWidth
         : Math.max(3, Math.round(iconSize
             * AppearanceTokens.dock.indicatorThicknessRatio))
+    // The marker is painted in the screen-edge inset band, outside the content
+    // frame, and is capped to that band so it never takes room from the
+    // artwork. A marker taller than the band overlaps the artwork instead of
+    // shrinking it, and showing or hiding it never moves the artwork.
+    readonly property bool _slotIndicator: slotInset > 0 && slotThickness > 0
+    readonly property real _indicatorBand: slotInset > 0 ? slotInset : activeBackgroundGap
+    readonly property real runningIndicatorHeight: _slotIndicator
+        ? Math.min(_indicatorPaintedHeight, _indicatorBand)
+        : _indicatorPaintedHeight
     readonly property real runningIndicatorGap: Math.max(1,
         (iconSize * AppearanceTokens.dock.verticalPaddingRatio
             - runningIndicatorHeight) / 2)
-    // The running marker occupies the screen-edge side of the content frame.
-    // Keep the plate's corner clearance on the outer side and reserve the
-    // larger of that clearance and the marker's painted extent toward the
-    // edge. The reserve is kept even while the marker is hidden, so toggling
-    // run state never moves the artwork.
-    readonly property bool _indicatorOnTop: vertical && dockEdge === "right"
-    readonly property real _indicatorReserve: runningIndicatorGap
-        + (dotIndicator
-            ? Math.max(runningIndicatorHeight, runningIndicatorHeight / 2 + 2.5)
-            : runningIndicatorHeight)
-    readonly property real _slotInnerGap: Math.max(activeBackgroundGap,
-        _indicatorReserve,
-        resolvedSlotThickness - iconSize - activeBackgroundGap)
-    readonly property real _artOffset: _hasContentSlot && iconSize > 0
-        ? (_indicatorOnTop ? -1 : 1)
-            * (activeBackgroundGap - _slotInnerGap) / 2
+    // The item's hover transform keeps its screen-edge edge fixed, so a child
+    // beyond that edge would drift outward as the icon scales. Cancel that
+    // drift so the marker's outer edge stays on the surface edge.
+    readonly property real _indicatorScale: Math.max(1, _hoverScale * _magnificationScale)
+    readonly property real _indicatorDrift: _slotIndicator
+        ? -_hoverDirection * _indicatorBand * (_indicatorScale - 1) / _indicatorScale
         : 0
     readonly property real activeBackgroundAlpha: {
         const configuredAlpha = IconAppearanceService.mode === "color"
@@ -245,9 +248,7 @@ Item {
             return null
         const slotParent = icon.parent
         const centerX = icon.x + icon.width / 2
-        // The artwork sits away from the screen edge by _artOffset inside the
-        // slot, so the compositor handoff rectangle must follow it.
-        const centerY = icon.y + icon.height / 2 + icon._artOffset
+        const centerY = icon.y + icon.height / 2
         const topLeft = slotParent
             ? slotParent.mapToItem(null, centerX - icon.iconSize / 2,
                                    centerY - icon.iconSize / 2)
@@ -849,7 +850,6 @@ Item {
         width: Math.max(icon.iconSize, icon.iconPaintedWidth)
         height: Math.max(icon.iconSize, icon.iconPaintedHeight)
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: icon._artOffset
         radius: icon.activeBackgroundRadius
         color: Qt.rgba(1, 1, 1, 0.12)
         opacity: icon._hovering && !icon.showActiveBackground
@@ -874,7 +874,6 @@ Item {
         width: icon.iconSize
         height: icon.iconSize
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: icon._artOffset
         radius: icon.activeBackgroundRadius
         color: Qt.rgba(1, 1, 1, 0.12)
         opacity: 0.0
@@ -916,9 +915,6 @@ Item {
         width: icon.iconSize
         height: icon.iconSize
         anchors.centerIn: parent
-        // Sit the artwork away from the screen edge, leaving the indicator's
-        // reserved band on the edge-facing side of the content frame.
-        anchors.verticalCenterOffset: icon._artOffset
         active: icon._iconRendererActive
         sourceComponent: Component {
             AppIcon {
@@ -1029,12 +1025,22 @@ Item {
         visible: opacity > 0.01
         z: 2
         anchors.horizontalCenter: iconRenderer.horizontalCenter
+        // Inside a content frame the marker sits in the screen-edge inset band,
+        // outside the icon item, with its outer edge on the surface edge.
+        // Standalone hosts keep the artwork-edge gap.
         anchors.top: icon.vertical && icon.dockEdge === "right"
-            ? undefined : iconRenderer.bottom
+            ? undefined
+            : (icon._slotIndicator ? parent.bottom : iconRenderer.bottom)
         anchors.bottom: icon.vertical && icon.dockEdge === "right"
-            ? iconRenderer.top : undefined
-        anchors.topMargin: icon.runningIndicatorGap
-        anchors.bottomMargin: icon.runningIndicatorGap
+            ? (icon._slotIndicator ? parent.top : iconRenderer.top)
+            : undefined
+        anchors.topMargin: icon._slotIndicator
+            ? icon._indicatorBand - icon.runningIndicatorHeight
+            : icon.runningIndicatorGap
+        anchors.bottomMargin: icon._slotIndicator
+            ? icon._indicatorBand - icon.runningIndicatorHeight
+            : icon.runningIndicatorGap
+        transform: Translate { y: icon._indicatorDrift }
 
         Behavior on opacity {
             NumberAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve }

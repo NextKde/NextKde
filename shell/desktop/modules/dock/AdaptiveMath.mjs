@@ -9,10 +9,10 @@
 // T thick on the cross axis, so all of them share one visible gap to the Dock
 // surface.
 //
-// The icon artwork S is the largest size that fits T together with the active
-// plate's rounded-corner clearance and the running indicator's reserve. The
-// artwork keeps its plate clearance on the outer side and leaves at least the
-// same, or the indicator's painted extent when larger, toward the screen edge.
+// The icon artwork fills that content thickness. The running indicator is not
+// subtracted from it: the marker is painted in the screen-edge inset band,
+// outside the content frame, so showing or hiding it never changes the
+// artwork. Only the artwork's length slot keeps the plate's clearance.
 //
 // Along the row, spacing still derives from the icon size so small icons get
 // proportionally small gaps. The row's end insets start at CONTENT_INSET and
@@ -22,7 +22,6 @@
 
 // ── Proportion constants ──
 const DEFAULT_PROPORTIONS = {
-    vpad:       0.20,   // running-indicator gap / iconSize
     spacing:    0.09,   // inter-icon gap / iconSize     (44→4,  24→2)
     divmargin:  0.20,   // divider side margin / iconSize(44→9,  24→5)
     // Mirror only: the live pill radius is DockContainer.pillRadius, which
@@ -31,16 +30,15 @@ const DEFAULT_PROPORTIONS = {
     // kept in step so a stale number cannot be mistaken for the real one.
     radius:     0.50,   // pill radius / dockHeight
     dividerWidth: 2,    // DockDivider's painted hairline
-    // Shape proportions come from the selected shell style.
+    // Shape proportions come from the selected shell style. The active radius
+    // feeds the artwork's length slot; the surface radius feeds the rounded
+    // ends' extra inset.
     activeRadiusRatio: 0.30,
     surfaceRadiusRatio: 0.45,
-    indicatorStyle: "dot",
-    indicatorLengthRatio: 0.13,
-    indicatorThicknessRatio: 0.13,
 }
 const INFO_UNITS = 4        // shared music/weather slot width ≡ 4 icon squares
-// At the compact limit the indicator and plate clearances are already
-// proportional, so 18 is the smallest artwork the content model accepts.
+// The artwork fills the content thickness, so 18 is the smallest content
+// frame the adaptive layout accepts.
 const MIN_ICON_SIZE = 18
 // The fixed rest-state gap between the Dock surface's long straight edges and
 // every content frame (icon slot, card, accessory and divider slot).
@@ -82,7 +80,6 @@ function numberOr(value, fallback) {
 
 function resolveProportions(proportions = {}) {
     return {
-        vpad:        numberOr(proportions?.vpad, DEFAULT_PROPORTIONS.vpad),
         spacing:     numberOr(proportions?.spacing, DEFAULT_PROPORTIONS.spacing),
         divmargin:   numberOr(proportions?.divmargin, DEFAULT_PROPORTIONS.divmargin),
         dividerWidth: numberOr(proportions?.dividerWidth,
@@ -91,58 +88,20 @@ function resolveProportions(proportions = {}) {
             DEFAULT_PROPORTIONS.activeRadiusRatio)),
         surfaceRadiusRatio: Math.max(0, numberOr(proportions?.surfaceRadiusRatio,
             DEFAULT_PROPORTIONS.surfaceRadiusRatio)),
-        indicatorStyle: typeof proportions?.indicatorStyle === "string"
-            ? proportions.indicatorStyle : DEFAULT_PROPORTIONS.indicatorStyle,
-        indicatorLengthRatio: Math.max(0, numberOr(proportions?.indicatorLengthRatio,
-            DEFAULT_PROPORTIONS.indicatorLengthRatio)),
-        indicatorThicknessRatio: Math.max(0, numberOr(proportions?.indicatorThicknessRatio,
-            DEFAULT_PROPORTIONS.indicatorThicknessRatio)),
     }
 }
 
-// Cross-axis slot an artwork of this size requires: the artwork, the plate's
-// corner clearance, and the running indicator's reserve on the screen-edge
-// side. `computeLayout` keeps the content thickness at or above this value.
-export function iconSlotThickness(iconSize, proportions = {}) {
-    if (!(iconSize > 0)) return 0
-    const p = resolveProportions(proportions)
-    const gapRatio = activeBackgroundPadding(1, p.activeRadiusRatio)
-    const gap = iconSize * gapRatio
-    return iconSize + gap + Math.max(gap, indicatorReserve(iconSize, p))
-}
-
-// Cross-axis room the running indicator needs between the artwork and the
-// screen-edge side of its slot. Mirrors DockIcon's painted indicator extents,
-// including the dot row that can be one pixel taller than its own slot.
-function indicatorReserve(iconSize, p) {
-    const dot = p.indicatorStyle === "dot"
-    const thickness = dot
-        ? Math.max(4, Math.round(iconSize * p.indicatorLengthRatio))
-        : Math.max(3, Math.round(iconSize * p.indicatorThicknessRatio))
-    const gap = Math.max(1, (iconSize * p.vpad - thickness) / 2)
-    const painted = dot ? Math.max(thickness, thickness / 2 + 2.5) : thickness
-    return gap + painted
-}
-
-// Largest integer artwork that fits a content thickness together with the
-// active plate's clearance and the running indicator's reserve.
-function iconSizeForThickness(contentThickness, p, gapRatio) {
-    const upper = Math.min(Math.floor(contentThickness), MAX_DOCK_HEIGHT)
-    for (let size = upper; size >= MIN_ICON_SIZE; size--) {
-        const gap = size * gapRatio
-        if (size + gap + Math.max(gap, indicatorReserve(size, p))
-                <= contentThickness + 1e-9)
-            return size
-    }
-    return 0
+// Largest integer artwork that fits a content thickness. The artwork fills the
+// frame; the plate sits behind it inside the same frame, and the running
+// marker lives in the screen-edge inset band, so neither takes cross-axis
+// room away from the artwork.
+function iconSizeForThickness(contentThickness) {
+    return Math.min(Math.floor(contentThickness), MAX_DOCK_HEIGHT)
 }
 
 // The smallest dock thickness that still fits the icon floor.
-function minimumDockHeight(p, gapRatio) {
-    const gap = MIN_ICON_SIZE * gapRatio
-    const required = MIN_ICON_SIZE + gap
-        + Math.max(gap, indicatorReserve(MIN_ICON_SIZE, p))
-    return 2 * CONTENT_INSET + Math.ceil(required - 1e-9)
+function minimumDockHeight() {
+    return 2 * CONTENT_INSET + MIN_ICON_SIZE
 }
 
 // First/last content frame must stay inside the rounded surface end. Start at
@@ -236,7 +195,7 @@ export function computeLayout(
     }
 
     const requestedHeight = Math.round(numberOr(baseHeight, MAX_DOCK_HEIGHT))
-    const minimumHeight = minimumDockHeight(p, activeGapRatio)
+    const minimumHeight = minimumDockHeight()
     const targetHeight = clamp(requestedHeight, minimumHeight, MAX_DOCK_HEIGHT)
 
     // Width of the core row at a given artwork size and end inset. It uses the
@@ -258,7 +217,7 @@ export function computeLayout(
     // reserving application slots. The nominal icon size only feeds spacing.
     if (iconUnits <= 0) {
         const contentThickness = targetHeight - 2 * CONTENT_INSET
-        const iconSize = iconSizeForThickness(contentThickness, p, activeGapRatio)
+        const iconSize = iconSizeForThickness(contentThickness)
         const edgeInset = dockContentEndInset(iconSize, targetHeight,
             p.surfaceRadiusRatio, p.activeRadiusRatio)
         return {
@@ -290,7 +249,7 @@ export function computeLayout(
 
     for (let candidate = targetHeight; candidate >= minimumHeight; candidate--) {
         const contentThickness = candidate - 2 * CONTENT_INSET
-        const candidateIcon = iconSizeForThickness(contentThickness, p, activeGapRatio)
+        const candidateIcon = iconSizeForThickness(contentThickness)
         if (candidateIcon < MIN_ICON_SIZE)
             continue
         const candidateInset = dockContentEndInset(candidateIcon, candidate,
