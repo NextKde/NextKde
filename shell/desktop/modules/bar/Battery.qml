@@ -5,6 +5,7 @@ import QtQuick.Effects
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.dock
 import qs.desktop.modules.common
+import "../../../Kos/Ui"
 
 // Compact battery indicator using the same monochrome ink as other status cells.
 Item {
@@ -20,25 +21,41 @@ Item {
     readonly property color dockTintColor: ThemeService.barInk
     // Keep the existing contrast treatment over the wallpaper.
     readonly property bool iconOutlined: AppearanceTokens.isDarkTheme && !AppearanceTokens.bar.macStyle
-    layer.enabled: iconOutlined
-    layer.effect: MultiEffect {
-        shadowEnabled: true
-        shadowColor: Qt.rgba(0, 0, 0, 0.40)
-        shadowBlur: 0.22
-    }
 
-    implicitWidth: iconSize
-    implicitHeight: iconSize
+    implicitWidth: Math.max(24, iconSize + 4)
+    implicitHeight: Math.max(24, iconSize + 3)
     width: implicitWidth
     height: implicitHeight
 
-    ShellBatteryIcon {
+    SelectionHighlight {
+        objectName: "battery-status-selection-highlight"
         anchors.fill: parent
+        cornerRadius: 8
+        enabled: AppearanceTokens.surface.selectionHighlightStyle === "glass"
+        hovered: hoverArea.containsMouse || hoverArea.activeFocus
+        pressed: hoverArea.pressed
+        selected: root.panelOpen
+        dark: AppearanceTokens.isDarkTheme
+    }
+
+    ShellBatteryIcon {
+        anchors.centerIn: parent
+        width: root.iconSize
+        height: root.iconSize
+        size: root.iconSize
         level: root.batteryDevice.ready ? root.level : 0
         charging: root.isCharging
         color: root.dockTintColor
         fillColor: root.fillColor
         chargeColor: root.boltColor
+        scale: hoverArea.pressed ? 0.90 : hoverArea.containsMouse ? 1.06 : 1
+        Behavior on scale { NumberAnimation { duration: AppearanceTokens.motion.fastDuration; easing.type: AppearanceTokens.motion.enterCurve } }
+        layer.enabled: root.iconOutlined
+        layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: Qt.rgba(0, 0, 0, 0.40)
+            shadowBlur: 0.22
+        }
     }
 
     MouseArea {
