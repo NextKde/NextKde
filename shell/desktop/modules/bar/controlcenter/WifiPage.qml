@@ -121,9 +121,9 @@ Item {
                     width: 16
                     height: 16
                     wifiEnabled: true
-                    connected: !!modelData.active
-                    signalStrength: modelData.signalStrength !== undefined ? modelData.signalStrength : 70
-                    glyphColor: modelData.active ? ThemeService.tileAccent : ThemeService.tileGlyph
+                    connected: true
+                    signalStrength: modelData.signalStrength !== undefined ? modelData.signalStrength : -1
+                    glyphColor: modelData.active ? ThemeService.tileAccent : AppearanceTokens.content.glassInk()
                 }
 
                 GlassText {
