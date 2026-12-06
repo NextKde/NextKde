@@ -431,11 +431,13 @@ test("Break-end sound chime replaces post-break popup and decouples from notific
         const buf = readFileSync(new URL(`../../shell/desktop/modules/deskcenter/sounds/${fileName}`, import.meta.url));
         assert.equal(buf.toString("ascii", 0, 4), "RIFF", `${fileName} has RIFF header`);
         assert.equal(buf.toString("ascii", 8, 12), "WAVE", `${fileName} has WAVE header`);
+        const channels = buf.readUInt16LE(22);
         const sampleRate = buf.readUInt32LE(24);
         const byteRate = buf.readUInt32LE(28);
         const dataSize = buf.readUInt32LE(40);
+        assert.equal(channels, 2, `${fileName} is stereo`);
         assert.equal(sampleRate, 48000, `${fileName} is 48 kHz`);
-        assert.ok(dataSize / byteRate >= 1.0, `${fileName} duration is >= 1.0s`);
+        assert.ok(dataSize / byteRate >= 1.8, `${fileName} duration is >= 1.8s (includes 0.75s HDMI/DP pre-wake pad)`);
         let peak = 0;
         for (let off = 44; off + 1 < buf.length; off += 2) {
             const amp = Math.abs(buf.readInt16LE(off));
@@ -855,4 +857,350 @@ test("DockWidgetCenterOverlay stays non-modal so keyboard and outside-card input
         floatPanelQml,
         /mask:\s*!root\.requestedOpen\s*\?\s*emptyInputRegion\s*:\s*\(root\.modal\s*\?\s*null\s*:\s*cardRegion\)/
     );
+});
+
+test("Suspend/resume overlay recovery, single-carousel instantiation, and chime dedup guards", () => {
+    const overlayQml = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockWidgetCenterOverlay.qml", import.meta.url),
+        "utf8"
+    );
+    assert.match(overlayQml, /if\s*\(!requestedOpen\s*\|\|\s*!visible\)\s*\n\s*open\(\)/);
+    assert.match(overlayQml, /property bool _pendingOpenOnOutput:\s*false/);
+    assert.match(overlayQml, /property bool _activeSession:\s*false/);
+    assert.match(overlayQml, /function _flushPendingOpen\s*\(/);
+    assert.match(overlayQml, /target:\s*ScreenLifecycle/);
+    assert.match(overlayQml, /function onOutputAvailableChanged\s*\(/);
+
+    const dockContainerQml = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockContainer.qml", import.meta.url),
+        "utf8"
+    );
+    assert.match(dockContainerQml, /function matchesActiveScreen\s*\(/);
+    assert.match(dockContainerQml, /cardOrder:\s*container\.vertical\s*\?\s*\[\]\s*:\s*ConfigService\.infoCardOrder/);
+    assert.match(dockContainerQml, /cardOrder:\s*container\.vertical\s*\?\s*ConfigService\.infoCardOrder\s*:\s*\[\]/);
+    assert.match(dockContainerQml, /targetScreen:\s*ScreenLifecycle\.activeScreen\s*\|\|\s*container\.targetScreen/);
+
+    const widgetQml = readFileSync(
+        new URL("../../widgets/org.nextkde.dock.eyes/Widget.qml", import.meta.url),
+        "utf8"
+    );
+    assert.match(widgetQml, /property bool _reopenOverlayAfterUnlock:\s*false/);
+    assert.match(widgetQml, /closeEyeCareCenterOverlay\(\)\s*\n\s*_reopenOverlayAfterUnlock\s*=\s*true/);
+    assert.match(widgetQml, /Qt\.callLater\(\(\) => \{\s*\n\s*if \(!root\.sessionLocked && root\.liveMode/);
+
+    const hostQml = readFileSync(
+        new URL("../../shell/desktop/modules/deskcenter/WidgetHostService.qml", import.meta.url),
+        "utf8"
+    );
+    assert.match(hostQml, /property string _activeSoundPath:\s*""/);
+    assert.match(hostQml, /!req\.ignoreDnd && _activeSoundPath === soundPath && \(nowMs - _lastSoundPlayMs\) < 600/);
+    assert.match(hostQml, /Qt\.callLater\(\(\) => \{\s*\n\s*if \(!host\._soundProc\.running\)\s*\n\s*host\._launchSoundProcess\(nextPath,\s*nextIgnoreDnd\)/);
+});
+
+test("DockWidgetCenterOverlay defers during output loss and reopens on recovery unless dismissed", () => {
+    const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+    const tmpDir = mkdtempSync(join(tmpdir(), "kos-dock-overlay-recovery-"));
+    try {
+        const qsRoot = join(tmpDir, "shell");
+        const dockDir = join(qsRoot, "desktop/modules/dock");
+        const commonDir = join(qsRoot, "desktop/modules/common");
+        const deskcenterDir = join(qsRoot, "desktop/modules/deskcenter");
+        const kosUiDir = join(qsRoot, "Kos/Ui");
+        const kosUiFoundationDir = join(kosUiDir, "foundation");
+
+        mkdirSync(dockDir, { recursive: true });
+        mkdirSync(commonDir, { recursive: true });
+        mkdirSync(deskcenterDir, { recursive: true });
+        mkdirSync(kosUiFoundationDir, { recursive: true });
+
+        symlinkSync(
+            join(repoRoot, "shell/desktop/modules/dock/DockWidgetCenterOverlay.qml"),
+            join(dockDir, "DockWidgetCenterOverlay.qml")
+        );
+        // On a live Wayland session, KosFloatPanel uses PanelWindow; offscreen QML tests map PanelWindow -> Window.
+        const patchedFloatPanel = readFileSync(
+            join(repoRoot, "shell/desktop/modules/common/KosFloatPanel.qml"),
+            "utf8"
+        )
+            .replace(/^import Quickshell\.Wayland$/m, "import QtQuick.Window")
+            .replace(/^\s*screen:\s*[^\n]*\n/gm, "")
+            .replace(/^\s*WlrLayershell\.[^\n]*\n(\s*\?\s*[^\n]*\n)?/gm, "")
+            .replace(/^\s*exclusionMode:[^\n]*\n/gm, "")
+            .replace(/^\s*anchors\s*\{[^\n]*\n/gm, "")
+            .replace(/^\s*mask:\s*[^\n]*\n/gm, "")
+            .replace(/^\s*Region\s*\{[^\n]*\n/gm, "")
+            .replace(/^\s*BackgroundEffect\.blurRegion:[\s\S]*?:\s*null\s*\n/gm, "")
+            .replace(/\bPanelWindow\s*\{/, "Window {\n        width: 1280\n        height: 720");
+        writeFileSync(join(commonDir, "KosFloatPanel.qml"), patchedFloatPanel);
+        symlinkSync(
+            join(repoRoot, "shell/desktop/modules/common/PopupMotion.qml"),
+            join(commonDir, "PopupMotion.qml")
+        );
+
+        writeFileSync(join(dockDir, "qmldir"), [
+            "module qs.desktop.modules.dock",
+            "DockWidgetCenterOverlay 1.0 DockWidgetCenterOverlay.qml",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(commonDir, "qmldir"), [
+            "module qs.desktop.modules.common",
+            "KosFloatPanel 1.0 KosFloatPanel.qml",
+            "PopupMotion 1.0 PopupMotion.qml",
+            "singleton AppearanceConfigService 1.0 AppearanceConfigService.qml",
+            "singleton AppearanceTokens 1.0 AppearanceTokens.qml",
+            "singleton ScreenLifecycle 1.0 ScreenLifecycle.qml",
+            "singleton WallpaperColorSource 1.0 WallpaperColorSource.qml",
+            "KosCardShadow 1.0 KosCardShadow.qml",
+            "LiquidGlassPanel 1.0 LiquidGlassPanel.qml",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(commonDir, "AppearanceConfigService.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject { property bool reduceMotion: false }",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(commonDir, "AppearanceTokens.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    readonly property bool resolvedAppearanceIsDark: true",
+            "    readonly property bool isMaterial: false",
+            "    readonly property var shape: ({ cornerExponent: 2.0 })",
+            "    readonly property var motion: ({",
+            "        popupAnimatesOnShow: true,",
+            "        popupStartScale: 0.94,",
+            "        popupAnchorOffset: 8,",
+            "        popupOpenDuration: 150,",
+            "        popupCloseDuration: 120,",
+            "        enterCurve: Easing.OutCubic,",
+            "        exitCurve: Easing.InCubic,",
+            "        base: ({ duration: 150 }),",
+            "    })",
+            "    readonly property var glass: ({ materialOpacity: 0.9, ambientMultiplier: 1.0 })",
+            "    readonly property var colors: ({ surfaceContainer: '#202020' })",
+            "    readonly property var surface: QtObject {",
+            "        function pick(a, b) { return a }",
+            "    }",
+            "}",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(commonDir, "ScreenLifecycle.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    property var activeScreen: null",
+            "    property bool outputAvailable: false",
+            "}",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(commonDir, "WallpaperColorSource.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    property color primary: '#336699'",
+            "    property color secondary: '#224466'",
+            "}",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(commonDir, "KosCardShadow.qml"), [
+            "import QtQuick",
+            "Item {",
+            "    property bool castEnabled: true",
+            "    property real cardWidth: 0",
+            "    property real cardHeight: 0",
+            "    property real cornerRadius: 0",
+            "    property real cornerExponent: 2",
+            "    property real offsetX: 0",
+            "    property real offsetY: 0",
+            "    property real softness: 0",
+            "    property color shadowColor: 'transparent'",
+            "    property real debugMode: 0",
+            "    property real margin: 24",
+            "}",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(commonDir, "LiquidGlassPanel.qml"), [
+            "import QtQuick",
+            "Item {",
+            "    property real radius: 0",
+            "    property real cornerExponent: 2",
+            "    property int materialDepth: 1",
+            "    property string material: 'thick'",
+            "    property color baseColor: '#202020'",
+            "    property real surfaceOpacity: 1",
+            "    property real tonalOpacity: 1",
+            "    property color ambientPrimary: '#336699'",
+            "    property color ambientSecondary: '#224466'",
+            "    property real ambientStrength: 0.3",
+            "    property bool useKwinEffect: true",
+            "    property bool blurOverrideEnabled: false",
+            "    property real blurStrength: 0.3",
+            "    property bool scrimEnabled: false",
+            "    property string scrimLevel: 'custom'",
+            "    property real scrimCap: 0.8",
+            "    property real scrimDecay: 1.0",
+            "    property bool scrimFixed: true",
+            "    property bool scrimGraphite: true",
+            "    property bool scrimPearl: false",
+            "    property int scrimTintOverride: 0",
+            "    property var blurRegion: null",
+            "}",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(deskcenterDir, "qmldir"), [
+            "module qs.desktop.modules.deskcenter",
+            "singleton WidgetHostService 1.0 WidgetHostService.qml",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(deskcenterDir, "WidgetHostService.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    readonly property string locale: 'zh-CN'",
+            "    readonly property var widgetAppearance: ({ palette: { primary: '#2563eb' } })",
+            "    function triggerCalloutAction(cardId, actionId) {}",
+            "}",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(kosUiDir, "qmldir"), [
+            "module Kos.Ui",
+            "SpringMotion 1.0 foundation/SpringMotion.qml",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(kosUiFoundationDir, "qmldir"), [
+            "module Kos.Ui.foundation",
+            "SpringMotion 1.0 SpringMotion.qml",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(kosUiFoundationDir, "SpringMotion.qml"), [
+            "import QtQuick",
+            "QtObject {",
+            "    property real target: 0",
+            "    property real value: 0",
+            "    property real response: 0.28",
+            "    property bool enabled: true",
+            "    function snap() { value = target }",
+            "}",
+        ].join("\n") + "\n");
+
+        writeFileSync(join(qsRoot, "shell.qml"), `
+import QtQuick
+import Quickshell
+import qs.desktop.modules.common
+import qs.desktop.modules.dock
+
+ShellRoot {
+    id: root
+    property int step: 0
+    property bool failed: false
+
+    function check(cond, msg) {
+        if (!cond) {
+            failed = true
+            console.error("FAIL:", msg)
+            Qt.quit()
+        }
+    }
+
+    DockWidgetCenterOverlay {
+        id: overlay
+        targetScreen: ScreenLifecycle.activeScreen
+    }
+
+    function breakPayload() {
+        return {
+            cardId: "org.nextkde.dock.eyes",
+            phase: "shortBreak",
+            isLong: false,
+            endMs: Date.now() + 20000,
+            totalMs: 20000,
+            remainingSec: 20,
+            badgeText: "Eye Care",
+            title: "Look 20 ft away",
+            message: "Relax your eyes.",
+            tone: "positive",
+            roundCompleted: 0,
+            roundTotal: 3,
+            showNextTipButton: true,
+            actions: []
+        }
+    }
+
+    Timer {
+        id: stepTimer
+        interval: 40
+        repeat: false
+        onTriggered: {
+            if (root.step === 0) {
+                // 1. showPayload during 300ms settle (outputAvailable = false) defers
+                overlay.showPayload(root.breakPayload())
+                root.check(overlay.pendingOpen === true, "showPayload defers while outputAvailable is false")
+                root.check(overlay.visible === false, "overlay stays hidden while outputAvailable is false")
+                stepTimer.interval = 40
+                stepTimer.restart()
+            } else if (root.step === 1) {
+                ScreenLifecycle.activeScreen = Quickshell.screens[0] || ({ name: "DP-2", width: 1280, height: 720 })
+                ScreenLifecycle.outputAvailable = true
+                root.check(overlay.pendingOpen === false, "pendingOpen clears after output recovery")
+                root.check(overlay.visible === true && overlay.requestedOpen === true, "overlay opens on output recovery")
+                stepTimer.interval = 40
+                stepTimer.restart()
+            } else if (root.step === 2) {
+                // 2. Hotplug output loss during shortBreak closes and queues reopen on recovery
+                ScreenLifecycle.outputAvailable = false
+                root.check(overlay.requestedOpen === false, "overlay requestedOpen resets on hotplug loss")
+                root.check(overlay.pendingOpen === true, "active break queues reopen on hotplug loss")
+                stepTimer.interval = 180
+                stepTimer.restart()
+            } else if (root.step === 3) {
+                root.check(overlay.visible === false, "overlay finishes hiding while output is unavailable")
+                ScreenLifecycle.outputAvailable = true
+                root.check(overlay.visible === true && overlay.requestedOpen === true, "active break auto-reopens on hotplug recovery")
+                root.check(overlay.pendingOpen === false, "pendingOpen clears after hotplug reopen")
+                stepTimer.interval = 40
+                stepTimer.restart()
+            } else if (root.step === 4) {
+                // 3. dismissPayload prevents subsequent output loss/recovery from reopening
+                overlay.dismissPayload()
+                ScreenLifecycle.outputAvailable = false
+                root.check(overlay.pendingOpen === false, "dismissPayload clears active session so output loss does not queue reopen")
+                stepTimer.interval = 180
+                stepTimer.restart()
+            } else if (root.step === 5) {
+                ScreenLifecycle.outputAvailable = true
+                root.check(overlay.visible === false && overlay.requestedOpen === false, "dismissed overlay stays closed on output recovery")
+                if (!root.failed)
+                    console.info("DOCK_OVERLAY_RECOVERY_PASS")
+                Qt.quit()
+            }
+            root.step++
+        }
+    }
+    Component.onCompleted: stepTimer.start()
+}
+`);
+
+        const result = spawnSync("quickshell", ["-p", qsRoot], {
+            encoding: "utf8",
+            timeout: 15000,
+            env: {
+                ...process.env,
+                QT_QPA_PLATFORM: "offscreen",
+                QT_QUICK_BACKEND: "software",
+                WAYLAND_DISPLAY: "",
+                DISPLAY: "",
+                XDG_CONFIG_HOME: join(tmpDir, "config"),
+                XDG_STATE_HOME: join(tmpDir, "state"),
+                XDG_RUNTIME_DIR: join(tmpDir, "runtime"),
+            },
+        });
+        const output = (result.stdout || "") + (result.stderr || "");
+        assert.equal(result.error, undefined, String(result.error));
+        assert.equal(result.status, 0, output);
+        assert.doesNotMatch(output, /FAIL:|ReferenceError|TypeError|Binding loop|Failed to compile|Failed to instantiate/, output);
+        assert.match(output, /DOCK_OVERLAY_RECOVERY_PASS/, output);
+    } finally {
+        rmSync(tmpDir, { recursive: true, force: true });
+    }
 });

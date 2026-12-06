@@ -40,6 +40,16 @@ Item {
     readonly property bool statusDragActive: trailingAccessoryLoader.item?.statusDragActive ?? false
     readonly property bool accessoryInteractionActive: trailingAccessoryLoader.item?.keepBarOpen ?? false
 
+    function matchesActiveScreen() {
+        if (!ScreenLifecycle.activeScreen)
+            return true
+        if (container.targetScreen === ScreenLifecycle.activeScreen)
+            return true
+        const ownName = String(container.targetScreen?.name ?? "")
+        const activeName = String(ScreenLifecycle.activeScreen?.name ?? "")
+        return ownName.length > 0 && ownName === activeName
+    }
+
     function closeStatusCollectionOutside(x, y) {
         trailingAccessoryLoader.item?.closeCollectionOutside(x, y)
     }
@@ -1350,12 +1360,12 @@ Item {
             surfaceOriginX: container.surfaceOriginX
             surfaceOriginY: container.surfaceOriginY
             widthUnits: container.infoUnits
-            cardOrder: ConfigService.infoCardOrder
+            cardOrder: container.vertical ? [] : ConfigService.infoCardOrder
             dockPackages: container.dockPackages
             expanded: container.infoExpanded
             autoRotate: ConfigService.infoCardAutoRotate
             dockRevealed: container.nameLabelsEnabled
-            allowCallouts: !ScreenLifecycle.activeScreen || container.targetScreen === ScreenLifecycle.activeScreen
+            allowCallouts: container.matchesActiveScreen()
             onEditRequested: {
                 container.editMode = true
                 WidgetGalleryService.show(container.targetScreen, "dock")
@@ -1376,12 +1386,12 @@ Item {
             surfaceOriginX: container.surfaceOriginX
             surfaceOriginY: container.surfaceOriginY
             widthUnits: container.infoUnits
-            cardOrder: ConfigService.infoCardOrder
+            cardOrder: container.vertical ? ConfigService.infoCardOrder : []
             dockPackages: container.dockPackages
             expanded: container.infoExpanded
             autoRotate: ConfigService.infoCardAutoRotate
             dockRevealed: container.nameLabelsEnabled
-            allowCallouts: !ScreenLifecycle.activeScreen || container.targetScreen === ScreenLifecycle.activeScreen
+            allowCallouts: container.matchesActiveScreen()
             onEditRequested: {
                 container.editMode = true
                 WidgetGalleryService.show(container.targetScreen, "dock")
@@ -1445,28 +1455,28 @@ Item {
 
     DockWidgetSettingsWindow {
         id: dockWidgetSettingsWindow
-        targetScreen: container.targetScreen
+        targetScreen: ScreenLifecycle.activeScreen || container.targetScreen
     }
 
     DockWidgetCenterOverlay {
         id: dockWidgetCenterOverlay
-        targetScreen: container.targetScreen
+        targetScreen: ScreenLifecycle.activeScreen || container.targetScreen
     }
 
     Connections {
         target: WidgetHostService
         function onDockSettingsRequested(req) {
-            if (!ScreenLifecycle.activeScreen || container.targetScreen === ScreenLifecycle.activeScreen)
+            if (container.matchesActiveScreen())
                 dockWidgetSettingsWindow.openFor(req)
         }
         function onDockOverlayRequested(payload) {
-            if (!ScreenLifecycle.activeScreen || container.targetScreen === ScreenLifecycle.activeScreen)
+            if (container.matchesActiveScreen())
                 dockWidgetCenterOverlay.showPayload(payload)
         }
         function onDockOverlayDismissRequested(targetCardId) {
-            if (dockWidgetCenterOverlay.visible
+            if ((dockWidgetCenterOverlay.visible || dockWidgetCenterOverlay.requestedOpen || dockWidgetCenterOverlay.pendingOpen)
                     && (targetCardId.length === 0 || dockWidgetCenterOverlay.cardId === targetCardId))
-                dockWidgetCenterOverlay.close()
+                dockWidgetCenterOverlay.dismissPayload()
         }
     }
 }

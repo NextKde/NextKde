@@ -26,6 +26,9 @@ KosFloatPanel {
 
     property real nowMs: Date.now()
     property real pulsePhase: 0
+    property bool _pendingOpenOnOutput: false
+    property bool _activeSession: false
+    readonly property bool pendingOpen: _pendingOpenOnOutput
 
     readonly property bool isZh: String(WidgetHostService.locale || "").toLowerCase().startsWith("zh")
     readonly property bool isCountingDown: phase === "shortBreak" || phase === "longBreak"
@@ -59,6 +62,25 @@ KosFloatPanel {
         return (mm < 10 ? "0" : "") + mm + ":" + (ss < 10 ? "0" : "") + ss
     }
 
+    function dismissPayload() {
+        _activeSession = false
+        _pendingOpenOnOutput = false
+        close()
+    }
+
+    function _flushPendingOpen() {
+        if (!root._pendingOpenOnOutput) return
+        if (!ScreenLifecycle.outputAvailable || !(root.targetScreen || ScreenLifecycle.activeScreen)) return
+        root._pendingOpenOnOutput = false
+        if (root.isCountingDown && root.endMs > 0 && Date.now() >= root.endMs) {
+            root._activeSession = false
+            return
+        }
+        if (!root.requestedOpen || !root.visible)
+            root.open()
+        ringCanvas.requestPaint()
+    }
+
     function showPayload(payload) {
         if (!payload || typeof payload !== "object") return
         cardId = String(payload.cardId ?? "")
@@ -85,7 +107,16 @@ KosFloatPanel {
             autoCloseTimer.stop()
         }
 
-        if (!requestedOpen)
+        root._activeSession = true
+        const hasReadyOutput = ScreenLifecycle.outputAvailable
+            && (root.targetScreen !== null || ScreenLifecycle.activeScreen !== null)
+        if (!hasReadyOutput) {
+            root._pendingOpenOnOutput = true
+            return
+        }
+
+        root._pendingOpenOnOutput = false
+        if (!requestedOpen || !visible)
             open()
         ringCanvas.requestPaint()
     }
@@ -122,10 +153,25 @@ KosFloatPanel {
         onTriggered: root.pulsePhase += 0.14
     }
 
+    Connections {
+        target: ScreenLifecycle
+        function onOutputAvailableChanged() {
+            if (!ScreenLifecycle.outputAvailable) {
+                if (root._activeSession && (root.phase === "shortBreak" || root.phase === "longBreak" || root.phase === "breakDue"))
+                    root._pendingOpenOnOutput = true
+                if (root.visible || root.requestedOpen)
+                    root.close()
+                return
+            }
+            root._flushPendingOpen()
+        }
+        function onActiveScreenChanged() { root._flushPendingOpen() }
+    }
+
     Timer {
         id: autoCloseTimer
         repeat: false
-        onTriggered: root.close()
+        onTriggered: root.dismissPayload()
     }
 
     Item {
@@ -220,7 +266,7 @@ KosFloatPanel {
                         onClicked: {
                             if (root.cardId.length > 0)
                                 WidgetHostService.triggerCalloutAction(root.cardId, "hide-overlay")
-                            root.close()
+                            root.dismissPayload()
                         }
                     }
                 }
@@ -406,7 +452,7 @@ KosFloatPanel {
                                 const keep = Boolean(modelData.keepOpen)
                                 WidgetHostService.triggerCalloutAction(root.cardId, id)
                                 if (!keep)
-                                    root.close()
+                                    root.dismissPayload()
                             }
                         }
                     }

@@ -67,6 +67,7 @@ QtObject {
         decodeURIComponent(String(Qt.resolvedUrl("sounds/break-end.wav")).replace(/^file:\/\//, ""))
 
     property double _lastSoundPlayMs: 0
+    property string _activeSoundPath: ""
     property string _pendingSoundPath: ""
     property bool _pendingSoundIgnoreDnd: false
     property bool _soundIgnoreDnd: false
@@ -74,16 +75,21 @@ QtObject {
         onExited: {
             host._soundDeadlineTimer.stop()
             host._soundIgnoreDnd = false
+            host._activeSoundPath = ""
             const nextPath = host._pendingSoundPath
             const nextIgnoreDnd = host._pendingSoundIgnoreDnd
             host._pendingSoundPath = ""
             host._pendingSoundIgnoreDnd = false
-            if (nextPath.length > 0)
-                host._launchSoundProcess(nextPath, nextIgnoreDnd)
+            if (nextPath.length > 0) {
+                Qt.callLater(() => {
+                    if (!host._soundProc.running)
+                        host._launchSoundProcess(nextPath, nextIgnoreDnd)
+                })
+            }
         }
     }
     property Timer _soundDeadlineTimer: Timer {
-        interval: 4500
+        interval: 5500
         onTriggered: {
             if (host._soundProc.running)
                 host._soundProc.running = false
@@ -101,6 +107,7 @@ QtObject {
     }
 
     function _launchSoundProcess(soundPath, ignoreDnd) {
+        _activeSoundPath = soundPath
         _soundIgnoreDnd = Boolean(ignoreDnd)
         _soundProc.command = [
             "sh", "-c",
@@ -568,6 +575,8 @@ QtObject {
             if (!highPriority && (nowMs - _lastSoundPlayMs) < 600)
                 return { ok: false, code: "unavailable", message: "Sound throttled" }
             if (_soundProc.running) {
+                if (!req.ignoreDnd && _activeSoundPath === soundPath && (nowMs - _lastSoundPlayMs) < 600)
+                    return { ok: true, code: "ok", message: "" }
                 if (highPriority) {
                     _pendingSoundPath = soundPath
                     _pendingSoundIgnoreDnd = req.ignoreDnd

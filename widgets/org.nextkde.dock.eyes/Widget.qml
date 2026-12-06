@@ -24,6 +24,7 @@ Item {
     readonly property bool dockRevealed: host && host.dockRevealed !== undefined ? Boolean(host.dockRevealed) : true
     readonly property bool sessionLocked: (liveMode && host && host.sessionLocked !== undefined) ? Boolean(host.sessionLocked) : false
     property bool _autoPausedByLock: false
+    property bool _reopenOverlayAfterUnlock: false
     readonly property bool material: appearance ? appearance.style === "material" : false
     readonly property bool isZh: String(appearance && appearance.locale ? appearance.locale : "").toLowerCase().startsWith("zh")
     readonly property string langCode: isZh ? "zh-CN" : "en"
@@ -322,17 +323,41 @@ Item {
     }
 
     onSessionLockedChanged: {
-        if (!liveMode || !host || typeof host.patchSettings !== "function") return
-        if (!timerConfig.pauseOnSessionLock) return
+        if (!liveMode || !host) return
         const t = Date.now()
         if (sessionLocked) {
-            if (timerPhase === "focus" || timerPhase === "shortBreak" || timerPhase === "longBreak" || timerPhase === "snoozed") {
+            if (_overlayOpen && (timerPhase === "shortBreak" || timerPhase === "longBreak" || timerPhase === "breakDue")) {
+                closeEyeCareCenterOverlay()
+                _reopenOverlayAfterUnlock = true
+            }
+            if (timerConfig.pauseOnSessionLock && typeof host.patchSettings === "function"
+                    && (timerPhase === "focus" || timerPhase === "shortBreak" || timerPhase === "longBreak" || timerPhase === "snoozed")) {
                 _autoPausedByLock = true
                 deferPatchSettings({ timerState: TimerEngine.pause(timerConfig, timerState, t) })
             }
-        } else if (_autoPausedByLock && timerPhase === "paused") {
-            _autoPausedByLock = false
-            deferPatchSettings({ timerState: TimerEngine.resume(timerConfig, timerState, t) })
+        } else {
+            const shouldReopen = _reopenOverlayAfterUnlock
+            _reopenOverlayAfterUnlock = false
+            let activeState = timerState
+            if (timerConfig.pauseOnSessionLock && typeof host.patchSettings === "function"
+                    && _autoPausedByLock && timerPhase === "paused") {
+                _autoPausedByLock = false
+                activeState = TimerEngine.resume(timerConfig, timerState, t)
+                deferPatchSettings({ timerState: activeState })
+            }
+            if (shouldReopen && timerConfig.breakDisplayMode === "center" && host.hasAction("dock.show-overlay")
+                    && (activeState.phase === "shortBreak" || activeState.phase === "longBreak" || activeState.phase === "breakDue")) {
+                const reopenState = activeState
+                const isLong = reopenState.phase === "longBreak" || (reopenState.phase === "breakDue" && reopenState.nextBreakIsLong)
+                const tip = _overlayTip || pickDecoratedPhrase(isLong ? "longBreak" : "shortBreak", isLong ? "exercise" : "eyecare")
+                Qt.callLater(() => {
+                    if (!root.sessionLocked && root.liveMode
+                            && root.timerConfig.breakDisplayMode === "center"
+                            && (root.timerPhase === "shortBreak" || root.timerPhase === "longBreak" || root.timerPhase === "breakDue")) {
+                        root.openEyeCareCenterOverlay(reopenState.phase, isLong, reopenState, tip, 0)
+                    }
+                })
+            }
         }
     }
 
@@ -503,6 +528,7 @@ Item {
             showSlotFlash(isZh ? "已跳过本轮" : "Skipped", 3500)
         } else if (actId === "hide-overlay") {
             _overlayOpen = false
+            _reopenOverlayAfterUnlock = false
         } else if (actId === "next-tip") {
             if (_overlayOpen) {
                 const scene = _overlayIsLong ? "longBreak" : "shortBreak"
@@ -815,6 +841,8 @@ Item {
 
     function closeEyeCareCenterOverlay() {
         root._overlayOpen = false
+        if (!root.sessionLocked)
+            root._reopenOverlayAfterUnlock = false
         if (liveMode && host && host.hasAction("dock.dismiss-overlay"))
             host.invokeAction("dock.dismiss-overlay", { cardId: host.cardId })
     }
