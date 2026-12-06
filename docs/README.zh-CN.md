@@ -32,7 +32,7 @@
 | Firefox 原生按钮与主题兼容 | [Firefox 窗口按钮](FirefoxWindowButtons.zh-CN.md) |
 | 自有应用预留位置、透明按钮与自动回退 | [协作式窗口按钮](CooperativeWindowControls.zh-CN.md) |
 | KDE 应用的原生装饰器按钮 | [原生窗口装饰](NativeWindowDecoration.zh-CN.md) |
-| Dock 输入、生命周期、动画 | [Dock](DockArchitecture.md) |
+| Dock 输入、生命周期、动画与内容几何 | [Dock](DockArchitecture.md)、[内容边距](DockContentInsets.md)、[macOS 图标几何](MacDockIconGeometry.zh-CN.md) |
 | 壁纸所有权及主题格式 | [壁纸](WallpaperArchitecture.zh-CN.md)、[主题包](ThemePackFormat.zh-CN.md)、[深度引擎](DepthEngine.md) |
 | 网络、PIM、天气 | [网络](NetworkArchitecture.md)、[PIM](PimArchitecture.md)、[天气](WeatherArchitecture.md) |
 | 独立应用与生命周期 | [应用](../apps/README.zh-CN.md)、[ListenFree](https://github.com/NextKde/ListenFree) |
