@@ -2,6 +2,7 @@ import "../components" as SettingsControls
 import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import "../../../shared/qml/controls" as LiquidControls
 import "../../../shared/qml/i18n"
@@ -14,7 +15,16 @@ ColumnLayout {
     property bool pending: false
     property string errorText: ""
     property string appFilter: ""
+    property real draftVolume: 0.7
+    property bool volumeDirty: false
     readonly property bool ready: state.ready === true && bridge !== null
+    readonly property bool hasCustomSound: String(state.customSoundPath || "").length > 0
+    readonly property string activeSoundName: hasCustomSound
+        ? String(state.customSoundName || String(state.customSoundPath).split("/").pop())
+        : I18n.tr("Built-in Tri-tone")
+    readonly property real effectiveVolume: volumeDirty
+        ? draftVolume
+        : (typeof state.soundVolume === "number" ? Math.max(0, Math.min(1, state.soundVolume)) : 0.7)
     readonly property var applications: (state.sources || []).filter(source => source.appName.toLowerCase().indexOf(appFilter.toLowerCase()) >= 0)
     spacing: 12
     function refresh() {
@@ -29,13 +39,40 @@ ColumnLayout {
         pending = true;
         bridge.setNotificationPreference(key, value);
     }
+    function importSound(fileUrl) {
+        if (!ready || pending)
+            return;
+        pending = true;
+        bridge.importNotificationSound(fileUrl);
+    }
+    function resetSound() {
+        if (!ready || pending)
+            return;
+        pending = true;
+        bridge.clearNotificationSound();
+    }
+    function commitSoundVolume(value) {
+        if (!ready || pending)
+            return;
+        pending = true;
+        volumeDirty = false;
+        bridge.setNotificationSoundVolume(value);
+    }
+    function previewSound() {
+        if (!ready)
+            return;
+        bridge.previewNotificationSound();
+    }
     Connections {
         target: page.bridge
         enabled: page.bridge !== null
         function onNotificationSnapshotChanged(snapshot) {
             page.pending = false;
-            if (snapshot.ready !== undefined)
+            if (snapshot.ready !== undefined) {
                 page.state = snapshot;
+                if (!page.volumeDirty && typeof snapshot.soundVolume === "number")
+                    page.draftVolume = Math.max(0, Math.min(1, snapshot.soundVolume));
+            }
             page.errorText = page.bridge.lastError || snapshot.saveError || "";
         }
     }
@@ -72,7 +109,7 @@ ColumnLayout {
                 {
                     key: "soundEnabled",
                     title: I18n.tr("Play notification sounds"),
-                    detail: I18n.tr("Play the built-in tone for new notifications. Off by default; Do Not Disturb silences it.")
+                    detail: I18n.tr("Play a sound for new notifications. Off by default; Do Not Disturb silences it.")
                 },
                 {
                     key: "historyEnabled",
@@ -105,6 +142,73 @@ ColumnLayout {
                 }
             }
         }
+    }
+    Demo.SettingsGroup {
+        title: I18n.tr("Notification sound")
+        backgroundColor: page.theme.card
+        Demo.SettingsItem {
+            objectName: "notification-customSound-item"
+            title: I18n.tr("Sound file")
+            description: page.hasCustomSound ? I18n.tr("Custom: %1").arg(page.activeSoundName) : I18n.tr("Built-in Tri-tone")
+            SettingsControls.SettingsTextButton {
+                objectName: "notification-previewSound-button"
+                label: I18n.tr("Preview")
+                colors: page.theme
+                enabled: page.ready && !page.pending
+                onClicked: page.previewSound()
+            }
+            SettingsControls.SettingsTextButton {
+                objectName: "notification-uploadSound-button"
+                label: I18n.tr("Upload…")
+                colors: page.theme
+                enabled: page.ready && !page.pending
+                onClicked: soundFileDialog.open()
+            }
+            SettingsControls.SettingsTextButton {
+                objectName: "notification-resetSound-button"
+                visible: page.hasCustomSound
+                label: I18n.tr("Reset")
+                colors: page.theme
+                enabled: page.ready && !page.pending
+                onClicked: page.resetSound()
+            }
+        }
+        Demo.SettingsItem {
+            objectName: "notification-soundVolume-item"
+            title: I18n.tr("Notification volume")
+            description: I18n.tr("Adjusts playback loudness for built-in and custom notification sounds")
+            Text {
+                text: Math.round(page.effectiveVolume * 100) + "%"
+                color: page.theme.secondaryText
+                font.pixelSize: 11
+            }
+            SettingsControls.SettingsSlider {
+                objectName: "notification-soundVolume-slider"
+                enabled: page.ready && !page.pending
+                accentColor: page.theme.accent
+                trackColor: page.theme.divider
+                value: page.effectiveVolume
+                onPreviewChanged: value => {
+                    page.volumeDirty = true;
+                    page.draftVolume = value;
+                }
+                onCommitRequested: value => page.commitSoundVolume(value)
+                onCanceled: {
+                    page.volumeDirty = false;
+                    page.draftVolume = typeof page.state.soundVolume === "number" ? page.state.soundVolume : 0.7;
+                }
+            }
+        }
+    }
+    Platform.FileDialog {
+        id: soundFileDialog
+        title: I18n.tr("Choose a notification sound")
+        fileMode: Platform.FileDialog.OpenFile
+        nameFilters: [
+            I18n.tr("Audio files (*.wav *.ogg *.oga *.mp3 *.flac *.m4a *.opus)"),
+            I18n.tr("All files (*)")
+        ]
+        onAccepted: page.importSound(selectedFile)
     }
     Demo.SettingsGroup {
         title: I18n.tr("App notifications")

@@ -17,8 +17,41 @@ QtObject {
     property bool bannersEnabled: true
     // Missing/invalid values in existing profiles stay silent after an upgrade.
     property bool soundEnabled: false
+    property string customSoundPath: ""
+    property string customSoundName: ""
+    property real soundVolume: 0.7
     property bool historyEnabled: true
     property bool showPreview: true
+
+    function _sanitizeSoundPath(raw) {
+        if (typeof raw !== "string") return ""
+        let trimmed = raw.trim()
+        if (trimmed.startsWith("file://"))
+            trimmed = trimmed.slice(7)
+        if (!trimmed.startsWith("/")) return ""
+        if (/(^|\/)\.\.(\/|$)/.test(trimmed)) return ""
+        return trimmed
+    }
+
+    function setCustomSound(path, name) {
+        if (!ready) return false
+        const raw = String(path || "").trim()
+        const clean = _sanitizeSoundPath(raw)
+        if (raw.length > 0 && clean.length === 0) return false
+        customSoundPath = clean
+        customSoundName = clean.length > 0 ? (String(name || "").trim() || clean.split("/").pop()) : ""
+        saveTimer.restart()
+        return true
+    }
+
+    function setSoundVolume(value) {
+        if (!ready) return false
+        const n = Number(value)
+        if (!Number.isFinite(n)) return false
+        soundVolume = Math.round(Math.max(0, Math.min(1, n)) * 100) / 100
+        saveTimer.restart()
+        return true
+    }
 
     function setPreference(key, value) {
         if (!ready || ["doNotDisturbEnabled", "bannersEnabled", "soundEnabled", "historyEnabled", "showPreview"].indexOf(key) < 0
@@ -59,7 +92,9 @@ QtObject {
         if (!ready) return
         JsonConfigStore.writePath(configPath, JSON.stringify({version: 1, sources: sources,
             blockedKeys: blockedKeys, doNotDisturbEnabled: doNotDisturbEnabled,
-            bannersEnabled: bannersEnabled, soundEnabled: soundEnabled, historyEnabled: historyEnabled,
+            bannersEnabled: bannersEnabled, soundEnabled: soundEnabled,
+            customSoundPath: customSoundPath, customSoundName: customSoundName, soundVolume: soundVolume,
+            historyEnabled: historyEnabled,
             showPreview: showPreview}, null, 2), function(ok) {
                 service.saveError = ok ? "" : I18n.tr("Failed to save notification settings")
             })
@@ -70,6 +105,18 @@ QtObject {
                 const parsed = JSON.parse(data)
                 for (const key of ["doNotDisturbEnabled", "bannersEnabled", "soundEnabled", "historyEnabled", "showPreview"])
                     if (typeof parsed[key] === "boolean") service[key] = parsed[key]
+                if (typeof parsed.customSoundPath === "string") {
+                    const cleanSound = _sanitizeSoundPath(parsed.customSoundPath)
+                    service.customSoundPath = cleanSound
+                    if (cleanSound.length > 0) {
+                        const rawName = typeof parsed.customSoundName === "string" ? parsed.customSoundName.trim() : ""
+                        service.customSoundName = rawName.length > 0 ? rawName : cleanSound.split("/").pop()
+                    } else {
+                        service.customSoundName = ""
+                    }
+                }
+                if (typeof parsed.soundVolume === "number" && Number.isFinite(parsed.soundVolume))
+                    service.soundVolume = Math.round(Math.max(0, Math.min(1, parsed.soundVolume)) * 100) / 100
                 if (Array.isArray(parsed.sources)) {
                     const seen = new Set()
                     service.sources = parsed.sources.filter(source => source
