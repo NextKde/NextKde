@@ -2,7 +2,6 @@ import "../components" as SettingsControls
 import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import "../../../shared/qml/controls" as LiquidControls
 import "../../../shared/qml/i18n"
@@ -200,10 +199,9 @@ ColumnLayout {
             }
         }
     }
-    Platform.FileDialog {
+    SettingsControls.SettingsFileDialog {
         id: soundFileDialog
         title: I18n.tr("Choose a notification sound")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [
             I18n.tr("Audio files (*.wav *.ogg *.oga *.mp3 *.flac *.m4a *.opus)"),
             I18n.tr("All files (*)")
