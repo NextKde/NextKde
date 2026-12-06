@@ -2,7 +2,6 @@ import "../../../shared/qml/i18n"
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import "../components" as Controls
 import "AppStoreMessages.mjs" as Messages
@@ -1146,10 +1145,9 @@ GridLayout {
         page: page
     }
 
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: widgetArchiveDialog
         title: I18n.tr("Choose a plugin archive")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("Plugin archives (*.tgz *.tar.gz)")]
         onAccepted: widgetImportDialog.inspect(selectedFile)
     }

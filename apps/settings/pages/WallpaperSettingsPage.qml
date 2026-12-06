@@ -5,7 +5,6 @@ import QtQuick
 import Kos.Icons as Symbols
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs as Platform
 import "../../../shared/qml/controls" as LiquidControls
 import "../../../shared/qml/foundation/WallpaperCatalog.js" as WallpaperCatalog
 import "../../../shared/qml/wallpapers" as ThemeVisuals
@@ -525,10 +524,10 @@ ColumnLayout {
             page.bridge.wallpaperSnapshot()
     }
 
-    Platform.FileDialog {
+    SettingsControls.SettingsFileDialog {
         id: fileDialog
         title: I18n.tr("Choose wallpaper")
-        fileMode: Platform.FileDialog.OpenFiles
+        selectMultiple: true
         nameFilters: [I18n.tr("Images (*.jpg *.jpeg *.png *.webp *.bmp *.avif)")]
         // 导入=复制进托管图集;点瓦片才是应用。完成后本地刷新枚举。
         onAccepted: if (page.bridgeCompatible) {
@@ -537,9 +536,10 @@ ColumnLayout {
         }
     }
 
-    Platform.FolderDialog {
+    SettingsControls.SettingsFileDialog {
         id: folderDialog
         title: I18n.tr("Choose wallpaper folder")
+        selectFolder: true
         // 导入文件夹 = 把其中图片复制进托管图集(一次性快照,之后文件夹新增
         // 不会自动出现,需要重新导入)。
         onAccepted: {
