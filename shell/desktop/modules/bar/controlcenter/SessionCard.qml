@@ -93,29 +93,25 @@ ControlCenterCard {
                         id: avatarImage
                         anchors.fill: parent
                         anchors.margins: 1
+                        visible: avatarBadge.avatarUrl.length > 0 && status === Image.Ready
                         source: avatarBadge.avatarUrl
                         sourceSize: Qt.size(56, 56)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
-                        visible: false
+                        layer.enabled: visible
+                        layer.effect: MultiEffect {
+                            maskEnabled: true
+                            maskSource: avatarMask
+                        }
                     }
 
                     Rectangle {
                         id: avatarMask
                         anchors.fill: avatarImage
                         radius: width / 2
-                        color: "black"
+                        color: "white"
                         visible: false
-                    }
-
-                    MultiEffect {
-                        anchors.fill: avatarImage
-                        visible: avatarBadge.avatarUrl.length > 0 && avatarImage.status === Image.Ready
-                        sourceItem: avatarImage
-                        maskEnabled: true
-                        maskSource: avatarMask
-                        maskThresholdMin: 0.5
-                        maskSpreadAtMin: 1.0
+                        layer.enabled: avatarImage.visible
                     }
 
                     BundledIcon {
