@@ -80,7 +80,7 @@ Item {
                 bottom: parent.bottom
                 leftMargin: 8
                 rightMargin: 8
-                bottomMargin: 42
+                bottomMargin: 46
             }
             clip: true
             spacing: 2
@@ -146,6 +146,7 @@ Item {
 
                 Row {
                     id: wifiRowRightArea
+                    z: 1
                     anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
                     spacing: 6
 
@@ -159,20 +160,26 @@ Item {
 
                     Rectangle {
                         visible: !!modelData.active
-                        width: 38
+                        width: Math.max(38, disconnectLabel.implicitWidth + 14)
                         height: 20
                         radius: 10
-                        color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.08))
+                        color: disconnectMouse.containsMouse
+                            ? AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHighest, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.13))
+                            : AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.08))
                         border.width: 1
                         border.color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(0, 0, 0, 0.10))
+                        Behavior on color { ColorAnimation { duration: AppearanceTokens.motion.instant.duration; easing.type: AppearanceTokens.motion.enterCurve } }
                         GlassText {
+                            id: disconnectLabel
                             anchors.centerIn: parent
                             text: I18n.tr("Disconnect")
                             color: AppearanceTokens.content.glassInk()
                             font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
                         }
                         MouseArea {
+                            id: disconnectMouse
                             anchors.fill: parent
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: wifiSubmenuView.network.disconnectActiveWifi()
                         }
@@ -223,41 +230,10 @@ Item {
         }
     }
 
-    Item {
+    SubmenuSettingsFooter {
         id: wifiFooter
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 38
-
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 12; rightMargin: 12 }
-            height: 1
-            color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-        }
-
-        GlassText {
-            anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-            text: I18n.tr("Network settings…")
-            color: AppearanceTokens.content.glassInk()
-            font { pixelSize: 12; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
-        }
-
-        BundledIcon {
-            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            name: "network.settings"
-            color: AppearanceTokens.content.glassInk()
-            size: 13
-        }
-
-        ControlCenterSelection {
-            pointer: wifiSettingsMouse
-            cornerRadius: 8
-        }
-        MouseArea {
-            id: wifiSettingsMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: wifiSubmenuView.settingsRequested("kcm_networkmanagement")
-        }
+        text: I18n.tr("Network settings…")
+        iconName: "network.settings"
+        onClicked: wifiSubmenuView.settingsRequested("kcm_networkmanagement")
     }
 }
