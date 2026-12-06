@@ -177,6 +177,7 @@ Item {
     }
 
     component StepperRow: Item {
+        id: stepperRow
         property string label: ""
         property string unit: ""
         property int value: 0
@@ -184,13 +185,54 @@ Item {
         property int maxVal: 100
         property int step: 1
         property string zeroText: ""
+        property bool _suppressBlurCommit: false
         signal valueEdited(int nextVal)
         width: parent ? parent.width : 300
         height: 28
 
+        function parsedOrCurrent() {
+            const raw = valInput.text.trim()
+            if (raw.length === 0 || raw === "-") return stepperRow.value
+            const n = parseInt(raw, 10)
+            if (!Number.isFinite(n)) return stepperRow.value
+            return Math.max(stepperRow.minVal, Math.min(stepperRow.maxVal, n))
+        }
+
+        function commitInput() {
+            const nextVal = parsedOrCurrent()
+            valInput.text = String(nextVal)
+            if (nextVal !== stepperRow.value)
+                stepperRow.valueEdited(nextVal)
+        }
+
+        function cancelInput() {
+            stepperRow._suppressBlurCommit = true
+            valInput.text = String(stepperRow.value)
+            valInput.focus = false
+            stepperRow._suppressBlurCommit = false
+        }
+
+        function stepBy(delta) {
+            const base = valInput.activeFocus ? parsedOrCurrent() : stepperRow.value
+            const nextVal = Math.max(stepperRow.minVal, Math.min(stepperRow.maxVal, base + delta))
+            if (valInput.activeFocus) {
+                stepperRow._suppressBlurCommit = true
+                valInput.focus = false
+                stepperRow._suppressBlurCommit = false
+            }
+            valInput.text = String(nextVal)
+            if (nextVal !== stepperRow.value)
+                stepperRow.valueEdited(nextVal)
+        }
+
+        onValueChanged: {
+            if (!valInput.activeFocus)
+                valInput.text = String(stepperRow.value)
+        }
+
         Text {
             anchors { left: parent.left; right: stepperBox.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-            text: label
+            text: stepperRow.label
             color: root.ink
             elide: Text.ElideRight
             font { pixelSize: 12; weight: Font.Medium }
@@ -203,49 +245,141 @@ Item {
 
             Rectangle {
                 width: 24; height: 24; radius: 12
-                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, value > minVal ? 0.14 : 0.05)
+                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b,
+                    (stepperRow.value > stepperRow.minVal || valInput.activeFocus) ? 0.14 : 0.05)
                 Text {
                     anchors.centerIn: parent
                     text: "−"
-                    color: value > minVal ? root.ink : root.subInk
+                    color: (stepperRow.value > stepperRow.minVal || valInput.activeFocus) ? root.ink : root.subInk
                     font { pixelSize: 13; weight: Font.Bold }
                 }
                 MouseArea {
                     anchors.fill: parent
-                    enabled: value > minVal
+                    enabled: stepperRow.value > stepperRow.minVal || valInput.activeFocus
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: valueEdited(Math.max(minVal, value - step))
+                    onClicked: stepperRow.stepBy(-stepperRow.step)
                 }
             }
 
             Rectangle {
-                width: Math.max(54, valLbl.implicitWidth + 14)
+                id: valuePill
+                width: Math.max(66, valLbl.implicitWidth + 16, editRow.implicitWidth + 16)
                 height: 24
                 radius: 8
-                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.08)
+                color: valInput.activeFocus
+                    ? Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.13)
+                    : Qt.rgba(root.ink.r, root.ink.g, root.ink.b, pillHover.containsMouse ? 0.12 : 0.08)
+                border.width: (valInput.activeFocus || pillHover.containsMouse) ? 1 : 0
+                border.color: valInput.activeFocus ? root.accent : root.borderCol
+
                 Text {
                     id: valLbl
+                    visible: !valInput.activeFocus
                     anchors.centerIn: parent
-                    text: (value === 0 && zeroText.length > 0) ? zeroText : (value + (unit.length > 0 ? (" " + unit) : ""))
+                    text: (stepperRow.value === 0 && stepperRow.zeroText.length > 0)
+                        ? stepperRow.zeroText
+                        : (stepperRow.value + (stepperRow.unit.length > 0 ? (" " + stepperRow.unit) : ""))
                     color: root.ink
                     font { pixelSize: 11; weight: Font.DemiBold }
+                }
+
+                Row {
+                    id: editRow
+                    visible: valInput.activeFocus
+                    anchors.centerIn: parent
+                    spacing: 3
+
+                    TextInput {
+                        id: valInput
+                        objectName: "stepperInput"
+                        text: String(stepperRow.value)
+                        width: Math.max(24, Math.min(48, contentWidth + 6))
+                        anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: TextInput.AlignHCenter
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: root.ink
+                        selectionColor: Qt.alpha(root.accent, 0.35)
+                        selectedTextColor: root.ink
+                        selectByMouse: true
+                        activeFocusOnTab: true
+                        inputMethodHints: stepperRow.minVal < 0 ? Qt.ImhFormattedNumbersOnly : Qt.ImhDigitsOnly
+                        font { pixelSize: 11; weight: Font.DemiBold }
+                        validator: RegularExpressionValidator {
+                            regularExpression: stepperRow.minVal < 0 ? /^-?\d{0,4}$/ : /^\d{0,4}$/
+                        }
+                        onActiveFocusChanged: {
+                            if (activeFocus) {
+                                text = String(stepperRow.value)
+                                selectAll()
+                            } else if (!stepperRow._suppressBlurCommit) {
+                                stepperRow.commitInput()
+                            }
+                        }
+                        onAccepted: {
+                            stepperRow._suppressBlurCommit = true
+                            stepperRow.commitInput()
+                            valInput.focus = false
+                            stepperRow._suppressBlurCommit = false
+                        }
+                        Keys.onEscapePressed: event => {
+                            stepperRow.cancelInput()
+                            if (event) event.accepted = true
+                        }
+                        Keys.onUpPressed: event => {
+                            const n = Math.min(stepperRow.maxVal, stepperRow.parsedOrCurrent() + stepperRow.step)
+                            valInput.text = String(n)
+                            valInput.selectAll()
+                            if (n !== stepperRow.value)
+                                stepperRow.valueEdited(n)
+                            if (event) event.accepted = true
+                        }
+                        Keys.onDownPressed: event => {
+                            const n = Math.max(stepperRow.minVal, stepperRow.parsedOrCurrent() - stepperRow.step)
+                            valInput.text = String(n)
+                            valInput.selectAll()
+                            if (n !== stepperRow.value)
+                                stepperRow.valueEdited(n)
+                            if (event) event.accepted = true
+                        }
+                    }
+
+                    Text {
+                        visible: stepperRow.unit.length > 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: stepperRow.unit
+                        color: root.subInk
+                        font { pixelSize: 10; weight: Font.Medium }
+                    }
+                }
+
+                MouseArea {
+                    id: pillHover
+                    anchors.fill: parent
+                    visible: !valInput.activeFocus
+                    hoverEnabled: true
+                    cursorShape: Qt.IBeamCursor
+                    onClicked: {
+                        valInput.forceActiveFocus()
+                        valInput.selectAll()
+                    }
                 }
             }
 
             Rectangle {
                 width: 24; height: 24; radius: 12
-                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, value < maxVal ? 0.14 : 0.05)
+                color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b,
+                    (stepperRow.value < stepperRow.maxVal || valInput.activeFocus) ? 0.14 : 0.05)
                 Text {
                     anchors.centerIn: parent
                     text: "+"
-                    color: value < maxVal ? root.ink : root.subInk
+                    color: (stepperRow.value < stepperRow.maxVal || valInput.activeFocus) ? root.ink : root.subInk
                     font { pixelSize: 13; weight: Font.Bold }
                 }
                 MouseArea {
                     anchors.fill: parent
-                    enabled: value < maxVal
+                    enabled: stepperRow.value < stepperRow.maxVal || valInput.activeFocus
                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: valueEdited(Math.min(maxVal, value + step))
+                    onClicked: stepperRow.stepBy(stepperRow.step)
                 }
             }
         }

@@ -25,6 +25,7 @@ FloatingWindow {
     property var _pendingComponent: null
     property string _loadedUrl: ""
     property int _loadToken: 0
+    property bool _pendingRaise: false
 
     readonly property bool isDarkWindow: AppearanceTokens.resolvedAppearanceIsDark
     readonly property color fgColor: isDarkWindow ? "#f4f6fb" : "#151821"
@@ -49,14 +50,41 @@ FloatingWindow {
         })
     }
 
-    function _activateBackingWindow() {
-        const qwin = windowBody.Window.window
-        if (qwin) {
-            if (typeof qwin.raise === "function")
-                qwin.raise()
-            if (typeof qwin.requestActivate === "function")
-                qwin.requestActivate()
+    // Never call QWindow::requestActivate here: Qt6 Wayland requests an
+    // xdg_activation_v1 token for org.quickshell on every call, triggering
+    // KWin's StartupFeedback cursor bounce even though this FloatingWindow is
+    // already in-process. Raise/focus through WindowService -> window-bridge.js.
+    function _findOwnWindowRecord() {
+        if (typeof WindowService === "undefined" || !WindowService || !WindowService.records)
+            return null
+        const records = WindowService.records
+        const targetTitle = String(root.title || "")
+        for (let i = 0; i < records.length; i++) {
+            const rec = records[i]
+            if (!rec) continue
+            const cls = String(rec.resourceClass || rec.identity?.rawAppId || "").toLowerCase()
+            if ((cls === "org.quickshell" || cls === "quickshell")
+                    && String(rec.title || "") === targetTitle)
+                return rec
         }
+        return null
+    }
+
+    function _tryActivateViaCompositor() {
+        const rec = _findOwnWindowRecord()
+        if (!rec) return false
+        root._pendingRaise = false
+        _raiseExpireTimer.stop()
+        if (!rec.toplevel || !rec.toplevel.activated || rec.toplevel.minimized)
+            WindowService.activateWindow(rec.windowId)
+        return true
+    }
+
+    Timer {
+        id: _raiseExpireTimer
+        interval: 1500
+        repeat: false
+        onTriggered: root._pendingRaise = false
     }
 
     function openFor(req) {
@@ -76,12 +104,12 @@ FloatingWindow {
         root.visible = true
         if (root.minimized)
             root.minimized = false
-        root._activateBackingWindow()
+        root._pendingRaise = true
+        _raiseExpireTimer.restart()
+        root._tryActivateViaCompositor()
         Qt.callLater(() => {
-            if (root.visible) {
-                root._activateBackingWindow()
+            if (root.visible)
                 windowBody.forceActiveFocus()
-            }
         })
     }
 
@@ -198,11 +226,21 @@ FloatingWindow {
         }
     }
 
+    Connections {
+        target: WindowService
+        function onRevisionChanged() {
+            if (root._pendingRaise && root.visible)
+                root._tryActivateViaCompositor()
+        }
+    }
+
     onClosed: {
         // Quickshell 0.3.1 ProxyFloatingWindow keeps its internal bWantsVisible
         // flag set to true after compositor-initiated closes (titlebar X / Alt+F4),
         // causing later `visible = true` writes to short-circuit as no-ops until
         // `visible = false` is explicitly written.
+        root._pendingRaise = false
+        _raiseExpireTimer.stop()
         root.visible = false
         _destroyLoaded()
     }
@@ -210,12 +248,12 @@ FloatingWindow {
     onVisibleChanged: {
         if (visible) {
             Qt.callLater(() => {
-                if (root.visible) {
-                    root._activateBackingWindow()
+                if (root.visible)
                     windowBody.forceActiveFocus()
-                }
             })
         } else {
+            root._pendingRaise = false
+            _raiseExpireTimer.stop()
             _destroyLoaded()
         }
     }

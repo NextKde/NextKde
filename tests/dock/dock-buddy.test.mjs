@@ -470,7 +470,12 @@ test("DockWidgetSettingsWindow reopens cleanly after WM close, Escape close, and
     assert.match(winQml, /onClosed:\s*\{[\s\S]*?root\.visible\s*=\s*false[\s\S]*?_destroyLoaded\(\)/);
     assert.match(winQml, /if\s*\(!root\.visible\s*\|\|\s*!root\.backingWindowVisible\)\s*\n\s*root\.visible\s*=\s*false/);
     assert.match(winQml, /if\s*\(root\.minimized\)\s*\n\s*root\.minimized\s*=\s*false/);
-    assert.match(winQml, /windowBody\.Window\.window[\s\S]*?raise\(\)[\s\S]*?requestActivate\(\)/);
+    const settingsQml = readFileSync(new URL("../../widgets/org.nextkde.dock.eyes/Settings.qml", import.meta.url), "utf8");
+    assert.match(settingsQml, /Keys\.onEscapePressed:[\s\S]*?event\.accepted\s*=\s*true/,
+        "StepperRow Escape handler must accept the event so DockWidgetSettingsWindow does not close");
+    assert.doesNotMatch(winQml, /requestActivate\s*\(/,
+        "DockWidgetSettingsWindow must not call requestActivate() to avoid KWin xdg_activation_v1 StartupFeedback cursor bounce");
+    assert.match(winQml, /WindowService\.activateWindow\(/);
 
     const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
     const tmpDir = mkdtempSync(join(tmpdir(), "kos-dock-buddy-settings-"));
@@ -494,7 +499,23 @@ test("DockWidgetSettingsWindow reopens cleanly after WM close, Escape close, and
             join(deskcenterDir, "WidgetPackageHost.qml"));
         cpSync(join(repoRoot, "widgets/org.nextkde.dock.eyes"), widgetDir, { recursive: true });
 
-        writeFileSync(join(dockDir, "qmldir"), "DockWidgetSettingsWindow 1.0 DockWidgetSettingsWindow.qml\n");
+        writeFileSync(join(dockDir, "qmldir"), [
+            "DockWidgetSettingsWindow 1.0 DockWidgetSettingsWindow.qml",
+            "singleton WindowService 1.0 WindowService.qml",
+        ].join("\n") + "\n");
+        writeFileSync(join(dockDir, "WindowService.qml"), [
+            "pragma Singleton",
+            "import QtQuick",
+            "QtObject {",
+            "    property var records: []",
+            "    property int revision: 0",
+            "    property var activatedIds: []",
+            "    function activateWindow(id) {",
+            "        activatedIds = activatedIds.concat([id])",
+            "        return true",
+            "    }",
+            "}",
+        ].join("\n") + "\n");
         writeFileSync(join(commonDir, "qmldir"), [
             "module qs.desktop.modules.common",
             "singleton AppearanceTokens 1.0 AppearanceTokens.qml",
@@ -641,6 +662,16 @@ Scope {
         }
     }
 
+    function findAllByObjectName(node, name, out) {
+        const acc = out || []
+        if (!node) return acc
+        if (node.objectName === name) acc.push(node)
+        const kids = node.children || []
+        for (let i = 0; i < kids.length; i++)
+            findAllByObjectName(kids[i], name, acc)
+        return acc
+    }
+
     property int step: 0
     Timer {
         interval: 150
@@ -682,10 +713,60 @@ Scope {
                 root.check(settingsWin.visible && settingsWin.backingWindowVisible && settingsWin._loadedItem !== null,
                     "reopens after Escape/close()")
                 settingsWin.minimized = true
+                WindowService.records = [{
+                    windowId: "win-settings-1",
+                    resourceClass: "org.quickshell",
+                    title: settingsWin.title,
+                    toplevel: { activated: false, minimized: true }
+                }]
+                WindowService.revision++
                 p.host.openSettings()
             } else if (root.step === 9) {
                 root.check(settingsWin.visible && !settingsWin.minimized && settingsWin._loadedItem !== null,
                     "re-invoking openSettings clears minimized state")
+                root.check(WindowService.activatedIds.indexOf("win-settings-1") >= 0,
+                    "re-invoking openSettings activates existing window via WindowService")
+                const inputs = root.findAllByObjectName(settingsWin._loadedItem, "stepperInput")
+                root.check(inputs.length >= 2, "stepperInput fields exist in Settings Tab 0")
+                const focusInput = inputs[0]
+                const shortInput = inputs[1]
+                // 1. Typing 27 and pressing Enter (accepted) updates focusMinutes
+                focusInput.forceActiveFocus()
+                focusInput.text = "27"
+                focusInput.accepted()
+                root.check(DeskCenterConfigService.instanceConfigFor("dock:org.nextkde.dock.eyes").timerConfig.focusMinutes === 27,
+                    "Enter commits exact manual focusMinutes=27")
+                // 2. Typing 35 and losing focus (blur commit) updates shortBreakSeconds
+                shortInput.forceActiveFocus()
+                shortInput.text = "35"
+                focusInput.forceActiveFocus()
+                root.check(DeskCenterConfigService.instanceConfigFor("dock:org.nextkde.dock.eyes").timerConfig.shortBreakSeconds === 35,
+                    "Blur commits exact manual shortBreakSeconds=35")
+                // 3. Out-of-range clamping: focusMinutes 999 -> 180, shortBreakSeconds 0 -> 10
+                focusInput.forceActiveFocus()
+                focusInput.text = "999"
+                focusInput.accepted()
+                root.check(DeskCenterConfigService.instanceConfigFor("dock:org.nextkde.dock.eyes").timerConfig.focusMinutes === 180,
+                    "focusMinutes clamps high input 999 -> 180")
+                shortInput.forceActiveFocus()
+                shortInput.text = "0"
+                shortInput.accepted()
+                root.check(DeskCenterConfigService.instanceConfigFor("dock:org.nextkde.dock.eyes").timerConfig.shortBreakSeconds === 10,
+                    "shortBreakSeconds clamps low input 0 -> 10")
+                // 4. Empty input reverts cleanly without NaN
+                focusInput.forceActiveFocus()
+                focusInput.text = ""
+                focusInput.accepted()
+                root.check(DeskCenterConfigService.instanceConfigFor("dock:org.nextkde.dock.eyes").timerConfig.focusMinutes === 180,
+                    "empty input preserves previous value without NaN")
+                // 5. Cancel input restores text and keeps settings window open
+                focusInput.forceActiveFocus()
+                focusInput.text = "42"
+                focusInput.parent.parent.parent.parent.cancelInput()
+                root.check(settingsWin.visible, "Cancel edit keeps settings window open")
+                root.check(focusInput.text === "180", "Cancel edit restores text to 180")
+                root.check(DeskCenterConfigService.instanceConfigFor("dock:org.nextkde.dock.eyes").timerConfig.focusMinutes === 180,
+                    "Cancel edit does not commit 42")
                 if (!root.failed)
                     console.info("DOCK_BUDDY_SETTINGS_REOPEN_PASS")
                 Qt.quit()
