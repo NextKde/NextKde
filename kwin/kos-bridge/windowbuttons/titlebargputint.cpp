@@ -258,7 +258,14 @@ bool TitlebarGpuTint::update(const KWin::RenderTarget &target, const QRect &gutt
         KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, normalizeProjection);
     KOS::Color::bind(m_normalizeShader.get(), KOS::Color::capturedFrom(target),
                      KOS::Color::sRGB());
-    m_gutter->render(QSizeF(source.width(), source.height()));
+    // The probe texture is a fixed square; only the blitted sub-rectangle
+    // holds this gutter. Rendering the whole texture into source-sized pixels
+    // squeezes the gutter into a few texels and leaves the histogram reading
+    // transparent padding, so it fails its opacity threshold and the tint
+    // colour comes out empty.
+    m_gutter->render(KWin::RectF(0, 0, source.width(), source.height()),
+                     KWin::Region::infinite(),
+                     QSizeF(source.width(), source.height()), false);
     manager->popShader();
     KOS::Color::trace("buttonrenderer/gutter", KOS::Color::capturedFrom(target),
                       KOS::Color::sRGB());

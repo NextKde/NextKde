@@ -90,16 +90,7 @@ std::unique_ptr<KWin::GLTexture> drawPanel(KOS::TitlebarGpuTint &tint, bool back
 QColor paintPanel(KOS::TitlebarGpuTint &tint, bool background, const QColor &fallback, int alpha = 255)
 {
     const auto output = drawPanel(tint, background, fallback, alpha);
-    const QColor actual = readPixel(output.get());
-    static int debugCount = 0;
-    if (debugCount < 20) {
-        std::fprintf(stderr, "paintPanel bg=%d fallback=(%d,%d,%d,%d) alpha=%d -> (%d,%d,%d,%d)\n",
-                     int(background), fallback.red(), fallback.green(), fallback.blue(),
-                     fallback.alpha(), alpha, actual.red(), actual.green(), actual.blue(),
-                     actual.alpha());
-        ++debugCount;
-    }
-    return actual;
+    return readPixel(output.get());
 }
 }
 
@@ -201,12 +192,6 @@ int main(int argc, char **argv)
                 CHECK(value == GL_NONE);
                 // Draw the cover in this same command stream, before any CPU
                 // read or subsequent frame. Read only the finished panel pixel.
-                static int expectedCount = 0;
-                if (expectedCount < 8) {
-                    std::fprintf(stderr, "expected=(%d,%d,%d,%d)\n", expected.red(),
-                                 expected.green(), expected.blue(), expected.alpha());
-                    ++expectedCount;
-                }
                 CHECK(paintPanel(tint, true, Qt::transparent) == expected);
                 CHECK(paintPanel(tint, false, Qt::transparent) == QColor(Qt::red));
                 CHECK(glGetError() == GL_NO_ERROR);
