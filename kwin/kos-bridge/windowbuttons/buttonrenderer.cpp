@@ -1,6 +1,7 @@
 #include "buttonrenderer.h"
 #include "buttonconfig.h"
 #include "../windowappearance/geometryprotocol.h"
+#include "../../common/colormanagement.h"
 
 #include <effect/effectwindow.h>
 #include <effect/effecthandler.h>
@@ -690,7 +691,7 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
                 backgroundClip = clippedToWindow(backgroundClip, viewport, backgroundBounds);
             }
             if (KWin::GLTexture *background = backgroundTexture(drawnPanelSize, scale, geometry, contour))
-                blit(viewport, backgroundClip, logicalRect, background, panelColor,
+                blit(renderTarget, viewport, backgroundClip, logicalRect, background, panelColor,
                      sameFrameTint, true, transform.opacity, transform.brightness);
         }
         if (config.cooperativeControls) {
@@ -705,13 +706,13 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
                 if (dotClip.isEmpty()) continue;
                 if (auto *texture = cooperativeTexture(dot.size(), scale, CooperativeSlotType[i], active,
                         hovered == actionFor(CooperativeSlotType[i]), maximized, showGlyphs))
-                    blit(viewport, dotClip, drawn, texture, Qt::white, false, true,
+                    blit(renderTarget, viewport, dotClip, drawn, texture, Qt::white, false, true,
                          transform.opacity, transform.brightness);
             }
         } else if (KWin::GLTexture *tex = panelTexture(drawnPanelSize, scale, active, dark,
                                                 geometry, hovered, adjusting,
                                                 maximized, showGlyphs, contour)) {
-            blit(viewport, clip, logicalRect, tex, sameFrameTint ? panelColor : QColor(Qt::white),
+            blit(renderTarget, viewport, clip, logicalRect, tex, sameFrameTint ? panelColor : QColor(Qt::white),
                  sameFrameTint, false, transform.opacity, transform.brightness);
         }
     }
@@ -727,19 +728,20 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
     if (!menuClip.isEmpty()) {
         const qreal scale = viewport.scale();
         if (KWin::GLTexture *menu = tileMenuTexture(scale, m_menu.dark, m_menu.hovered)) {
-            blit(viewport, menuClip, menuLogical, menu, Qt::white, false, true,
+            blit(renderTarget, viewport, menuClip, menuLogical, menu, Qt::white, false, true,
                  transform.opacity, transform.brightness);
         }
     }
     if (!adjustBarClip.isEmpty() && m_adjustBar.hasLayout) {
         const qreal scale = viewport.scale();
         if (KWin::GLTexture *bar = adjustBarTexture(scale, m_adjustBar.layout, m_adjustBar.state)) {
-            blit(viewport, adjustBarClip, adjustBarLogical, bar);
+            blit(renderTarget, viewport, adjustBarClip, adjustBarLogical, bar);
         }
     }
 }
 
-void ButtonRenderer::blit(const KWin::RenderViewport &viewport,
+void ButtonRenderer::blit(const KWin::RenderTarget &renderTarget,
+                          const KWin::RenderViewport &viewport,
                           const KWin::Region &clip, const QRectF &logicalRect,
                           KWin::GLTexture *texture, const QColor &modulation,
                           bool sameFrameTint, bool tintBackground,
@@ -776,9 +778,17 @@ void ButtonRenderer::blit(const KWin::RenderViewport &viewport,
         glActiveTexture(GL_TEXTURE0);
         shaderManager->pushShader(m_gpuTint.panelShader());
     } else {
-        shaderManager->pushShader(KWin::ShaderTrait::MapTexture | KWin::ShaderTrait::Modulate);
+        shaderManager->pushShader(KWin::ShaderTrait::MapTexture
+                                  | KWin::ShaderTrait::Modulate
+                                  | KWin::ShaderTrait::TransformColorspace);
     }
     KWin::GLShader *shader = shaderManager->getBoundShader();
+    // Panel images, glyphs and menus are authored in sRGB; the render target
+    // carries the output's dimming/night-light/HDR state. Convert once here so
+    // the lights follow the desktop instead of staying at full brightness.
+    KOS::Color::bindTo(shader, KOS::Color::sRGB(), renderTarget);
+    KOS::Color::trace("buttonrenderer/blit", KOS::Color::sRGB(),
+                      renderTarget.colorDescription());
     if (sameFrameTint) {
         shader->setUniform("sampler", 0);
         shader->setUniform("tintSampler", 1);

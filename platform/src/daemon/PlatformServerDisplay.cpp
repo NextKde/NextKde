@@ -2,6 +2,9 @@
 #include "PlatformDbus.h"
 #include "PlatformProcess.h"
 
+#include <KConfigGroup>
+#include <KSharedConfig>
+
 #include <QByteArray>
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -461,9 +464,17 @@ bool PlatformServer::handleDisplayOperation(QLocalSocket *socket, const QJsonObj
 
         // Active is KWin's persistent master switch. Change only this key so
         // the user's mode, schedule, location, and temperature remain intact.
-        settings.setValue(QStringLiteral("NightColor/Active"), requestedEnabled);
-        settings.sync();
-        if (settings.status() != QSettings::NoError) {
+        //
+        // The write must go through KConfig with the Notify flag: that is what
+        // emits org.kde.kconfig.notify on the session bus, and NightLightManager
+        // listens for exactly that signal (KConfigWatcher) to reconfigure and
+        // commit new gamma ramps. A plain QSettings write, or this daemon's
+        // /KWin.reconfigure call, never reaches the plugin, so the toggle would
+        // be saved but stay inert until the next login.
+        KSharedConfig::Ptr kwinConfig = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+        KConfigGroup nightColorGroup = kwinConfig->group(QStringLiteral("NightColor"));
+        nightColorGroup.writeEntry(QStringLiteral("Active"), requestedEnabled, KConfigBase::Notify);
+        if (!nightColorGroup.sync()) {
             respond(socket, request, false, {}, QStringLiteral("nightlight-config-failed"),
                     QStringLiteral("无法保存夜灯开关状态"), true);
             return true;
@@ -496,24 +507,22 @@ bool PlatformServer::handleDisplayOperation(QLocalSocket *socket, const QJsonObj
             }
         }
 
-        QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
-                            QStringLiteral("org.kde.KWin"), QDBusConnection::sessionBus());
-        kwin.setTimeout(kDbusCallTimeoutMs);
-        const QDBusMessage reconfigureReply = kwin.call(QStringLiteral("reconfigure"));
-        if (reconfigureReply.type() == QDBusMessage::ErrorMessage) {
-            applied = false;
-            warning = QStringLiteral("夜灯状态已保存，但 KWin 未能立即应用");
-        }
-
+        // The Notify write above already made KWin reconfigure itself. Asking
+        // org.kde.KWin to reconfigure as well would only trigger an unrelated,
+        // debounced workspace reparse.
         const bool available = nightLight.property("available").toBool();
-        const bool running = nightLight.property("running").toBool();
         const bool inhibited = m_nightLightInhibitionCookie.has_value()
             || nightLight.property("inhibited").toBool();
+        // KWin applies the notification asynchronously, so the runtime property
+        // read here can still be the pre-toggle value. Report the state the
+        // saved config will converge on; the periodic nightlight.get is
+        // authoritative once KWin has applied it.
+        const bool running = requestedEnabled && !inhibited;
 
         QJsonObject result{
             {QStringLiteral("available"), available},
             {QStringLiteral("enabled"), requestedEnabled},
-            {QStringLiteral("running"), requestedEnabled && running && !inhibited},
+            {QStringLiteral("running"), running},
             {QStringLiteral("inhibited"), inhibited},
             {QStringLiteral("applied"), applied}
         };

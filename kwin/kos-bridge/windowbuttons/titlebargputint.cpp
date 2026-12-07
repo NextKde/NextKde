@@ -1,5 +1,6 @@
 #include "titlebargputint.h"
 #include "titlebartint.h"
+#include "../../common/colormanagement.h"
 
 #include <core/rendertarget.h>
 #include <effect/effecthandler.h>
@@ -74,14 +75,25 @@ uniform vec4 modulation;
 uniform int tintBackground;
 in vec2 texcoord0;
 out vec4 fragColor;
+// 色彩管理（#482）：面板纹理与归一化后的 gutter 都是 sRGB，目标带 dim/
+// 夜间色彩/HDR。见 kwin/common/colormanagement.h。
+#include "colormanagement.glsl"
+vec4 kosColor(vec4 color)
+{
+    color = encodingToNits(color, sourceNamedTransferFunction,
+                           sourceTransferFunctionParams.x, sourceTransferFunctionParams.y);
+    color.rgb = (colorimetryTransform * vec4(color.rgb, 1.0)).rgb;
+    color.rgb = doTonemapping(color.rgb);
+    return nitsToDestinationEncoding(color);
+}
 void main()
 {
     vec4 tint = texture(tintSampler, vec2(0.5));
     if (tint.a == 0.0) tint = modulation;
     // The lights retain their own colors, but disappear with an invalid first
     // sample. A validated fallback keeps both the cover and lights visible.
-    fragColor = texture(sampler, texcoord0)
-        * (tintBackground != 0 ? tint : vec4(tint.a));
+    fragColor = kosColor(texture(sampler, texcoord0)
+        * (tintBackground != 0 ? tint : vec4(tint.a)));
 }
 )";
 
@@ -160,12 +172,15 @@ bool TitlebarGpuTint::initialize()
     // reallocating between windows, scales and output transforms (100 KiB).
     m_gutter = KWin::GLTexture::allocate(GL_RGBA8, QSize(TintProbeWidth, TintProbeWidth));
     m_color = KWin::GLTexture::allocate(GL_RGBA8, QSize(1, 1));
-    if (!m_gutter || !m_color) return false;
+    m_gutterSrgb = KWin::GLTexture::allocate(GL_RGBA8, QSize(TintProbeWidth, TintProbeWidth));
+    if (!m_gutter || !m_color || !m_gutterSrgb) return false;
     m_gutter->setFilter(GL_NEAREST);
     m_color->setFilter(GL_NEAREST);
+    m_gutterSrgb->setFilter(GL_NEAREST);
     m_gutterFbo = std::make_unique<KWin::GLFramebuffer>(m_gutter.get());
+    m_gutterSrgbFbo = std::make_unique<KWin::GLFramebuffer>(m_gutterSrgb.get());
     m_colorFbo = std::make_unique<KWin::GLFramebuffer>(m_color.get());
-    if (!m_gutterFbo->valid() || !m_colorFbo->valid()) return false;
+    if (!m_gutterFbo->valid() || !m_gutterSrgbFbo->valid() || !m_colorFbo->valid()) return false;
     const QByteArray header = epoxy_is_desktop_gl()
         ? QByteArrayLiteral("#version 140\n")
         : QByteArrayLiteral("#version 300 es\nprecision highp float;\nprecision highp int;\n");
@@ -173,11 +188,23 @@ bool TitlebarGpuTint::initialize()
     const QByteArray alphaPolicy = QByteArrayLiteral("#define KOS_MIN_OPAQUE_ALPHA ")
         + QByteArray::number(TintHistogram::MinOpaqueAlpha) + '\n';
     m_reduceShader = manager->loadShaderFromCode(header + Vertex, header + alphaPolicy + ReduceFragment);
-    m_panelShader = manager->loadShaderFromCode(header + Vertex, header + PanelFragment);
-    if (!m_reduceShader || !m_reduceShader->link() || !m_panelShader || !m_panelShader->link()) {
+    // Goes through generateCustomShader, not loadShaderFromCode: KWin 6.6 only
+    // expands #include for generated shaders. The panel fragment needs
+    // colormanagement.glsl, so 6.6 would otherwise fail to compile it and
+    // silently fall back to the asynchronous tint.
+    m_panelShader = manager->generateCustomShader(
+        KWin::ShaderTrait::MapTexture | KWin::ShaderTrait::TransformColorspace,
+        header + Vertex, header + PanelFragment);
+    // Stock KWin base.frag: samples the gutter and converts it from the
+    // render target's space to sRGB. The reduced colour then matches the sRGB
+    // panel texture the panel shader multiplies it with.
+    m_normalizeShader = KOS::Color::shader(KWin::ShaderTrait::MapTexture);
+    if (!m_reduceShader || !m_reduceShader->link() || !m_panelShader || !m_panelShader->link()
+        || !m_normalizeShader) {
         qWarning() << "KOS: same-frame titlebar shader unavailable; retaining asynchronous tint";
         m_reduceShader.reset();
         m_panelShader.reset();
+        m_normalizeShader.reset();
         return false;
     }
     return true;
@@ -216,11 +243,33 @@ bool TitlebarGpuTint::update(const KWin::RenderTarget &target, const QRect &gutt
         0, 0, source.width(), source.height(), GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glReadBuffer(previousReadBuffer);
 
+    // The blit copied the gutter verbatim, so it is still in the target's
+    // space. Convert it to sRGB once; everything downstream (histogram, panel
+    // modulation) then works in the same space as the panel texture.
+    auto *manager = KWin::ShaderManager::instance();
+    glBindFramebuffer(GL_FRAMEBUFFER, m_gutterSrgbFbo->handle());
+    glClearBufferfv(GL_COLOR, 0, transparent);
+    // Copy the whole probe 1:1, not just the blitted sub-rectangle scaled to
+    // fit: the reduce pass reads the same row/column layout from both
+    // textures, and a full-size copy needs no sub-rectangle orientation math.
+    glViewport(0, 0, TintProbeWidth, TintProbeWidth);
+    manager->pushShader(m_normalizeShader.get());
+    m_normalizeShader->setUniform("sampler", 0);
+    QMatrix4x4 normalizeProjection;
+    normalizeProjection.ortho(0, TintProbeWidth, TintProbeWidth, 0, -1, 1);
+    m_normalizeShader->setUniform(
+        KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, normalizeProjection);
+    KOS::Color::bind(m_normalizeShader.get(), KOS::Color::capturedFrom(target),
+                     KOS::Color::sRGB());
+    m_gutter->render(QSizeF(TintProbeWidth, TintProbeWidth));
+    manager->popShader();
+    KOS::Color::trace("buttonrenderer/gutter", KOS::Color::capturedFrom(target),
+                      KOS::Color::sRGB());
+
     // The histogram is order-independent: no CPU row flip or rotation needed.
     glBindFramebuffer(GL_FRAMEBUFFER, m_colorFbo->handle());
     glClearBufferfv(GL_COLOR, 0, transparent);
     glViewport(0, 0, 1, 1);
-    auto *manager = KWin::ShaderManager::instance();
     manager->pushShader(m_reduceShader.get());
     m_reduceShader->setUniform("sampler", 0);
     m_reduceShader->setUniform("gutterWidth", source.width());
@@ -228,7 +277,7 @@ bool TitlebarGpuTint::update(const KWin::RenderTarget &target, const QRect &gutt
     QMatrix4x4 projection;
     projection.ortho(0, 1, 1, 0, -1, 1);
     m_reduceShader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
-    m_gutter->render(QSizeF(1, 1));
+    m_gutterSrgb->render(QSizeF(1, 1));
     manager->popShader();
     return true;
 }
