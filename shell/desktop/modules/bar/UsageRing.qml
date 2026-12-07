@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Window
 import qs.desktop.modules.dock
 import qs.desktop.modules.common
 
@@ -16,7 +15,6 @@ Item {
 
     Canvas {
         id: ring
-        readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
         anchors { left: parent.left; verticalCenter: parent.verticalCenter }
         width: 68
         height: 68
@@ -38,13 +36,13 @@ Item {
             ctx.arc(center, center, radius, start, start + Math.PI * 2 * amount)
             ctx.stroke()
         }
-        onWidthChanged: if (ring.shouldPaint) requestPaint()
-        onHeightChanged: if (ring.shouldPaint) requestPaint()
-        onShouldPaintChanged: if (ring.shouldPaint) requestPaint()
+        onWidthChanged: if (ring.visible) requestPaint()
+        onHeightChanged: if (ring.visible) requestPaint()
+        onVisibleChanged: if (ring.visible) requestPaint()
         Connections {
             target: root
-            function onValueChanged() { if (ring.shouldPaint) ring.requestPaint() }
-            function onAccentColorChanged() { if (ring.shouldPaint) ring.requestPaint() }
+            function onValueChanged() { if (ring.visible) ring.requestPaint() }
+            function onAccentColorChanged() { if (ring.visible) ring.requestPaint() }
         }
 
         Text {
