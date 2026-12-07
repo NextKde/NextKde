@@ -459,14 +459,26 @@ void ButtonRenderer::paint(const KWin::RenderTarget &renderTarget,
                                 tintPanel, local, deviceRegion, &dark, &panelColor);
             auto cached = m_cache.find(window);
             if (cached != m_cache.end()) {
-                if (retiring && tintKnown) {
+                const QPointF panelCheckOrigin = windowTopLeft
+                    + QPointF(transform.xTranslate, transform.yTranslate);
+                const QRectF panelCheckRect(
+                    panelCheckOrigin + QPointF(local.x() * transform.xScale,
+                                               local.y() * transform.yScale),
+                    QSizeF(local.width() * transform.xScale,
+                           local.height() * transform.yScale));
+                const bool panelWillPaint = !clippedToWindow(deviceRegion, viewport, panelCheckRect).isEmpty();
+                const bool needsSameFrameTint = !tintKnown || cached->pending
+                    || cached->warmupReads < TitlebarTintState::WarmupReads;
+                if ((retiring && tintKnown) || !panelWillPaint || !needsSameFrameTint) {
                     sameFrameTint = false;
                 } else {
                     const QRect gutter = visibleTitlebarGutter(renderTarget, viewport,
                         window->frameGeometry(), deviceRegion, tintPanel, local);
                     sameFrameTint = !gutter.isEmpty() && m_gpuTint.update(renderTarget, gutter);
                 }
-                cached->sameFrameTint = sameFrameTint;
+                if (panelWillPaint) {
+                    cached->sameFrameTint = sameFrameTint;
+                }
             }
         } else {
             const auto cached = m_cache.constFind(window);
@@ -797,10 +809,16 @@ void ButtonRenderer::blit(const KWin::RenderTarget &renderTarget,
     const float effectiveOpacity = std::clamp(float(opacity), 0.0f, 1.0f);
     const float effectiveBrightness = std::clamp(float(brightness), 0.0f, 1.0f);
     const float alpha = modulation.alphaF() * effectiveOpacity;
+    const auto toLinear = [](float c) -> float {
+        return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+    };
+    const float modR = sameFrameTint ? float(modulation.redF()) : toLinear(float(modulation.redF()));
+    const float modG = sameFrameTint ? float(modulation.greenF()) : toLinear(float(modulation.greenF()));
+    const float modB = sameFrameTint ? float(modulation.blueF()) : toLinear(float(modulation.blueF()));
     shader->setUniform(KWin::GLShader::Vec4Uniform::ModulationConstant,
-                       QVector4D(modulation.redF() * effectiveBrightness * alpha,
-                                 modulation.greenF() * effectiveBrightness * alpha,
-                                 modulation.blueF() * effectiveBrightness * alpha,
+                       QVector4D(modR * effectiveBrightness * alpha,
+                                 modG * effectiveBrightness * alpha,
+                                 modB * effectiveBrightness * alpha,
                                  alpha));
     shader->setUniform(KWin::GLShader::IntUniform::TextureWidth, texture->width());
     shader->setUniform(KWin::GLShader::IntUniform::TextureHeight, texture->height());

@@ -224,11 +224,12 @@ Item {
             readonly property color activeColor: root.monoInk(root.digitalRingColor)
             readonly property color trackColor: Qt.rgba(activeColor.r, activeColor.g, activeColor.b, 0.20)
 
-            onCurrentSecondChanged: requestPaint()
-            onActiveColorChanged: requestPaint()
-            onWidthChanged: requestPaint()
-            onHeightChanged: requestPaint()
-            Component.onCompleted: requestPaint()
+            onCurrentSecondChanged: if (visible) requestPaint()
+            onActiveColorChanged: if (visible) requestPaint()
+            onWidthChanged: if (visible) requestPaint()
+            onHeightChanged: if (visible) requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
+            Component.onCompleted: if (visible) requestPaint()
 
             function ringPoint(distance, w, h, r) {
                 const horiz = Math.max(0, w - r * 2)
