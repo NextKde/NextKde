@@ -125,6 +125,7 @@ ButtonInput::ButtonInput(ButtonRenderer *renderer, ButtonConfig *config)
                   if (auto it = m_windowStates.find(m_pendingActionWindow);
                       it != m_windowStates.end()) {
                       it->pinnedRule.reset();
+                      it->configValid = false;
                   }
               }
               return ok;
@@ -135,6 +136,7 @@ ButtonInput::ButtonInput(ButtonRenderer *renderer, ButtonConfig *config)
                   if (auto it = m_windowStates.find(m_pendingActionWindow);
                       it != m_windowStates.end()) {
                       it->pinnedRule.reset();
+                      it->configValid = false;
                   }
               }
               return ok;
@@ -603,12 +605,10 @@ void ButtonInput::trackWindow(KWin::EffectWindow *window)
     if (!isManagedPanelWindow(window) || m_windowStates.contains(window)) {
         return;
     }
-    m_windowStates.insert(window, WindowTrackState{
-        .order = ++m_windowOrderSeq,
-        .lastCaption = window->caption(),
-        .dynamicCaption = false,
-        .pinnedRule = std::nullopt,
-    });
+    WindowTrackState state;
+    state.order = ++m_windowOrderSeq;
+    state.lastCaption = window->caption();
+    m_windowStates.insert(window, std::move(state));
 }
 
 void ButtonInput::reconfigured()
@@ -616,6 +616,7 @@ void ButtonInput::reconfigured()
     cancelAdjustment();
     for (auto it = m_windowStates.begin(); it != m_windowStates.end(); ++it) {
         it->pinnedRule.reset();
+        it->configValid = false;
     }
 }
 
@@ -624,10 +625,31 @@ AppConfig ButtonInput::configForWindow(KWin::EffectWindow *window) const
     if (!m_config) {
         return AppConfig{};
     }
+    const WindowQuery query = windowQueryFor(window);
+    const quint64 gen = m_config->generation();
     const auto it = m_windowStates.constFind(window);
-    const std::optional<GeometryRule> pinned =
-        (it != m_windowStates.constEnd()) ? it->pinnedRule : std::nullopt;
-    return m_config->getAppConfig(windowQueryFor(window), pinned);
+    if (it != m_windowStates.constEnd()) {
+        const bool hasPinned = it->pinnedRule.has_value();
+        if (it->configValid && it->cachedGeneration == gen
+            && it->cachedPinnedValid == hasPinned
+            && it->cachedType == query.type
+            && it->cachedClass == query.windowClass
+            && it->cachedCaption == query.caption
+            && it->cachedRole == query.role) {
+            return it->cachedConfig;
+        }
+        AppConfig resolved = m_config->getAppConfig(query, it->pinnedRule);
+        it->cachedGeneration = gen;
+        it->cachedClass = query.windowClass;
+        it->cachedCaption = query.caption;
+        it->cachedRole = query.role;
+        it->cachedType = query.type;
+        it->cachedPinnedValid = hasPinned;
+        it->cachedConfig = resolved;
+        it->configValid = true;
+        return resolved;
+    }
+    return m_config->getAppConfig(query, std::nullopt);
 }
 
 WindowScopeContext ButtonInput::scopeContextFor(KWin::EffectWindow *window,
@@ -748,6 +770,7 @@ void ButtonInput::captionChanged(KWin::EffectWindow *window)
             || (currentMatchedOpt
                 && matcherScope(currentMatchedOpt->matcher) == MatchScope::Window)) {
             state.pinnedRule.reset();
+            state.configValid = false;
         }
         break;
     case CaptionAdaptation::Kind::UpgradeToPrefixRegex:
@@ -756,10 +779,12 @@ void ButtonInput::captionChanged(KWin::EffectWindow *window)
                                   activePrevWindowRule->geometry,
                                   activePrevWindowRule->overlayMode)) {
             state.pinnedRule.reset();
+            state.configValid = false;
             qInfo() << "KOS: generalized title rule for" << currentQuery.windowClass
                     << "to" << adaptation.targetMatcher.titleRegex;
         } else {
             state.pinnedRule = *activePrevWindowRule;
+            state.configValid = false;
         }
         break;
     case CaptionAdaptation::Kind::PromoteToApp:
@@ -768,14 +793,17 @@ void ButtonInput::captionChanged(KWin::EffectWindow *window)
                                   activePrevWindowRule->geometry,
                                   activePrevWindowRule->overlayMode)) {
             state.pinnedRule.reset();
+            state.configValid = false;
             qInfo() << "KOS: promoted title rule for" << currentQuery.windowClass
                     << "to app scope after caption change";
         } else {
             state.pinnedRule = *activePrevWindowRule;
+            state.configValid = false;
         }
         break;
     case CaptionAdaptation::Kind::PinInSession:
         state.pinnedRule = *activePrevWindowRule;
+        state.configValid = false;
         break;
     }
 }

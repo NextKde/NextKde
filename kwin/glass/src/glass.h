@@ -132,7 +132,7 @@ private:
     void slotStackingOrderChanged();
     // Invalidate every glass surface stacked above `changed`; surfaces below
     // it still sample exactly the pixels they sampled before.
-    void invalidateAbove(EffectWindow *changed);
+    void invalidateAbove(EffectWindow *changed, const QRectF &previousGeometry = {});
     void invalidateBackdrops();
 
     std::unique_ptr<SurfaceShapeManager> m_shapes;

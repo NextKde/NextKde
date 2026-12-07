@@ -7,6 +7,7 @@ import QtQuick.Window
 Canvas {
     id: root
     objectName: "traffic-connectivity-grid"
+    readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
     property var samples: []
     property color ink: "white"
     property color connectedColor: "#34c759"
@@ -51,8 +52,9 @@ Canvas {
             }
         }
     }
-    onSamplesChanged: requestPaint()
-    onInkChanged: requestPaint()
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
+    onSamplesChanged: if (shouldPaint) requestPaint()
+    onInkChanged: if (shouldPaint) requestPaint()
+    onWidthChanged: if (shouldPaint) requestPaint()
+    onHeightChanged: if (shouldPaint) requestPaint()
+    onShouldPaintChanged: if (shouldPaint) requestPaint()
 }
