@@ -249,23 +249,19 @@ bool TitlebarGpuTint::update(const KWin::RenderTarget &target, const QRect &gutt
     auto *manager = KWin::ShaderManager::instance();
     glBindFramebuffer(GL_FRAMEBUFFER, m_gutterSrgbFbo->handle());
     glClearBufferfv(GL_COLOR, 0, transparent);
-    glViewport(0, 0, source.width(), source.height());
+    // Copy the whole probe 1:1, not just the blitted sub-rectangle scaled to
+    // fit: the reduce pass reads the same row/column layout from both
+    // textures, and a full-size copy needs no sub-rectangle orientation math.
+    glViewport(0, 0, TintProbeWidth, TintProbeWidth);
     manager->pushShader(m_normalizeShader.get());
     m_normalizeShader->setUniform("sampler", 0);
     QMatrix4x4 normalizeProjection;
-    normalizeProjection.ortho(0, source.width(), source.height(), 0, -1, 1);
+    normalizeProjection.ortho(0, TintProbeWidth, TintProbeWidth, 0, -1, 1);
     m_normalizeShader->setUniform(
         KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, normalizeProjection);
     KOS::Color::bind(m_normalizeShader.get(), KOS::Color::capturedFrom(target),
                      KOS::Color::sRGB());
-    // The probe texture is a fixed square; only the blitted sub-rectangle
-    // holds this gutter. Rendering the whole texture into source-sized pixels
-    // squeezes the gutter into a few texels and leaves the histogram reading
-    // transparent padding, so it fails its opacity threshold and the tint
-    // colour comes out empty.
-    m_gutter->render(KWin::RectF(0, 0, source.width(), source.height()),
-                     KWin::Region::infinite(),
-                     QSizeF(source.width(), source.height()), false);
+    m_gutter->render(QSizeF(TintProbeWidth, TintProbeWidth));
     manager->popShader();
     KOS::Color::trace("buttonrenderer/gutter", KOS::Color::capturedFrom(target),
                       KOS::Color::sRGB());
