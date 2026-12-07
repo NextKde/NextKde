@@ -8,6 +8,7 @@
 #include "glassshape.h"
 #include "surfaceshapemanager.h"
 
+#include "../../common/colormanagement.h"
 #include "../../common/windoweffectpolicy.h"
 
 #include <core/rect.h>
@@ -126,6 +127,9 @@ struct RenderPasses
 {
     RenderPass downsample;
     RenderPass upsample;
+    // Converts the raw screen copy from the render target's space to sRGB
+    // before any glass math runs (see RenderData::rawCaptureTexture).
+    RenderPass convert;
     OnscreenPass onscreen;
 };
 
@@ -150,9 +154,16 @@ struct BlurChain
 struct RenderData
 {
     // Shared level-0 capture. Every chain downsamples it, and a shape whose
-    // material asks for no blur samples it directly.
+    // material asks for no blur samples it directly. Its pixels are sRGB:
+    // rawCaptureTexture is the verbatim screen copy, and the refresh pass
+    // converts it once so the tint/highlight constants below, which are
+    // authored in sRGB, share its space.
     std::unique_ptr<GLTexture> captureTexture;
     std::unique_ptr<GLFramebuffer> captureFramebuffer;
+    // Verbatim blit of the screen, still in the render target's space. Kept
+    // separate because converting in place is not possible while sampling it.
+    std::unique_ptr<GLTexture> rawCaptureTexture;
+    std::unique_ptr<GLFramebuffer> rawCaptureFramebuffer;
     // One chain per distinct per-shape blur configuration. The shell drives
     // most surfaces from the same settings, so this normally holds one entry.
     std::vector<BlurChain> chains;
@@ -576,7 +587,7 @@ void GlassEffect::ensurePasses()
 {
     auto &passes = *m_passes;
 
-    passes.onscreen.shader = ShaderManager::instance()->generateShaderFromFile(
+    passes.onscreen.shader = KOS::Color::shaderFromFile(
         ShaderTrait::MapTexture,
         QStringLiteral(":/effects/glass/generated/onscreen.vert"),
         QStringLiteral(":/effects/glass/generated/onscreen.frag"));
@@ -588,8 +599,11 @@ void GlassEffect::ensurePasses()
         ShaderTrait::MapTexture,
         QStringLiteral(":/effects/glass/generated/vertex.vert"),
         QStringLiteral(":/effects/glass/generated/upsample.frag"));
+    // Stock base.frag with TransformColorspace: the raw screen copy -> sRGB.
+    passes.convert.shader = KOS::Color::shader(ShaderTrait::MapTexture);
 
-    if (!passes.onscreen.shader || !passes.downsample.shader || !passes.upsample.shader) {
+    if (!passes.onscreen.shader || !passes.downsample.shader || !passes.upsample.shader
+        || !passes.convert.shader) {
         qCWarning(KWIN_GLASS) << "Failed to load a glass shader; glass stays inactive";
         passes = RenderPasses{};
         m_valid = false;
@@ -1246,18 +1260,24 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
         data->chains.clear();
         data->captureFramebuffer.reset();
         data->captureTexture.reset();
+        data->rawCaptureFramebuffer.reset();
+        data->rawCaptureTexture.reset();
         data->captureRect = QRect();
         data->format = format;
 
         std::unique_ptr<GLTexture> texture = GLTexture::allocate(format, capture.size());
-        if (!texture) {
+        std::unique_ptr<GLTexture> rawTexture = GLTexture::allocate(format, capture.size());
+        if (!texture || !rawTexture) {
             qCWarning(KWIN_GLASS) << "Failed to allocate the glass capture";
             return;
         }
         texture->setFilter(GL_LINEAR);
         texture->setWrapMode(GL_CLAMP_TO_EDGE);
+        rawTexture->setFilter(GL_LINEAR);
+        rawTexture->setWrapMode(GL_CLAMP_TO_EDGE);
         auto framebuffer = std::make_unique<GLFramebuffer>(texture.get());
-        if (!framebuffer->valid()) {
+        auto rawFramebuffer = std::make_unique<GLFramebuffer>(rawTexture.get());
+        if (!framebuffer->valid() || !rawFramebuffer->valid()) {
             qCWarning(KWIN_GLASS) << "Failed to create the glass capture framebuffer";
             return;
         }
@@ -1265,9 +1285,14 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
         GLFramebuffer::pushFramebuffer(framebuffer.get());
         glClear(GL_COLOR_BUFFER_BIT);
         GLFramebuffer::popFramebuffer();
+        GLFramebuffer::pushFramebuffer(rawFramebuffer.get());
+        glClear(GL_COLOR_BUFFER_BIT);
+        GLFramebuffer::popFramebuffer();
 
         data->captureTexture = std::move(texture);
         data->captureFramebuffer = std::move(framebuffer);
+        data->rawCaptureTexture = std::move(rawTexture);
+        data->rawCaptureFramebuffer = std::move(rawFramebuffer);
         data->captureSize = capture.size();
         freshCapture = true;
     }
@@ -1325,7 +1350,7 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     const bool refresh = chainRefresh || captureNeedsRefresh;
     if (refresh) {
         for (const Rect &rect : dirty.rects()) {
-            data->captureFramebuffer->blitFromRenderTarget(
+            data->rawCaptureFramebuffer->blitFromRenderTarget(
                 renderTarget, viewport, rect, rect.translated(-capture.topLeft()));
         }
     }
@@ -1476,6 +1501,33 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     projection.ortho(QRectF(0, 0, captureWidth, captureHeight));
 
     if (refresh) {
+        // The blit above is verbatim: the raw copy is still in the render
+        // target's space (dimming, night light, ICC). Normalize the damaged
+        // region to sRGB once. Everything downstream -- blur, scrim, tint and
+        // highlight constants -- then shares one space, and the onscreen pass
+        // converts the finished pixel back into the target exactly once, so
+        // the backdrop is not dimmed a second time.
+        QRegion convertRegion;
+        for (const Rect &rect : dirty.rects()) {
+            convertRegion += QRect(rect.translated(-capture.topLeft()));
+        }
+        GLFramebuffer::pushFramebuffer(data->captureFramebuffer.get());
+        ShaderManager::instance()->pushShader(passes.convert.shader.get());
+        passes.convert.shader->setUniform(
+            GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
+        passes.convert.shader->setUniform("sampler", 0);
+        KOS::Color::bind(passes.convert.shader.get(),
+                         KOS::Color::capturedFrom(renderTarget), KOS::Color::sRGB());
+        glActiveTexture(GL_TEXTURE0);
+        data->rawCaptureTexture->bind();
+        drawLevel(capture.size(), convertRegion);
+        ShaderManager::instance()->popShader();
+        GLFramebuffer::popFramebuffer();
+        KOS::Color::trace("glass/capture", KOS::Color::capturedFrom(renderTarget),
+                          KOS::Color::sRGB());
+    }
+
+    if (refresh) {
         // Each chain runs on its own level count and offsets. The shared
         // capture is level 0 for all of them, so chains on the same backdrop
         // never re-read the screen.
@@ -1570,6 +1622,9 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     onscreenProjection.translate(captureDevice.x(), captureDevice.y());
 
     ShaderManager::instance()->pushShader(passes.onscreen.shader.get());
+    KOS::Color::bindTo(passes.onscreen.shader.get(), KOS::Color::sRGB(), renderTarget);
+    KOS::Color::trace("glass/onscreen", KOS::Color::sRGB(),
+                      renderTarget.colorDescription());
     passes.onscreen.shader->setUniform(passes.onscreen.mvpMatrix, onscreenProjection);
     passes.onscreen.shader->setUniform(passes.onscreen.texUnit, 0);
     passes.onscreen.shader->setUniform(

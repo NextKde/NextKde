@@ -39,6 +39,17 @@ uniform float alpha;    // 整卡透明度（engaging 淡出）
 in vec2 uv;
 out vec4 fragColor;
 
+// 色彩管理（#482）：见 kwin/common/colormanagement.h。
+#include "colormanagement.glsl"
+vec4 kosColor(vec4 color)
+{
+    color = encodingToNits(color, sourceNamedTransferFunction,
+                           sourceTransferFunctionParams.x, sourceTransferFunctionParams.y);
+    color.rgb = (colorimetryTransform * vec4(color.rgb, 1.0)).rgb;
+    color.rgb = doTonemapping(color.rgb);
+    return nitsToDestinationEncoding(color);
+}
+
 void main(void)
 {
     vec2 p = uv * itemSize;
@@ -60,7 +71,7 @@ void main(void)
         discard;
 
     if (fanOnly > 0.5) {
-        fragColor = vec4(tint.rgb * tint.a * a, tint.a * a);
+        fragColor = kosColor(vec4(tint.rgb * tint.a * a, tint.a * a));
         return;
     }
 
@@ -98,5 +109,5 @@ void main(void)
     rgb = mix(rgb, borderColor.rgb * borderColor.a, ba);
     al = mix(al, max(al, ba), ba);
 
-    fragColor = vec4(rgb * a, al * a);
+    fragColor = kosColor(vec4(rgb * a, al * a));
 }
