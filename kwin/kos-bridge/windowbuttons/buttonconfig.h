@@ -148,6 +148,7 @@ public:
     // Whether the decoration KWin is configured to use is ours, which is what
     // `decoratedWindows: "auto"` resolves against.
     bool kosDecorationSelected() const { return m_kosDecorationSelected; }
+    quint64 generation() const { return m_generation; }
 
     // Called when the decoration in use changed, which KWin does not report to
     // effects. The effect repaints from this.
@@ -180,6 +181,7 @@ private:
     bool m_kosDecorationSelected = false;
     bool m_independentButtonBackground = false;
     bool m_watchingKwinrc = false;
+    quint64 m_generation = 1;
 
     // The watchers below are connected with this as the context object, so the
     // connections die with this class without it having to be a QObject.

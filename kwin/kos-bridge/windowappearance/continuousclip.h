@@ -53,6 +53,9 @@ public:
     void forget(KWin::EffectWindow *window);
     void invalidate(KWin::EffectWindow *window);
     void invalidateAll();
+    QRect directInteriorRect(KWin::EffectWindow *window,
+                               const KWin::RenderViewport &viewport,
+                               const ContinuousStyle &style) const;
     using SourcePainter = std::function<bool(const KWin::RenderTarget &,
         const KWin::RenderViewport &, const KWin::Region &sourceRegion)>;
     bool paint(const KWin::RenderTarget &target,

@@ -1,9 +1,11 @@
 import QtQuick
+import QtQuick.Window
 import qs.desktop.modules.dock
 
 Canvas {
     id: root
 
+    readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
     property var values: []
     property color lineColor: ThemeService.accentColor
     // Memory usage normally varies by far less than one percent. Scale that
@@ -105,10 +107,11 @@ Canvas {
         ctx.lineTo(last.x, last.y)
         ctx.stroke()
     }
-    onValuesChanged: requestPaint()
-    onLineColorChanged: requestPaint()
-    onMaxPointsChanged: requestPaint()
-    onSmoothingWindowChanged: requestPaint()
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
+    onValuesChanged: if (shouldPaint) requestPaint()
+    onLineColorChanged: if (shouldPaint) requestPaint()
+    onMaxPointsChanged: if (shouldPaint) requestPaint()
+    onSmoothingWindowChanged: if (shouldPaint) requestPaint()
+    onWidthChanged: if (shouldPaint) requestPaint()
+    onHeightChanged: if (shouldPaint) requestPaint()
+    onShouldPaintChanged: if (shouldPaint) requestPaint()
 }

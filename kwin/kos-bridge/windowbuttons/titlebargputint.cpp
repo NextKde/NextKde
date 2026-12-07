@@ -237,34 +237,38 @@ bool TitlebarGpuTint::update(const KWin::RenderTarget &target, const QRect &gutt
     glReadBuffer(GL_COLOR_ATTACHMENT0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_gutterFbo->handle());
     const GLfloat transparent[4] = {};
-    glClearBufferfv(GL_COLOR, 0, transparent);
     const int bottom = target.size().height() - source.y() - source.height();
     glBlitFramebuffer(source.x(), bottom, source.x() + source.width(), bottom + source.height(),
         0, 0, source.width(), source.height(), GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glReadBuffer(previousReadBuffer);
 
-    // The blit copied the gutter verbatim, so it is still in the target's
-    // space. Convert it to sRGB once; everything downstream (histogram, panel
-    // modulation) then works in the same space as the panel texture.
     auto *manager = KWin::ShaderManager::instance();
-    glBindFramebuffer(GL_FRAMEBUFFER, m_gutterSrgbFbo->handle());
-    glClearBufferfv(GL_COLOR, 0, transparent);
-    // Copy the whole probe 1:1, not just the blitted sub-rectangle scaled to
-    // fit: the reduce pass reads the same row/column layout from both
-    // textures, and a full-size copy needs no sub-rectangle orientation math.
-    glViewport(0, 0, TintProbeWidth, TintProbeWidth);
-    manager->pushShader(m_normalizeShader.get());
-    m_normalizeShader->setUniform("sampler", 0);
-    QMatrix4x4 normalizeProjection;
-    normalizeProjection.ortho(0, TintProbeWidth, TintProbeWidth, 0, -1, 1);
-    m_normalizeShader->setUniform(
-        KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, normalizeProjection);
-    KOS::Color::bind(m_normalizeShader.get(), KOS::Color::capturedFrom(target),
-                     KOS::Color::sRGB());
-    m_gutter->render(QSizeF(TintProbeWidth, TintProbeWidth));
-    manager->popShader();
-    KOS::Color::trace("buttonrenderer/gutter", KOS::Color::capturedFrom(target),
-                      KOS::Color::sRGB());
+    const auto sourceColor = KOS::Color::capturedFrom(target);
+    const auto srgbColor = KOS::Color::sRGB();
+    const bool needsNormalize = !(KOS::Color::Detail::deref(sourceColor)
+                                  == KOS::Color::Detail::deref(srgbColor));
+    KWin::GLTexture *histogramInput = m_gutter.get();
+    if (needsNormalize) {
+        // The blit copied the gutter verbatim, so it is still in the target's
+        // space. Convert it to sRGB once; everything downstream (histogram, panel
+        // modulation) then works in the same space as the panel texture.
+        glBindFramebuffer(GL_FRAMEBUFFER, m_gutterSrgbFbo->handle());
+        // Copy the whole probe 1:1: the reduce pass reads the same layout from
+        // both textures, so a full-size copy is exact and avoids sub-rectangle
+        // orientation handling.
+        glViewport(0, 0, TintProbeWidth, TintProbeWidth);
+        manager->pushShader(m_normalizeShader.get());
+        m_normalizeShader->setUniform("sampler", 0);
+        QMatrix4x4 normalizeProjection;
+        normalizeProjection.ortho(0, TintProbeWidth, TintProbeWidth, 0, -1, 1);
+        m_normalizeShader->setUniform(
+            KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, normalizeProjection);
+        KOS::Color::bind(m_normalizeShader.get(), sourceColor, srgbColor);
+        m_gutter->render(QSizeF(TintProbeWidth, TintProbeWidth));
+        manager->popShader();
+        histogramInput = m_gutterSrgb.get();
+    }
+    KOS::Color::trace("buttonrenderer/gutter", sourceColor, srgbColor);
 
     // The histogram is order-independent: no CPU row flip or rotation needed.
     glBindFramebuffer(GL_FRAMEBUFFER, m_colorFbo->handle());
@@ -277,7 +281,7 @@ bool TitlebarGpuTint::update(const KWin::RenderTarget &target, const QRect &gutt
     QMatrix4x4 projection;
     projection.ortho(0, 1, 1, 0, -1, 1);
     m_reduceShader->setUniform(KWin::GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
-    m_gutterSrgb->render(QSizeF(1, 1));
+    histogramInput->render(QSizeF(1, 1));
     manager->popShader();
     return true;
 }

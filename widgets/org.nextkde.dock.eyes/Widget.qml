@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 // Peeking Dock companion ("Dock Buddy"): atmospheric mini backdrop scene +
 // left character peeking over the bottom edge with cursor tracking, + right
@@ -13,6 +14,7 @@ Item {
 
     readonly property bool vertical: host ? host.orientation === "vertical" : false
     readonly property bool liveMode: Boolean(host && !host.isPreview)
+    readonly property bool _activeVisible: root.visible && (!Window.window || Window.window.visible)
     readonly property bool material: appearance ? appearance.style === "material" : false
     readonly property bool isZh: String(appearance && appearance.locale ? appearance.locale : "").toLowerCase().startsWith("zh")
     readonly property bool isDark: Boolean(appearance && appearance.isDark)
@@ -312,7 +314,7 @@ Item {
     Timer {
         interval: 300
         repeat: true
-        running: root.visible && (root.isPoked || root.isDizzy || root.eyeCarePhase !== "idle")
+        running: root._activeVisible && (root.isPoked || root.isDizzy || root.eyeCarePhase !== "idle")
         onTriggered: {
             const t = Date.now()
             root.nowMs = t
@@ -324,7 +326,7 @@ Item {
     Timer {
         interval: 45
         repeat: true
-        running: root.visible && (root.isDizzy || root.rightMode === "music" || root.mood === "hot" || root.skin === "robot" || root.skin === "ghost")
+        running: root._activeVisible && (root.isDizzy || root.rightMode === "music" || root.mood === "hot" || root.skin === "robot" || root.skin === "ghost")
         onTriggered: {
             if (root.isDizzy) root.dizzyPhase += 0.45
             root.animPhase += 0.24
@@ -335,14 +337,14 @@ Item {
     Timer {
         interval: 220
         repeat: true
-        running: root.visible
+        running: root._activeVisible
         onTriggered: root.scenePhase += 0.16
     }
 
     Timer {
         interval: 2800
         repeat: true
-        running: root.visible && (!root.livePointer || !root.livePointer.available) && !localHover.hovered
+        running: root._activeVisible && (!root.livePointer || !root.livePointer.available) && !localHover.hovered
         onTriggered: {
             const angles = [
                 [-0.55, -0.15], [0.55, -0.12], [0.0, 0.25], [-0.25, 0.08], [0.38, 0.08]
@@ -358,7 +360,7 @@ Item {
     Timer {
         interval: root.breakDue ? 1500 : (3000 + Math.random() * 2600)
         repeat: true
-        running: root.visible && !root.isPoked && !root.isDizzy
+        running: root._activeVisible && !root.isPoked && !root.isDizzy
         onTriggered: {
             root.blinkAmount = 1.0
             blinkOpenTimer.restart()
