@@ -133,8 +133,7 @@ Item {
     // User-owned height/position/visibility remain in DockConfigService.
     readonly property var proportions: ({
         activeRadiusRatio: AppearanceTokens.dock.activeRadiusRatio,
-        vpad: AppearanceTokens.dock.verticalPaddingRatio,
-        hpad: AppearanceTokens.dock.horizontalPaddingRatio,
+        surfaceRadiusRatio: stretched ? 0 : AppearanceTokens.dock.radiusRatio,
         spacing: AppearanceTokens.dock.itemSpacingRatio,
         divmargin: AppearanceTokens.dock.dividerMarginRatio,
     })
@@ -227,6 +226,11 @@ Item {
     )
 
     readonly property int computedDockHeight: _layout.dockHeight
+    // The solved surface splits into a fixed inset on each long edge and the
+    // content thickness every row child shares. Icons, information cards,
+    // accessory hosts and divider slots all bind their cross-axis size to it.
+    readonly property int contentInset: _layout.contentInset
+    readonly property int contentThickness: _layout.contentThickness
     readonly property int iconSize: _layout.iconSize
     // naturalDockWidth is the width the content asks for. A taskbar or relaxed
     // layout grows to the available edge length. distributionSlack is spent
@@ -237,11 +241,7 @@ Item {
     readonly property int restingDockWidth: Math.round(_layout.dockWidth
         + accessoryContentWidth
         + accessoryDividerCount * (2 + dividerMargin * 2)
-        + accessoryGapCount * itemSpacing
-        // The separator slot has a pixel floor; computeLayout reserves it in
-        // icon units, so add the difference the floor introduces.
-        + separatorCount * Math.max(0, AdaptiveMath.separatorSlotWidth(itemSpacing)
-            - 2 * proportions.spacing * iconSize))
+        + accessoryGapCount * itemSpacing)
     readonly property real naturalDockWidth: restingDockWidth + hoverSpreadTotal
     // The resting counterpart of computedDockWidth (no hover spread).
     readonly property int restingComputedWidth: fillsAvailableLength
@@ -253,8 +253,9 @@ Item {
     readonly property real distributionSlack: Math.max(0, restingComputedWidth
         - restingDockWidth)
     readonly property int itemSpacing: _layout.itemSpacing
-    readonly property int hPadding: _layout.hPadding
-    readonly property int vPadding: _layout.vPadding
+    // End inset along the row: the unified content inset plus only the extra
+    // room a rounded surface end needs.
+    readonly property int edgeInset: _layout.edgeInset
     readonly property int dividerMargin: _layout.dividerMargin
     readonly property int pillRadius: Math.round(computedDockHeight
         * AppearanceTokens.dock.radiusRatio)
@@ -307,8 +308,8 @@ Item {
     // Bounds use the resting Row, whose geometry excludes visual transforms.
     // Keep edge padding even at the largest configured peak scale.
     readonly property point magnificationBounds: Qt.point(
-        (contentRow.width - availableLength) / 2 + hPadding,
-        (contentRow.width + availableLength) / 2 - hPadding)
+        (contentRow.width - availableLength) / 2 + edgeInset,
+        (contentRow.width + availableLength) / 2 - edgeInset)
     readonly property real _hoverTarget: pointerInside && _pointerOverApps && !isEditing
         && magnificationEnabled ? 1 : 0
     property bool _hoverDirty: true
@@ -871,8 +872,8 @@ Item {
             - (container.vertical ? 0 : container.hoverGlassShift)
         anchors.verticalCenterOffset: container.vertical ? -container.hoverGlassShift : 0
         spacing: container.itemSpacing
-        leftPadding: container.hPadding
-        rightPadding: container.hPadding
+        leftPadding: container.edgeInset
+        rightPadding: container.edgeInset
         height: container.computedDockHeight
 
         Loader {
@@ -880,7 +881,8 @@ Item {
             active: container.leadingAccessory !== null
             sourceComponent: container.leadingAccessory
             width: active && item ? item.implicitWidth : 0
-            height: container.computedDockHeight
+            height: container.contentThickness
+            anchors.verticalCenter: parent.verticalCenter
             visible: active
             transform: Translate {
                 x: container.spreadFor(leadingAccessoryLoader)
@@ -889,6 +891,7 @@ Item {
 
         DockDivider {
             dockHeight: container.computedDockHeight
+            contentThickness: container.contentThickness
             dividerWidth: 2
             sideMargin: container.dividerMargin
             visible: container.leadingAccessoryDividerVisible
@@ -913,6 +916,8 @@ Item {
             vertical: container.vertical
             dockEdge: ConfigService.position
             iconSize: container.iconSize
+            slotThickness: container.contentThickness
+            slotInset: container.contentInset
             activeBackgroundGap: container.activeBackgroundGap
             // 启动器使用仓库中的 SVG，避免系统图标主题改变这个固定入口。
             iconSource: BundledIcons.source("dock.launcher")
@@ -954,6 +959,8 @@ Item {
             vertical: container.vertical
             dockEdge: ConfigService.position
             iconSize: container.iconSize
+            slotThickness: container.contentThickness
+            slotInset: container.contentInset
             activeBackgroundGap: container.activeBackgroundGap
             // 回收站是这条统一链路的例外：图案跟随系统图标主题。
             iconSource: SystemIconResolver.source("trash",
@@ -1160,6 +1167,7 @@ Item {
                     visible: pinnedItemLoader.isSeparator
                     anchors.horizontalCenter: parent.horizontalCenter
                     dockHeight: container.computedDockHeight
+                    contentThickness: container.contentThickness
                     dividerWidth: 2
                     sideMargin: Math.max(0, (pinnedItemLoader.separatorWidth - 2) / 2)
                 }
@@ -1208,6 +1216,8 @@ Item {
                                 vertical: container.vertical
                                 dockEdge: ConfigService.position
                                 iconSize: container.iconSize
+                                slotThickness: container.contentThickness
+                                slotInset: container.contentInset
                                 activeBackgroundGap: container.activeBackgroundGap
                                 iconSource: pinnedItemLoader.itemData.icon ?? ""
                                 displayName: pinnedItemLoader.itemData.name ?? ""
@@ -1247,6 +1257,8 @@ Item {
                                     vertical: container.vertical
                                     dockEdge: ConfigService.position
                                     iconSize: container.iconSize
+                                    slotThickness: container.contentThickness
+                                    slotInset: container.contentInset
                                     activeBackgroundGap: container.activeBackgroundGap
                                     iconSource: modelData.iconSource
                                         ?? modelData.identity.iconSource ?? ""
@@ -1278,6 +1290,7 @@ Item {
         // ── Divider: persistent launchers | temporary windows ──
         DockDivider {
             dockHeight: container.computedDockHeight
+            contentThickness: container.contentThickness
             // Make the app/window boundary read as a deliberate section break.
             dividerWidth: 2
             sideMargin: container.dividerMargin
@@ -1300,6 +1313,8 @@ Item {
                 vertical: container.vertical
                 dockEdge: ConfigService.position
                 iconSize: container.iconSize
+                slotThickness: container.contentThickness
+                slotInset: container.contentInset
                 activeBackgroundGap: container.activeBackgroundGap
                 iconSource: model.icon ?? ""
                 displayName: model.title ?? ""
@@ -1345,6 +1360,7 @@ Item {
         // ── Divider 2: windows | information slot (conditional) ──
         DockDivider {
             dockHeight: container.computedDockHeight
+            contentThickness: container.contentThickness
             dividerWidth: 2
             sideMargin: container.dividerMargin
             visible: container.hasInfo && (container.pinnedCount + container.windowCount > 0)
@@ -1355,8 +1371,10 @@ Item {
             id: horizontalInfoCarousel
             cornerRadius: container.surfaceRadius
             iconSize: container.iconSize
+            contentThickness: container.contentThickness
+            cardGap: container.activeBackgroundGap * 2
             dockHeight: container.computedDockHeight
-            edgePadding: container.hPadding
+            edgePadding: container.edgeInset
             surfaceOriginX: container.surfaceOriginX
             surfaceOriginY: container.surfaceOriginY
             widthUnits: container.infoUnits
@@ -1381,8 +1399,10 @@ Item {
             dockEdge: ConfigService.position
             cornerRadius: container.surfaceRadius
             iconSize: container.iconSize
+            contentThickness: container.contentThickness
+            cardGap: container.activeBackgroundGap * 2
             dockHeight: container.computedDockHeight
-            edgePadding: container.hPadding
+            edgePadding: container.edgeInset
             surfaceOriginX: container.surfaceOriginX
             surfaceOriginY: container.surfaceOriginY
             widthUnits: container.infoUnits
@@ -1401,6 +1421,7 @@ Item {
 
         DockDivider {
             dockHeight: container.computedDockHeight
+            contentThickness: container.contentThickness
             dividerWidth: 2
             sideMargin: container.dividerMargin
             visible: container.trailingAccessoryDividerVisible
@@ -1411,7 +1432,8 @@ Item {
             active: container.trailingAccessory !== null
             sourceComponent: container.trailingAccessory
             width: active && item ? item.implicitWidth : 0
-            height: container.computedDockHeight
+            height: container.contentThickness
+            anchors.verticalCenter: parent.verticalCenter
             visible: active
             transform: Translate {
                 x: container.spreadFor(trailingAccessoryLoader)

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import vm from "node:vm";
-import { MIN_ICON_SIZE, activeBackgroundPadding, computeLayout } from "../../shell/desktop/modules/dock/AdaptiveMath.mjs";
+import { CONTENT_INSET, MIN_ICON_SIZE, activeBackgroundPadding, computeLayout, dockContentEndInset } from "../../shell/desktop/modules/dock/AdaptiveMath.mjs";
 import { avoidanceRect, dockOpacity, dockScale, effectiveVisibilityMode, handleOpacity, handleSizes, hasAutoHideApp, hasConflict, intentionalOverlapRect, intersects, policyWantsHidden, releaseRect, shouldBeVisible, visibleDockRect, windowEligible } from "../../shell/desktop/modules/dock/DockAutoHideMath.mjs";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -18,40 +18,105 @@ test("adaptive", async () => {
     ];
 
     let errors = 0;
+    function fail(desc, message) {
+        console.log('FAIL:', desc, '-', message);
+        errors++;
+    }
+    function checkLayout(r, desc, available, ratio = 0.98) {
+        if (r.iconUnits > 0 || r.contentThickness > 0) {
+            if (r.dockHeight > 100)
+                fail(desc, 'dockHeight exceeds max: ' + r.dockHeight);
+            if (r.contentInset !== CONTENT_INSET)
+                fail(desc, 'content inset is ' + r.contentInset
+                    + ', expected ' + CONTENT_INSET);
+            if (r.contentThickness !== r.dockHeight - 2 * CONTENT_INSET)
+                fail(desc, 'content thickness is not thickness - 2*inset');
+            if (r.iconSize > 0) {
+                if (r.iconSize < MIN_ICON_SIZE)
+                    fail(desc, 'iconSize below min');
+                // The artwork fills the content frame; the running marker is
+                // painted in the inset band and never takes room from it.
+                if (r.iconSize > r.contentThickness + 1e-6)
+                    fail(desc, 'artwork exceeds the content thickness');
+                if (r.iconSize + 1 <= r.contentThickness)
+                    fail(desc, 'artwork does not fill the content thickness');
+            }
+            if (r.dockWidth > available * ratio + 2)
+                fail(desc, 'dockWidth exceeds the available length');
+        } else if (r.dockHeight !== 0 || r.contentThickness !== 0
+                || r.contentInset !== 0 || r.dockWidth !== 0) {
+            fail(desc, 'empty dock is non-zero');
+        }
+    }
+
     for (const [bh, pc, wc, hasInfoSlot, sw, desc] of cases) {
         const r = computeLayout(bh, pc, wc, hasInfoSlot, sw);
-        const issues = [];
+        checkLayout(r, desc, sw);
         if (r.iconUnits > 0) {
-            if (r.dockHeight > 100) issues.push('dockHeight exceeds max: ' + r.dockHeight);
-            if (r.iconSize < MIN_ICON_SIZE && r.iconSize !== 0) issues.push('iconSize below min');
-            if (r.dockWidth > sw * 0.98 + 2) issues.push('dockWidth > 98%');
-            if (r.infoUnits !== (hasInfoSlot ? 4 : 0)) issues.push('wrong infoUnits');
-            if (r.activeBackgroundGap <= 0) issues.push('missing active background gap');
-        } else {
-            if (r.dockHeight !== 0 || r.iconSize !== 0) issues.push('empty dock non-zero');
+            if (r.infoUnits !== (hasInfoSlot ? 4 : 0))
+                fail(desc, 'wrong infoUnits');
+            if (r.activeBackgroundGap <= 0)
+                fail(desc, 'missing active background gap');
         }
-        if (issues.length) {
-            console.log('FAIL:', desc, issues.join(', ')); errors++;
-        } else {
-            console.log('OK:  ', desc.padEnd(25), 'H=' + r.dockHeight, 'icon=' + r.iconSize, 'W=' + r.dockWidth);
-        }
+        console.log('      ', desc.padEnd(25), 'H=' + r.dockHeight,
+            'content=' + r.contentThickness, 'icon=' + r.iconSize,
+            'W=' + Math.round(r.dockWidth));
     }
 
     // Spacing proportions must affect the calculation, while the width cap stays
     // fixed at 98% for every caller.
     const configured = computeLayout(60, 5, 3, false, 1920, {
-        vpad: 0.2, hpad: 0.3, spacing: 0.1, divmargin: 0.25,
+        spacing: 0.1, divmargin: 0.25,
     });
+    checkLayout(configured, 'configured proportions', 1920);
     if (configured.dockWidth > 1920 * 0.98 + 2)
-        errors++, console.log('FAIL: fixed 98% max width ignored');
-    if (configured.vPadding !== Math.round(configured.iconSize * 0.2))
-        errors++, console.log('FAIL: configured vpad ignored');
-    if (configured.hPadding !== Math.round(configured.iconSize * 0.3))
-        errors++, console.log('FAIL: configured hpad ignored');
+        fail('configured proportions', 'fixed 98% max width ignored');
+    if (configured.itemSpacing !== Math.round(configured.iconSize * 0.1))
+        fail('configured proportions', 'configured spacing ignored');
+    if (configured.dividerMargin !== Math.round(configured.iconSize * 0.25))
+        fail('configured proportions', 'configured divmargin ignored');
+
+    // The old horizontal padding ratio is retired: the end gap now starts at
+    // the same content inset as the long edges, so a leftover hpad cannot
+    // reintroduce a size-dependent edge distance.
+    const withLegacyHpad = computeLayout(60, 5, 3, false, 1920, {
+        spacing: 0.1, divmargin: 0.25, hpad: 0.9,
+    });
+    if (withLegacyHpad.edgeInset !== configured.edgeInset
+            || withLegacyHpad.dockWidth !== configured.dockWidth)
+        fail('legacy hpad', 'hpad still changes the unified end inset');
+    if (configured.edgeInset !== CONTENT_INSET)
+        fail('straight ends', 'end inset is not the content inset');
+
+    // The settings value is the thickness target. A feasible layout uses it
+    // unchanged and splits it into a fixed inset plus the content thickness.
+    let previousIcon = 0;
+    for (const height of [40, 59, 60, 61, 99, 100]) {
+        const r = computeLayout(height, 5, 3, false, 3840);
+        checkLayout(r, 'thickness ' + height, 3840);
+        if (r.dockHeight !== height)
+            fail('thickness ' + height, 'feasible dock did not use the target thickness');
+        if (r.iconSize < previousIcon)
+            fail('thickness ' + height, 'artwork shrank as thickness grew');
+        previousIcon = r.iconSize;
+    }
+
+    // A square taskbar keeps exactly the straight-edge inset, while a rounded
+    // floating end reserves whatever its actual frame needs. A frame that
+    // fills the content thickness is concentric with the surface, so it needs
+    // no extra room; a small frame in a tall surface does.
+    const taskbar = computeLayout(60, 5, 3, false, 1920, { surfaceRadiusRatio: 0 });
+    if (taskbar.edgeInset !== CONTENT_INSET)
+        fail('taskbar', 'straight end did not keep the content inset');
+    const tall = computeLayout(100, 5, 3, false, 3840);
+    if (tall.edgeInset !== dockContentEndInset(tall.iconSize, tall.dockHeight))
+        fail('rounded ends', 'end inset does not follow the solved outline');
+    if (dockContentEndInset(MIN_ICON_SIZE, 100) <= CONTENT_INSET)
+        fail('rounded ends', 'outline clearance is not reserved for a small frame');
 
     const normal = computeLayout(60, 1, 1, false, 1920);
     if (Math.abs(normal.activeBackgroundGap - activeBackgroundPadding(normal.iconSize)) > 0.001)
-        errors++, console.log('FAIL: active background gap is not proportional');
+        fail('active background', 'gap is not proportional');
 
     // Fully opaque square artwork is the worst case, regardless of the image's
     // transparent margins. Check actual distance to the corner arc at all styles.
@@ -63,9 +128,8 @@ test("adaptive", async () => {
             if (clearance < size * 0.035 - 0.001)
                 errors++, console.log('FAIL: rounded corner clearance', size, radiusRatio);
             const layout = computeLayout(60, 5, 3, false, 1920,
-                { vpad: 0.12, activeRadiusRatio: radiusRatio });
-            if (layout.dockHeight + 0.5 < layout.iconSize + 2 * layout.activeBackgroundGap)
-                errors++, console.log('FAIL: active plate exceeds dock thickness');
+                { activeRadiusRatio: radiusRatio });
+            checkLayout(layout, 'rounded corner ' + size + '/' + radiusRatio, 1920);
         }
     }
 
@@ -78,26 +142,45 @@ test("adaptive", async () => {
         errors++, console.log('FAIL: invalid info unit override was not rejected');
 
     const crowded = computeLayout(60, 80, 80, true, 800);
+    checkLayout(crowded, 'crowded', 800);
     if (crowded.iconSize !== MIN_ICON_SIZE)
-        errors++, console.log('FAIL: crowded layout did not clamp to icon floor');
+        fail('crowded', 'layout did not clamp to the icon floor');
+    if (!crowded.capacityExceeded)
+        fail('crowded', 'overflow was not reported');
+    if (crowded.contentInset !== CONTENT_INSET)
+        fail('crowded', 'overflow dropped the unified inset');
+
+    // A length-constrained but feasible row lowers thickness and artwork
+    // together instead of shrinking only the artwork.
+    const constrained = computeLayout(100, 20, 20, false, 1920);
+    checkLayout(constrained, 'length constrained', 1920);
+    if (constrained.dockHeight >= 100)
+        fail('length constrained', 'thickness was not reduced');
+    if (constrained.capacityExceeded)
+        fail('length constrained', 'feasible layout was marked as overflow');
+    if (constrained.contentThickness !== constrained.dockHeight - 2 * CONTENT_INSET)
+        fail('length constrained', 'content thickness mismatch');
 
     // Both built-in icons can be hidden, leaving only an information card or no
     // content at all. Neither state should reserve a separator or yield NaN gaps.
     const infoOnly = computeLayout(60, 0, 0, true, 1920);
     if (infoOnly.dividerCount !== 0)
-        errors++, console.log('FAIL: information-only dock has a leading divider');
+        fail('information-only', 'dock has a leading divider');
+    checkLayout(infoOnly, 'information-only', 1920);
     const empty = computeLayout(60, 0, 0, false, 1920);
-    if (empty.activeBackgroundGap !== 0)
-        errors++, console.log('FAIL: empty dock has an invalid background gap');
+    if (empty.activeBackgroundGap !== 0 || empty.contentInset !== 0
+            || empty.contentThickness !== 0)
+        fail('empty', 'dock has invalid geometry');
 
     // With both built-ins hidden, an integrated tray must keep a usable height
     // even when no application or information card occupies the core row.
     const trayOnly = computeLayout(60, 0, 0, false, 1920, {}, 0.98, 4, true);
+    checkLayout(trayOnly, 'accessory-only', 1920);
     if (trayOnly.dockHeight !== normal.dockHeight || trayOnly.iconSize !== normal.iconSize
             || trayOnly.iconUnits !== 0 || trayOnly.dividerCount !== 0)
-        errors++, console.log('FAIL: accessory-only dock lost its usable height');
-    if (trayOnly.dockWidth <= 0 || !Number.isFinite(trayOnly.dockWidth))
-        errors++, console.log('FAIL: accessory-only dock has invalid edge padding');
+        fail('accessory-only', 'dock lost its usable height');
+    if (trayOnly.dockWidth !== 2 * CONTENT_INSET)
+        fail('accessory-only', 'dock has invalid edge padding');
 
     console.log(errors ? '\n' + errors + ' FAILED'
         : '\nAll ' + (cases.length + 3) + ' passed');
@@ -535,6 +618,41 @@ test("wallpaper color source", async () => {
     assert.match(wallpaper, /shellConfigPath: configDirectory \+ "\/plasmashellrc"/);
     assert.doesNotMatch(wallpaper, /wallpaper-palette-read|_refreshProcess/);
     console.log("wallpaper contracts: passed");
+});
+
+test("dock content frame wiring", async () => {
+    const container = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockContainer.qml", import.meta.url), "utf8");
+    const icon = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockIcon.qml", import.meta.url), "utf8");
+    const divider = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockDivider.qml", import.meta.url), "utf8");
+    const config = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockConfigService.qml", import.meta.url), "utf8");
+    const horizontalCard = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockInfoCarousel.qml", import.meta.url), "utf8");
+    // Five DockIcon instances: launcher, trash, pinned app, extra window, task.
+    assert.equal((container.match(/slotThickness: container\.contentThickness/g) ?? []).length, 5,
+        "every DockIcon must receive the solved content thickness");
+    assert.equal((container.match(/slotInset: container\.contentInset/g) ?? []).length, 5,
+        "every DockIcon must receive the screen-edge inset band");
+    assert.equal((container.match(/contentThickness: container\.contentThickness/g) ?? []).length, 7,
+        "both carousels and all five divider slots must receive the solved content thickness");
+    assert.equal((container.match(/cardGap: container\.activeBackgroundGap \* 2/g) ?? []).length, 2,
+        "both carousels must reserve the same length slot the solver measured");
+    assert.equal((container.match(/height: container\.contentThickness/g) ?? []).length, 2,
+        "both accessory hosts must use the content thickness");
+    assert.match(container, /leftPadding: container\.edgeInset/);
+    assert.match(container, /rightPadding: container\.edgeInset/);
+    assert.match(icon, /height: resolvedSlotThickness/);
+    // The marker is anchored into the inset band, not inside the artwork.
+    assert.match(icon, /icon\._indicatorBand - icon\.runningIndicatorHeight/);
+    assert.match(divider, /height: contentThickness/);
+    assert.match(divider, /height: divider\.dockHeight \* divider\.lineHeightRatio/);
+    assert.doesNotMatch(config, /\bhpad\s*:/,
+        "retired horizontal padding must not remain in the defaults");
+    assert.match(horizontalCard, /height: contentThickness/);
+    console.log("dock content frame contracts: passed");
 });
 
 test("launcher presentation", async () => {
