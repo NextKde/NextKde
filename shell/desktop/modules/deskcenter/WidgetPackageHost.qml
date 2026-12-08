@@ -22,6 +22,9 @@ Item {
 
     property string packageId: ""
     property string instanceId: ""
+    property string cardId: ""
+    property string packageTitle: ""
+    property var legacySettingsKeys: []
     property string widgetEntry: ""
     property string settingsEntry: ""
     property string packageRevision: ""
@@ -29,6 +32,7 @@ Item {
     property string containerOrientation: "horizontal"
     property bool hasSettings: false
     property bool hostActive: true
+    property bool dockRevealed: true
     property var widgetSize: [1, 1]
     property var appearance: WidgetHostService.widgetAppearance
     property var lastActionResult: null
@@ -41,6 +45,9 @@ Item {
     property real surfaceOriginX: 0
     property real surfaceOriginY: 0
     readonly property Item widgetItem: root._loadedItem
+    readonly property string widgetItemSource: root._loadedItem ? root._createdItemUrl : ""
+    readonly property bool widgetItemInContainer: root._loadedItem !== null
+        && root._loadedItem.parent === widgetContainer
     readonly property real preferredContentHeight: {
         if (!root._loadedItem) return 0
         const explicitH = root._loadedItem.popupHeight
@@ -50,18 +57,43 @@ Item {
         return Number(root._loadedItem.implicitHeight) > 0
             ? Number(root._loadedItem.implicitHeight) : 0
     }
+    readonly property int preferredPopupOpenDelayMs: {
+        if (!root._loadedItem || root._loadedItem.popupOpenDelayMs === undefined || root._loadedItem.popupOpenDelayMs === null)
+            return -1
+        const n = Number(root._loadedItem.popupOpenDelayMs)
+        return Number.isFinite(n) && n >= 0 ? Math.min(2000, Math.round(n)) : -1
+    }
 
     // Per-instance persisted JSON configuration shared between Widget.qml and
     // optional Settings.qml. Keyed by instanceId so multiple placements of the
     // same package keep independent settings across restarts (R4).
     property var settingsData: ({})
     readonly property string _settingsKey: root.instanceId.length > 0 ? root.instanceId : root.packageId
+    readonly property string _effectiveCardId: root.cardId.length > 0 ? root.cardId : root.packageId
+    property var _lastCalloutEvent: ({ actionId: "", seq: 0 })
     property bool _completed: false
     property Item _loadedItem: null
     property var _loadedComponent: null
     property bool _itemShadowsData: false
     property string _loadedUrl: ""
+    property string _createdItemUrl: ""
     property int _loadToken: 0
+    property bool _loadPending: false
+    property bool _destroyed: false
+    property var _pendingComponent: null
+
+    // One deferred load per burst of entry changes; see onWidgetEntryChanged.
+    function _scheduleLoad() {
+        if (root._loadPending || root._destroyed)
+            return
+        root._loadPending = true
+        Qt.callLater(() => {
+            root._loadPending = false
+            if (root._destroyed)
+                return
+            root._loadWidget()
+        })
+    }
 
     // Legacy per-file settings kept solely for one-time migration into
     // DeskCenterConfigService (deskcenter-widgets.ini).
@@ -79,6 +111,17 @@ Item {
             root.settingsData = stored
             return
         }
+        const legacy = Array.isArray(root.legacySettingsKeys) ? root.legacySettingsKeys : []
+        for (let i = 0; i < legacy.length; ++i) {
+            const legacyKey = String(legacy[i] ?? "")
+            if (legacyKey.length === 0 || legacyKey === root._settingsKey) continue
+            const migrated = DeskCenterConfigService.instanceConfigFor(legacyKey)
+            if (migrated !== null) {
+                DeskCenterConfigService.saveInstanceConfig(root._settingsKey, migrated)
+                root.settingsData = migrated
+                return
+            }
+        }
         try {
             const parsed = JSON.parse(legacyInstanceSettings.configJson)
             if (parsed && typeof parsed === "object" && !Array.isArray(parsed)
@@ -94,7 +137,8 @@ Item {
     function applySettings(next) {
         if (!DeskCenterConfigService.saveInstanceConfig(root._settingsKey, next))
             return false
-        root.settingsData = DeskCenterConfigService.instanceConfigFor(root._settingsKey) ?? ({})
+        if (!root._completed)
+            root.settingsData = DeskCenterConfigService.instanceConfigFor(root._settingsKey) ?? ({})
         return true
     }
 
@@ -103,6 +147,18 @@ Item {
         function onInstanceConfigChanged(changedId) {
             if (root._completed && changedId === root._settingsKey)
                 root._loadSettings()
+        }
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockCalloutActionTriggered(targetCardId, actionId) {
+            if (root._completed && targetCardId === root._effectiveCardId) {
+                root._lastCalloutEvent = {
+                    actionId: String(actionId ?? ""),
+                    seq: (root._lastCalloutEvent ? Number(root._lastCalloutEvent.seq ?? 0) : 0) + 1
+                }
+            }
         }
     }
 
@@ -138,7 +194,13 @@ Item {
         readonly property string container: root.containerType
         readonly property string orientation: root.containerOrientation
         readonly property string packageId: root.packageId
+        readonly property string cardId: root._effectiveCardId
         readonly property string instanceId: root.instanceId
+        readonly property bool hasSettings: root.hasSettings && root.settingsEntry.length > 0
+        readonly property bool dockRevealed: root.dockRevealed
+        readonly property bool sessionLocked: WidgetHostService.sessionLocked
+        readonly property bool systemSoundEnabled: WidgetHostService.systemSoundEnabled
+        readonly property bool systemDoNotDisturb: WidgetHostService.systemDoNotDisturb
         readonly property var clock: WidgetHostService.clock
         readonly property var media: WidgetHostService.media
         readonly property var weather: WidgetHostService.weather
@@ -148,6 +210,8 @@ Item {
         readonly property var pointer: WidgetHostService.pointer
         readonly property var settings: root.settingsData
         readonly property var lastActionResult: root.lastActionResult
+        readonly property var calloutEvent: root._lastCalloutEvent
+        readonly property int dataFileRevision: WidgetUserDataService.revision
 
         function globalCenter() {
             const p = root.mapToItem(null, root.width / 2, root.height / 2)
@@ -164,6 +228,28 @@ Item {
         }
         function patchSettings(partial) {
             return root.patchSettings(partial)
+        }
+        function dataFilePath(fileName) {
+            return WidgetUserDataService.filePath(cardId, fileName)
+        }
+        function readDataFile(fileName) {
+            return WidgetUserDataService.readText(cardId, fileName)
+        }
+        function reloadDataFile(fileName) {
+            return WidgetUserDataService.reloadFile(cardId, fileName)
+        }
+        function writeDataFile(fileName, content) {
+            return WidgetUserDataService.writeText(cardId, fileName, content)
+        }
+        function openSettings() {
+            return root.dispatchAction("dock.open-settings", {
+                cardId: cardId,
+                packageId: root.packageId,
+                instanceId: root._settingsKey,
+                settingsEntry: root.settingsEntry,
+                revision: root.packageRevision,
+                title: root.packageTitle.length > 0 ? root.packageTitle : cardId
+            })
         }
     }
 
@@ -184,6 +270,10 @@ Item {
         root._loadToken++
         root.backgroundSpec = null
         root.surfaceShape = "roundedRect"
+        if (root._pendingComponent) {
+            root._pendingComponent.destroy()
+            root._pendingComponent = null
+        }
         if (root._loadedItem) {
             root._loadedItem.destroy()
             root._loadedItem = null
@@ -193,12 +283,17 @@ Item {
             root._loadedComponent = null
         }
         root._itemShadowsData = false
+        root._createdItemUrl = ""
         root._loadedUrl = ""
     }
 
     function _finishCreate(component, token) {
         if (token !== root._loadToken || !component) return
         if (component.status === Component.Error) {
+            if (root._pendingComponent === component)
+                root._pendingComponent = null
+            component.destroy()
+            _destroyLoaded()
             WidgetCrashGuard.clearPending(root.packageId)
             root.errorMessage = String(component.errorString() ?? "").trim() || "QML compile error"
             root.hasError = true
@@ -230,6 +325,10 @@ Item {
             }
         }
         if (!item) {
+            if (root._pendingComponent === component)
+                root._pendingComponent = null
+            component.destroy()
+            _destroyLoaded()
             WidgetCrashGuard.clearPending(root.packageId)
             root.errorMessage = String(component.errorString() ?? "").trim() || "Failed to instantiate Widget.qml"
             root.hasError = true
@@ -241,12 +340,25 @@ Item {
         item.height = Qt.binding(() => root.useImplicitHeight
             ? (root.preferredContentHeight > 0 ? root.preferredContentHeight : widgetContainer.height)
             : widgetContainer.height)
-        root._itemShadowsData = Object.prototype.toString.call(item.data) !== "[object QML List]"
-        if (root._itemShadowsData) item.data = root._liveData
+        const shadowsData = Object.prototype.toString.call(item.data) !== "[object QML List]"
+        if (shadowsData) item.data = root._liveData
         if (item.actionRequested !== undefined && typeof item.actionRequested.connect === "function")
             item.actionRequested.connect(root.dispatchAction)
 
+        // Swap, do not blank: adopt the new instance first and only then retire
+        // the previous one, so `_loadedItem` never dips to null mid-switch. A
+        // popup that loses its item reports `preferredContentHeight === 0` and
+        // collapses to the 160px empty fallback, which is exactly the "popup is
+        // there but shows nothing" frame a card switch used to produce.
+        const previousItem = root._loadedItem
+        const previousComponent = root._loadedComponent
+        // Record the revision-qualified URL only once this load has produced an item.
+        root._createdItemUrl = root._loadedUrl
+        root._itemShadowsData = shadowsData
         root._loadedItem = item
+        root._loadedComponent = component
+        if (root._pendingComponent === component)
+            root._pendingComponent = null
         root.backgroundSpec = Qt.binding(() => item && item.backgroundSpec !== undefined ? item.backgroundSpec : null)
         root.surfaceShape = Qt.binding(() => {
             if (!item || item.surfaceShape === undefined || item.surfaceShape === null)
@@ -254,6 +366,10 @@ Item {
             const s = String(item.surfaceShape).trim()
             return s.length > 0 ? s : "roundedRect"
         })
+        if (previousItem)
+            previousItem.destroy()
+        if (previousComponent)
+            previousComponent.destroy()
         root.hasError = false
         root.errorMessage = ""
         WidgetCrashGuard.finishLoad(root.packageId)
@@ -277,19 +393,27 @@ Item {
         if (url === root._loadedUrl && (root._loadedItem || root.hasError))
             return
 
-        _destroyLoaded()
+        // Keep the current instance alive while the replacement compiles. It is
+        // retired in _finishCreate, once the new item exists. A superseded load
+        // only drops its own component; the item on screen is untouched.
         const token = ++root._loadToken
+        if (root._pendingComponent) {
+            root._pendingComponent.destroy()
+            root._pendingComponent = null
+        }
         root._loadedUrl = url
         root.hasError = false
         root.errorMessage = ""
 
         WidgetCrashGuard.beginLoad(root.packageId, root.packageRevision)
         const component = Qt.createComponent(url)
-        root._loadedComponent = component
+        root._pendingComponent = component
         if (component.status === Component.Loading) {
             component.statusChanged.connect(() => {
                 if (token === root._loadToken)
                     root._finishCreate(component, token)
+                else if (root._pendingComponent !== component)
+                    component.destroy()
             })
         } else {
             _finishCreate(component, token)
@@ -297,8 +421,18 @@ Item {
     }
 
     on_SettingsKeyChanged: if (root._completed) _loadSettings()
-    onWidgetEntryChanged: _loadWidget()
-    onPackageRevisionChanged: _loadWidget()
+    // A package switch rewrites packageId, instanceId, widgetEntry and
+    // packageRevision. Driving _loadWidget() straight from those change signals
+    // loaded the entry twice per switch: once with the new entry and the *old*
+    // revision, then again with the new revision. Each load destroys the item
+    // first, so in between `preferredContentHeight` drops to 0 and a popup
+    // collapses to its 160px empty fallback for a frame before the real content
+    // arrives. Coalesce the signals into a single load that runs once every
+    // related property has settled, and include packageId so a switch between
+    // two packages that resolve to the same entry URL cannot keep a stale item.
+    onWidgetEntryChanged: _scheduleLoad()
+    onPackageRevisionChanged: _scheduleLoad()
+    onPackageIdChanged: _scheduleLoad()
     on_LiveDataChanged: {
         if (!root._loadedItem) return
         if ("snapshot" in root._loadedItem) root._loadedItem.snapshot = root._liveData
@@ -329,7 +463,10 @@ Item {
                 root._loadWidget()
         }
     }
-    Component.onDestruction: _destroyLoaded()
+    Component.onDestruction: {
+        root._destroyed = true
+        _destroyLoaded()
+    }
 
     // Fallback hint if a widget package's Widget.qml fails to compile/load.
     Item {

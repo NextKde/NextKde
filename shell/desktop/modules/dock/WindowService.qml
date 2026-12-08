@@ -236,6 +236,21 @@ QtObject {
         function onRevisionChanged() { svc._scheduleUpdate() }
     }
 
+    property var _shellWindowPresentations: ({})
+
+    function registerShellWindowPresentation(title, presentation) {
+        const key = String(title ?? "").trim()
+        if (!key)
+            return
+        const next = Object.assign({}, svc._shellWindowPresentations)
+        if (presentation && typeof presentation === "object")
+            next[key] = presentation
+        else
+            delete next[key]
+        svc._shellWindowPresentations = next
+        svc._scheduleUpdate()
+    }
+
     function _scheduleUpdate() {
         if (!_updateTimer.running) _updateTimer.start();
     }
@@ -261,6 +276,8 @@ QtObject {
             && left.title === right.title
             && left.identity.desktopId === right.identity.desktopId
             && left.identity.rawAppId === right.identity.rawAppId
+            && left.identity.name === right.identity.name
+            && left.identity.iconSource === right.identity.iconSource
             && left.resourceClass === right.resourceClass
             && left.identity.hasDesktopEntry === right.identity.hasDesktopEntry
             && left.identity.desktopEntryNoDisplay === right.identity.desktopEntryNoDisplay
@@ -357,7 +374,14 @@ QtObject {
                 : oldRecords.foreign.get(toplevel);
             const windowPid = Number(toplevel.pid || 0);
             svc._ensureProcessHints(windowPid);
-            const identity = AppIdentityService.resolve(toplevel.appId,
+            const rawClass = (useKwin ? String(source.resourceClass || "") : String(toplevel.appId || "")).toLowerCase();
+            const rawAppId = String(toplevel.appId || "").toLowerCase();
+            const isQuickshellWindow = rawClass === "org.quickshell" || rawClass === "quickshell"
+                || rawAppId === "org.quickshell" || rawAppId === "quickshell";
+            const shellPres = isQuickshellWindow
+                ? (svc._shellWindowPresentations[String(toplevel.title || "").trim()] ?? null)
+                : null;
+            let identity = AppIdentityService.resolve(toplevel.appId,
                 svc._processHintsByPid[windowPid]);
             // Prefer the shared themed presentation source (image://icon/<name>)
             // for live tasks too, exactly like the launcher and pinned apps.
@@ -365,7 +389,23 @@ QtObject {
             // re-request that stable URL, so a KDE theme change refreshes
             // running-window icons. Fall back to KWin's absolute icon file only
             // when theme lookup yields nothing.
-            const themedSource = identity.iconSource;
+            let themedSource = identity.iconSource;
+            if (shellPres) {
+                const iconTarget = shellPres.iconAppId
+                    ? AppIdentityService.resolve(shellPres.iconAppId)
+                    : null;
+                const unifiedIcon = (iconTarget && iconTarget.iconSource)
+                    || (shellPres.iconName ? AppPresentationService.iconSource(shellPres.iconName) : "")
+                    || themedSource;
+                themedSource = unifiedIcon;
+                identity = Object.assign({}, identity, {
+                    name: shellPres.displayName || identity.name,
+                    iconSource: unifiedIcon,
+                    hasDesktopEntry: shellPres.hasDesktopEntry !== undefined
+                        ? !!shellPres.hasDesktopEntry
+                        : false,
+                });
+            }
             const iconSource = themedSource
                 || (useKwin && source.iconPath
                     ? "file://" + source.iconPath : themedSource);

@@ -39,6 +39,17 @@ uniform float alpha;    // 整卡透明度（engaging 淡出）
 
 varying vec2 uv;
 
+// 色彩管理（#482）：卡面内容来自 sRGB 窗口 FBO，目标带 dim/夜间色彩/HDR。
+// 见 kwin/common/colormanagement.h。
+#include "colormanagement.glsl"
+vec4 kosColor(vec4 color)
+{
+    color = encodingToNits(color, sourceNamedTransferFunction,
+                           sourceTransferFunctionParams.x, sourceTransferFunctionParams.y);
+    color.rgb = (colorimetryTransform * vec4(color.rgb, 1.0)).rgb;
+    color.rgb = doTonemapping(color.rgb);
+    return nitsToDestinationEncoding(color);
+}
 
 void main(void)
 {
@@ -61,7 +72,7 @@ void main(void)
         discard;
 
     if (fanOnly > 0.5) {
-        gl_FragColor = vec4(tint.rgb * tint.a * a, tint.a * a);
+        gl_FragColor = kosColor(vec4(tint.rgb * tint.a * a, tint.a * a));
         return;
     }
 
@@ -99,5 +110,5 @@ void main(void)
     rgb = mix(rgb, borderColor.rgb * borderColor.a, ba);
     al = mix(al, max(al, ba), ba);
 
-    gl_FragColor = vec4(rgb * a, al * a);
+    gl_FragColor = kosColor(vec4(rgb * a, al * a));
 }

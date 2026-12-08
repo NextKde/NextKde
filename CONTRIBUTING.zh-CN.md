@@ -37,6 +37,8 @@ QML 检查按 PR 基线比较提交差异，不依赖未提交文件；无变更
 - 删除或移动前搜索全部引用，包括源码注释。
 - 可复现回归测试放入 `tests/` 或所属模块；探针、日志、截图和会话报告放入忽略的 `tmp/` 或外部 CI/Release 制品。
 - `.gitignore` 只收固定生成路径；一次性临时文件放 `tmp/`。保留第三方许可和资源来源。
+- KWin effect 自绘统一走 `kwin/common/colormanagement.h`：声明源空间，构造 `RenderTarget`
+  时给描述，capture 进入项目管线时先归一化为 sRGB。见[色彩管理](docs/ColorManagement.zh-CN.md)。
 
 ## 提交信息
 

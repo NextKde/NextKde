@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 // Dock system card: restored original DockTemperatureWidget layout with left
 // thermal Avg/Max dot rows and right 3-layer concentric CPU/MEM/Storage rings.
@@ -46,19 +47,25 @@ Item {
 
         Item {
             id: leftThermals
-            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-            width: Math.round(parent.width * 0.58)
+            anchors {
+                left: parent.left
+                right: rightRings.left
+                rightMargin: 6
+                verticalCenter: parent.verticalCenter
+            }
             height: Math.round(root.height * 0.84)
 
             Canvas {
                 id: thermoGlyph
+                readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                width: Math.max(14, Math.round(root.height * 0.40))
+                width: Math.max(14, Math.round(root.height * 0.38))
                 height: width
                 readonly property color glyphInk: root.ink
-                onGlyphInkChanged: requestPaint()
-                onWidthChanged: requestPaint()
-                Component.onCompleted: requestPaint()
+                onGlyphInkChanged: if (shouldPaint) requestPaint()
+                onWidthChanged: if (shouldPaint) requestPaint()
+                onShouldPaintChanged: if (shouldPaint) requestPaint()
+                Component.onCompleted: if (shouldPaint) requestPaint()
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
@@ -92,7 +99,7 @@ Item {
             Column {
                 anchors {
                     left: thermoGlyph.right
-                    leftMargin: Math.max(4, Math.round(root.height * 0.10))
+                    leftMargin: Math.max(4, Math.round(root.height * 0.08))
                     right: parent.right
                     top: parent.top
                     bottom: parent.bottom
@@ -110,6 +117,7 @@ Item {
                         height: parent.height / 2
 
                         Rectangle {
+                            id: thermalDot
                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                             width: Math.max(4, Math.round(root.height * 0.10))
                             height: width
@@ -118,20 +126,26 @@ Item {
                         }
                         Text {
                             anchors {
-                                left: parent.left
-                                leftMargin: Math.max(8, Math.round(root.height * 0.18))
+                                left: thermalDot.right
+                                leftMargin: Math.max(4, Math.round(root.height * 0.08))
+                                right: thermalValue.left
+                                rightMargin: 4
                                 verticalCenter: parent.verticalCenter
                             }
                             text: modelData.label
                             color: root.ink
                             opacity: 0.82
-                            font { pixelSize: Math.max(9, Math.round(root.height * 0.22)); weight: Font.Medium }
+                            elide: Text.ElideRight
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 7
+                            font { pixelSize: Math.max(9, Math.round(root.height * 0.20)); weight: Font.Medium }
                         }
                         Text {
+                            id: thermalValue
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                             text: modelData.value >= 0 ? (modelData.value + "°") : "--°"
                             color: root.ink
-                            font { pixelSize: Math.max(10, Math.round(root.height * 0.28)); weight: Font.DemiBold }
+                            font { pixelSize: Math.max(10, Math.round(root.height * 0.25)); weight: Font.DemiBold }
                         }
                     }
                 }
@@ -139,16 +153,17 @@ Item {
         }
 
         Item {
+            id: rightRings
             anchors {
-                left: leftThermals.right
-                leftMargin: 4
                 right: parent.right
-                top: parent.top
-                bottom: parent.bottom
+                verticalCenter: parent.verticalCenter
             }
+            width: Math.min(Math.round(parent.width * 0.34), Math.round(root.height * 0.94))
+            height: width
 
             Canvas {
                 id: activityCanvas
+                readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
                 anchors.centerIn: parent
                 width: Math.min(parent.width, Math.round(root.height * 0.96))
                 height: width
@@ -158,12 +173,13 @@ Item {
                 readonly property real diskVal: root.disk
                 readonly property color trackCol: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
 
-                onCpuValChanged: requestPaint()
-                onMemValChanged: requestPaint()
-                onDiskValChanged: requestPaint()
-                onTrackColChanged: requestPaint()
-                onWidthChanged: requestPaint()
-                Component.onCompleted: requestPaint()
+                onCpuValChanged: if (shouldPaint) requestPaint()
+                onMemValChanged: if (shouldPaint) requestPaint()
+                onDiskValChanged: if (shouldPaint) requestPaint()
+                onTrackColChanged: if (shouldPaint) requestPaint()
+                onWidthChanged: if (shouldPaint) requestPaint()
+                onShouldPaintChanged: if (shouldPaint) requestPaint()
+                Component.onCompleted: if (shouldPaint) requestPaint()
 
                 function drawRing(ctx, radius, value, color) {
                     const cx = width / 2

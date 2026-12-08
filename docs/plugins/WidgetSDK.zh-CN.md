@@ -227,7 +227,7 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 | 属性 / 方法 | 桌面正式实例（`WidgetPackageHost`） | 图库预览（`WidgetPreviewHost`） |
 | --- | --- | --- |
-| `host.sdkVersion` / `host.apiRevision` | 主版本 `1` / 小版本修订号（当前 `1`） | 同右 |
+| `host.sdkVersion` / `host.apiRevision` | 主版本 `1` / 小版本修订号（当前 `2`） | 同右 |
 | `host.locale` | 当前生效的界面语言标签（如 `"zh-CN"`、`"en"`），可响应切换 | 同右 |
 | `host.container` / `host.orientation` | 宿主容器类型（`"desktop"` \| `"dock"`）与方向（`"horizontal"` \| `"vertical"`） | `"desktop"` / `"horizontal"` |
 | `host.availableSources` | 当前版本支持的数据源列表（如 `["clock", "media", ...]`） | 同右 |
@@ -275,6 +275,10 @@ function triggerAction(action, payload) {
 | `media.raise-player` | 聚焦或呼起当前活跃播放器窗口。 |
 | `app.open-weather` | 打开天气应用（可选 `location` 字符串参数）。 |
 | `app.open-calendar` | 打开日历应用（可选 `view`: `day`/`week`/`month`/`year`/`todo`/`today`/`reminders` 与 `item` 参数）。 |
+| `dock.show-callout` / `dock.dismiss-callout` | 在 Dock 组件槽位上方显示或关闭不抢焦点的轻量主动提醒气泡（`apiRevision >= 2`）。 |
+| `dock.show-overlay` / `dock.dismiss-overlay` | 在屏幕中央显示或关闭置顶大卡片提醒（`apiRevision >= 2`）。 |
+| `dock.open-settings` | 打开 Dock 组件的可聚焦设置窗口 `Settings.qml`（`apiRevision >= 2`）。 |
+| `shell.play-sound` / `shell.notify` / `shell.open-file` | 播放组件独立提示音（可选 `{ tone: "alert" \| "break-start" \| "break-end", ignoreDnd?: bool }`，不依赖全局通知提示音开关，默认受勿扰约束）、发送桌面通知兜底或用默认编辑器打开组件 `$XDG_CONFIG_HOME/kos/widgets/<cardId>/*.json`（`apiRevision >= 2`）。 |
 
 返回码枚举：`ok`、`unknown-action`、`unavailable`、`invalid-argument`。
 

@@ -331,38 +331,10 @@ Item {
         }
     }
 
-    Item {
+    SubmenuSettingsFooter {
         id: soundFooter
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 38
-
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 12; rightMargin: 12 }
-            height: 1
-            color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-        }
-
-        GlassText {
-            anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-            text: I18n.tr("Sound settings…")
-            color: soundSettingsMouse.containsMouse ? "#0a84ff" : ThemeService.foregroundColor
-            font { pixelSize: 11; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
-        }
-
-        BundledIcon {
-            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            name: "audio.settings"
-            color: ThemeService.foregroundColor
-            opacity: 0.45
-            size: 13
-        }
-
-        MouseArea {
-            id: soundSettingsMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: soundSubmenuView.settingsRequested("kcm_pulseaudio")
-        }
+        text: I18n.tr("Sound settings…")
+        iconName: "audio.settings"
+        onClicked: soundSubmenuView.settingsRequested("kcm_pulseaudio")
     }
 }

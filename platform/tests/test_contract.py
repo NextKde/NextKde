@@ -139,9 +139,15 @@ def test_nightlight_toggle_only_changes_persistent_master_switch() -> None:
     toggle = source[source.index('if (op == QStringLiteral("nightlight.toggle"))'):]
     toggle = toggle[:toggle.index('if (op == QStringLiteral("display.outputs.get"))')]
     assert 'QStringLiteral("NightColor/Active")' in toggle
+    assert 'QStringLiteral("NightColor")' in toggle
     assert 'QStringLiteral("inhibit")' in toggle
     assert 'QStringLiteral("uninhibit")' in toggle
-    assert 'QStringLiteral("reconfigure")' in toggle
+    # The key must be written with KConfig's Notify flag: that is the signal
+    # NightLightManager listens for. A plain file write plus /KWin.reconfigure
+    # saves the switch but never applies it until the next login.
+    assert "KConfigBase::Notify" in toggle
+    assert "KSharedConfig::openConfig" in toggle
+    assert 'QStringLiteral("reconfigure")' not in toggle
     for key in ("Mode", "NightTemperature", "LatitudeAuto", "LongitudeAuto"):
         assert f'QStringLiteral("NightColor/{key}")' not in toggle
 

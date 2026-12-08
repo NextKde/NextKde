@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import qs.desktop.modules.common
 import qs.desktop.modules.deskcenter
 import "../../../Kos/Ui"
+import "DockInfoCardOrder.mjs" as DockInfoCardOrder
 
 // Unified hover detail popup shell for third-party and package-backed Dock widgets.
 // The host owns the glass/Material surface, fixed 300px width, clamped 72..480px
@@ -18,8 +19,14 @@ AnimatedPopupWindow {
     property var packageEntry: null
     property var _latchedEntry: null
     readonly property var effectiveEntry: packageEntry ?? _latchedEntry
-    onPackageEntryChanged: if (packageEntry) _latchedEntry = packageEntry
-    onVisibleChanged: if (!visible && !requestedOpen) _latchedEntry = null
+    readonly property string effectiveCardId: DockInfoCardOrder.cardIdOf(effectiveEntry)
+
+    onPackageEntryChanged: {
+        if (packageEntry) _latchedEntry = packageEntry
+    }
+    onVisibleChanged: {
+        if (!visible && !requestedOpen) _latchedEntry = null
+    }
 
     readonly property bool pointerInside: popupHover.hovered
     readonly property int fixedPopupWidth: 300
@@ -29,6 +36,7 @@ AnimatedPopupWindow {
         ? popupHost.preferredContentHeight : 160
     readonly property int clampedHeight: Math.round(
         Math.max(minPopupHeight, Math.min(maxPopupHeight, rawDesiredHeight)))
+    readonly property int reservedHeight: maxPopupHeight
     readonly property var popupAppearance: {
         const base = WidgetHostService.widgetAppearance
         return Object.assign({}, base, {
@@ -41,9 +49,21 @@ AnimatedPopupWindow {
         ? Item.Bottom : (dockEdge === "left" ? Item.Left : Item.Right)
     openDuration: DockAnimation.infoPopupEntranceDuration
     implicitWidth: fixedPopupWidth
-    implicitHeight: clampedHeight
+    // The surface is reserved at one stable height and the card is anchored to the
+    // Dock-side edge inside it, mirroring BatteryPanel and NetworkTrafficPanel.
+    // Resizing a *mapped* surface is what used to strand the popup on its previous
+    // card: while a real pointer sits on the Dock the hover spread moves this
+    // popup's anchor every frame, and a height change issued in that window stops
+    // the window committing frames, so the compositor keeps painting the old card
+    // even though the scene graph already holds the new one. Switching package now
+    // only repaints. The reserve above the card is transparent and cut out of the
+    // input mask, so it cannot swallow clicks meant for the windows behind it.
+    implicitHeight: reservedHeight
     color: "transparent"
     grabFocus: false
+    mask: popup.interactive ? panelInputRegion : panelEmptyRegion
+    Region { id: panelInputRegion; item: panel }
+    Region { id: panelEmptyRegion }
     BackgroundEffect.blurRegion: popup.visible && popup.revealProgress > 0
         && AppearanceTokens.surface.usesKwinBlur ? popupSurface.blurRegion : null
 
@@ -59,11 +79,29 @@ AnimatedPopupWindow {
         margins.left: popup.dockEdge === "right" ? -8 : 0
     }
 
+    Connections {
+        target: WidgetHostService
+        function onDockSettingsRequested() {
+            if (popup.visible)
+                popup.requestClose()
+        }
+    }
+
     function requestClose() { hide() }
 
     Item {
         id: panel
-        anchors.fill: parent
+        // The card hugs the Dock-side edge of the reserved surface, so it sits
+        // exactly where a full-height popup used to, while the surface itself never
+        // changes size. A side Dock keeps the card centred instead, because there
+        // the reserve grows in both directions.
+        anchors {
+            left: parent.left
+            right: parent.right
+            bottom: popup.dockEdge === "bottom" ? parent.bottom : undefined
+            verticalCenter: popup.dockEdge === "bottom" ? undefined : parent.verticalCenter
+        }
+        height: clampedHeight
         transformOrigin: popup.motionOrigin
 
         LiquidGlassPanel {
@@ -95,10 +133,23 @@ AnimatedPopupWindow {
                     height: popupFlick.contentHeight
                     useImplicitHeight: true
                     packageId: String(popup.effectiveEntry?.id ?? "")
-                    instanceId: "dock:" + String(popup.effectiveEntry?.id ?? "")
+                    cardId: popup.effectiveCardId
+                    packageTitle: {
+                        const e = popup.effectiveEntry
+                        if (!e) return ""
+                        const loc = String(WidgetHostService.locale || "")
+                        const base = loc.split(/[-_]/)[0]
+                        return String(e.i18n?.[loc]?.name ?? e.i18n?.[base]?.name ?? e.name ?? "")
+                    }
+                    instanceId: "dock:" + popup.effectiveCardId
+                    legacySettingsKeys: (popup.effectiveEntry && popup.effectiveEntry.id
+                            && String(popup.effectiveEntry.id) !== popup.effectiveCardId)
+                        ? ["dock:" + String(popup.effectiveEntry.id)] : []
                     widgetEntry: (popup.visible || popup.requestedOpen) && popup.effectiveEntry?.hasPopup
                         ? String(popup.effectiveEntry?.popupEntry ?? "") : ""
+                    settingsEntry: String(popup.effectiveEntry?.settingsEntry ?? "")
                     packageRevision: String(popup.effectiveEntry?.revision ?? "")
+                    hasSettings: Boolean(popup.effectiveEntry?.hasSettings)
                     containerType: "dock"
                     containerOrientation: popup.dockEdge === "bottom" ? "horizontal" : "vertical"
                     hostActive: popup.visible

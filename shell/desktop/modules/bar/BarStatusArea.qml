@@ -258,6 +258,7 @@ Item {
                     dockHosted: root.dockHosted
                     dockEdge: root.dockEdge
                     verticalDock: root.verticalDock && !SysTrayOrderService.isCollected("cell:network")
+                    panelOpen: networkPanel.requestedOpen
                     sharedPanelOpen: networkPanel.requestedOpen
                         || bluetoothPanel.requestedOpen || root.controlCenterOpen
                         || notificationPanel.requestedOpen

@@ -147,6 +147,19 @@ func (s *Service) handleRequest(request DataRequest) DataResponse {
 		}
 		s.mu.Unlock()
 		return DataResponse{Version: 1, RequestID: request.RequestID, OK: true}
+	case "activity.session-state":
+		locked, _ := request.Payload["locked"].(bool)
+		s.mu.Lock()
+		now := time.Now()
+		if locked && !s.sessionLocked {
+			s.settle(now)
+			s.sessionLocked = true
+		} else if !locked && s.sessionLocked {
+			s.last = now
+			s.sessionLocked = false
+		}
+		s.mu.Unlock()
+		return DataResponse{Version: 1, RequestID: request.RequestID, OK: true}
 	default:
 		return dataError(request, "unknown-operation", "未知的数据操作", false)
 	}
