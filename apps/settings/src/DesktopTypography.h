@@ -3,6 +3,7 @@
 #include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
+#include <QQuickWindow>
 
 namespace Kos::App {
 
@@ -24,8 +25,11 @@ inline void applyDesktopTypography(QGuiApplication &application)
         font.setFamilies(families);
     font.setPixelSize(13);
     font.setWeight(QFont::Normal);
-    font.setHintingPreference(QFont::PreferNoHinting);
     application.setFont(font);
+
+    // Rasterize small Settings labels at the window's device pixel ratio
+    // with the desktop font's hinting preference.
+    QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 }
 
 } // namespace Kos::App

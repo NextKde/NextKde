@@ -1,3 +1,4 @@
+#include "DesktopTypography.h"
 #include "FontSettings.h"
 
 #include <KConfig>
@@ -14,6 +15,7 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
@@ -61,6 +63,23 @@ private slots:
         KConfig config(QStringLiteral("kdeglobals"));
         KConfigGroup(&config, "General").writeEntry("NextKdeUnknownFontOption", "preserve-me");
         QVERIFY(config.sync());
+    }
+
+    void settingsTextUsesPlatformRasterization()
+    {
+        const QFont originalFont = qGuiApp->font();
+        const auto originalRenderer = QQuickWindow::textRenderType();
+        const auto restore = qScopeGuard([&] {
+            qGuiApp->setFont(originalFont);
+            QQuickWindow::setTextRenderType(originalRenderer);
+        });
+        QFont desktopFont = originalFont;
+        desktopFont.setHintingPreference(QFont::PreferVerticalHinting);
+        qGuiApp->setFont(desktopFont);
+        Kos::App::applyDesktopTypography(*qGuiApp);
+
+        QCOMPARE(QQuickWindow::textRenderType(), QQuickWindow::NativeTextRendering);
+        QCOMPARE(qGuiApp->font().hintingPreference(), desktopFont.hintingPreference());
     }
 
     void kdeRoundTrip()
