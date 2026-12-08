@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Kos.SurfaceShape 1.0
 
 // Quickshell resolves themed icons when the shell loads. KDE stores the
 // selected theme in kdeglobals. This service watches only that one setting
@@ -55,17 +56,18 @@ QtObject {
         refreshDelay.restart()
     }
 
-    // Accessing the singleton from shell.qml instantiates the FileView. Keep
-    // this function explicit so the startup dependency is obvious there.
+    // Accessing the singleton at startup instantiates the watcher and reader.
     function initialize() {}
+
+    property FileChangeWatcher _configWatcher: FileChangeWatcher {
+        path: service.configPath
+        onChanged: configSettleDelay.restart()
+    }
 
     property FileView _kdeGlobals: FileView {
         id: kdeGlobals
         path: service.configPath
-        watchChanges: true
         preload: true
-        // Delay the read until KConfig's atomic write has settled.
-        onFileChanged: configSettleDelay.restart()
         onLoaded: service.applyConfig(text())
     }
 
@@ -78,13 +80,13 @@ QtObject {
 
     property Timer _refreshDelay: Timer {
         id: refreshDelay
-        // Let KDE finish applying the theme before consumers re-resolve every
-        // icon. A targeted revision avoids a shell-wide soft reload, which
-        // can retain stale Dock delegates while their windows are remapped.
+        // Leave time for the daemon's delayed KIconLoader notification before
+        // refreshing icon sources. This is a settling delay, not a notification
+        // acknowledgement. Refresh once to avoid repainting the Dock twice.
         interval: 650
         repeat: false
         onTriggered: {
-            console.log("[IconTheme] changed to " + service.activeTheme
+            console.info("[IconTheme] changed to " + service.activeTheme
                 + "; refreshing icon sources")
             service.pixmapCacheAllowed = false
             service.revision++

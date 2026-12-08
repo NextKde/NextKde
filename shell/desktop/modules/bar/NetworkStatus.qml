@@ -6,6 +6,7 @@ import "../../../shared/qml/i18n"
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
+import "../../../Kos/Ui"
 
 // Passive first-stage network indicator. Wi-Fi uses the same live signal
 // glyph as the power controls; Ethernet keeps its dedicated cable icon.
@@ -13,6 +14,7 @@ Item {
     id: root
 
     signal panelToggleRequested()
+    property bool panelOpen: false
     property bool sharedPanelOpen: false
     property bool dockHosted: false
     property string dockEdge: "bottom"
@@ -22,8 +24,8 @@ Item {
 
     // Reserve the same visual footprint as the adjacent status glyphs while
     // allowing differently proportioned system-theme icons to stay centred.
-    implicitWidth: 23
-    implicitHeight: 20
+    implicitWidth: Math.max(24, iconSize + 4)
+    implicitHeight: 24
     width: implicitWidth
     height: implicitHeight
     visible: NetworkService.available
@@ -41,6 +43,17 @@ Item {
     readonly property bool outlined: AppearanceTokens.isDarkTheme
         && !AppearanceTokens.bar.macStyle
 
+    SelectionHighlight {
+        objectName: "network-status-selection-highlight"
+        anchors.fill: parent
+        cornerRadius: 8
+        enabled: AppearanceTokens.surface.selectionHighlightStyle === "glass"
+        hovered: hoverArea.containsMouse || hoverArea.activeFocus
+        pressed: hoverArea.pressed
+        selected: root.panelOpen
+        dark: AppearanceTokens.isDarkTheme
+    }
+
     BundledIcon {
 
         // Same readability edge the bar text carries (Text.Outline).
@@ -57,6 +70,8 @@ Item {
         name: "network.ethernet"
         color: root.statusIconColor
         opacity: root.connected ? 1.0 : 0.68
+        scale: hoverArea.pressed ? 0.90 : hoverArea.containsMouse ? 1.06 : 1
+        Behavior on scale { NumberAnimation { duration: AppearanceTokens.motion.fastDuration; easing.type: AppearanceTokens.motion.enterCurve } }
     }
 
     WifiSignalIcon {
@@ -71,6 +86,8 @@ Item {
         signalStrength: NetworkService.signalStrength
         glyphColor: root.statusIconColor
         opacity: root.connected ? 1.0 : 0.68
+        scale: hoverArea.pressed ? 0.90 : hoverArea.containsMouse ? 1.06 : 1
+        Behavior on scale { NumberAnimation { duration: AppearanceTokens.motion.fastDuration; easing.type: AppearanceTokens.motion.enterCurve } }
         layer.enabled: true
         layer.effect: MultiEffect {
             shadowEnabled: root.outlined

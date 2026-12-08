@@ -67,12 +67,12 @@ Item {
     // ── Horizontal Dock: Time + Full Date (left) / Sunset & Sunrise (right) ─
     Item {
         visible: !root.vertical
-        anchors { fill: parent; leftMargin: 4; rightMargin: 4 }
+        anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
 
         Column {
             id: leftCol
             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-            width: Math.round(parent.width * 0.58)
+            width: Math.round(parent.width * 0.52)
             height: Math.round(root.height * 0.88)
             spacing: Math.max(1, Math.round(root.height * 0.03))
 
@@ -114,7 +114,7 @@ Item {
         Column {
             anchors {
                 left: leftCol.right
-                leftMargin: 4
+                leftMargin: 6
                 right: parent.right
                 verticalCenter: parent.verticalCenter
             }
@@ -130,21 +130,35 @@ Item {
                     required property var modelData
                     width: parent.width
                     height: parent.height / 2
+                    clip: true
 
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: Math.max(2, Math.round(root.height * 0.05))
-                        Text {
-                            text: modelData.label
-                            color: root.ink
-                            opacity: 0.72
-                            font { pixelSize: Math.max(8, Math.round(root.height * 0.19)); weight: Font.Medium }
+                    Text {
+                        anchors {
+                            left: parent.left
+                            right: sunValue.left
+                            rightMargin: Math.max(3, Math.round(root.height * 0.06))
+                            verticalCenter: parent.verticalCenter
                         }
-                        Text {
-                            text: modelData.value
-                            color: root.ink
-                            opacity: modelData.value === "--:--" ? 0.48 : 0.92
-                            font { pixelSize: Math.max(8, Math.round(root.height * 0.20)); weight: Font.DemiBold }
+                        text: modelData.label
+                        color: root.ink
+                        opacity: 0.72
+                        elide: Text.ElideRight
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 6
+                        font {
+                            pixelSize: Math.max(8, Math.round(root.height * (root.isZh ? 0.19 : 0.17)))
+                            weight: Font.Medium
+                        }
+                    }
+                    Text {
+                        id: sunValue
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        text: modelData.value
+                        color: root.ink
+                        opacity: modelData.value === "--:--" ? 0.48 : 0.92
+                        font {
+                            pixelSize: Math.max(8, Math.round(root.height * (root.isZh ? 0.20 : 0.18)))
+                            weight: Font.DemiBold
                         }
                     }
                 }

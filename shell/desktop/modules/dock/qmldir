@@ -18,6 +18,9 @@ DockInfoCarousel 1.0 DockInfoCarousel.qml
 DockSideInfoCarousel 1.0 DockSideInfoCarousel.qml
 DockMetricGlyph 1.0 DockMetricGlyph.qml
 DockWidgetPopup 1.0 DockWidgetPopup.qml
+DockWidgetCallout 1.0 DockWidgetCallout.qml
+DockWidgetCenterOverlay 1.0 DockWidgetCenterOverlay.qml
+DockWidgetSettingsWindow 1.0 DockWidgetSettingsWindow.qml
 DockWindowPreview 1.0 DockWindowPreview.qml
 
 # ── Singletons (QML type name matches code usage) ──
@@ -26,7 +29,6 @@ singleton DockWindowAnimationTargetService 1.0 DockWindowAnimationTargetService.
 singleton ConfigService 1.0 DockConfigService.qml
 singleton ThemeService 1.0 DockThemeService.qml
 singleton DockModelService 1.0 DockModelService.qml
-DesktopLyrics 1.0 DesktopLyrics.qml
 DockTrashConfirmPopup 1.0 DockTrashConfirmPopup.qml
 singleton AppIdentityService 1.0 AppIdentityService.qml
 singleton WindowService 1.0 WindowService.qml

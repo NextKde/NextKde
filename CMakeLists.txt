@@ -129,6 +129,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/shortcut-alignment.test.mjs)
         set_tests_properties(kos-deskcenter.shortcut-alignment PROPERTIES LABELS logic TIMEOUT 10)
+        # Arrange by Name must follow the icon label, not the on-disk file name.
+        add_test(NAME kos-deskcenter.arrange-by-name
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/arrange-by-name.test.mjs)
+        set_tests_properties(kos-deskcenter.arrange-by-name PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: SurfaceShape ignored scale changes, so panels animating
         # scale on entry (wallpaper preview) fringed at the corners.
         add_test(NAME kos-surface-shape.scale-sync
@@ -298,11 +303,11 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs highlight
                     ${KOS_QMLTESTRUNNER_EXECUTABLE})
             set_tests_properties(kos-shell.dock-selection-highlight PROPERTIES LABELS "ui;headless" TIMEOUT 20)
-            add_test(NAME kos-shell.desktop-lyrics
+            add_test(NAME kos-shell.media-service
                 COMMAND ${KOS_NODE_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs lyrics
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs media
                     ${KOS_QMLTESTRUNNER_EXECUTABLE})
-            set_tests_properties(kos-shell.desktop-lyrics PROPERTIES LABELS "ui;headless" TIMEOUT 15)
+            set_tests_properties(kos-shell.media-service PROPERTIES LABELS "ui;headless" TIMEOUT 15)
             add_test(NAME kos-shell.date-projection
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/date-projection/run.mjs

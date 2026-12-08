@@ -6,7 +6,9 @@
 #include "KdeThemeCatalog.h"
 
 #include <QByteArray>
+#include <QDBusConnection>
 #include <QDBusInterface>
+#include <QDBusMessage>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QJsonArray>
@@ -15,6 +17,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QTimer>
 #include <QUrl>
 #include <QtConcurrentRun>
 #include <functional>
@@ -76,6 +79,36 @@ void PlatformServer::runThemeJob(QLocalSocket *socket, const QJsonObject &reques
             onFinished();
     });
     watcher->setFuture(QtConcurrent::run(&m_themePool, std::move(job)));
+}
+
+// Tells running Qt/KDE apps that the icon theme changed. A bare kdeglobals
+// write never reaches them, so the org.kde.KIconLoader.iconChanged broadcast
+// is required; but ONE broadcast is not enough either, and this is easy to get
+// wrong: the receiving apps resolve QIcon::fromTheme against the theme name
+// cached in QGuiApplicationPrivate, and a single broadcast makes them re-read
+// kdeglobals and refresh that cache while still painting the theme it cached
+// before the write. The next broadcast is what applies the new theme. Verified
+// on a live session: one broadcast left the shell on the previous theme
+// indefinitely, while two broadcasts spaced 700 ms apart applied the new theme
+// every time (a single broadcast with a long delay failed the same way, so it
+// is the second broadcast that matters, not the delay). Cursors already notify
+// through plasma-apply-cursortheme and look-and-feel themes through
+// lookandfeeltool, so only icon themes need this.
+void PlatformServer::notifyIconThemeChanged()
+{
+    auto broadcast = [this] {
+        const QDBusConnection bus = QDBusConnection::sessionBus();
+        if (!bus.isConnected())
+            return;
+        QDBusMessage message = QDBusMessage::createSignal(
+            QStringLiteral("/KIconLoader"),
+            QStringLiteral("org.kde.KIconLoader"),
+            QStringLiteral("iconChanged"));
+        message.setArguments({ 0 });
+        bus.send(message);
+    };
+    broadcast();
+    QTimer::singleShot(700, this, broadcast);
 }
 
 void PlatformServer::applySystemTheme(QLocalSocket *socket,
@@ -334,8 +367,10 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
         if (source == QStringLiteral("url")) {
             const QUrl url(payload.value(QStringLiteral("url")).toString());
             if (!KdeThemeCatalog::trustedUrl(url)) {
+                // The same helper downloadFile uses, so the pre-check here and
+                // the in-flight check cannot drift apart.
                 respond(socket, request, false, {}, QStringLiteral("theme-invalid"),
-                        QStringLiteral("不受信任的下载地址"), false);
+                        KdeThemeCatalog::untrustedUrlMessage(url), false);
                 return true;
             }
             job = [url]() {
@@ -383,13 +418,22 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
         // a global theme; the user can opt out so the theme's own style wins.
         const bool preserveEffects =
             payload.value(QStringLiteral("preserveEffects")).toBool(true);
+        // Shared between the job and its completion callback so the broadcast only
+        // goes out when the apply actually rewrote the config.
+        const auto applied = std::make_shared<bool>(false);
         runThemeJob(socket, request, QStringLiteral("theme-apply-failed"),
-                    [themeKind, id, preserveEffects]() {
+                    [themeKind, id, preserveEffects, applied]() {
             QString error;
-            const bool ok = KdeThemeCatalog::applyTheme(
+            *applied = KdeThemeCatalog::applyTheme(
                 themeKind, id, &error, preserveEffects);
             return std::make_pair(
-                QJsonObject{{QStringLiteral("applied"), ok}}, error);
+                QJsonObject{{QStringLiteral("applied"), *applied}}, error);
+        },
+        [this, themeKind, applied]() {
+            // Sent on the main thread: a QDBusConnection is bound to the thread
+            // that owns it, and this is where the session bus lives.
+            if (*applied && themeKind == KdeThemeCatalog::ThemeKind::IconTheme)
+                notifyIconThemeChanged();
         });
         return true;
     }

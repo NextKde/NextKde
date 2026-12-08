@@ -1,15 +1,27 @@
 // AdaptiveMath.mjs — Proportional scaling layout for the dock.
 // Pure ES module, no QML dependencies.
 //
-// Core principle: iconSize is the single independent variable.
-// All spacing (item gaps, divider margins, horizontal/vertical padding)
-// derives from iconSize via proportion constants, so small icons get
-// proportionally small gaps — visual harmony at every scale.
+// Geometry model
+// -------------
+// The solved dock thickness H is split into a fixed CONTENT_INSET on each
+// straight long edge and the content thickness T = H - 2 * CONTENT_INSET.
+// Every row child (icon slot, information card, accessory and divider slot) is
+// T thick on the cross axis, so all of them share one visible gap to the Dock
+// surface.
+//
+// The icon artwork fills that content thickness. The running indicator is not
+// subtracted from it: the marker is painted in the screen-edge inset band,
+// outside the content frame, so showing or hiding it never changes the
+// artwork. Only the artwork's length slot keeps the plate's clearance.
+//
+// Along the row, spacing still derives from the icon size so small icons get
+// proportionally small gaps. The row's end insets start at CONTENT_INSET and
+// grow only as far as the surface's rounded end requires. An unresolvable
+// length budget shrinks the whole content frame (thickness and artwork
+// together) down to the icon floor instead of silently breaking the inset.
 
 // ── Proportion constants ──
 const DEFAULT_PROPORTIONS = {
-    vpad:       0.20,   // vertical padding / iconSize   (44→9,  24→5)
-    hpad:       0.4,    // horizontal padding / iconSize (44→18, 24→10)
     spacing:    0.09,   // inter-icon gap / iconSize     (44→4,  24→2)
     divmargin:  0.20,   // divider side margin / iconSize(44→9,  24→5)
     // Mirror only: the live pill radius is DockContainer.pillRadius, which
@@ -17,12 +29,20 @@ const DEFAULT_PROPORTIONS = {
     // The returned `pillRadius` is not read by any consumer; this entry is
     // kept in step so a stale number cannot be mistaken for the real one.
     radius:     0.50,   // pill radius / dockHeight
-    dividerWidth: 1,    // the ONLY fixed pixel value — a 1px hairline
+    dividerWidth: 2,    // DockDivider's painted hairline
+    // Shape proportions come from the selected shell style. The active radius
+    // feeds the artwork's length slot; the surface radius feeds the rounded
+    // ends' extra inset.
+    activeRadiusRatio: 0.30,
+    surfaceRadiusRatio: 0.45,
 }
 const INFO_UNITS = 4        // shared music/weather slot width ≡ 4 icon squares
-// At the compact limit this yields a 25px Dock (18 × 1.4), which still fits
-// the integrated SysTray's 24px single-row touch cell without overflow.
+// The artwork fills the content thickness, so 18 is the smallest content
+// frame the adaptive layout accepts.
 const MIN_ICON_SIZE = 18
+// The fixed rest-state gap between the Dock surface's long straight edges and
+// every content frame (icon slot, card, accessory and divider slot).
+export const CONTENT_INSET = 6
 // This matches the Settings slider range. PanelWindow does not impose a
 // height cap; keeping the cap here makes the layout calculation authoritative.
 const MAX_DOCK_HEIGHT = 100
@@ -48,15 +68,68 @@ export function activeBackgroundPadding(iconSize, radiusRatio = 0.30, clearanceS
     return Math.max(clearance, radius - (radius - clearance) * Math.SQRT1_2)
 }
 
-// ── Clamp utility ──
+// ── Clamp / parse utilities ──
 function clamp(value, min, max) {
     return Math.max(min, Math.min(max, value))
+}
+
+function numberOr(value, fallback) {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : fallback
+}
+
+function resolveProportions(proportions = {}) {
+    return {
+        spacing:     numberOr(proportions?.spacing, DEFAULT_PROPORTIONS.spacing),
+        divmargin:   numberOr(proportions?.divmargin, DEFAULT_PROPORTIONS.divmargin),
+        dividerWidth: numberOr(proportions?.dividerWidth,
+            DEFAULT_PROPORTIONS.dividerWidth),
+        activeRadiusRatio: Math.max(0, numberOr(proportions?.activeRadiusRatio,
+            DEFAULT_PROPORTIONS.activeRadiusRatio)),
+        surfaceRadiusRatio: Math.max(0, numberOr(proportions?.surfaceRadiusRatio,
+            DEFAULT_PROPORTIONS.surfaceRadiusRatio)),
+    }
+}
+
+// Largest integer artwork that fits a content thickness. The artwork fills the
+// frame; the plate sits behind it inside the same frame, and the running
+// marker lives in the screen-edge inset band, so neither takes cross-axis
+// room away from the artwork.
+function iconSizeForThickness(contentThickness) {
+    return Math.min(Math.floor(contentThickness), MAX_DOCK_HEIGHT)
+}
+
+// The smallest dock thickness that still fits the icon floor.
+function minimumDockHeight() {
+    return 2 * CONTENT_INSET + MIN_ICON_SIZE
+}
+
+// First/last content frame must stay inside the rounded surface end. Start at
+// CONTENT_INSET and grow only as far as the actual outline requires; a square
+// taskbar has no rounded end and keeps the straight-edge inset.
+export function dockContentEndInset(iconSize, dockHeight,
+        surfaceRadiusRatio = DEFAULT_PROPORTIONS.surfaceRadiusRatio,
+        activeRadiusRatio = DEFAULT_PROPORTIONS.activeRadiusRatio) {
+    if (!(dockHeight > 0))
+        return 0
+    const radius = Math.round(dockHeight * Math.max(0, numberOr(surfaceRadiusRatio,
+        DEFAULT_PROPORTIONS.surfaceRadiusRatio)))
+    if (radius <= CONTENT_INSET)
+        return CONTENT_INSET
+    const frameRadius = Math.min(
+        Math.max(0, iconSize * Math.max(0, numberOr(activeRadiusRatio,
+            DEFAULT_PROPORTIONS.activeRadiusRatio))),
+        radius - CONTENT_INSET)
+    const drop = Math.max(0, radius - CONTENT_INSET - frameRadius)
+    const advance = Math.sqrt(Math.max(0,
+        (radius - frameRadius) * (radius - frameRadius) - drop * drop))
+    return Math.max(CONTENT_INSET, Math.ceil(radius - frameRadius - advance))
 }
 
 // ── Core layout calculator ──
 //
 // Parameters:
-//   baseHeight  — user-configured ideal dock height (e.g. 60)
+//   baseHeight  — user-configured ideal dock thickness (e.g. 60)
 //   pinnedCount — number of pinned launcher icons
 //   windowCount — number of open (non-pinned) window icons
 //   hasInfoSlot — whether the right-side information slot is occupied
@@ -68,9 +141,9 @@ function clamp(value, min, max) {
 //                    the row still inserts its normal gap on either side.
 //
 // Returns: {
-//   dockHeight, iconSize, dockWidth,
-//   itemSpacing, hPadding, vPadding, dividerMargin,
-//   iconUnits, infoUnits, dividerCount, separatorCount
+//   dockHeight, contentThickness, contentInset, iconSize, dockWidth, edgeInset,
+//   itemSpacing, dividerMargin, pillRadius, activeBackgroundGap,
+//   iconUnits, infoUnits, dividerCount, separatorCount, capacityExceeded
 // }
 // The Dock length remains content-driven, but it must never exceed a ratio
 // of the available screen length (width on a bottom dock, height on a side
@@ -87,19 +160,8 @@ export function computeLayout(
     hasAccessories = false,
     separatorCount = 0
 ) {
-    const p = {
-        vpad:    Number.isFinite(Number(proportions?.vpad))    ? Number(proportions.vpad)    : DEFAULT_PROPORTIONS.vpad,
-        hpad:    Number.isFinite(Number(proportions?.hpad))    ? Number(proportions.hpad)    : DEFAULT_PROPORTIONS.hpad,
-        spacing: Number.isFinite(Number(proportions?.spacing)) ? Number(proportions.spacing) : DEFAULT_PROPORTIONS.spacing,
-        divmargin: Number.isFinite(Number(proportions?.divmargin)) ? Number(proportions.divmargin) : DEFAULT_PROPORTIONS.divmargin,
-    }
-
-    const activeRadiusRatio = Number.isFinite(Number(proportions?.activeRadiusRatio))
-        ? Math.max(0, Number(proportions.activeRadiusRatio)) : 0.30
-    const activeGapRatio = activeBackgroundPadding(1, activeRadiusRatio)
-    // The complete plate must also fit the cross-axis panel thickness.
-    p.vpad = Math.max(p.vpad, activeGapRatio)
-
+    const p = resolveProportions(proportions)
+    const activeGapRatio = activeBackgroundPadding(1, p.activeRadiusRatio)
     const maxWidth = availableLength * maxLengthRatio
 
     // ── Determine right-side information section ──
@@ -123,83 +185,116 @@ export function computeLayout(
     // Guard: nothing to show
     if (iconUnits <= 0 && !hasAccessories) {
         return {
-            dockHeight: 0, iconSize: 0, dockWidth: 0,
-            itemSpacing: 0, hPadding: 0, vPadding: 0, dividerMargin: 0,
+            dockHeight: 0, contentThickness: 0, contentInset: 0,
+            iconSize: 0, dockWidth: 0, edgeInset: 0,
+            itemSpacing: 0, dividerMargin: 0,
             pillRadius: 0, activeBackgroundGap: 0,
-            iconUnits: 0, infoUnits: 0, dividerCount: 0, separatorCount: 0
+            iconUnits: 0, infoUnits: 0, dividerCount: 0, separatorCount: 0,
+            capacityExceeded: false
         }
     }
 
-    // ── Scale factor — multiplies iconSize to yield total width ──
-    //   iconUnits        : total width from icon bodies
-    //   appIconCount    : every app icon reserves an invisible outer slot for
-    //                      the active background, so it will not move siblings
-    //                      when focus changes. The music widget has one outer
-    //                      background slot of its own.
-    //   (itemCount-1)    : gaps between adjacent items in the Row
-    //   2*dividerCount   : margin on each side of each divider
-    //   2                : left + right edge padding
-    //   2*separators     : user separator slot = spacing + half spacing each side
-    const scaleFactor =
-          iconUnits
-        + (appIconCount + (hasInfoSlot ? 1 : 0)) * 2 * activeGapRatio
-        + Math.max(0, itemCount - 1) * p.spacing
-        + 2 * dividerCount * p.divmargin
-        + 2 * p.hpad
-        + separators * 2 * p.spacing
+    const requestedHeight = Math.round(numberOr(baseHeight, MAX_DOCK_HEIGHT))
+    const minimumHeight = minimumDockHeight()
+    const targetHeight = clamp(requestedHeight, minimumHeight, MAX_DOCK_HEIGHT)
 
-    const fixedOverhead = dividerCount * DEFAULT_PROPORTIONS.dividerWidth
-
-    // ── Icon size bounds derived from height bounds ──
-    const maxIconSize  = MAX_DOCK_HEIGHT / (1 + 2 * p.vpad)
-    const baseIconSize = baseHeight     / (1 + 2 * p.vpad)
-
-    // ── Choose icon size ──
-    let iconSize
-    if (baseIconSize * scaleFactor + fixedOverhead <= maxWidth) {
-        // Fits comfortably — use the user's preferred size
-        iconSize = Math.floor(baseIconSize)
-    } else {
-        // Overflow — solve for the exact iconSize that fills maxWidth
-        iconSize = Math.floor((maxWidth - fixedOverhead) / scaleFactor)
+    // Width of the core row at a given artwork size and end inset. It uses the
+    // same rounded spacing and separator floor the Row renders, so the solved
+    // length is what the surface will actually show.
+    function renderedWidth(iconSize, contentEndInset) {
+        const itemSpacing = Math.round(iconSize * p.spacing)
+        const dividerMargin = Math.round(iconSize * p.divmargin)
+        return iconSize * (iconUnits
+                + (appIconCount + (hasInfoSlot ? 1 : 0)) * 2 * activeGapRatio)
+            + Math.max(0, itemCount - 1) * itemSpacing
+            + 2 * dividerCount * dividerMargin
+            + dividerCount * p.dividerWidth
+            + separators * separatorSlotWidth(itemSpacing)
+            + 2 * contentEndInset
     }
 
-    iconSize = clamp(iconSize, MIN_ICON_SIZE, maxIconSize)
+    // Accessory-only rows keep a usable height and the same inset without
+    // reserving application slots. The nominal icon size only feeds spacing.
+    if (iconUnits <= 0) {
+        const contentThickness = targetHeight - 2 * CONTENT_INSET
+        const iconSize = iconSizeForThickness(contentThickness)
+        const edgeInset = dockContentEndInset(iconSize, targetHeight,
+            p.surfaceRadiusRatio, p.activeRadiusRatio)
+        return {
+            dockHeight: targetHeight,
+            contentThickness,
+            contentInset: CONTENT_INSET,
+            iconSize,
+            dockWidth: 2 * edgeInset,
+            edgeInset,
+            itemSpacing: Math.round(iconSize * p.spacing),
+            dividerMargin: Math.round(iconSize * p.divmargin),
+            pillRadius: Math.round(targetHeight * DEFAULT_PROPORTIONS.radius),
+            activeBackgroundGap: iconSize * activeGapRatio,
+            iconUnits: 0, infoUnits: 0, dividerCount: 0, separatorCount: 0,
+            capacityExceeded: false
+        }
+    }
 
-    // ── Derive everything from iconSize ──
-    const dockHeight    = Math.round(iconSize * (1 + 2 * p.vpad))
-    const itemSpacing   = Math.round(iconSize * p.spacing)
-    const hPadding      = Math.round(iconSize * p.hpad)
-    const vPadding      = Math.round(iconSize * p.vpad)
+    // ── Solve thickness and artwork together ──
+    // Thickness is the independent candidate variable; the artwork is the
+    // largest that fits its content thickness. A tight length budget lowers
+    // the candidate until the rendered row fits, keeping the inset fixed.
+    let dockHeight = minimumHeight
+    let iconSize = MIN_ICON_SIZE
+    let edgeInset = dockContentEndInset(iconSize, dockHeight,
+        p.surfaceRadiusRatio, p.activeRadiusRatio)
+    let contentWidth = renderedWidth(iconSize, edgeInset)
+    let capacityExceeded = true
+
+    for (let candidate = targetHeight; candidate >= minimumHeight; candidate--) {
+        const contentThickness = candidate - 2 * CONTENT_INSET
+        const candidateIcon = iconSizeForThickness(contentThickness)
+        if (candidateIcon < MIN_ICON_SIZE)
+            continue
+        const candidateInset = dockContentEndInset(candidateIcon, candidate,
+            p.surfaceRadiusRatio, p.activeRadiusRatio)
+        const candidateWidth = renderedWidth(candidateIcon, candidateInset)
+        if (candidateWidth <= maxWidth + 1e-6) {
+            dockHeight = candidate
+            iconSize = candidateIcon
+            edgeInset = candidateInset
+            contentWidth = candidateWidth
+            capacityExceeded = false
+            break
+        }
+    }
+
+    const contentThickness = dockHeight - 2 * CONTENT_INSET
+    const itemSpacing = Math.round(iconSize * p.spacing)
     const dividerMargin = Math.round(iconSize * p.divmargin)
-    const pillRadius    = Math.round(dockHeight * DEFAULT_PROPORTIONS.radius)
-
-    const contentWidth  = iconSize * scaleFactor + fixedOverhead
-    const dockWidth     = Math.min(contentWidth, maxWidth)
-    const activeBackgroundGap = iconSize * activeGapRatio
+    const pillRadius = Math.round(dockHeight * DEFAULT_PROPORTIONS.radius)
+    const dockWidth = Math.min(contentWidth, maxWidth)
 
     return {
         dockHeight,
+        contentThickness,
+        contentInset: CONTENT_INSET,
         iconSize,
         dockWidth,
+        edgeInset,
         itemSpacing,
-        hPadding,
-        vPadding,
         dividerMargin,
         pillRadius,
-        activeBackgroundGap,
+        activeBackgroundGap: iconSize * activeGapRatio,
         iconUnits,
         infoUnits,
         dividerCount,
         separatorCount: separators,
+        capacityExceeded,
     }
 }
 
 // User separator slot: the icon gap, plus half a gap on each side, with a
 // pixel floor so the 2px hairline keeps a usable grab area when the adaptive
-// layout shrinks the Dock. The floor is applied in DockContainer.restingDockWidth
-// as well, because computeLayout reserves this slot in icon units.
-const MIN_SEPARATOR_SLOT = 12
+// layout shrinks the Dock. computeLayout reserves the same slot (including the
+// row gap) so the solved length matches the rendered Row.
+export const MIN_SEPARATOR_SLOT = 12
 
 export function separatorSlotWidth(itemSpacing) {
     const spacing = Number(itemSpacing)
@@ -208,4 +303,4 @@ export function separatorSlotWidth(itemSpacing) {
     return Math.max(MIN_SEPARATOR_SLOT, spacing + spacing / 2 + spacing / 2)
 }
 
-export { MIN_ICON_SIZE, MIN_SEPARATOR_SLOT, MAX_HEIGHT_RATIO, MAX_WIDTH_RATIO }
+export { MIN_ICON_SIZE, MAX_HEIGHT_RATIO, MAX_WIDTH_RATIO }

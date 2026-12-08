@@ -58,6 +58,7 @@ set(kos_platform_sources
     src/daemon/WidgetPackageIndex.cpp
     src/daemon/WidgetPackageIndex.h
     src/daemon/PlatformServerAudio.cpp
+    src/daemon/BluetoothData.h
     src/daemon/PlatformServerBluetooth.cpp
     src/daemon/PlatformServerClipboard.cpp
     src/daemon/PlatformServerClipboardPins.cpp
@@ -143,6 +144,11 @@ if(BUILD_TESTING)
     target_link_libraries(kos-status-panel-data-test PRIVATE Qt6::Core)
     add_test(NAME kos-platform.status-panel-data COMMAND kos-status-panel-data-test)
     set_tests_properties(kos-platform.status-panel-data PROPERTIES LABELS "platform;data")
+
+    qt_add_executable(kos-bluetooth-data-test tests/test_bluetooth_data.cpp)
+    target_link_libraries(kos-bluetooth-data-test PRIVATE Qt6::Core)
+    add_test(NAME kos-platform.bluetooth-data COMMAND kos-bluetooth-data-test)
+    set_tests_properties(kos-platform.bluetooth-data PROPERTIES LABELS "platform;data")
 
     qt_add_executable(kos-kde-theme-catalog-test tests/test_kde_theme_catalog.cpp)
     target_include_directories(kos-kde-theme-catalog-test PRIVATE app-catalog)

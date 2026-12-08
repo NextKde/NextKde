@@ -16,6 +16,7 @@ import qs.desktop.modules.stage
 import "../../../Kos/Ui"
 import "WidgetLayout.mjs" as WidgetLayout
 import "DesktopGridMetrics.mjs" as DesktopGridMetrics
+import "DesktopOrder.mjs" as DesktopOrder
 import "WidgetGalleryDiagnostics.mjs" as WidgetDiagnostics
 import "WidgetLocalization.mjs" as WidgetLocalization
 
@@ -1689,7 +1690,8 @@ PanelWindow {
 
         function arrangeByName() {
             arrange(function(left, right) {
-                return (left.name || "").localeCompare(right.name || "")
+                return DesktopOrder.compareVisibleNames(left, right,
+                    desktopLayout.showExtensions)
             })
         }
 
@@ -1745,14 +1747,6 @@ PanelWindow {
         function indexForCell(column, row) {
             return DesktopGridMetrics.slotForCell(column, row, rowCount,
                 columnCount, desktopLayout.shortcutAlignment)
-        }
-
-        function displayName(entry) {
-            const name = entry?.title || entry?.name || ""
-            if (desktopLayout.showExtensions || entry?.kind === "folder")
-                return name
-            const extensionIndex = name.lastIndexOf(".")
-            return extensionIndex > 0 ? name.slice(0, extensionIndex) : name
         }
 
         function beginInlineRename(entry) {

@@ -172,6 +172,7 @@ ButtonConfig::~ButtonConfig() = default;
 
 void ButtonConfig::load()
 {
+    ++m_generation;
     // Reloaded here rather than only in the constructor: the effect is
     // reconfigured on request, and a hand edit of either file should be picked
     // up by that too.
@@ -316,7 +317,11 @@ bool ButtonConfig::storeGeometry(const WindowMatcher &matcher,
                                  const PanelGeometry &geometry,
                                  OverlayMode overlayMode)
 {
-    return m_store.store(matcher, geometry, overlayMode);
+    if (!m_store.store(matcher, geometry, overlayMode)) {
+        return false;
+    }
+    ++m_generation;
+    return true;
 }
 
 bool ButtonConfig::replaceRule(const WindowMatcher &previous,
@@ -324,12 +329,20 @@ bool ButtonConfig::replaceRule(const WindowMatcher &previous,
                                const PanelGeometry &geometry,
                                OverlayMode overlayMode)
 {
-    return m_store.replace(previous, matcher, geometry, overlayMode);
+    if (!m_store.replace(previous, matcher, geometry, overlayMode)) {
+        return false;
+    }
+    ++m_generation;
+    return true;
 }
 
 bool ButtonConfig::removeRule(const WindowMatcher &matcher)
 {
-    return m_store.remove(matcher);
+    if (!m_store.remove(matcher)) {
+        return false;
+    }
+    ++m_generation;
+    return true;
 }
 
 void ButtonConfig::setOnDecorationChanged(std::function<void()> callback)
@@ -449,6 +462,7 @@ void ButtonConfig::recheckDecoration()
         return;
     }
     m_kosDecorationSelected = selected;
+    ++m_generation;
     qInfo() << "KOS: the window decoration changed, the KOS decoration is"
             << (selected ? "now selected" : "no longer selected");
     // Nothing else has to be reloaded: the flag is resolved per window for

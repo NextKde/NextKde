@@ -29,6 +29,7 @@ Item {
     // Card ids a package asked to hide through `dockVisible: false` (for
     // instance a music card while no player is running).
     property var hiddenCards: ({})
+    property var customPopupDelays: ({})
 
     function cardIdOf(pkg) { return DockInfoCardOrder.cardIdOf(pkg) }
 
@@ -50,6 +51,22 @@ Item {
         hiddenCards = next
     }
 
+    function setCardPopupDelay(id, delayMs) {
+        const val = Number(delayMs)
+        const normalized = (Number.isFinite(val) && val >= 0) ? Math.round(val) : -1
+        const prev = customPopupDelays[id] !== undefined ? customPopupDelays[id] : -1
+        if (prev === normalized) return
+        const next = Object.assign({}, customPopupDelays)
+        if (normalized >= 0) next[id] = normalized
+        else delete next[id]
+        customPopupDelays = next
+    }
+
+    function popupOpenDelayForId(id) {
+        const v = customPopupDelays[id]
+        return (v !== undefined && v >= 0) ? v : DockAnimation.infoPopupOpenDelay
+    }
+
     readonly property var orderedCardIds: {
         const ids = []
         for (const rawId of (cardOrder || [])) {
@@ -69,6 +86,10 @@ Item {
 
     property int iconSize: 44
     property int dockHeight: 60
+    // Cross-axis size shared by every content frame in the Dock. The card
+    // outer frame is this thick, leaving the Dock's fixed inset on both long
+    // edges. Falls back to the historical 1.2× artwork box for standalone use.
+    property real contentThickness: iconSize * 1.2
     property real edgePadding: Math.round(iconSize * 0.18)
     property real surfaceOriginX: 0
     property real surfaceOriginY: 0
@@ -77,8 +98,20 @@ Item {
 
     property bool expanded: false
     property bool autoRotate: true
+    property bool dockRevealed: true
+    property bool allowCallouts: true
 
-    readonly property real cardGap: iconSize * 0.2
+    function localizedNameOf(pkg) {
+        if (!pkg) return ""
+        const loc = String(WidgetHostService.locale || "")
+        const base = loc.split(/[-_]/)[0]
+        return String(pkg.i18n?.[loc]?.name ?? pkg.i18n?.[base]?.name ?? pkg.name ?? "")
+    }
+
+    // Extra length the card frame keeps beyond its unit width. The Dock host
+    // supplies twice the icon's active-background gap, matching the slot the
+    // solver reserves; the default keeps standalone previews unchanged.
+    property real cardGap: iconSize * 0.2
     readonly property real cardSpacing: Math.max(4, Math.round(iconSize * 0.14))
     readonly property real outerInset: Math.max(0, (dockHeight - height) / 2)
     readonly property real concentricInset: (outerInset + edgePadding) / 2
@@ -98,8 +131,8 @@ Item {
     property int transitionDirection: 1
     property string hoveredCardId: ""
 
-    width: expanded ? expandedWidth : iconSize * widthUnits + iconSize * 0.2
-    height: iconSize * 1.2
+    width: expanded ? expandedWidth : iconSize * widthUnits + cardGap
+    height: contentThickness
     clip: !expanded
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
 
@@ -213,7 +246,25 @@ Item {
         return activeCardId
     }
 
-    Component.onCompleted: ensureValidPage()
+    Component.onCompleted: {
+        ensureValidPage()
+    }
+    onActiveCardIdChanged: {
+        // The page can move while the pointer is nowhere near the slot: a card
+        // asking to hide re-picks the page through ensureValidPage(), and the
+        // rotation timer flips it on its own. `hoveredCardId` is what the popup
+        // renders and it used to be written *only* from the pointer handlers, so
+        // an open popup kept rendering whichever card was hovered before the page
+        // moved -- moving the pointer onto the newly shown card then still
+        // displayed the previous card's popup. Re-point the popup at the page
+        // whenever the pointer is not the thing driving it.
+        if (!carousel.pointerOverCarousel) {
+            carousel.hoveredCardId = carousel.activeCardId
+            if (widgetPopup.visible
+                    && !carousel.hasPackagePopup(carousel.activeCardId))
+                widgetPopup.requestClose()
+        }
+    }
     onCardOrderChanged: ensureValidPage()
     onDockPackagesChanged: ensureValidPage()
     onOrderedCardIdsChanged: ensureValidPage()
@@ -305,16 +356,32 @@ Item {
     readonly property bool canShowPopup: pointerCardId.length > 0
         && carousel.hasPackagePopup(pointerCardId)
 
+    // `canShowPopup` is a *binding* over `pointerCardId`, so it is re-evaluated
+    // only after `pointerCardIdChanged` has already been delivered. Reading it
+    // inside that handler therefore sees the previous value. On pointer enter
+    // the order is: pointerOverCarouselChanged arms the dwell timer, then
+    // pointerCardIdChanged runs with a stale `canShowPopup === false` and stops
+    // the timer again -- which is why hovering the slot directly never opened a
+    // popup, while scrolling to a card (where canShowPopup was already true)
+    // always did. Both handlers now decide from the fresh id plus
+    // `hasPackagePopup()`, which is a plain function and cannot lag.
+    function popupTargetId() {
+        return carousel.pointerCardId.length > 0
+            ? carousel.pointerCardId : carousel.activeCardId
+    }
+
     onPointerOverCarouselChanged: {
         if (pointerOverCarousel) {
             popupCloseDelay.stop()
-            const cid = carousel.pointerCardId || carousel.activeCardId
+            const cid = carousel.popupTargetId()
             if (cid.length > 0 && carousel.hasPackagePopup(cid)) {
                 carousel.hoveredCardId = cid
                 if (widgetPopup.requestedOpen && widgetPopup.visible)
                     DockModelService.openDockPopup(widgetPopup)
-                else if (!popupOpenDelay.running)
+                else if (!popupOpenDelay.running) {
+                    popupOpenDelay.interval = carousel.popupOpenDelayForId(cid)
                     popupOpenDelay.start()
+                }
             }
         } else if (!widgetPopup.pointerInside) {
             popupOpenDelay.stop()
@@ -323,17 +390,20 @@ Item {
     }
 
     onPointerCardIdChanged: {
-        if (!canShowPopup) {
+        const cid = carousel.pointerCardId
+        if (cid.length === 0 || !carousel.hasPackagePopup(cid)) {
             popupOpenDelay.stop()
             if (carousel.pointerOverCarousel && widgetPopup.visible)
                 widgetPopup.requestClose()
             return
         }
-        carousel.hoveredCardId = pointerCardId
+        carousel.hoveredCardId = cid
         if (widgetPopup.requestedOpen && widgetPopup.visible)
             DockModelService.openDockPopup(widgetPopup)
-        else if (carousel.pointerOverCarousel && !popupOpenDelay.running)
+        else if (carousel.pointerOverCarousel && !popupOpenDelay.running) {
+            popupOpenDelay.interval = carousel.popupOpenDelayForId(cid)
             popupOpenDelay.start()
+        }
     }
 
     HoverHandler {
@@ -346,7 +416,9 @@ Item {
         repeat: false
         onTriggered: {
             const cid = carousel.pointerCardId || carousel.activeCardId
-            if (carousel.pointerOverCarousel && cid.length > 0 && carousel.hasPackagePopup(cid)) {
+            const shouldOpen = carousel.pointerOverCarousel && cid.length > 0
+                && carousel.hasPackagePopup(cid)
+            if (shouldOpen) {
                 carousel.hoveredCardId = cid
                 DockModelService.openDockPopup(widgetPopup)
             }
@@ -368,8 +440,16 @@ Item {
         anchorItem: infoAnchor
         dockEdge: "bottom"
         packageEntry: {
-            const id = carousel.hoveredCardId || carousel.activeCardId
-            return carousel.hasPackagePopup(id) ? carousel.packageForId(id) : null
+            // Prefer the card the pointer picked, but only while it still resolves
+            // to an installed package with a popup. Otherwise fall back to the
+            // page the slot is actually showing, so a stale id can never pin the
+            // popup to a card that is no longer there.
+            const hovered = carousel.hoveredCardId
+            if (hovered.length > 0 && carousel.hasPackagePopup(hovered))
+                return carousel.packageForId(hovered)
+            const active = carousel.activeCardId
+            return carousel.hasPackagePopup(active)
+                ? carousel.packageForId(active) : null
         }
         onPointerInsideChanged: {
             if (pointerInside) {
@@ -380,7 +460,50 @@ Item {
                 popupCloseDelay.restart()
             }
         }
-        onVisibleChanged: if (!visible) DockModelService.releaseDockPopup(widgetPopup)
+        onVisibleChanged: {
+            if (!visible) {
+                DockModelService.releaseDockPopup(widgetPopup)
+            } else if (widgetCallout.visible && !widgetCallout.sticky) {
+                widgetCallout.requestClose()
+            }
+        }
+    }
+
+    Item {
+        id: calloutAnchor
+        visible: false
+        y: 0
+        height: carousel.height
+        x: carousel.expanded && widgetCallout.cardId.length > 0
+            ? carousel.layoutXForId(widgetCallout.cardId) : 0
+        width: carousel.expanded && widgetCallout.cardId.length > 0
+            ? carousel.cardWidthForId(widgetCallout.cardId) : carousel.width
+    }
+
+    DockWidgetCallout {
+        id: widgetCallout
+        anchorItem: calloutAnchor
+        dockEdge: "bottom"
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockCalloutRequested(payload) {
+            if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
+            if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
+                return
+            if (widgetPopup.visible) {
+                if (!payload.forceShow && !payload.sticky)
+                    return
+                popupOpenDelay.stop()
+                widgetPopup.requestClose()
+            }
+            widgetCallout.showPayload(payload)
+        }
+        function onDockCalloutDismissRequested(targetCardId) {
+            if (widgetCallout.visible && widgetCallout.cardId === targetCardId)
+                widgetCallout.requestClose()
+        }
     }
 
     Repeater {
@@ -396,12 +519,17 @@ Item {
                 && pkgHost.widgetItem.dockVisible !== undefined
                 ? Boolean(pkgHost.widgetItem.dockVisible) : true
             onPackageVisibleChanged: carousel.setCardHidden(cardId, !packageVisible)
-            Component.onCompleted: carousel.setCardHidden(cardId, !packageVisible)
+            readonly property int packagePopupDelay: pkgHost.preferredPopupOpenDelayMs
+            onPackagePopupDelayChanged: carousel.setCardPopupDelay(cardId, packagePopupDelay)
+            Component.onCompleted: {
+                carousel.setCardHidden(cardId, !packageVisible)
+                carousel.setCardPopupDelay(cardId, packagePopupDelay)
+            }
 
             anchors.verticalCenter: parent.verticalCenter
             width: carousel.iconSize * cardUnits + carousel.cardGap
             height: carousel.height
-            visible: carousel.cardVisibleId(cardId)
+            visible: carousel.cardVisibleId(cardId) && (shown || opacity > 0.001)
             enabled: shown
             x: carousel.layoutXForId(cardId)
             opacity: shown ? 1 : 0
@@ -446,7 +574,11 @@ Item {
                     anchors.leftMargin: carousel.contentHorizontalMargin
                     anchors.rightMargin: carousel.contentHorizontalMargin
                     packageId: String(pkgCard.modelData.id ?? "")
-                    instanceId: "dock:" + String(pkgCard.modelData.id ?? "")
+                    cardId: pkgCard.cardId
+                    packageTitle: carousel.localizedNameOf(pkgCard.modelData)
+                    instanceId: "dock:" + pkgCard.cardId
+                    legacySettingsKeys: (pkgCard.modelData.id && String(pkgCard.modelData.id) !== pkgCard.cardId)
+                        ? ["dock:" + String(pkgCard.modelData.id)] : []
                     widgetEntry: String(pkgCard.modelData.widgetEntry ?? "")
                     settingsEntry: String(pkgCard.modelData.settingsEntry ?? "")
                     packageRevision: String(pkgCard.modelData.revision ?? "")
@@ -454,6 +586,7 @@ Item {
                     containerType: "dock"
                     containerOrientation: "horizontal"
                     hostActive: carousel.visible && pkgCard.shown
+                    dockRevealed: carousel.dockRevealed
                     surfaceOriginX: carousel.surfaceOriginX
                     surfaceOriginY: carousel.surfaceOriginY
                     widgetSize: [pkgCard.cardUnits, 1]

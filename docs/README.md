@@ -34,8 +34,9 @@ ownership; they are not chronological work logs or proof that a feature passed r
 | Platform adapters and IPC | [Platform architecture](PlatformArchitecture.md), [wire contract](../shared/contracts/platform.v1.md) |
 | Durable data, sockets and concurrency | [Data service](DataServiceArchitecture.md) |
 | Appearance, tokens and icons | [Appearance](AppearanceArchitecture.md), [desktop icons](DesktopIcons.md) |
+| Effect drawing and render-target colour | [Colour management](ColorManagement.md) |
 | Window clipping, shadows, resource limits and VM review | [Window appearance](WindowAppearance.md) |
-| Dock input, lifecycle and animations | [Dock](DockArchitecture.md) |
+| Dock input, lifecycle, animations and content geometry | [Dock](DockArchitecture.md), [content insets](DockContentInsets.md), [macOS icon geometry](MacDockIconGeometry.md) |
 | Wallpaper ownership and theme format | [Wallpaper](WallpaperArchitecture.md), [theme packs](ThemePackFormat.md), [depth engine](DepthEngine.md) |
 | Network, PIM and weather | [Network](NetworkArchitecture.md), [PIM](PimArchitecture.md), [weather](WeatherArchitecture.md) |
 | Independent applications and lifecycle | [Applications](../apps/README.md), [ListenFree](https://github.com/NextKde/ListenFree) |
