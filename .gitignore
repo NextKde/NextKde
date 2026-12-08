@@ -29,6 +29,7 @@ __pycache__/
 # repo root (cmake -S kwin/kos-bridge -B build) lands its tree here
 # instead of the ignored per-project path. Nothing else uses a root build/.
 /build/
+/build-ai/
 apps/settings/build/
 kwin/kos-bridge/build/
 kwin/kos-decoration/build/

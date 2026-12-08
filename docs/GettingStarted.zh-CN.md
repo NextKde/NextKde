@@ -57,7 +57,7 @@ sudo apt install \
 
 ### Fedora 44（社区提供）
 
-`kosctl doctor` 检查依赖，`install` 通过 dnf 安装缺失的构建包；下列清单适用于手工安装核心及 KWin 依赖。默认空间 AUTO 模式还会安装 `opencv-devel`，可用 `KOS_BUILD_SPATIAL=OFF` 跳过。此社区配方不代表官方 Fedora 运行验收：
+`kosctl doctor` 检查依赖，`install` 通过 dnf 安装缺失的构建包；下列清单适用于手工安装核心及 KWin 依赖。此社区配方不代表官方 Fedora 运行验收：
 
 ```sh
 sudo dnf install \
@@ -138,7 +138,7 @@ sudo zypper install \
   flatpak-devel libostree-devel fcitx5-devel libarchive-devel \
   qt6-base-common-devel qt6-declarative-devel qt6-declarative-imports \
   qt6-tools-devel qt6-linguist-devel qt6-translations \
-  qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats opencv-devel \
+  qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats \
   qt6-wayland-devel qt6-wayland-imports \
   qt6-qt5compat-devel qt6-qt5compat-imports \
   qt6-base-private-devel qt6-declarative-private-devel \
@@ -173,15 +173,7 @@ cd NextKde
 NetworkManager、WirePlumber/PipeWire、BlueZ、brightnessctl、wl-clipboard/cliphist、xdg-utils、Spectacle 提供各功能接入，包名依系统而异。
 `KOS_BUILD_KWIN_PLUGINS=OFF` 供有限开发构建跳过特效/装饰器。
 
-空间默认 `AUTO`：直接 CMake 在已有 OpenCV/ONNX 时构建；Arch/Debian/Fedora 的 kosctl 会装 OpenCV 并尽可能准备固定 ONNX SDK。
-AUTO 准备失败可跳过；ON 要求成功；OFF 跳过发现及准备：
-
-```sh
-KOS_BUILD_SPATIAL=OFF ./tools/kosctl install
-```
-
-若要以后保持同样选择，持续设置该环境变量。x86_64 可用缓存 SDK，其他架构需已安装 ONNX 开发库。
-模型在 Settings 启用时另下载，worker 构建不等于完整下载/推理验收。
+空间壁纸等端侧 AI 服务由**设置 → 应用与服务 → 服务**单独安装与管理；若本机缺少 OpenCV 或 Qt Quick 3D 等依赖，设置界面会提示缺失项，由用户按当前发行版自行安装。
 
 ## 2. 选择版本并安装
 

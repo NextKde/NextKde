@@ -13,9 +13,9 @@ Item {
     property real pointerX: 0
     property real pointerY: 0
     property real outputAspect: width > 0 && height > 0 ? width / height : 16 / 9
-    readonly property real imageZoom: 1.16
+    readonly property real imageZoom: 1.18
     readonly property real focusZ: -depthGeometry.focusDistance
-    readonly property real foregroundTravel: 0.005
+    readonly property real foregroundTravel: 0.012
     readonly property vector2d boundedPointer: Qt.vector2d(
         Math.max(-1, Math.min(1, root.pointerX)),
         Math.max(-1, Math.min(1, root.pointerY)))
@@ -65,7 +65,7 @@ Item {
         environment: SceneEnvironment {
             backgroundMode: SceneEnvironment.Transparent
             antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.Medium
+            antialiasingQuality: SceneEnvironment.High
         }
 
         PerspectiveCamera {
@@ -197,8 +197,8 @@ Item {
     function updateCamera() {
         const tiltX = root.boundedPointer.x
         const tiltY = root.boundedPointer.y
-        const yaw = tiltX * Math.PI * 4 / 180
-        const pitch = -tiltY * Math.PI * 3 / 180
+        const yaw = tiltX * Math.PI * 5.5 / 180
+        const pitch = -tiltY * Math.PI * 3.8 / 180
         const radius = depthGeometry.focusDistance
         camera.position = Qt.vector3d(Math.sin(yaw) * Math.cos(pitch) * radius,
             Math.sin(pitch) * radius,

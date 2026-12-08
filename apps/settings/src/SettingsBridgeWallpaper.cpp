@@ -34,7 +34,7 @@ QString ipcStringArgument(const QString& value)
     return QString::fromUtf8(wrapped.mid(1, wrapped.size() - 2));
 }
 
-bool cachedModelVerified(const QString& path, const char* expectedSha256)
+bool cachedModelVerified(const QString& path, const QByteArray& expectedSha256)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
@@ -48,7 +48,30 @@ bool cachedModelVerified(const QString& path, const char* expectedSha256)
             return false;
         hash.addData(chunk);
     }
-    return hash.result().toHex() == QByteArray(expectedSha256);
+    return hash.result().toHex() == expectedSha256;
+}
+
+QByteArray resolvedManifestSha256(const QString& fileName, const char* fallbackSha256)
+{
+    QString stateDir = qEnvironmentVariable("KOS_AI_STATE_DIR");
+    if (stateDir.isEmpty()) {
+        QString stateBase = qEnvironmentVariable("XDG_STATE_HOME");
+        if (stateBase.isEmpty())
+            stateBase = QDir::homePath() + QStringLiteral("/.local/state");
+        stateDir = stateBase + QStringLiteral("/kos/ai");
+    }
+    QFile file(stateDir + QStringLiteral("/models-manifest.json"));
+    if (file.open(QIODevice::ReadOnly) && file.size() <= 1024 * 1024) {
+        const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+        if (doc.isObject()) {
+            const QString sha = doc.object().value(QStringLiteral("models")).toObject()
+                .value(fileName).toObject().value(QStringLiteral("sha256"))
+                .toString().trimmed().toLower();
+            if (sha.size() == 64)
+                return sha.toLatin1();
+        }
+    }
+    return QByteArray(fallbackSha256);
 }
 
 } // namespace
@@ -393,10 +416,15 @@ void SettingsBridge::inspectWallpaperModels()
         [directory] {
             const bool depth = cachedModelVerified(
                 directory + QStringLiteral("depth-anything-v2-small-vits.onnx"),
-                LiquidAI::ModelManager::modelSha256);
+                resolvedManifestSha256(QStringLiteral("depth-anything-v2-small-vits.onnx"),
+                                       LiquidAI::ModelManager::modelSha256));
             const bool foreground
-                = cachedModelVerified(directory + QStringLiteral("isnet-general-use.onnx"),
-                    LiquidAI::ModelManager::foregroundModelSha256);
+                = cachedModelVerified(directory + QStringLiteral("birefnet-lite.onnx"),
+                    resolvedManifestSha256(QStringLiteral("birefnet-lite.onnx"),
+                                           LiquidAI::ModelManager::birefnetModelSha256))
+                && cachedModelVerified(directory + QStringLiteral("lama-inpaint.onnx"),
+                    resolvedManifestSha256(QStringLiteral("lama-inpaint.onnx"),
+                                           LiquidAI::ModelManager::inpaintModelSha256));
             return QVariantMap { { QStringLiteral("depthReady"), depth },
                 { QStringLiteral("foregroundReady"), foreground } };
         },

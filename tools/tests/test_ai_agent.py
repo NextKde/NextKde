@@ -1,0 +1,487 @@
+"""Tests for tools/ai/kos-ai-agent.py using temporary state/prefix dirs."""
+import functools
+import hashlib
+import http.server
+import importlib.machinery
+import importlib.util
+import json
+import os
+from pathlib import Path
+import socketserver
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+AGENT = ROOT / "tools/ai/kos-ai-agent.py"
+
+
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+
+class AiAgentTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.state = self.root / "state"
+        self.prefix = self.root / "prefix"
+        self.config = self.root / "config"
+        self.cache = self.root / "cache"
+        self.source = self.root / "source"
+        self.www = self.root / "www"
+        for d in (self.state, self.prefix, self.config, self.cache, self.source, self.www):
+            d.mkdir(parents=True)
+        (self.source / "services/ai/standalone").mkdir(parents=True)
+        (self.source / "services/ai/standalone/CMakeLists.txt").write_text("# stub\n")
+
+        self.model_a = b"fake-depth-model-v1"
+        self.model_b = b"fake-matte-model-v1"
+        self.model_a_v2 = b"fake-depth-model-v2"
+        (self.www / "a.onnx").write_bytes(self.model_a)
+        (self.www / "b.onnx").write_bytes(self.model_b)
+        (self.www / "a-v2.onnx").write_bytes(self.model_a_v2)
+
+        self.catalog_path = self.root / "builtin-ai-services.json"
+        self.catalog_path.write_text(json.dumps({
+            "schemaVersion": 1,
+            "engineApiVersion": 1,
+            "services": [
+                {
+                    "id": "spatial-wallpaper",
+                    "version": "1.0.0",
+                    "minEngineApi": 1,
+                    "category": "wallpaper",
+                    "name": "Spatial wallpaper",
+                    "cacheSubdir": "wallpapers",
+                    "files": [
+                        {
+                            "name": "depth-anything-v2-small-vits.onnx",
+                            "url": f"file://{self.www / 'a.onnx'}",
+                            "sha256": hashlib.sha256(self.model_a).hexdigest(),
+                        },
+                        {
+                            "name": "isnet-general-use.onnx",
+                            "url": f"file://{self.www / 'b.onnx'}",
+                            "sha256": hashlib.sha256(self.model_b).hexdigest(),
+                        },
+                    ],
+                }
+            ],
+        }))
+
+        self.env = {
+            **os.environ,
+            "KOS_AI_STATE_DIR": str(self.state),
+            "KOS_PREFIX": str(self.prefix),
+            "XDG_CONFIG_HOME": str(self.config),
+            "XDG_CACHE_HOME": str(self.cache),
+            "KOS_AI_SOURCE_ROOT": str(self.source),
+            "KOS_AI_BUILTIN_CATALOG": str(self.catalog_path),
+            "KOS_AI_QT_VERSION": "6.11.0",
+            "KOS_AI_SOURCE_COMMIT": "commit-aaa",
+            "KOS_AI_MISSING_DEPS": "",
+            "KOS_AI_HAS_QUICK3D": "1",
+        }
+
+    def run_agent(self, *args, extra_env=None):
+        env = dict(self.env)
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            ["python3", str(AGENT), *args],
+            text=True,
+            capture_output=True,
+            env=env,
+        )
+
+    def read_status(self):
+        return json.loads((self.state / "status.json").read_text())
+
+    def install_fake_worker(self, commit="commit-aaa", qt_version="6.11.0", with_spatial3d=True, api_version=2):
+        libexec = self.prefix / "libexec"
+        lib = self.prefix / "lib"
+        libexec.mkdir(parents=True, exist_ok=True)
+        lib.mkdir(parents=True, exist_ok=True)
+        worker = libexec / "kos-ai-worker"
+        worker.write_text("#!/bin/sh\nexit 0\n")
+        worker.chmod(0o755)
+        (lib / "libonnxruntime.so.1.30.0").write_text("so")
+        for link, target in (
+            ("libonnxruntime.so.1", "libonnxruntime.so.1.30.0"),
+            ("libonnxruntime.so", "libonnxruntime.so.1"),
+        ):
+            lp = lib / link
+            if lp.is_symlink() or lp.exists():
+                lp.unlink()
+            lp.symlink_to(target)
+        if with_spatial3d:
+            s3d = self.config / "quickshell/kos/Kos/Spatial3D"
+            s3d.mkdir(parents=True, exist_ok=True)
+            (s3d / "qmldir").write_text("module Kos.Spatial3D\n")
+            (s3d / "libkos_spatial3d.so").write_text("so")
+        (self.state / "installed.json").write_text(json.dumps({
+            "engine": {
+                "installed": True,
+                "sourceCommit": commit,
+                "qtVersion": qt_version,
+                "engineApiVersion": api_version,
+                "hasSpatial3D": with_spatial3d,
+                "installedAt": "2026-12-08T00:00:00Z",
+            },
+            "services": {},
+        }))
+
+    def test_inspect_when_uninstalled(self):
+        res = self.run_agent("--inspect")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        status = self.read_status()
+        self.assertEqual(status["state"], "idle")
+        self.assertFalse(status["engine"]["installed"])
+        self.assertEqual(len(status["services"]), 1)
+        self.assertEqual(status["services"][0]["id"], "spatial-wallpaper")
+        self.assertFalse(status["services"][0]["installed"])
+
+    def test_install_engine_blocks_on_missing_deps_without_sudo(self):
+        res = self.run_agent("--install-engine", extra_env={"KOS_AI_MISSING_DEPS": "opencv4,cmake"})
+        self.assertEqual(res.returncode, 1)
+        status = self.read_status()
+        self.assertEqual(status["state"], "blocked")
+        self.assertEqual(status["errorCode"], "MISSING_DEPS")
+        self.assertEqual(status["missingDeps"], ["opencv4", "cmake"])
+
+    def test_install_service_requires_engine(self):
+        res = self.run_agent("--install-service", "spatial-wallpaper")
+        self.assertEqual(res.returncode, 1)
+        status = self.read_status()
+        self.assertEqual(status["state"], "blocked")
+        self.assertEqual(status["errorCode"], "ENGINE_REQUIRED")
+
+    def test_service_install_update_and_uninstall_preserve_or_purge_models(self):
+        self.install_fake_worker()
+        handler = functools.partial(QuietHandler, directory=str(self.www))
+        with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
+            port = httpd.server_address[1]
+            t = threading.Thread(target=httpd.serve_forever, daemon=True)
+            t.start()
+            try:
+                # Install service via HTTP + file catalog
+                res = self.run_agent("--install-service", "spatial-wallpaper")
+                self.assertEqual(res.returncode, 0, res.stderr)
+                status = self.read_status()
+                svc = status["services"][0]
+                self.assertTrue(svc["installed"])
+                self.assertTrue(svc["modelsReady"])
+                self.assertFalse(svc["updateAvailable"])
+
+                models_dir = self.cache / "liquid-shell/models"
+                self.assertTrue((models_dir / "depth-anything-v2-small-vits.onnx").is_file())
+                manifest = json.loads((self.state / "models-manifest.json").read_text())
+                self.assertEqual(
+                    manifest["models"]["depth-anything-v2-small-vits.onnx"]["sha256"],
+                    hashlib.sha256(self.model_a).hexdigest(),
+                )
+
+                # Publish remote catalog update with v2.0.0 over HTTP
+                remote_catalog = {
+                    "schemaVersion": 1,
+                    "engineApiVersion": 1,
+                    "services": [
+                        {
+                            "id": "spatial-wallpaper",
+                            "version": "2.0.0",
+                            "minEngineApi": 1,
+                            "category": "wallpaper",
+                            "name": "Spatial wallpaper",
+                            "cacheSubdir": "wallpapers",
+                            "files": [
+                                {
+                                    "name": "depth-anything-v2-small-vits.onnx",
+                                    "url": f"http://127.0.0.1:{port}/a-v2.onnx",
+                                    "sha256": hashlib.sha256(self.model_a_v2).hexdigest(),
+                                },
+                                {
+                                    "name": "isnet-general-use.onnx",
+                                    "url": f"http://127.0.0.1:{port}/b.onnx",
+                                    "sha256": hashlib.sha256(self.model_b).hexdigest(),
+                                },
+                            ],
+                        }
+                    ],
+                }
+                (self.www / "ai-services.json").write_text(json.dumps(remote_catalog))
+                res = self.run_agent(
+                    "--check-updates",
+                    extra_env={"KOS_AI_CATALOG_URL": f"http://127.0.0.1:{port}/ai-services.json"},
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                svc = self.read_status()["services"][0]
+                self.assertTrue(svc["updateAvailable"])
+                self.assertEqual(svc["installedVersion"], "1.0.0")
+                self.assertEqual(svc["version"], "2.0.0")
+
+                # Update service
+                res = self.run_agent(
+                    "--update-service",
+                    "spatial-wallpaper",
+                    extra_env={"KOS_AI_CATALOG_URL": f"http://127.0.0.1:{port}/ai-services.json"},
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertEqual(
+                    (models_dir / "depth-anything-v2-small-vits.onnx").read_bytes(),
+                    self.model_a_v2,
+                )
+                self.assertFalse(self.read_status()["services"][0]["updateAvailable"])
+
+                # Uninstall service keeping models (generated cache removed, models kept)
+                generated = self.cache / "liquid-shell/wallpapers/item1"
+                generated.mkdir(parents=True)
+                (generated / "depth.png").write_bytes(b"png")
+                res = self.run_agent(
+                    "--uninstall-service",
+                    "spatial-wallpaper",
+                    extra_env={"KOS_AI_CATALOG_URL": f"http://127.0.0.1:{port}/ai-services.json"},
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertFalse((self.cache / "liquid-shell/wallpapers").exists())
+                self.assertTrue((models_dir / "depth-anything-v2-small-vits.onnx").is_file())
+                svc = self.read_status()["services"][0]
+                self.assertFalse(svc["installed"])
+                self.assertTrue(svc["modelsReady"])
+
+                # Reinstall and uninstall WITH --purge-models
+                res = self.run_agent(
+                    "--install-service",
+                    "spatial-wallpaper",
+                    extra_env={"KOS_AI_CATALOG_URL": f"http://127.0.0.1:{port}/ai-services.json"},
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                res = self.run_agent(
+                    "--uninstall-service",
+                    "spatial-wallpaper",
+                    "--purge-models",
+                    extra_env={"KOS_AI_CATALOG_URL": f"http://127.0.0.1:{port}/ai-services.json"},
+                )
+                self.assertEqual(res.returncode, 0, res.stderr)
+                self.assertFalse((models_dir / "depth-anything-v2-small-vits.onnx").exists())
+                self.assertFalse(self.read_status()["services"][0]["modelsReady"])
+            finally:
+                httpd.shutdown()
+
+    def test_qt_rebuild_and_commit_update_detection_and_engine_uninstall(self):
+        self.install_fake_worker(commit="commit-old", qt_version="6.10.2", with_spatial3d=True)
+        res = self.run_agent("--inspect")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        eng = self.read_status()["engine"]
+        self.assertTrue(eng["installed"])
+        self.assertTrue(eng["updateAvailable"])
+        self.assertTrue(eng["qtRebuildNeeded"])
+
+        # Same commit & Qt, but older engineApiVersion (1 < 2) must require update
+        self.install_fake_worker(commit="commit-aaa", qt_version="6.11.0", with_spatial3d=True, api_version=1)
+        self.catalog_path.write_text(json.dumps({
+            "schemaVersion": 1,
+            "engineApiVersion": 2,
+            "services": [{
+                "id": "spatial-wallpaper",
+                "version": "2.0.0",
+                "minEngineApi": 2,
+                "category": "wallpaper",
+                "files": [],
+            }],
+        }))
+        res = self.run_agent("--inspect")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        status = self.read_status()
+        self.assertTrue(status["engine"]["updateAvailable"])
+        self.assertTrue(status["services"][0]["engineUpgradeRequired"])
+
+        (self.source / "build-ai").mkdir()
+        (self.cache / "liquid-shell/models").mkdir(parents=True)
+        (self.cache / "liquid-shell/models/keep.onnx").write_bytes(b"keep")
+        res = self.run_agent("--uninstall-engine")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse((self.prefix / "libexec/kos-ai-worker").exists())
+        self.assertFalse((self.prefix / "lib/libonnxruntime.so").exists())
+        self.assertFalse((self.config / "quickshell/kos/Kos/Spatial3D").exists())
+        self.assertFalse((self.source / "build-ai").exists())
+        self.assertTrue((self.cache / "liquid-shell/models/keep.onnx").exists())
+
+        res = self.run_agent("--uninstall-engine", "--purge-models")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse((self.cache / "liquid-shell/models").exists())
+
+    def test_download_error_classification_and_sigterm_cancellation(self):
+        self.install_fake_worker()
+        stalled_event = threading.Event()
+        partial_started = threading.Event()
+
+        class TestHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, format, *args):
+                pass
+
+            def do_GET(self):
+                if self.path == "/stall":
+                    self.send_response(200)
+                    self.send_header("Content-Length", "1024")
+                    self.end_headers()
+                    stalled_event.wait(timeout=5)
+                elif self.path == "/slow":
+                    self.send_response(200)
+                    self.send_header("Content-Length", "1024")
+                    self.end_headers()
+                    self.wfile.write(b"x" * 64)
+                    self.wfile.flush()
+                    partial_started.set()
+                    stalled_event.wait(timeout=5)
+                elif self.path == "/badsha":
+                    self.send_response(200)
+                    self.send_header("Content-Length", "3")
+                    self.end_headers()
+                    self.wfile.write(b"bad")
+                else:
+                    self.send_response(404)
+                    self.end_headers()
+
+        with socketserver.ThreadingTCPServer(("127.0.0.1", 0), TestHandler) as httpd:
+            port = httpd.server_address[1]
+            t = threading.Thread(target=httpd.serve_forever, daemon=True)
+            t.start()
+            try:
+                def set_single_file_url(url, sha=None):
+                    self.catalog_path.write_text(json.dumps({
+                        "schemaVersion": 1,
+                        "engineApiVersion": 1,
+                        "services": [{
+                            "id": "spatial-wallpaper",
+                            "version": "1.0.0",
+                            "minEngineApi": 1,
+                            "category": "wallpaper",
+                            "files": [{
+                                "name": "depth-anything-v2-small-vits.onnx",
+                                "url": url,
+                                "sha256": sha or hashlib.sha256(self.model_a).hexdigest(),
+                            }],
+                        }],
+                    }))
+
+                # CHECKSUM_MISMATCH
+                set_single_file_url(f"http://127.0.0.1:{port}/badsha")
+                res = self.run_agent("--install-service", "spatial-wallpaper")
+                self.assertEqual(res.returncode, 1)
+                self.assertEqual(self.read_status()["errorCode"], "CHECKSUM_MISMATCH")
+                self.assertEqual(self.read_status()["pid"], 0)
+
+                # NETWORK_ERROR (HTTP 404)
+                set_single_file_url(f"http://127.0.0.1:{port}/missing")
+                res = self.run_agent("--install-service", "spatial-wallpaper")
+                self.assertEqual(res.returncode, 1)
+                self.assertEqual(self.read_status()["errorCode"], "NETWORK_ERROR")
+
+                # DOWNLOAD_TIMEOUT
+                set_single_file_url(f"http://127.0.0.1:{port}/stall")
+                res = self.run_agent(
+                    "--install-service", "spatial-wallpaper",
+                    extra_env={"KOS_AI_SOCKET_TIMEOUT": "0.2"},
+                )
+                self.assertEqual(res.returncode, 1)
+                self.assertEqual(self.read_status()["errorCode"], "DOWNLOAD_TIMEOUT")
+
+                # SIGTERM cancellation while busy downloading
+                set_single_file_url(f"http://127.0.0.1:{port}/slow")
+                proc = subprocess.Popen(
+                    ["python3", str(AGENT), "--install-service", "spatial-wallpaper"],
+                    env=self.env,
+                    text=True,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                )
+                self.assertTrue(partial_started.wait(timeout=5))
+                time.sleep(0.05)
+                busy_status = self.read_status()
+                self.assertEqual(busy_status["state"], "busy")
+                self.assertEqual(busy_status["pid"], proc.pid)
+                proc.terminate()
+                proc.wait(timeout=5)
+                self.assertEqual(proc.returncode, 1)
+                final_status = self.read_status()
+                self.assertEqual(final_status["errorCode"], "CANCELLED")
+                self.assertEqual(final_status["pid"], 0)
+            finally:
+                stalled_event.set()
+                httpd.shutdown()
+
+    def test_probe_opencv_available_supports_opencv5_and_cmake_fallback(self):
+        spec = importlib.util.spec_from_loader(
+            "kos_ai_agent",
+            importlib.machinery.SourceFileLoader("kos_ai_agent", str(AGENT)),
+        )
+        agent_mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(agent_mod)
+
+        def fake_run_cmd(cmd, timeout=10):
+            if cmd == ["/usr/bin/pkg-config", "--exists", "opencv5"]:
+                return subprocess.CompletedProcess(cmd, 0)
+            return subprocess.CompletedProcess(cmd, 1)
+
+        with mock.patch.object(agent_mod.shutil, "which", return_value="/usr/bin/pkg-config"):
+            with mock.patch.object(agent_mod, "run_cmd", side_effect=fake_run_cmd):
+                self.assertTrue(agent_mod.probe_opencv_available())
+
+        cmake_dir = self.root / "cmake/opencv5"
+        cmake_dir.mkdir(parents=True)
+        cmake_cfg = cmake_dir / "OpenCVConfig.cmake"
+        cmake_cfg.write_text("# OpenCV5\n")
+        with mock.patch.object(agent_mod.shutil, "which", return_value=None):
+            with mock.patch.object(
+                agent_mod.glob,
+                "glob",
+                side_effect=lambda p: [str(cmake_cfg)] if "opencv*" in p else [],
+            ):
+                self.assertTrue(agent_mod.probe_opencv_available())
+
+    def test_builtin_catalog_wins_over_stale_remote_and_cleans_legacy_isnet(self):
+        self.install_fake_worker()
+        # Cached v1.0.0 remote catalog must not shadow a newer v2.0.0 builtin catalog.
+        (self.state / "remote-catalog.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "engineApiVersion": 1,
+            "services": [{"id": "spatial-wallpaper", "version": "1.0.0", "minEngineApi": 1, "files": []}],
+        }))
+        self.catalog_path.write_text(json.dumps({
+            "schemaVersion": 1,
+            "engineApiVersion": 2,
+            "services": [{
+                "id": "spatial-wallpaper",
+                "version": "2.0.0",
+                "minEngineApi": 2,
+                "category": "wallpaper",
+                "files": [{
+                    "name": "depth-anything-v2-small-vits.onnx",
+                    "url": f"file://{self.www / 'a-v2.onnx'}",
+                    "sha256": hashlib.sha256(self.model_a_v2).hexdigest(),
+                }],
+            }],
+        }))
+
+        res = self.run_agent("--inspect")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.read_status()["services"][0]["version"], "2.0.0")
+
+        models_dir = self.cache / "liquid-shell/models"
+        models_dir.mkdir(parents=True, exist_ok=True)
+        legacy = models_dir / "isnet-general-use.onnx"
+        legacy.write_bytes(b"legacy-isnet")
+        res = self.run_agent("--install-service", "spatial-wallpaper")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertFalse(legacy.exists())
+        self.assertTrue((models_dir / "depth-anything-v2-small-vits.onnx").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main()

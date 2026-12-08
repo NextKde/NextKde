@@ -20,7 +20,9 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -47,6 +49,31 @@ constexpr qint64 kMaxClientWriteBytes = 8 * 1024 * 1024;
 
 // Cache transient failures briefly to avoid spawning one helper per poll.
 constexpr int kFailureCacheTtlMs = 5000;
+
+bool isAiWorkerInstalled()
+{
+    const QFileInfo worker(QCoreApplication::applicationDirPath()
+        + QStringLiteral("/kos-ai-worker"));
+    return worker.exists() && worker.isFile() && worker.isExecutable();
+}
+
+QString liquidCacheRoot()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
+        + QStringLiteral("/liquid-shell/");
+}
+
+double directoryBytes(const QString &directory)
+{
+    qint64 size = 0;
+    QDirIterator files(directory, QDir::Files | QDir::NoSymLinks,
+                       QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        files.next();
+        size += files.fileInfo().size();
+    }
+    return double(size);
+}
 
 QString runtimeSocketPath()
 {
@@ -610,9 +637,7 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
                 QStringLiteral("wallpaper.plasma.proxy"),
                 QStringLiteral("wallpaper.plasma.restore"),
                 QStringLiteral("wallpaper.preview.desktop"),
-#ifdef KOS_SPATIAL_ENABLED
                 QStringLiteral("spatial.resources"),
-#endif
                 QStringLiteral("session.visibility"),
                 QStringLiteral("keepawake"),
                 QStringLiteral("inputmethod.kimpanel"),
@@ -707,7 +732,6 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
             });
         return;
     }
-#ifdef KOS_SPATIAL_ENABLED
     if (op == QStringLiteral("spatial.status")) {
         respond(socket, request, true, m_aiWorker.status());
         return;
@@ -719,12 +743,60 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
     }
     if (op == QStringLiteral("spatial.initialize") || op == QStringLiteral("spatial.inspect")
         || op == QStringLiteral("spatial.clear")) {
+        const QString kind = request.value(QStringLiteral("payload")).toObject()
+            .value(QStringLiteral("kind")).toString();
+        if (!isAiWorkerInstalled()) {
+            const QString cache = liquidCacheRoot();
+            if (op == QStringLiteral("spatial.inspect")) {
+                respond(socket, request, true, QJsonObject{
+                    {QStringLiteral("workerInstalled"), false},
+                    {QStringLiteral("modelsReady"), false},
+                    {QStringLiteral("modelBytes"), directoryBytes(cache + QStringLiteral("models"))},
+                    {QStringLiteral("generatedBytes"), directoryBytes(cache + QStringLiteral("wallpapers"))},
+                });
+                return;
+            }
+            if (op == QStringLiteral("spatial.clear")) {
+                if (kind != QLatin1String("generated") && kind != QLatin1String("models")
+                    && kind != QLatin1String("all")) {
+                    respond(socket, request, false, {}, QStringLiteral("invalid-cache-kind"),
+                            QStringLiteral("缓存类型无效"), false);
+                    return;
+                }
+                bool ok = true;
+                for (const QString &name : {QStringLiteral("models"), QStringLiteral("wallpapers")}) {
+                    if (kind != QLatin1String("all")
+                        && (kind == QLatin1String("generated") ? name != QLatin1String("wallpapers")
+                                                               : name != QLatin1String("models"))) {
+                        continue;
+                    }
+                    QDir directory(cache + name);
+                    if (directory.exists() && !directory.removeRecursively())
+                        ok = false;
+                }
+                if (!ok) {
+                    respond(socket, request, false, {}, QStringLiteral("cache-delete-failed"),
+                            QStringLiteral("部分资源无法删除，请重试"), false);
+                    return;
+                }
+                respond(socket, request, true, QJsonObject{{QStringLiteral("cleared"), kind}});
+                return;
+            }
+            respond(socket, request, false, {}, QStringLiteral("ai-worker-not-installed"),
+                    QStringLiteral("端侧 AI 引擎未安装"), false);
+            return;
+        }
         if (op == QStringLiteral("spatial.clear")) m_aiWorker.cancel();
         const QPointer<QLocalSocket> guarded(socket);
-        m_aiWorker.resourceOperation(op, request.value("payload").toObject().value("kind").toString(),
+        m_aiWorker.resourceOperation(op, kind,
             [this, guarded, request, op](bool ok, const QJsonObject &result,
                                        const QString &code, const QString &message, bool retryable) {
-                respond(guarded.data(), request, ok, result, code, message, retryable);
+                QJsonObject payload = result;
+                if (ok && (op == QStringLiteral("spatial.inspect")
+                           || op == QStringLiteral("spatial.initialize"))) {
+                    payload.insert(QStringLiteral("workerInstalled"), true);
+                }
+                respond(guarded.data(), request, ok, payload, code, message, retryable);
                 if (op == QStringLiteral("spatial.clear")) m_aiWorker.cancel();
             });
         return;
@@ -733,7 +805,6 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
         runDepthGenerate(socket, request);
         return;
     }
-#endif
     if (handleClipboard(socket, request) || handleApplication(socket, request)
         || handleFileOperation(socket, request)
         || handleKWin(socket, request) || handleAppMenu(socket, request)
