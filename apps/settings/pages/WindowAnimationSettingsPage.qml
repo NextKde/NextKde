@@ -229,7 +229,10 @@ ColumnLayout {
                 controlSpacing: 0
                 Accessible.name: modelData
                 RowLayout {
-                    implicitWidth: exclusionRow.availableWidth
+                    // Qt Quick Layouts rewrites a nested layout's implicitWidth
+                    // during polish, which can leave this row packed at the end
+                    // of the item. preferredWidth is the supported size hint.
+                    Layout.preferredWidth: exclusionRow.availableWidth
                     Layout.fillWidth: true
                     spacing: 8
                     Controls.ApplicationIcon {
@@ -357,7 +360,8 @@ ColumnLayout {
                 separator: index + 1 < (windowPage.snapshot.windowButtonRules ?? []).length
 
                 RowLayout {
-                    implicitWidth: ruleRow.availableWidth
+                    // Keep the full-width row stable; see the exclusion rows above.
+                    Layout.preferredWidth: ruleRow.availableWidth
                     Layout.fillWidth: true
                     spacing: 8
 

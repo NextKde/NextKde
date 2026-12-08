@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 Item {
+    id: harness
     property var windowSettings: backend
     property var settingsBridge: bridgeBackend
     QtObject {
@@ -183,6 +184,42 @@ Item {
             clickControl(remove, remove.width / 2, remove.height / 2)
             compare(backend.state.buttonExclusions, [])
             tryVerify(() => findChild(app.contentItem, "windowButtonExclusionRow_firefox") === null)
+        }
+        // A page can be created while its window is not visible yet. In that
+        // state a nested row layout that reports its width through
+        // implicitWidth collapses to its content, so SettingsItem
+        // right-aligns the row and never recovers.
+        function test_exclusion_rows_span_full_width() {
+            backend.state = {enabled:true, radius:20, shadow:true, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:["firefox", "chromium"], independentButtonBackground:false, windowButtonRules:[]}
+            const component = Qt.createComponent("../../pages/WindowAnimationSettingsPage.qml")
+            compare(component.status, Component.Ready, component.errorString())
+            const page = component.createObject(harness, {
+                colors: {
+                    accent: "#0a84ff", card: "#ffffff", divider: "#d1d1d6",
+                    primaryText: "#1c1c1e", secondaryText: "#6d6d72"
+                },
+                materialForm: false,
+                backend: backend,
+                bridge: bridgeBackend,
+                visible: false
+            })
+            verify(page !== null)
+            page.width = 900
+            page.height = 1200
+            wait(150)
+            page.visible = true
+            waitForRendering(page)
+            for (const appId of ["firefox", "chromium"]) {
+                const row = findChild(page, "windowButtonExclusionRow_" + appId)
+                verify(row !== null, "missing exclusion row " + appId)
+                compare(row.controlsWidth, row.availableWidth,
+                        "exclusion row must span the item instead of hugging its end")
+                const icon = findChild(page, "windowButtonExclusionIcon_" + appId)
+                verify(icon !== null)
+                compare(Math.round(icon.mapToItem(row, 0, 0).x), row.horizontalPadding,
+                        "row content starts at the item padding")
+            }
+            page.destroy()
         }
         function test_running_apps_refresh_keeps_manual_fallback() {
             bridgeBackend.apps = []
