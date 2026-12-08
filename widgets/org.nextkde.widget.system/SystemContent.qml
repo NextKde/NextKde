@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 Item {
     id: root
@@ -76,6 +77,7 @@ Item {
 
     component ConcentricRings: Canvas {
         id: ringsCanvas
+        readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
         property real cpuVal: root.cpuValue
         property real memVal: root.memoryValue
         property real storVal: root.storageValue
@@ -85,17 +87,18 @@ Item {
         property color cTrack: root.ringTrackColor
         property bool heavy: root.heavyRings
 
-        onCpuValChanged: requestPaint()
-        onMemValChanged: requestPaint()
-        onStorValChanged: requestPaint()
-        onCCpuChanged: requestPaint()
-        onCMemChanged: requestPaint()
-        onCStorChanged: requestPaint()
-        onCTrackChanged: requestPaint()
-        onHeavyChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        Component.onCompleted: requestPaint()
+        onCpuValChanged: if (shouldPaint) requestPaint()
+        onMemValChanged: if (shouldPaint) requestPaint()
+        onStorValChanged: if (shouldPaint) requestPaint()
+        onCCpuChanged: if (shouldPaint) requestPaint()
+        onCMemChanged: if (shouldPaint) requestPaint()
+        onCStorChanged: if (shouldPaint) requestPaint()
+        onCTrackChanged: if (shouldPaint) requestPaint()
+        onHeavyChanged: if (shouldPaint) requestPaint()
+        onWidthChanged: if (shouldPaint) requestPaint()
+        onHeightChanged: if (shouldPaint) requestPaint()
+        onShouldPaintChanged: if (shouldPaint) requestPaint()
+        Component.onCompleted: if (shouldPaint) requestPaint()
 
         function drawRing(ctx, radius, value, strokeColor) {
             if (radius <= 2) return
@@ -133,18 +136,20 @@ Item {
 
     component Sparkline: Canvas {
         id: sparkCanvas
+        readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
         property var values: []
         property color lineColor: "#ff375f"
         property bool adaptiveRange: false
         property int maxPoints: 36
         property int smoothingWindow: 5
 
-        onValuesChanged: requestPaint()
-        onLineColorChanged: requestPaint()
-        onAdaptiveRangeChanged: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-        Component.onCompleted: requestPaint()
+        onValuesChanged: if (shouldPaint) requestPaint()
+        onLineColorChanged: if (shouldPaint) requestPaint()
+        onAdaptiveRangeChanged: if (shouldPaint) requestPaint()
+        onWidthChanged: if (shouldPaint) requestPaint()
+        onHeightChanged: if (shouldPaint) requestPaint()
+        onShouldPaintChanged: if (shouldPaint) requestPaint()
+        Component.onCompleted: if (shouldPaint) requestPaint()
 
         onPaint: {
             const ctx = getContext("2d")

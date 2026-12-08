@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Window
 
 // 30 px connectivity history: 30 columns x 3 rows of 0.5-radius cells.
 // Samples are ordered oldest-to-newest, so index `i` is anchored to the end of
@@ -51,8 +50,9 @@ Canvas {
             }
         }
     }
-    onSamplesChanged: requestPaint()
-    onInkChanged: requestPaint()
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
+    onSamplesChanged: if (visible) requestPaint()
+    onInkChanged: if (visible) requestPaint()
+    onWidthChanged: if (visible) requestPaint()
+    onHeightChanged: if (visible) requestPaint()
+    onVisibleChanged: if (visible) requestPaint()
 }

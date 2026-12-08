@@ -11,6 +11,7 @@
 
 #include "stageanim.h"
 #include "stage-desktop-policy.h"
+#include "../../common/colormanagement.h"
 #include "effect/effecthandler.h"
 #include "opengl/glutils.h"
 #include "compositor.h"
@@ -2075,7 +2076,7 @@ void StageAnimEffect::renderLiveTexture(LiveCard &card)
     // 恒渲旧帧、损伤计数却照爬的根因）。6.7+ 该入口被收进 KWin 进程内
     // 部（见 STAGE_LIVE_CONTENT_RENDER），编译为静态玻璃卡
 #if STAGE_LIVE_CONTENT_RENDER
-    RenderTarget renderTarget(card.fbo.get());
+    RenderTarget renderTarget(card.fbo.get(), KWin::ColorDescription::sRGB);
     const qreal scale = qreal(tw) / src.width();
     RenderViewport viewport(src, scale, renderTarget, QPoint());
 #if STAGE_LIVE_CONTENT_RENDER_67
@@ -2205,8 +2206,7 @@ bool StageAnimEffect::liveCardPaintable(const LiveCard &card) const
 void StageAnimEffect::drawLiveCards(const RenderTarget &renderTarget,
                                     const RenderViewport &viewport)
 {
-    Q_UNUSED(renderTarget);
-    // ⚠️ 本函数运行在合成器绘制周期内：只画现成纹理。任何渲染器重入
+    // 本函数运行在合成器绘制周期内：只画现成纹理。任何渲染器重入
     //（beginFrame/renderItem/endFrame、drawWindow）在这里都是状态机破坏
     //＝桌面崩溃（2026-10-03 事故元凶）。重拍全部发生在非绘制时机
     //（损伤回调/注册/状态心跳）。
@@ -2224,7 +2224,7 @@ void StageAnimEffect::drawLiveCards(const RenderTarget &renderTarget,
         if (m_shaderFails >= 3 && nowMs - m_shaderLastFailMs < 5000)
             return false;
         slot.reset();
-        slot = ShaderManager::instance()->generateShaderFromFile(
+        slot = KOS::Color::shaderFromFile(
             ShaderTrait::MapTexture,
             QStringLiteral(":/stageanim/shaders/stage-live.vert"),
             frag);
@@ -2247,6 +2247,17 @@ void StageAnimEffect::drawLiveCards(const RenderTarget &renderTarget,
                       QStringLiteral(":/stageanim/shaders/stage-cursor.frag"));
     if (!shOk)
         return;
+
+    // Card FBO content and the rasterised chrome/overlay textures are sRGB;
+    // the screen target carries the output's brightness and colour management.
+    // Convert here, once, so cards (and the traffic lights inside them) follow
+    // dimming, night light and HDR instead of staying at full brightness.
+    KOS::Color::bindTo(m_liveShader.get(), KOS::Color::sRGB(), renderTarget);
+    KOS::Color::bindTo(m_cardShader.get(), KOS::Color::sRGB(), renderTarget);
+    // The software cursor deliberately stays out of colour management: KWin's
+    // hardware cursor plane is not dimmed either, and this pass only stands in
+    // for it when no cursor plane is available.
+    KOS::Color::trace("stageanim/live-cards", KOS::Color::sRGB(), renderTarget.colorDescription());
 
     // z 升序绘制（低者先画被高者盖住；同 z 按发布序稳定排序）
     QVector<QSharedPointer<LiveCard>> order;

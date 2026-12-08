@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import qs.desktop.modules.dock
 
@@ -81,6 +82,15 @@ QtObject {
             appID: activeAppId, name: activeAppName, icon: activeAppIcon
         })
     }
+    function sendSessionState() {
+        DataClient.request("activity.session-state", {
+            locked: Boolean(ScreenLifecycle.sessionLocked)
+        })
+    }
+    property Connections lockConnection: Connections {
+        target: ScreenLifecycle
+        function onSessionLockedChanged() { service.sendSessionState() }
+    }
     property Connections windowConnection: Connections {
         target: WindowService
         function onRevisionChanged() { service.updateActiveApp() }
@@ -101,8 +111,13 @@ QtObject {
                 // disconnected; re-report the foreground app or attribution
                 // stays stale until the next focus change.
                 service.sendActiveApp()
+                service.sendSessionState()
             }
         }
     }
-    Component.onCompleted: reload()
+    Component.onCompleted: {
+        reload()
+        if (DataClient.socket.connected)
+            sendSessionState()
+    }
 }

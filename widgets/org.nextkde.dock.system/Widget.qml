@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 
 // Dock system card: restored original DockTemperatureWidget layout with left
 // thermal Avg/Max dot rows and right 3-layer concentric CPU/MEM/Storage rings.
@@ -56,13 +57,15 @@ Item {
 
             Canvas {
                 id: thermoGlyph
+                readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 width: Math.max(14, Math.round(root.height * 0.38))
                 height: width
                 readonly property color glyphInk: root.ink
-                onGlyphInkChanged: requestPaint()
-                onWidthChanged: requestPaint()
-                Component.onCompleted: requestPaint()
+                onGlyphInkChanged: if (shouldPaint) requestPaint()
+                onWidthChanged: if (shouldPaint) requestPaint()
+                onShouldPaintChanged: if (shouldPaint) requestPaint()
+                Component.onCompleted: if (shouldPaint) requestPaint()
                 onPaint: {
                     const ctx = getContext("2d")
                     ctx.reset()
@@ -160,6 +163,7 @@ Item {
 
             Canvas {
                 id: activityCanvas
+                readonly property bool shouldPaint: visible && (!Window.window || Window.window.visible)
                 anchors.centerIn: parent
                 width: Math.min(parent.width, Math.round(root.height * 0.96))
                 height: width
@@ -169,12 +173,13 @@ Item {
                 readonly property real diskVal: root.disk
                 readonly property color trackCol: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, 0.16)
 
-                onCpuValChanged: requestPaint()
-                onMemValChanged: requestPaint()
-                onDiskValChanged: requestPaint()
-                onTrackColChanged: requestPaint()
-                onWidthChanged: requestPaint()
-                Component.onCompleted: requestPaint()
+                onCpuValChanged: if (shouldPaint) requestPaint()
+                onMemValChanged: if (shouldPaint) requestPaint()
+                onDiskValChanged: if (shouldPaint) requestPaint()
+                onTrackColChanged: if (shouldPaint) requestPaint()
+                onWidthChanged: if (shouldPaint) requestPaint()
+                onShouldPaintChanged: if (shouldPaint) requestPaint()
+                Component.onCompleted: if (shouldPaint) requestPaint()
 
                 function drawRing(ctx, radius, value, color) {
                     const cx = width / 2

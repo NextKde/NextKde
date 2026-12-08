@@ -29,6 +29,7 @@ type Service struct {
 	// the exponential retry backoff. Guarded by s.mu.
 	weatherFailStreak int
 	last              time.Time
+	sessionLocked     bool
 	// prevCPUTotal/prevCPUIdle are only touched by readCPU, which runs only
 	// from sample() (the main goroutine's startup call and 10s tick), so they
 	// stay race-free even though sampling happens outside s.mu.
