@@ -105,10 +105,11 @@ Canvas {
         ctx.lineTo(last.x, last.y)
         ctx.stroke()
     }
-    onValuesChanged: requestPaint()
-    onLineColorChanged: requestPaint()
-    onMaxPointsChanged: requestPaint()
-    onSmoothingWindowChanged: requestPaint()
-    onWidthChanged: requestPaint()
-    onHeightChanged: requestPaint()
+    onValuesChanged: if (visible) requestPaint()
+    onLineColorChanged: if (visible) requestPaint()
+    onMaxPointsChanged: if (visible) requestPaint()
+    onSmoothingWindowChanged: if (visible) requestPaint()
+    onWidthChanged: if (visible) requestPaint()
+    onHeightChanged: if (visible) requestPaint()
+    onVisibleChanged: if (visible) requestPaint()
 }

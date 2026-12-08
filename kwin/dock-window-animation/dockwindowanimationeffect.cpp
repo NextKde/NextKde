@@ -296,11 +296,36 @@ QString DockWindowAnimationEffect::status() const
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
 }
 
+bool DockWindowAnimationEffect::isScreenshotOverlay(EffectWindow *window) const
+{
+    if (!window)
+        return false;
+    // NkShot and KDE Spectacle tag their fullscreen region-capture overlay
+    // via xdg-toplevel-tag-v1 ("region-editor").
+    if (window->tag() == QLatin1String("region-editor"))
+        return true;
+    if (!window->isFullScreen())
+        return false;
+    const QStringList candidates = windowIdentityCandidates(window);
+    for (const QString &candidate : candidates) {
+        const QString id = normalizedId(candidate);
+        if (id == QLatin1String("org.nextkde.nkshot")
+            || id == QLatin1String("nkshot")
+            || id == QLatin1String("org.kde.spectacle")
+            || id == QLatin1String("spectacle")) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool DockWindowAnimationEffect::eligibleWindow(EffectWindow *window) const
 {
     if (!window || effects->hasActiveFullScreenEffect())
         return false;
     if (!window->isNormalWindow() && !window->isDialog())
+        return false;
+    if (isScreenshotOverlay(window))
         return false;
     return true;
 }

@@ -49,6 +49,7 @@ QtObject {
     property alias logoutInProgress: service.sessionActionInProgress
     property string lastSessionError: ""
     property string currentUserName: Quickshell.env("USER") || I18n.tr("User")
+    property string currentUserAvatar: ""
     property bool canSuspend: true
     property bool canHibernate: false
     property bool themeChangeInProgress: false
@@ -79,6 +80,18 @@ QtObject {
         _openPanelCount = Math.max(0, _openPanelCount + (open ? 1 : -1))
     }
     onAnyPanelOpenChanged: if (anyPanelOpen) refresh()
+
+    function refreshUserProfile() {
+        PlatformClient.request("session.user", {}, function(response) {
+            if (!response?.ok)
+                return
+            const value = response.result || ({})
+            const name = String(value.displayName || value.userName || "").trim()
+            if (name.length > 0)
+                currentUserName = name
+            currentUserAvatar = String(value.avatarUrl || "").trim()
+        })
+    }
 
     function refresh() {
         PlatformClient.request("audio.get", {}, function(response) {
@@ -527,6 +540,7 @@ QtObject {
         function onCapabilitiesChanged() { service.refreshKeepAwake() }
         function onTransportChanged(connected) {
             if (connected) {
+                service.refreshUserProfile()
                 service.refresh()
             } else {
                 // The client fails every outstanding callback on disconnect,
@@ -555,5 +569,8 @@ QtObject {
             }
         }
     }
-    Component.onCompleted: refresh()
+    Component.onCompleted: {
+        refreshUserProfile()
+        refresh()
+    }
 }

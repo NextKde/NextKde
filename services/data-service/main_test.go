@@ -3,9 +3,11 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -445,5 +447,154 @@ func TestReadTemperatureCachesSensorEnumeration(t *testing.T) {
 	if len(first) != len(second) || len(second) != len(probes) {
 		t.Fatalf("cached enumeration changed between calls: %d vs %d probes %d",
 			len(first), len(second), len(probes))
+	}
+}
+
+func TestSettleIgnoresSuspendWallClockJump(t *testing.T) {
+	before := time.Date(2026, 12, 6, 0, 44, 38, 0, time.Local)
+	after := time.Date(2026, 12, 6, 9, 28, 17, 0, time.Local)
+	service := &Service{last: before}
+	service.state.Activity.TodayAppsDay = "2026-12-06"
+	service.state.Activity.Active = true
+	service.state.Activity.ActiveApp = "antigravity.desktop"
+	service.state.Activity.TodayApps = map[string]AppUsage{
+		"antigravity.desktop": {Name: "Antigravity", Seconds: 10},
+	}
+	service.state.Activity.UptimeByDay = map[string]float64{}
+
+	// Monotonic delta looks like ~1s across suspend, while wall-clock jumped 8h43m.
+	service.settleAt(after, 1.0)
+
+	if got := service.state.Activity.UptimeByDay["2026-12-06"]; got != 0 {
+		t.Fatalf("UptimeByDay credited %v across suspend wall-clock jump, want 0", got)
+	}
+	if got := service.state.Activity.TodayApps["antigravity.desktop"].Seconds; got != 10 {
+		t.Fatalf("TodayApps credited across suspend: got %v, want 10", got)
+	}
+}
+
+func TestSettleCapsShortSuspendToMonotonicDelta(t *testing.T) {
+	before := time.Date(2026, 12, 6, 14, 0, 0, 0, time.Local)
+	after := time.Date(2026, 12, 6, 14, 0, 45, 0, time.Local)
+	service := &Service{last: before}
+	service.state.Activity.TodayAppsDay = "2026-12-06"
+	service.state.Activity.Active = true
+	service.state.Activity.ActiveApp = "firefox.desktop"
+	service.state.Activity.TodayApps = map[string]AppUsage{
+		"firefox.desktop": {Name: "Firefox", Seconds: 5},
+	}
+	service.state.Activity.UptimeByDay = map[string]float64{}
+
+	service.settleAt(after, 1.0)
+
+	if got := service.state.Activity.UptimeByDay["2026-12-06"]; got != 1.0 {
+		t.Fatalf("UptimeByDay = %v, want 1.0 (monotonic awake delta)", got)
+	}
+	if got := service.state.Activity.TodayApps["firefox.desktop"].Seconds; got != 6.0 {
+		t.Fatalf("TodayApps seconds = %v, want 6.0", got)
+	}
+}
+
+func TestSettlePausesWhileSessionLocked(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local)
+	service := &Service{last: t0}
+	service.state.Activity.TodayAppsDay = "2026-12-06"
+	service.state.Activity.Active = true
+	service.state.Activity.ActiveApp = "firefox.desktop"
+	service.state.Activity.TodayApps = map[string]AppUsage{
+		"firefox.desktop": {Name: "Firefox", Seconds: 0},
+	}
+	service.state.Activity.UptimeByDay = map[string]float64{}
+
+	resp := service.handleRequest(DataRequest{
+		Version:   1,
+		RequestID: "lock-1",
+		Operation: "activity.session-state",
+		Payload:   map[string]interface{}{"locked": true},
+	})
+	if !resp.OK {
+		t.Fatalf("activity.session-state lock failed: %#v", resp.Error)
+	}
+
+	service.settleAt(t0.Add(30*time.Second), 30.0)
+	if got := service.state.Activity.UptimeByDay["2026-12-06"]; got != 0 {
+		t.Fatalf("UptimeByDay credited %v while session locked, want 0", got)
+	}
+
+	resp = service.handleRequest(DataRequest{
+		Version:   1,
+		RequestID: "lock-2",
+		Operation: "activity.session-state",
+		Payload:   map[string]interface{}{"locked": false},
+	})
+	if !resp.OK {
+		t.Fatalf("activity.session-state unlock failed: %#v", resp.Error)
+	}
+	// Simulate 2 seconds elapsed right after unlocking without backfilling locked period.
+	service.mu.Lock()
+	service.last = t0.Add(30 * time.Second)
+	service.settleAt(t0.Add(32*time.Second), 2.0)
+	service.mu.Unlock()
+	if got := service.state.Activity.UptimeByDay["2026-12-06"]; got != 2.0 {
+		t.Fatalf("UptimeByDay after unlock = %v, want 2.0", got)
+	}
+}
+
+func TestParseAndSubtractSleepIntervals(t *testing.T) {
+	day1Start := time.Date(2026, 12, 5, 22, 0, 0, 0, time.Local)
+	sleep1Start := time.Date(2026, 12, 5, 23, 0, 0, 0, time.Local)
+	sleep1End := time.Date(2026, 12, 6, 8, 0, 0, 0, time.Local)
+	sleep2Start := time.Date(2026, 12, 6, 9, 0, 0, 0, time.Local)
+	sleep2End := time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local)
+	bootEnd := time.Date(2026, 12, 6, 11, 0, 0, 0, time.Local)
+
+	rawLog := "" +
+		strconv.FormatInt(sleep1Start.Unix(), 10) + ".100 host systemd-sleep[1]: Performing sleep operation 'suspend'...\n" +
+		strconv.FormatInt(sleep1End.Unix(), 10) + ".100 host systemd-sleep[1]: System returned from sleep operation 'suspend'.\n" +
+		strconv.FormatInt(sleep2Start.Unix(), 10) + ".500 host systemd-sleep[2]: Entering sleep state 'suspend'...\n" +
+		strconv.FormatInt(sleep2End.Unix(), 10) + ".500 host systemd-sleep[2]: System returned from sleep state 'suspend'.\n"
+
+	sleeps := parseSleepIntervals(rawLog)
+	if len(sleeps) != 2 {
+		t.Fatalf("parsed %d sleep intervals, want 2: %#v", len(sleeps), sleeps)
+	}
+
+	awake := subtractIntervals(timeInterval{
+		start: float64(day1Start.Unix()),
+		end:   float64(bootEnd.Unix()),
+	}, sleeps)
+	got := map[string]float64{}
+	for _, seg := range awake {
+		addIntervalToMap(got, seg.start*1000, seg.end*1000)
+	}
+
+	if math.Abs(got["2026-12-05"]-3600) > 1 {
+		t.Fatalf("2026-12-05 awake seconds = %v, want ~3600", got["2026-12-05"])
+	}
+	if math.Abs(got["2026-12-06"]-7200) > 1 {
+		t.Fatalf("2026-12-06 awake seconds = %v, want ~7200", got["2026-12-06"])
+	}
+
+	// Per-day buckets must never exceed 86400s even with overlapping inputs.
+	capped := map[string]float64{"2026-12-06": 86000}
+	capStart := time.Date(2026, 12, 6, 22, 0, 0, 0, time.Local)
+	capEnd := time.Date(2026, 12, 6, 23, 30, 0, 0, time.Local)
+	addIntervalToMap(capped, float64(capStart.UnixMilli()), float64(capEnd.UnixMilli()))
+	if capped["2026-12-06"] != 86400 {
+		t.Fatalf("capped day seconds = %v, want 86400", capped["2026-12-06"])
+	}
+}
+
+func TestParseBootList(t *testing.T) {
+	raw := `
+IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
+  0 be1b4a50ad7344b38881d6d08ef427df Sat 2026-12-05 22:59:06 CST Sun 2026-12-06 10:53:35 CST
+ -1 f69976427932465b9660b1ad1fb8d99b Sat 2026-12-05 22:54:10 CST Sat 2026-12-05 14:58:39 CST
+`
+	boots := parseBootList(raw)
+	if len(boots) != 2 ||
+		boots[0] != "be1b4a50ad7344b38881d6d08ef427df" ||
+		boots[1] != "f69976427932465b9660b1ad1fb8d99b" {
+		t.Fatalf("parseBootList = %#v, want 2 boot IDs", boots)
 	}
 }

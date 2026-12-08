@@ -22,12 +22,14 @@
 #include <effect/effectwindow.h>
 #include <opengl/glshader.h>
 #include <opengl/glshadermanager.h>
+#include <scene/surfaceitem.h>
 #include <scene/windowitem.h>
 #include <QDebug>
 #include <QFile>
 #include <QPointer>
 #include <algorithm>
 #include <cmath>
+#include <type_traits>
 
 namespace KOS::WindowAppearance
 {
@@ -443,6 +445,33 @@ std::shared_ptr<ContinuousClip::MaskAsset> ContinuousClip::maskFor(
     return asset;
 }
 
+QRect ContinuousClip::directInteriorRect(KWin::EffectWindow *window,
+                                           const KWin::RenderViewport &viewport,
+                                           const ContinuousStyle &style) const
+{
+    if (!window || !m_maskShader) {
+        return {};
+    }
+    const qreal scale = viewport.scale();
+    const qreal frameW = style.size.width() * scale;
+    const qreal frameH = style.size.height() * scale;
+    const qreal extentDev = cornerExtent(style.radius, style.smoothness) * scale;
+    const qreal bandDev = std::max(extentDev,
+        (style.stroke + style.frameWidth) * scale + 2.0);
+    if (frameW <= 2.0 * bandDev + 4.0 || frameH <= 2.0 * bandDev + 4.0) {
+        return {};
+    }
+    const QRectF frameDev(viewport.mapToDeviceCoordinates(window->frameGeometry()));
+    const int left = int(std::ceil(frameDev.x() + bandDev)) + 1;
+    const int top = int(std::ceil(frameDev.y() + bandDev)) + 1;
+    const int right = int(std::floor(frameDev.x() + frameW - bandDev)) - 1;
+    const int bottom = int(std::floor(frameDev.y() + frameH - bandDev)) - 1;
+    if (right <= left || bottom <= top) {
+        return {};
+    }
+    return QRect(left, top, right - left, bottom - top);
+}
+
 bool ContinuousClip::paint(const KWin::RenderTarget &target,
     const KWin::RenderViewport &viewport, KWin::EffectWindow *window, int mask,
     const KWin::Region &region, KWin::WindowPaintData &data,
@@ -526,16 +555,25 @@ bool ContinuousClip::paint(const KWin::RenderTarget &target,
         // Transformed draws (drag, morph, slide) express their region in
         // target space, which cannot be mapped back to source pixels. Morph
         // captures also have to bake the controls, so refresh them whole.
-        const bool wholeUpdate = cache.fullDirty || (cache.damaged
-            && (morphing || (mask & PAINT_WINDOW_TRANSFORMED)));
+        const bool transformedDraw = morphing
+            || (mask & (PAINT_WINDOW_TRANSFORMED | PAINT_SCREEN_TRANSFORMED));
+        const bool wholeUpdate = (cache.fullDirty || cache.damaged) && transformedDraw;
+        if (cache.fullDirty && !wholeUpdate) {
+            cache.fullDirty = false;
+            cache.damaged = true;
+            cache.captured = {};
+        }
         KWin::Region update = textureRegion;
         if (!wholeUpdate) {
             const KWin::Region logical = viewport.mapFromDeviceCoordinatesAligned(deviceClip);
-            update = sourceViewport.mapToDeviceCoordinatesAligned(logical) & textureRegion;
+            KWin::Region mapped;
+            for (const KWin::Rect &r : (sourceViewport.mapToDeviceCoordinatesAligned(logical) & textureRegion).rects()) {
+                mapped |= r.adjusted(-1, -1, 1, 1);
+            }
             // Anything captured since the damage was raised is already
             // current; repainting it again would blend translucent content
             // onto itself.
-            update -= cache.captured;
+            update = (mapped & textureRegion) - cache.captured;
         }
         // An empty update still has to composite: the texture is current for
         // this draw region, so only the capture is skipped.
@@ -550,15 +588,18 @@ bool ContinuousClip::paint(const KWin::RenderTarget &target,
             } else {
                 // Clear only the area that is about to be repainted. The rest
                 // of the texture keeps its previous pixels.
-                // glScissor takes bottom-left origin, like GLVertexBuffer::draw.
-                const QSize clearSize = sourceTarget.transformedSize();
+                // glScissor takes bottom-left origin in target buffer coordinates;
+                // map through sourceViewport.transform() (e.g. FlipY on FBO textures).
+                const QSize targetSize = sourceTarget.size();
+                const QSize transformedSize = sourceTarget.transformedSize();
                 const GLboolean scissorWasEnabled = glIsEnabled(GL_SCISSOR_TEST);
                 GLint scissorBox[4];
                 glGetIntegerv(GL_SCISSOR_BOX, scissorBox);
                 glEnable(GL_SCISSOR_TEST);
                 for (const KWin::Rect &rect : update.rects()) {
-                    glScissor(rect.x(), clearSize.height() - (rect.y() + rect.height()),
-                        rect.width(), rect.height());
+                    const KWin::Rect bufferRect = sourceViewport.transform().map(rect, transformedSize);
+                    glScissor(bufferRect.x(), targetSize.height() - (bufferRect.y() + bufferRect.height()),
+                        bufferRect.width(), bufferRect.height());
                     glClear(GL_COLOR_BUFFER_BIT);
                 }
                 glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
@@ -608,36 +649,33 @@ bool ContinuousClip::paint(const KWin::RenderTarget &target,
     // style atlas. Interior fragments become a source fetch; the perimeter and
     // shadow cost one more fetch instead of pow/exp per pixel.
     if (m_maskShader && !morph) {
-        const qreal sourceScale = window->screen()->scale();
         const qreal frameW = style.size.width() * scale;
         const qreal frameH = style.size.height() * scale;
-        const qreal leftPad = -bounds.left() * scale;
-        const qreal topPad = -bounds.top() * scale;
-        const qreal rightPad = (bounds.left() + bounds.width()) * scale - frameW;
-        const qreal bottomPad = (bounds.top() + bounds.height()) * scale - frameH;
+        const qreal leftPad = std::max<qreal>(0.0, -bounds.left() * scale);
+        const qreal topPad = std::max<qreal>(0.0, -bounds.top() * scale);
+        const qreal rightPad = std::max<qreal>(0.0, (bounds.left() + bounds.width()) * scale - frameW);
+        const qreal bottomPad = std::max<qreal>(0.0, (bounds.top() + bounds.height()) * scale - frameH);
         const qreal extentDev = cornerExtent(style.radius, style.smoothness) * scale;
         const qreal bandDev = std::max(extentDev,
             (style.stroke + style.frameWidth) * scale + 2.0);
         const qreal padding = std::ceil(std::max({leftPad, topPad, rightPad,
             bottomPad, 1.0}));
-        const bool padsAgree = std::abs(leftPad - rightPad) <= 2.0
-            && std::abs(topPad - bottomPad) <= 2.0
-            && std::abs(leftPad - topPad) <= 2.0;
-        if (qFuzzyCompare(scale + 1.0, sourceScale + 1.0) && padsAgree
-            && frameW > 2.0 * bandDev + 2.0 && frameH > 2.0 * bandDev + 2.0) {
-            if (auto asset = maskFor(style, sourceScale, padding)) {
+        if (frameW > 2.0 * bandDev + 2.0 && frameH > 2.0 * bandDev + 2.0) {
+            if (auto asset = maskFor(style, scale, padding)) {
                 const auto &atlas = asset->atlas;
                 const qreal atlasW = atlas.width;
                 const qreal atlasH = atlas.height;
-                const qreal x0 = -padding, x1 = bandDev;
-                const qreal x2 = frameW - bandDev, x3 = frameW + padding;
-                const qreal y0 = -padding, y1 = bandDev;
-                const qreal y2 = frameH - bandDev, y3 = frameH + padding;
+                const qreal x0 = -leftPad, x1 = bandDev;
+                const qreal x2 = frameW - bandDev, x3 = frameW + rightPad;
+                const qreal y0 = -topPad, y1 = bandDev;
+                const qreal y2 = frameH - bandDev, y3 = frameH + bottomPad;
                 const qreal sourceX = bounds.left() * scale;
                 const qreal sourceY = bounds.top() * scale;
                 const qreal sourceW = bounds.width() * scale;
                 const qreal sourceH = bounds.height() * scale;
                 KWin::WindowQuadList quads;
+                QRectF quadRects[9];
+                int quadIndex = 0;
                 const auto sourceUv = [&](qreal x, qreal y) {
                     return QPointF((x - sourceX) / sourceW, (y - sourceY) / sourceH);
                 };
@@ -652,6 +690,7 @@ bool ContinuousClip::paint(const KWin::RenderTarget &target,
                     q[3] = KWin::WindowVertex(QPointF(ax / scale, by / scale),
                         sourceUv(ax, by));
                     quads.append(q);
+                    quadRects[quadIndex++] = QRectF(ax, ay, bx - ax, by - ay);
                 };
                 addQuad(x0, y0, x1, y1); // top-left corner
                 addQuad(x2, y0, x3, y1); // top-right
@@ -777,7 +816,48 @@ bool ContinuousClip::paint(const KWin::RenderTarget &target,
                 asset->texture->bind();
                 glActiveTexture(GL_TEXTURE0);
                 cache.texture->bind();
+                const bool canCullQuads = !(mask & (PAINT_WINDOW_TRANSFORMED | PAINT_SCREEN_TRANSFORMED))
+                    && paintedData.scale() == QVector3D(1, 1, 1)
+                    && qFuzzyIsNull(paintedData.rotationAngle())
+                    && qFuzzyIsNull(paintedData.xTranslation())
+                    && qFuzzyIsNull(paintedData.yTranslation());
+                const QRectF frameDev = canCullQuads
+                    ? QRectF(viewport.mapToDeviceCoordinates(window->frameGeometry()))
+                    : QRectF();
+                const KWin::Rect clipBounds = deviceClip.boundingRect();
+                const QRectF clipRect(clipBounds.x(), clipBounds.y(),
+                    clipBounds.width(), clipBounds.height());
+                bool interiorOpaque = false;
+                if (window->opacity() >= 1.0 && paintedData.opacity() >= 1.0
+                    && window->windowItem() && window->windowItem()->opacity() >= 1.0) {
+                    if (auto *surface = window->windowItem()->surfaceItem();
+                        surface && surface->isVisible()) {
+                        const auto opaque = surface->opaque();
+                        const QRectF interiorLogical(x1 / scale, y1 / scale,
+                            (x2 - x1) / scale, (y2 - y1) / scale);
+                        interiorOpaque = [&](const auto &reg) {
+                            if constexpr (std::is_same_v<std::decay_t<decltype(reg)>, KWin::Region>) {
+                                return reg.translated(surface->position().toPoint())
+                                    .contains(KWin::Rect(interiorLogical.toAlignedRect()));
+                            } else {
+                                return reg.translated(surface->position())
+                                    .contains(KWin::RectF(interiorLogical));
+                            }
+                        }(opaque);
+                    }
+                }
                 for (int i = 0; i < 9; ++i) {
+                    if (canCullQuads) {
+                        const QRectF &r = quadRects[i];
+                        const QRectF quadDev(frameDev.x() + r.left(), frameDev.y() + r.top(),
+                            r.width(), r.height());
+                        if (!quadDev.adjusted(-1.0, -1.0, 1.0, 1.0).intersects(clipRect)) {
+                            continue;
+                        }
+                    }
+                    if (i == 8 && interiorOpaque) {
+                        glDisable(GL_BLEND);
+                    }
                     m_maskShader->setUniform(m_maskUniforms.maskMatrix, masks[i]);
                     vbo->draw(clip, GL_TRIANGLES, i * 6, 6, true);
                 }
@@ -804,28 +884,25 @@ bool ContinuousClip::paint(const KWin::RenderTarget &target,
     if (morph) {
         morph(paintedData, quads);
     }
-    {
-        KWin::ShaderBinder binder(m_shader.get());
-        m_shader->setUniform(m_uniforms.sourceRect, QVector4D(bounds.x() * scale,
-            bounds.y() * scale, bounds.width() * scale, bounds.height() * scale));
-        m_shader->setUniform(m_uniforms.size, QVector2D(style.size.width() * scale, style.size.height() * scale));
-        m_shader->setUniform(m_uniforms.radius, style.radius * scale);
-        m_shader->setUniform(m_uniforms.exponent, curveExponent(style.smoothness));
-        m_shader->setUniform(m_uniforms.stroke, style.stroke * scale);
-        m_shader->setUniform(m_uniforms.frameWidth, style.frameWidth * scale);
-        m_shader->setUniform(m_uniforms.edgeColor, style.outline.colorFor(style.dark));
-        m_shader->setUniform(m_uniforms.frameColor, style.fill.colorFor(style.dark));
-        m_shader->setUniform(m_uniforms.edgeOpacity, style.edgeOpacity);
-        m_shader->setUniform(m_uniforms.shadowOpacity, style.shadowOpacity);
-        const qreal ambient = style.active ? style.shadow.activeBlur : style.shadow.inactiveBlur;
-        m_shader->setUniform(m_uniforms.shadow, QVector4D(style.shadow.contactBlur * scale,
-            ambient * scale, style.shadow.contactOpacity, style.shadow.ambientOpacity));
-        m_shader->setUniform(m_uniforms.shadowOffset,
-            qreal(style.shadow.offsetY) * scale);
-    }
     // UVs survive the mesh deformation. Compute the continuous contour in
     // source coordinates, then deform its coverage together with the buttons.
     KWin::ShaderBinder binder(m_shader.get());
+    m_shader->setUniform(m_uniforms.sourceRect, QVector4D(bounds.x() * scale,
+        bounds.y() * scale, bounds.width() * scale, bounds.height() * scale));
+    m_shader->setUniform(m_uniforms.size, QVector2D(style.size.width() * scale, style.size.height() * scale));
+    m_shader->setUniform(m_uniforms.radius, style.radius * scale);
+    m_shader->setUniform(m_uniforms.exponent, curveExponent(style.smoothness));
+    m_shader->setUniform(m_uniforms.stroke, style.stroke * scale);
+    m_shader->setUniform(m_uniforms.frameWidth, style.frameWidth * scale);
+    m_shader->setUniform(m_uniforms.edgeColor, style.outline.colorFor(style.dark));
+    m_shader->setUniform(m_uniforms.frameColor, style.fill.colorFor(style.dark));
+    m_shader->setUniform(m_uniforms.edgeOpacity, style.edgeOpacity);
+    m_shader->setUniform(m_uniforms.shadowOpacity, style.shadowOpacity);
+    const qreal ambient = style.active ? style.shadow.activeBlur : style.shadow.inactiveBlur;
+    m_shader->setUniform(m_uniforms.shadow, QVector4D(style.shadow.contactBlur * scale,
+        ambient * scale, style.shadow.contactOpacity, style.shadow.ambientOpacity));
+    m_shader->setUniform(m_uniforms.shadowOffset,
+        qreal(style.shadow.offsetY) * scale);
     auto *vbo = KWin::GLVertexBuffer::streamingBuffer();
     vbo->reset();
     vbo->setAttribLayout(std::span(KWin::GLVertexBuffer::GLVertex2DLayout), sizeof(KWin::GLVertex2D));

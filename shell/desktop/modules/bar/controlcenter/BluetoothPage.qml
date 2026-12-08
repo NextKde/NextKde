@@ -76,7 +76,7 @@ Item {
                 bottom: parent.bottom
                 leftMargin: 8
                 rightMargin: 8
-                bottomMargin: 42
+                bottomMargin: 46
             }
             clip: true
             spacing: 2
@@ -105,7 +105,8 @@ Item {
                 BundledIcon {
                     anchors { left: parent.left; leftMargin: 26; verticalCenter: parent.verticalCenter }
                     width: 16; height: 16
-                    name: "bluetooth.device"
+                    size: 16
+                    name: BundledIcons.bluetoothDeviceRole(modelData.icon)
                     color: modelData.connected ? "#0a84ff" : AppearanceTokens.content.glassInk()
                 }
 
@@ -114,7 +115,7 @@ Item {
                         left: parent.left
                         right: btBatteryArea.left
                         leftMargin: 50
-                        rightMargin: 6
+                        rightMargin: btBatteryArea.hasBattery ? 8 : 0
                         verticalCenter: parent.verticalCenter
                     }
                     spacing: 1
@@ -137,16 +138,33 @@ Item {
                 Item {
                     id: btBatteryArea
                     anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
-                    width: btBatteryText.implicitWidth
+                    readonly property bool hasBattery: modelData.battery !== undefined && modelData.battery !== null
+                    readonly property int percent: hasBattery ? Math.max(0, Math.min(100, Number(modelData.battery) || 0)) : 0
+                    readonly property color levelColor: percent <= 20 ? "#ff453a" : AppearanceTokens.content.glassInk(0.85)
+                    width: hasBattery ? btBatteryRow.implicitWidth : 0
                     height: 16
-                    visible: modelData.battery !== undefined && modelData.battery !== null
+                    visible: hasBattery
 
-                    GlassText {
-                        id: btBatteryText
+                    Row {
+                        id: btBatteryRow
                         anchors.centerIn: parent
-                        text: (modelData.battery || 0) + "%"
-                        color: AppearanceTokens.content.glassInk()
-                        font { pixelSize: 10; family: AppearanceTokens.typography.textFamily }
+                        spacing: 4
+
+                        ShellBatteryIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: 14
+                            level: btBatteryArea.percent / 100
+                            color: btBatteryArea.levelColor
+                            fillColor: btBatteryArea.levelColor
+                        }
+
+                        GlassText {
+                            id: btBatteryText
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: btBatteryArea.percent + "%"
+                            color: btBatteryArea.percent <= 20 ? "#ff453a" : AppearanceTokens.content.glassInk()
+                            font { pixelSize: 10; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+                        }
                     }
                 }
 
@@ -177,41 +195,10 @@ Item {
         }
     }
 
-    Item {
+    SubmenuSettingsFooter {
         id: btFooter
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 38
-
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 12; rightMargin: 12 }
-            height: 1
-            color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-        }
-
-        GlassText {
-            anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-            text: I18n.tr("Bluetooth settings…")
-            color: AppearanceTokens.content.glassInk()
-            font { pixelSize: 11; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
-        }
-
-        BundledIcon {
-            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            name: "bluetooth.settings"
-            color: AppearanceTokens.content.glassInk()
-            size: 13
-        }
-
-        ControlCenterSelection {
-            pointer: btSettingsMouse
-            cornerRadius: 8
-        }
-        MouseArea {
-            id: btSettingsMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: bluetoothSubmenuView.settingsRequested("kcm_bluetooth")
-        }
+        text: I18n.tr("Bluetooth settings…")
+        iconName: "bluetooth.settings"
+        onClicked: bluetoothSubmenuView.settingsRequested("kcm_bluetooth")
     }
 }

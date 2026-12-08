@@ -111,6 +111,7 @@ private:
                                        int remainingAttempts);
     void handleMinimizedChanged(EffectWindow *window);
     void handleWindowDeleted(EffectWindow *window);
+    bool isScreenshotOverlay(EffectWindow *window) const;
     bool eligibleWindow(EffectWindow *window) const;
     bool claim(EffectWindow *window, int role);
     void releaseClaim(EffectWindow *window);

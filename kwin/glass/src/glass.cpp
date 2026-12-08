@@ -8,7 +8,10 @@
 #include "glassshape.h"
 #include "surfaceshapemanager.h"
 
+#include "../../common/colormanagement.h"
 #include "../../common/windoweffectpolicy.h"
+#include "../../kos-bridge/windowappearance/geometryprotocol.h"
+#include "../../kos-bridge/windowappearance/sharedwindowsource.h"
 
 #include <core/rect.h>
 #include <core/region.h>
@@ -25,7 +28,10 @@
 #include <opengl/gltexture.h>
 #include <opengl/glvertexbuffer.h>
 #include <opengl/glutils.h>
+#include <scene/decorationitem.h>
 #include <scene/scene.h>
+#include <scene/surfaceitem.h>
+#include <scene/windowitem.h>
 #include <wayland/surface.h>
 #include <window.h>
 
@@ -78,6 +84,106 @@ constexpr qreal kHoverMargin = 24.0;
 // frozen blurred strip behind. The value must stay in sync with that effect.
 constexpr int kDockAnimationGlassFadeRole = 0x4b4f5342; // "KOSB"
 
+template<typename RegionT>
+Region mapOpaqueToDevice(Item *item, const RegionT &opaque,
+                         const RenderViewport &viewport)
+{
+    if constexpr (std::is_same_v<RegionT, Region>) {
+        return viewport.mapToDeviceCoordinatesAligned(item->mapToScene(opaque));
+    } else {
+        return viewport.mapToDeviceCoordinatesAligned(item->mapToScene(opaque).rounded());
+    }
+}
+
+Region opaqueContentDeviceRegion(EffectWindow *window, const RenderViewport &viewport)
+{
+    auto *item = window->windowItem();
+    if (!item) {
+        return {};
+    }
+    Region region;
+    const auto add = [&](Item *child) {
+        if (!child || !child->isVisible()) {
+            return;
+        }
+        const auto opaque = child->opaque();
+        if (opaque.isEmpty() || opaque.rects().size() > 128) {
+            return;
+        }
+        region |= mapOpaqueToDevice(child, opaque, viewport);
+    };
+    add(item->surfaceItem());
+    add(item->decorationItem());
+    return region;
+}
+
+Region subtractUpperOpaqueWindows(EffectWindow *w, const RenderViewport &viewport,
+                                  const Region &deviceRegion,
+                                  const QHash<EffectWindow *, RenderData *> &glassWindows)
+{
+    if (!w || deviceRegion.isEmpty() || deviceRegion == Region::infinite()) {
+        return deviceRegion;
+    }
+    const QList<EffectWindow *> windows = effects->stackingOrder();
+    const int index = windows.indexOf(w);
+    if (index < 0 || index + 1 >= windows.size()) {
+        return deviceRegion;
+    }
+    const Rect queryRect = deviceRegion.boundingRect();
+    const qreal scale = viewport.scale();
+    Region remaining = deviceRegion;
+    for (int i = index + 1; i < windows.size() && !remaining.isEmpty(); ++i) {
+        EffectWindow *above = windows[i];
+        if (!above || !above->isVisible() || above->isMinimized() || above->isDeleted()
+            || !above->isOnCurrentDesktop() || !above->isOnCurrentActivity()
+            || (!above->isNormalWindow() && !above->isDialog())
+            || above->isSkipSwitcher() || above->isSpecialWindow() || above->isPopupWindow()
+            || above->opacity() < 1.0 || !above->windowItem()
+            || above->windowItem()->opacity() < 1.0
+            || glassWindows.contains(above)
+            || above->data(KOS::DockSourceAnimationRole).toBool()
+            || above->data(kDockAnimationGlassFadeRole).isValid()) {
+            continue;
+        }
+        Window *native = above->window();
+        if (!native || native->isInternal() || native->isDeleted()) {
+            continue;
+        }
+        const Rect frame = viewport.mapToDeviceCoordinatesAligned(above->frameGeometry());
+        if (!frame.intersects(queryRect)) {
+            continue;
+        }
+        Region content = opaqueContentDeviceRegion(above, viewport);
+        content &= Region(frame);
+        if (content.isEmpty()) {
+            continue;
+        }
+        const QVariant visualVar = native->property(KOS::WindowAppearance::VisualRadiiProperty);
+        QVector4D radii;
+        if (visualVar.isValid() && visualVar.canConvert<QVector4D>()) {
+            radii = visualVar.value<QVector4D>();
+        } else {
+            radii = [](const auto *win) {
+                if constexpr (requires { win->borderRadius(); }) {
+                    return win->borderRadius().toVector();
+                }
+                return QVector4D();
+            }(native);
+        }
+        const qreal maxRadius = std::max({qreal(radii.x()), qreal(radii.y()),
+                                          qreal(radii.z()), qreal(radii.w()), qreal(0.0)});
+        const int cut = qCeil(maxRadius * scale);
+        if (cut > 0 && cut * 2 < frame.width() && cut * 2 < frame.height()) {
+            content -= Region(frame.x(), frame.y(), cut, cut);
+            content -= Region(frame.right() - cut, frame.y(), cut, cut);
+            content -= Region(frame.x(), frame.bottom() - cut, cut, cut);
+            content -= Region(frame.right() - cut, frame.bottom() - cut, cut, cut);
+        }
+        remaining -= content;
+    }
+    return remaining;
+}
+
 struct RenderPass
 {
     std::unique_ptr<GLShader> shader;
@@ -126,6 +232,9 @@ struct RenderPasses
 {
     RenderPass downsample;
     RenderPass upsample;
+    // Converts the raw screen copy from the render target's space to sRGB
+    // before any glass math runs (see RenderData::rawCaptureTexture).
+    RenderPass convert;
     OnscreenPass onscreen;
 };
 
@@ -150,9 +259,16 @@ struct BlurChain
 struct RenderData
 {
     // Shared level-0 capture. Every chain downsamples it, and a shape whose
-    // material asks for no blur samples it directly.
+    // material asks for no blur samples it directly. Its pixels are sRGB:
+    // rawCaptureTexture is the verbatim screen copy, and the refresh pass
+    // converts it once so the tint/highlight constants below, which are
+    // authored in sRGB, share its space.
     std::unique_ptr<GLTexture> captureTexture;
     std::unique_ptr<GLFramebuffer> captureFramebuffer;
+    // Verbatim blit of the screen, still in the render target's space. Kept
+    // separate because converting in place is not possible while sampling it.
+    std::unique_ptr<GLTexture> rawCaptureTexture;
+    std::unique_ptr<GLFramebuffer> rawCaptureFramebuffer;
     // One chain per distinct per-shape blur configuration. The shell drives
     // most surfaces from the same settings, so this normally holds one entry.
     std::vector<BlurChain> chains;
@@ -576,7 +692,7 @@ void GlassEffect::ensurePasses()
 {
     auto &passes = *m_passes;
 
-    passes.onscreen.shader = ShaderManager::instance()->generateShaderFromFile(
+    passes.onscreen.shader = KOS::Color::shaderFromFile(
         ShaderTrait::MapTexture,
         QStringLiteral(":/effects/glass/generated/onscreen.vert"),
         QStringLiteral(":/effects/glass/generated/onscreen.frag"));
@@ -588,8 +704,11 @@ void GlassEffect::ensurePasses()
         ShaderTrait::MapTexture,
         QStringLiteral(":/effects/glass/generated/vertex.vert"),
         QStringLiteral(":/effects/glass/generated/upsample.frag"));
+    // Stock base.frag with TransformColorspace: the raw screen copy -> sRGB.
+    passes.convert.shader = KOS::Color::shader(ShaderTrait::MapTexture);
 
-    if (!passes.onscreen.shader || !passes.downsample.shader || !passes.upsample.shader) {
+    if (!passes.onscreen.shader || !passes.downsample.shader || !passes.upsample.shader
+        || !passes.convert.shader) {
         qCWarning(KWIN_GLASS) << "Failed to load a glass shader; glass stays inactive";
         passes = RenderPasses{};
         m_valid = false;
@@ -816,7 +935,9 @@ void GlassEffect::trackDamageSources(EffectWindow *w)
     // content underneath the glass -- but only for surfaces below it.
     m_geometryConnections[w] = connect(
         w, &EffectWindow::windowFrameGeometryChanged, this,
-        [this](EffectWindow *window, const QRectF &) { invalidateAbove(window); });
+        [this](EffectWindow *window, const QRectF &oldGeometry) {
+            invalidateAbove(window, oldGeometry);
+        });
 }
 
 void GlassEffect::untrackDamageSources(EffectWindow *w)
@@ -1031,7 +1152,7 @@ void GlassEffect::slotStackingOrderChanged()
     m_stackingOrder = order;
 }
 
-void GlassEffect::invalidateAbove(EffectWindow *changed)
+void GlassEffect::invalidateAbove(EffectWindow *changed, const QRectF &previousGeometry)
 {
     if (m_render.isEmpty()) {
         return;
@@ -1043,6 +1164,18 @@ void GlassEffect::invalidateAbove(EffectWindow *changed)
         invalidateBackdrops();
         return;
     }
+    QRectF changedRect;
+    if (changed) {
+        const QRectF frame = changed->frameGeometry();
+        const QRectF expanded = changed->expandedGeometry();
+        const QMarginsF margins(std::max<qreal>(0.0, frame.left() - expanded.left()),
+                                std::max<qreal>(0.0, frame.top() - expanded.top()),
+                                std::max<qreal>(0.0, expanded.right() - frame.right()),
+                                std::max<qreal>(0.0, expanded.bottom() - frame.bottom()));
+        changedRect = previousGeometry.isEmpty()
+            ? QRectF(expanded)
+            : (QRectF(expanded) | previousGeometry.marginsAdded(margins));
+    }
     for (auto it = m_render.cbegin(); it != m_render.cend(); ++it) {
         RenderData *data = it.value();
         if (!data || it.key() == changed) {
@@ -1050,6 +1183,10 @@ void GlassEffect::invalidateAbove(EffectWindow *changed)
         }
         const int glassIndex = m_stackingOrder.indexOf(it.key());
         if (glassIndex < 0 || glassIndex > changedIndex) {
+            if (!changedRect.isEmpty() && !data->captureRect.isEmpty()
+                && !changedRect.intersects(QRectF(data->captureRect))) {
+                continue;
+            }
             data->backdropDirty = true;
         }
     }
@@ -1246,6 +1383,8 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
         data->chains.clear();
         data->captureFramebuffer.reset();
         data->captureTexture.reset();
+        data->rawCaptureFramebuffer.reset();
+        data->rawCaptureTexture.reset();
         data->captureRect = QRect();
         data->format = format;
 
@@ -1323,9 +1462,36 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     const bool captureNeedsRefresh =
         freshCapture || rectChanged || (backdropDirty && !dirty.isEmpty());
     const bool refresh = chainRefresh || captureNeedsRefresh;
+    const auto sourceColor = KOS::Color::capturedFrom(renderTarget);
+    const auto srgbColor = KOS::Color::sRGB();
+    const bool needsColorConvert = !(KOS::Color::Detail::deref(sourceColor)
+                                     == KOS::Color::Detail::deref(srgbColor));
     if (refresh) {
+        if (needsColorConvert && (!data->rawCaptureTexture || !data->rawCaptureFramebuffer)) {
+            std::unique_ptr<GLTexture> rawTexture = GLTexture::allocate(format, capture.size());
+            if (!rawTexture) {
+                qCWarning(KWIN_GLASS) << "Failed to allocate the glass raw capture";
+                return;
+            }
+            rawTexture->setFilter(GL_LINEAR);
+            rawTexture->setWrapMode(GL_CLAMP_TO_EDGE);
+            auto rawFramebuffer = std::make_unique<GLFramebuffer>(rawTexture.get());
+            if (!rawFramebuffer->valid()) {
+                qCWarning(KWIN_GLASS) << "Failed to create the glass raw capture framebuffer";
+                return;
+            }
+            glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+            GLFramebuffer::pushFramebuffer(rawFramebuffer.get());
+            glClear(GL_COLOR_BUFFER_BIT);
+            GLFramebuffer::popFramebuffer();
+            data->rawCaptureTexture = std::move(rawTexture);
+            data->rawCaptureFramebuffer = std::move(rawFramebuffer);
+        }
+        GLFramebuffer *blitTarget = needsColorConvert
+            ? data->rawCaptureFramebuffer.get()
+            : data->captureFramebuffer.get();
         for (const Rect &rect : dirty.rects()) {
-            data->captureFramebuffer->blitFromRenderTarget(
+            blitTarget->blitFromRenderTarget(
                 renderTarget, viewport, rect, rect.translated(-capture.topLeft()));
         }
     }
@@ -1475,6 +1641,33 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     QMatrix4x4 projection;
     projection.ortho(QRectF(0, 0, captureWidth, captureHeight));
 
+    if (refresh && needsColorConvert) {
+        // The blit above is verbatim: the raw copy is still in the render
+        // target's space (dimming, night light, ICC). Normalize the damaged
+        // region to sRGB once. Everything downstream -- blur, scrim, tint and
+        // highlight constants -- then shares one space, and the onscreen pass
+        // converts the finished pixel back into the target exactly once, so
+        // the backdrop is not dimmed a second time.
+        QRegion convertRegion;
+        for (const Rect &rect : dirty.rects()) {
+            convertRegion += QRect(rect.translated(-capture.topLeft()));
+        }
+        GLFramebuffer::pushFramebuffer(data->captureFramebuffer.get());
+        ShaderManager::instance()->pushShader(passes.convert.shader.get());
+        passes.convert.shader->setUniform(
+            GLShader::Mat4Uniform::ModelViewProjectionMatrix, projection);
+        passes.convert.shader->setUniform("sampler", 0);
+        KOS::Color::bind(passes.convert.shader.get(), sourceColor, srgbColor);
+        glActiveTexture(GL_TEXTURE0);
+        data->rawCaptureTexture->bind();
+        drawLevel(capture.size(), convertRegion);
+        ShaderManager::instance()->popShader();
+        GLFramebuffer::popFramebuffer();
+    }
+    if (refresh) {
+        KOS::Color::trace("glass/capture", sourceColor, srgbColor);
+    }
+
     if (refresh) {
         // Each chain runs on its own level count and offsets. The shared
         // capture is level 0 for all of them, so chains on the same backdrop
@@ -1570,6 +1763,9 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
     onscreenProjection.translate(captureDevice.x(), captureDevice.y());
 
     ShaderManager::instance()->pushShader(passes.onscreen.shader.get());
+    KOS::Color::bindTo(passes.onscreen.shader.get(), KOS::Color::sRGB(), renderTarget);
+    KOS::Color::trace("glass/onscreen", KOS::Color::sRGB(),
+                      renderTarget.colorDescription());
     passes.onscreen.shader->setUniform(passes.onscreen.mvpMatrix, onscreenProjection);
     passes.onscreen.shader->setUniform(passes.onscreen.texUnit, 0);
     passes.onscreen.shader->setUniform(
@@ -1772,7 +1968,14 @@ void GlassEffect::drawWindow(const RenderTarget &renderTarget, const RenderViewp
         || (mask & PAINT_WINDOW_TRANSFORMED) != 0;
     const bool forced = w->data(WindowForceBlurRole).toBool();
     if (forced || (!effects->activeFullScreenEffect() && !transformed)) {
-        render(renderTarget, viewport, w, deviceRegion, data);
+        const Region effectiveRegion = (!forced
+            && !(mask & (PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS))
+            && m_render.contains(w))
+            ? subtractUpperOpaqueWindows(w, viewport, deviceRegion, m_render)
+            : deviceRegion;
+        if (!effectiveRegion.isEmpty()) {
+            render(renderTarget, viewport, w, effectiveRegion, data);
+        }
     }
 
     // A reveal timeline scales the already-composited client surface as one

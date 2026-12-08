@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import "BuddyTimerEngine.mjs" as TimerEngine
 import "BuddyPhrases.mjs" as Phrases
 import "BuddyChatter.mjs" as Chatter
@@ -25,6 +26,7 @@ Item {
     readonly property bool sessionLocked: (liveMode && host && host.sessionLocked !== undefined) ? Boolean(host.sessionLocked) : false
     property bool _autoPausedByLock: false
     property bool _reopenOverlayAfterUnlock: false
+    readonly property bool _activeVisible: root.visible && (!Window.window || Window.window.visible)
     readonly property bool material: appearance ? appearance.style === "material" : false
     readonly property bool isZh: String(appearance && appearance.locale ? appearance.locale : "").toLowerCase().startsWith("zh")
     readonly property string langCode: isZh ? "zh-CN" : "en"
@@ -1371,7 +1373,7 @@ Item {
     Timer {
         interval: 400
         repeat: true
-        running: (root.visible && (root.isPoked || root.isGrumpy || root.isDizzy || root.isHappy || root.isFed || root.isHoldCharging || root.isPettingDrag || root.hasFlash))
+        running: (root._activeVisible && (root.isPoked || root.isGrumpy || root.isDizzy || root.isHappy || root.isFed || root.isHoldCharging || root.isPettingDrag || root.hasFlash))
             || (root.liveMode && !root.sessionLocked && root.timerPhase !== "idle")
         onTriggered: {
             const t = Date.now()
@@ -1419,7 +1421,7 @@ Item {
     Timer {
         interval: 33
         repeat: true
-        running: root.visible && (root.isDizzy || root.isHappy || root.isGrumpy
+        running: root._activeVisible && (root.isDizzy || root.isHappy || root.isGrumpy
             || root.isHoldCharging || root.isPettingDrag || root.breakDue || root.breakActive
             || root.rightMode === "music" || root.mood === "hot" || root.rainyState
             || root.skin === "robot" || root.skin === "ghost")
@@ -1433,14 +1435,14 @@ Item {
     Timer {
         interval: 220
         repeat: true
-        running: root.visible
+        running: root._activeVisible
         onTriggered: root.scenePhase += 0.16
     }
 
     Timer {
         interval: 2800
         repeat: true
-        running: root.visible && (!root.livePointer || !root.livePointer.available) && !localHover.hovered
+        running: root._activeVisible && (!root.livePointer || !root.livePointer.available) && !localHover.hovered
         onTriggered: {
             if (root.breakActive || root.breakDue) {
                 const side = Math.sin(Date.now() / 1800) * 0.72
@@ -1464,7 +1466,7 @@ Item {
     Timer {
         interval: root.breakDue ? 1500 : (3000 + Math.random() * 2600)
         repeat: true
-        running: root.visible && !root.isPoked && !root.isDizzy && !root.isHappy
+        running: root._activeVisible && !root.isPoked && !root.isDizzy && !root.isHappy
         onTriggered: {
             root.blinkAmount = 1.0
             blinkOpenTimer.restart()
@@ -2545,7 +2547,7 @@ Item {
 
                 readonly property real viewportW: Math.max(10, width - 10)
                 readonly property real overflowW: Math.max(0, bubbleLabel.implicitWidth - viewportW)
-                readonly property bool needsMarquee: root.visible && root.rightMode === "bubble" && overflowW > 4
+                readonly property bool needsMarquee: root._activeVisible && root.rightMode === "bubble" && overflowW > 4
 
                 Item {
                     anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 5; rightMargin: 5 }

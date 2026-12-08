@@ -1,6 +1,9 @@
 #pragma once
 
 #include "titlebarreadback.h"
+
+#include "../../common/colormanagement.h"
+
 #include <QColor>
 #include <QRectF>
 #include <QRegion>
@@ -61,6 +64,10 @@ public:
 
 private:
     TitlebarPixelReadback m_readback;
+    // Description of the framebuffer when the pixels were captured. The
+    // readback arrives later, so take() converts with this rather than with
+    // the description of whatever frame is being painted then.
+    KOS::Color::Description m_sourceDescription = KOS::Color::sRGB();
     QRect m_rect;
     QRegion m_visible;
     bool m_fallback = false;

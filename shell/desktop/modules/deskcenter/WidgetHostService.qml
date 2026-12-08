@@ -149,6 +149,7 @@ QtObject {
     // ── Shared reactive ticks & revisions ─────────────────────────────────
 
     property date now: new Date()
+    property string _todayKey: ActivityUsageService.dayKey(Date.now())
     property int mediaArtworkRevision: 0
     property int _mediaPositionRevision: 0
 
@@ -172,7 +173,13 @@ QtObject {
         interval: 1000
         repeat: true
         running: true
-        onTriggered: host.now = new Date()
+        onTriggered: {
+            const nextNow = new Date()
+            host.now = nextNow
+            const nextDay = ActivityUsageService.dayKey(nextNow.getTime())
+            if (nextDay !== host._todayKey)
+                host._todayKey = nextDay
+        }
     }
 
     property Timer _mediaPositionTimer: Timer {
@@ -385,7 +392,7 @@ QtObject {
     }
 
     function activityUsageSnapshot() {
-        const todayKey = ActivityUsageService.dayKey(host.now.getTime())
+        const todayKey = host._todayKey
         const apps = []
         const rows = ActivityUsageService.todayApps()
         for (let i = 0; i < rows.length && apps.length < 12; ++i) {
