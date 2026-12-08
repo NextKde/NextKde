@@ -32,8 +32,14 @@ private:
     bool m_attempted = false;
     std::unique_ptr<KWin::GLTexture> m_gutter;
     std::unique_ptr<KWin::GLFramebuffer> m_gutterFbo;
+    // The gutter is copied raw out of the screen (target space) and this copy
+    // converts it to sRGB once, so the panel shader can mix it with the sRGB
+    // panel texture and convert the result into the target exactly once.
+    std::unique_ptr<KWin::GLTexture> m_gutterSrgb;
+    std::unique_ptr<KWin::GLFramebuffer> m_gutterSrgbFbo;
     std::unique_ptr<KWin::GLTexture> m_color;
     std::unique_ptr<KWin::GLFramebuffer> m_colorFbo;
+    std::unique_ptr<KWin::GLShader> m_normalizeShader;
     std::unique_ptr<KWin::GLShader> m_reduceShader;
     std::unique_ptr<KWin::GLShader> m_panelShader;
 };

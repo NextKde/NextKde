@@ -28,6 +28,7 @@
 | 持久数据、socket 与并发 | [数据服务](DataServiceArchitecture.md) |
 | 外观、Token、图标 | [外观](AppearanceArchitecture.zh-CN.md)、[桌面图标](DesktopIcons.zh-CN.md) |
 | 窗口裁剪、阴影、资源限制及 VM 审阅 | [窗口外观](WindowAppearance.zh-CN.md) |
+| GPU 占用、重绘排查与 QML/KWin 性能注意事项 | [GPU 与重绘排查手册](PerformanceTroubleshooting.zh-CN.md) |
 | GTK 原生三色按钮与浮层回退 | [GTK 窗口按钮](GtkWindowButtons.zh-CN.md) |
 | Firefox 原生按钮与主题兼容 | [Firefox 窗口按钮](FirefoxWindowButtons.zh-CN.md) |
 | 自有应用预留位置、透明按钮与自动回退 | [协作式窗口按钮](CooperativeWindowControls.zh-CN.md) |

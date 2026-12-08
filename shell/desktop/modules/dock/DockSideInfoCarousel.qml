@@ -25,6 +25,7 @@ Item {
     property var cardOrder: []
     property var dockPackages: []
     property var hiddenCards: ({})
+    property var customPopupDelays: ({})
 
     function cardIdOf(pkg) { return DockInfoCardOrder.cardIdOf(pkg) }
 
@@ -39,6 +40,22 @@ Item {
         if (hidden) next[id] = true
         else delete next[id]
         hiddenCards = next
+    }
+
+    function setCardPopupDelay(id, delayMs) {
+        const val = Number(delayMs)
+        const normalized = (Number.isFinite(val) && val >= 0) ? Math.round(val) : -1
+        const prev = customPopupDelays[id] !== undefined ? customPopupDelays[id] : -1
+        if (prev === normalized) return
+        const next = Object.assign({}, customPopupDelays)
+        if (normalized >= 0) next[id] = normalized
+        else delete next[id]
+        customPopupDelays = next
+    }
+
+    function popupOpenDelayForId(id) {
+        const v = customPopupDelays[id]
+        return (v !== undefined && v >= 0) ? v : DockAnimation.infoPopupOpenDelay
     }
 
     readonly property var orderedCardIds: {
@@ -66,6 +83,15 @@ Item {
     property real widthUnits: 2
     property bool expanded: false
     property bool autoRotate: true
+    property bool dockRevealed: true
+    property bool allowCallouts: true
+
+    function localizedNameOf(pkg) {
+        if (!pkg) return ""
+        const loc = String(WidgetHostService.locale || "")
+        const base = loc.split(/[-_]/)[0]
+        return String(pkg.i18n?.[loc]?.name ?? pkg.i18n?.[base]?.name ?? pkg.name ?? "")
+    }
     readonly property int availablePageCount: availableIds().length
     // Extra length the card frame keeps beyond its unit width. The Dock host
     // supplies twice the icon's active-background gap, matching the slot the
@@ -214,8 +240,10 @@ Item {
                 carousel.hoveredPackage = pkg
                 if (sideWidgetPopup.visible)
                     DockModelService.openDockPopup(sideWidgetPopup)
-                else if (!sidePopupOpenDelay.running)
+                else if (!sidePopupOpenDelay.running) {
+                    sidePopupOpenDelay.interval = carousel.popupOpenDelayForId(carousel.cardIdOf(pkg))
                     sidePopupOpenDelay.start()
+                }
             } else {
                 sidePopupOpenDelay.stop()
                 if (sideWidgetPopup.visible)
@@ -264,7 +292,39 @@ Item {
                 sidePopupCloseDelay.restart()
             }
         }
-        onVisibleChanged: if (!visible) DockModelService.releaseDockPopup(sideWidgetPopup)
+        onVisibleChanged: {
+            if (!visible) {
+                DockModelService.releaseDockPopup(sideWidgetPopup)
+            } else if (sideWidgetCallout.visible && !sideWidgetCallout.sticky) {
+                sideWidgetCallout.requestClose()
+            }
+        }
+    }
+
+    DockWidgetCallout {
+        id: sideWidgetCallout
+        anchorItem: carousel
+        dockEdge: carousel.dockEdge
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockCalloutRequested(payload) {
+            if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
+            if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
+                return
+            if (sideWidgetPopup.visible) {
+                if (!payload.forceShow && !payload.sticky)
+                    return
+                sidePopupOpenDelay.stop()
+                sideWidgetPopup.requestClose()
+            }
+            sideWidgetCallout.showPayload(payload)
+        }
+        function onDockCalloutDismissRequested(targetCardId) {
+            if (sideWidgetCallout.visible && sideWidgetCallout.cardId === targetCardId)
+                sideWidgetCallout.requestClose()
+        }
     }
 
     Row {
@@ -335,7 +395,12 @@ Item {
                             anchors.topMargin: carousel.contentEndMargin
                             anchors.bottomMargin: carousel.contentEndMargin
                             packageId: String(sideSlot.packageEntry?.id ?? "")
-                            instanceId: "dock:" + String(sideSlot.packageEntry?.id ?? "")
+                            cardId: sideSlot.modelData
+                            packageTitle: carousel.localizedNameOf(sideSlot.packageEntry)
+                            instanceId: "dock:" + sideSlot.modelData
+                            legacySettingsKeys: (sideSlot.packageEntry?.id
+                                    && String(sideSlot.packageEntry.id) !== sideSlot.modelData)
+                                ? ["dock:" + String(sideSlot.packageEntry.id)] : []
                             widgetEntry: String(sideSlot.packageEntry?.widgetEntry ?? "")
                             settingsEntry: String(sideSlot.packageEntry?.settingsEntry ?? "")
                             packageRevision: String(sideSlot.packageEntry?.revision ?? "")
@@ -343,6 +408,7 @@ Item {
                             containerType: "dock"
                             containerOrientation: "vertical"
                             hostActive: carousel.visible && (carousel.expanded || carousel.activeCardId === sideSlot.modelData)
+                            dockRevealed: carousel.dockRevealed
                             surfaceOriginX: carousel.surfaceOriginX
                             surfaceOriginY: carousel.surfaceOriginY
                             widgetSize: [1, 2]
@@ -355,7 +421,12 @@ Item {
                     && sidePkgHost.widgetItem.dockVisible !== undefined
                     ? Boolean(sidePkgHost.widgetItem.dockVisible) : true
                 onPackageVisibleChanged: carousel.setCardHidden(modelData, !packageVisible)
-                Component.onCompleted: carousel.setCardHidden(modelData, !packageVisible)
+                readonly property int packagePopupDelay: sidePkgHost.preferredPopupOpenDelayMs
+                onPackagePopupDelayChanged: carousel.setCardPopupDelay(modelData, packagePopupDelay)
+                Component.onCompleted: {
+                    carousel.setCardHidden(modelData, !packageVisible)
+                    carousel.setCardPopupDelay(modelData, packagePopupDelay)
+                }
             }
         }
     }

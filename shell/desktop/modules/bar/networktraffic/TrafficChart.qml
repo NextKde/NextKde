@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Window
 import "../NetworkRateFormat.mjs" as RateFormat
 
 // 90 px, two-half history chart. Upload is drawn above the midline in red,
@@ -135,10 +134,11 @@ Item {
         elide: Text.ElideRight
         textFormat: Text.PlainText
     }
-    onDownloadChanged: chart.requestPaint()
-    onUploadChanged: chart.requestPaint()
-    onInkChanged: chart.requestPaint()
-    onSeparatorChanged: chart.requestPaint()
-    onWidthChanged: chart.requestPaint()
-    onHeightChanged: chart.requestPaint()
+    onDownloadChanged: if (visible) chart.requestPaint()
+    onUploadChanged: if (visible) chart.requestPaint()
+    onInkChanged: if (visible) chart.requestPaint()
+    onSeparatorChanged: if (visible) chart.requestPaint()
+    onWidthChanged: if (visible) chart.requestPaint()
+    onHeightChanged: if (visible) chart.requestPaint()
+    onVisibleChanged: if (visible) chart.requestPaint()
 }

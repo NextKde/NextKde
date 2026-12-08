@@ -123,8 +123,9 @@ AnimatedPopupWindow {
                 Behavior on color { ColorAnimation { duration: AppearanceTokens.motion.fast.duration; easing.type: AppearanceTokens.motion.enterCurve } }
                 BundledIcon {
                     width: 18; height: 18
+                    size: 18
                     anchors { left: parent.left; leftMargin: 31; verticalCenter: parent.verticalCenter }
-                    name: "bluetooth.device"
+                    name: BundledIcons.bluetoothDeviceRole(modelData.icon)
                     color: surface.foregroundColor
                 }
                 BundledIcon {
@@ -136,12 +137,50 @@ AnimatedPopupWindow {
                     size: 18
                 }
                 Text {
-                    anchors { left: parent.left; right: parent.right; leftMargin: 58; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    anchors {
+                        left: parent.left
+                        right: panelBatteryArea.left
+                        leftMargin: 58
+                        rightMargin: panelBatteryArea.hasBattery ? 8 : 0
+                        verticalCenter: parent.verticalCenter
+                    }
                     text: modelData.name
                     elide: Text.ElideRight
                     color: surface.foregroundColor
                     style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
                     font { pixelSize: 12; weight: Font.DemiBold }
+                }
+                Item {
+                    id: panelBatteryArea
+                    anchors { right: parent.right; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                    readonly property bool hasBattery: modelData.battery !== undefined && modelData.battery !== null
+                    readonly property int percent: hasBattery ? Math.max(0, Math.min(100, Number(modelData.battery) || 0)) : 0
+                    readonly property color levelColor: percent <= 20 ? "#ff453a" : surface.foregroundColor
+                    width: hasBattery ? panelBatteryRow.implicitWidth : 0
+                    height: 18
+                    visible: hasBattery
+
+                    Row {
+                        id: panelBatteryRow
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        ShellBatteryIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: 15
+                            level: panelBatteryArea.percent / 100
+                            color: panelBatteryArea.levelColor
+                            fillColor: panelBatteryArea.levelColor
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: panelBatteryArea.percent + "%"
+                            color: panelBatteryArea.levelColor
+                            style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                            font { pixelSize: 11; weight: Font.Medium }
+                        }
+                    }
                 }
                 MouseArea {
                     id: devicePointer

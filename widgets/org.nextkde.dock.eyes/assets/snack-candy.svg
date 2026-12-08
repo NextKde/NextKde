@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="moonFluff" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDF2F8"/>
+      <stop offset="45%" stop-color="#F9A8D4"/>
+      <stop offset="100%" stop-color="#A855F7"/>
+    </linearGradient>
+    <linearGradient id="fluffHighlight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="100%" stop-color="#FBCFE8"/>
+    </linearGradient>
+  </defs>
+  <!-- Soft moonlight halo -->
+  <circle cx="24" cy="20" r="17" fill="#E879F9" opacity="0.20"/>
+  <!-- Paper stick -->
+  <line x1="24" y1="30" x2="24" y2="44" stroke="#F8FAFC" stroke-width="3.2" stroke-linecap="round"/>
+  <line x1="24" y1="30" x2="24" y2="44" stroke="#CBD5E1" stroke-width="1" stroke-linecap="round"/>
+  <!-- Cotton candy fluffy cloud -->
+  <path d="M 14 29 C 9.5 28.5 7 24 9 19.5 C 7.5 15 11.5 10.5 16.5 11.5 C 18.5 7 25.5 6.5 29 10.2 C 34 8.5 39 12.8 38.2 18 C 41 22 38.5 28.5 33 29 C 30.5 32 25.5 32.5 24 31 C 21.5 32.5 16.5 32 14 29 Z" fill="url(#moonFluff)" stroke="#F5D0FE" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- Inner cotton swirl -->
+  <path d="M 15 18 C 17 14 24 13 28 16 C 31 18.5 30 24 25 25 C 21 26 18 23.5 19.5 20.5" fill="none" stroke="url(#fluffHighlight)" stroke-width="2" stroke-linecap="round" opacity="0.9"/>
+  <!-- Crescent moon charm -->
+  <path d="M 15 15 C 13.5 16.5 13.5 19 15 20.5 C 13 20.2 11.8 18.5 12 16.8 C 12.2 15.3 13.6 14.5 15 15 Z" fill="#FEF08A"/>
+  <!-- Starlight sparkles -->
+  <path d="M 38 9 L 39 11 L 41 12 L 39 13 L 38 15 L 37 13 L 35 12 L 37 11 Z" fill="#FEF08A"/>
+  <path d="M 10 8 L 10.8 9.6 L 12.4 10.4 L 10.8 11.2 L 10 12.8 L 9.2 11.2 L 7.6 10.4 L 9.2 9.6 Z" fill="#FDE047"/>
+  <circle cx="38" cy="32" r="1.4" fill="#F5D0FE"/>
+</svg>

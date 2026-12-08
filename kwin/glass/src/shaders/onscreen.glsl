@@ -55,6 +55,19 @@ uniform float clickAmount;
 in vec2 uv;
 in vec2 vertex;
 
+// 色彩管理（#482）：背景 capture 已在摄取时归一化为 sRGB，高光/tint 常量
+// 也按 sRGB 编写；这里一次性转换到渲染目标（dim/夜间色彩/HDR）。
+// 见 kwin/common/colormanagement.h。
+#include "colormanagement.glsl"
+vec4 kosColor(vec4 color)
+{
+    color = encodingToNits(color, sourceNamedTransferFunction,
+                           sourceTransferFunctionParams.x, sourceTransferFunctionParams.y);
+    color.rgb = (colorimetryTransform * vec4(color.rgb, 1.0)).rgb;
+    color.rgb = doTonemapping(color.rgb);
+    return nitsToDestinationEncoding(color);
+}
+
 float squircleNorm(vec2 q)
 {
     float exponent = clamp(cornerExponent, 2.0, 8.0);
@@ -481,5 +494,5 @@ void main(void)
     }
 
     float alpha = coverage * opacity;
-    fragColor = vec4(color * alpha, alpha);
+    fragColor = kosColor(vec4(color * alpha, alpha));
 }

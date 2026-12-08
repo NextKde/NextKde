@@ -46,6 +46,7 @@ JsonlClient {
     daemonName: "platform daemon"
     timeoutName: "platform"
     readOperations: ({
+        "session.user": true,
         "session.visibility": true,
         "application.widget-snapshot": true,
         "widget-package.snapshot": true,
