@@ -29,6 +29,7 @@ Item {
     // Card ids a package asked to hide through `dockVisible: false` (for
     // instance a music card while no player is running).
     property var hiddenCards: ({})
+    property var customPopupDelays: ({})
 
     function cardIdOf(pkg) { return DockInfoCardOrder.cardIdOf(pkg) }
 
@@ -50,6 +51,22 @@ Item {
         hiddenCards = next
     }
 
+    function setCardPopupDelay(id, delayMs) {
+        const val = Number(delayMs)
+        const normalized = (Number.isFinite(val) && val >= 0) ? Math.round(val) : -1
+        const prev = customPopupDelays[id] !== undefined ? customPopupDelays[id] : -1
+        if (prev === normalized) return
+        const next = Object.assign({}, customPopupDelays)
+        if (normalized >= 0) next[id] = normalized
+        else delete next[id]
+        customPopupDelays = next
+    }
+
+    function popupOpenDelayForId(id) {
+        const v = customPopupDelays[id]
+        return (v !== undefined && v >= 0) ? v : DockAnimation.infoPopupOpenDelay
+    }
+
     readonly property var orderedCardIds: {
         const ids = []
         for (const rawId of (cardOrder || [])) {
@@ -69,6 +86,10 @@ Item {
 
     property int iconSize: 44
     property int dockHeight: 60
+    // Cross-axis size shared by every content frame in the Dock. The card
+    // outer frame is this thick, leaving the Dock's fixed inset on both long
+    // edges. Falls back to the historical 1.2× artwork box for standalone use.
+    property real contentThickness: iconSize * 1.2
     property real edgePadding: Math.round(iconSize * 0.18)
     property real surfaceOriginX: 0
     property real surfaceOriginY: 0
@@ -77,8 +98,20 @@ Item {
 
     property bool expanded: false
     property bool autoRotate: true
+    property bool dockRevealed: true
+    property bool allowCallouts: true
 
-    readonly property real cardGap: iconSize * 0.2
+    function localizedNameOf(pkg) {
+        if (!pkg) return ""
+        const loc = String(WidgetHostService.locale || "")
+        const base = loc.split(/[-_]/)[0]
+        return String(pkg.i18n?.[loc]?.name ?? pkg.i18n?.[base]?.name ?? pkg.name ?? "")
+    }
+
+    // Extra length the card frame keeps beyond its unit width. The Dock host
+    // supplies twice the icon's active-background gap, matching the slot the
+    // solver reserves; the default keeps standalone previews unchanged.
+    property real cardGap: iconSize * 0.2
     readonly property real cardSpacing: Math.max(4, Math.round(iconSize * 0.14))
     readonly property real outerInset: Math.max(0, (dockHeight - height) / 2)
     readonly property real concentricInset: (outerInset + edgePadding) / 2
@@ -98,8 +131,8 @@ Item {
     property int transitionDirection: 1
     property string hoveredCardId: ""
 
-    width: expanded ? expandedWidth : iconSize * widthUnits + iconSize * 0.2
-    height: iconSize * 1.2
+    width: expanded ? expandedWidth : iconSize * widthUnits + cardGap
+    height: contentThickness
     clip: !expanded
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
 
@@ -345,8 +378,10 @@ Item {
                 carousel.hoveredCardId = cid
                 if (widgetPopup.requestedOpen && widgetPopup.visible)
                     DockModelService.openDockPopup(widgetPopup)
-                else if (!popupOpenDelay.running)
+                else if (!popupOpenDelay.running) {
+                    popupOpenDelay.interval = carousel.popupOpenDelayForId(cid)
                     popupOpenDelay.start()
+                }
             }
         } else if (!widgetPopup.pointerInside) {
             popupOpenDelay.stop()
@@ -365,8 +400,10 @@ Item {
         carousel.hoveredCardId = cid
         if (widgetPopup.requestedOpen && widgetPopup.visible)
             DockModelService.openDockPopup(widgetPopup)
-        else if (carousel.pointerOverCarousel && !popupOpenDelay.running)
+        else if (carousel.pointerOverCarousel && !popupOpenDelay.running) {
+            popupOpenDelay.interval = carousel.popupOpenDelayForId(cid)
             popupOpenDelay.start()
+        }
     }
 
     HoverHandler {
@@ -423,7 +460,50 @@ Item {
                 popupCloseDelay.restart()
             }
         }
-        onVisibleChanged: if (!visible) DockModelService.releaseDockPopup(widgetPopup)
+        onVisibleChanged: {
+            if (!visible) {
+                DockModelService.releaseDockPopup(widgetPopup)
+            } else if (widgetCallout.visible && !widgetCallout.sticky) {
+                widgetCallout.requestClose()
+            }
+        }
+    }
+
+    Item {
+        id: calloutAnchor
+        visible: false
+        y: 0
+        height: carousel.height
+        x: carousel.expanded && widgetCallout.cardId.length > 0
+            ? carousel.layoutXForId(widgetCallout.cardId) : 0
+        width: carousel.expanded && widgetCallout.cardId.length > 0
+            ? carousel.cardWidthForId(widgetCallout.cardId) : carousel.width
+    }
+
+    DockWidgetCallout {
+        id: widgetCallout
+        anchorItem: calloutAnchor
+        dockEdge: "bottom"
+    }
+
+    Connections {
+        target: WidgetHostService
+        function onDockCalloutRequested(payload) {
+            if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
+            if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
+                return
+            if (widgetPopup.visible) {
+                if (!payload.forceShow && !payload.sticky)
+                    return
+                popupOpenDelay.stop()
+                widgetPopup.requestClose()
+            }
+            widgetCallout.showPayload(payload)
+        }
+        function onDockCalloutDismissRequested(targetCardId) {
+            if (widgetCallout.visible && widgetCallout.cardId === targetCardId)
+                widgetCallout.requestClose()
+        }
     }
 
     Repeater {
@@ -439,12 +519,17 @@ Item {
                 && pkgHost.widgetItem.dockVisible !== undefined
                 ? Boolean(pkgHost.widgetItem.dockVisible) : true
             onPackageVisibleChanged: carousel.setCardHidden(cardId, !packageVisible)
-            Component.onCompleted: carousel.setCardHidden(cardId, !packageVisible)
+            readonly property int packagePopupDelay: pkgHost.preferredPopupOpenDelayMs
+            onPackagePopupDelayChanged: carousel.setCardPopupDelay(cardId, packagePopupDelay)
+            Component.onCompleted: {
+                carousel.setCardHidden(cardId, !packageVisible)
+                carousel.setCardPopupDelay(cardId, packagePopupDelay)
+            }
 
             anchors.verticalCenter: parent.verticalCenter
             width: carousel.iconSize * cardUnits + carousel.cardGap
             height: carousel.height
-            visible: carousel.cardVisibleId(cardId)
+            visible: carousel.cardVisibleId(cardId) && (shown || opacity > 0.001)
             enabled: shown
             x: carousel.layoutXForId(cardId)
             opacity: shown ? 1 : 0
@@ -489,7 +574,11 @@ Item {
                     anchors.leftMargin: carousel.contentHorizontalMargin
                     anchors.rightMargin: carousel.contentHorizontalMargin
                     packageId: String(pkgCard.modelData.id ?? "")
-                    instanceId: "dock:" + String(pkgCard.modelData.id ?? "")
+                    cardId: pkgCard.cardId
+                    packageTitle: carousel.localizedNameOf(pkgCard.modelData)
+                    instanceId: "dock:" + pkgCard.cardId
+                    legacySettingsKeys: (pkgCard.modelData.id && String(pkgCard.modelData.id) !== pkgCard.cardId)
+                        ? ["dock:" + String(pkgCard.modelData.id)] : []
                     widgetEntry: String(pkgCard.modelData.widgetEntry ?? "")
                     settingsEntry: String(pkgCard.modelData.settingsEntry ?? "")
                     packageRevision: String(pkgCard.modelData.revision ?? "")
@@ -497,6 +586,7 @@ Item {
                     containerType: "dock"
                     containerOrientation: "horizontal"
                     hostActive: carousel.visible && pkgCard.shown
+                    dockRevealed: carousel.dockRevealed
                     surfaceOriginX: carousel.surfaceOriginX
                     surfaceOriginY: carousel.surfaceOriginY
                     widgetSize: [pkgCard.cardUnits, 1]

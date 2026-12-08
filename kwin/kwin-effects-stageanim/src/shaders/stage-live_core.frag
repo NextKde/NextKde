@@ -23,6 +23,17 @@ uniform float alpha;     // 整卡透明度
 in vec2 uv;
 out vec4 fragColor;
 
+// 色彩管理（#482）：见 kwin/common/colormanagement.h。
+#include "colormanagement.glsl"
+vec4 kosColor(vec4 color)
+{
+    color = encodingToNits(color, sourceNamedTransferFunction,
+                           sourceTransferFunctionParams.x, sourceTransferFunctionParams.y);
+    color.rgb = (colorimetryTransform * vec4(color.rgb, 1.0)).rgb;
+    color.rgb = doTonemapping(color.rgb);
+    return nitsToDestinationEncoding(color);
+}
+
 void main(void)
 {
     vec2 p = uv * itemSize;
@@ -49,5 +60,5 @@ void main(void)
     if (a <= 0.003)
         discard;
     // FBO 内容是预乘 alpha，整体乘 a 后仍是合法的预乘输出
-    fragColor = texture(texUnit, tuv) * a * alpha;
+    fragColor = kosColor(texture(texUnit, tuv) * a * alpha);
 }

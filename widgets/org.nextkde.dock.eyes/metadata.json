@@ -21,7 +21,7 @@
       "categoryName": "Utilitários"
     }
   },
-  "version": "1.1.0",
+  "version": "2.0.0",
   "sdkVersion": 1,
   "containers": ["dock"],
   "dockUnits": 3,
@@ -32,6 +32,7 @@
       "style": "macos",
       "widgetEntry": "Widget.qml",
       "popupEntry": "Popup.qml",
+      "settingsEntry": "Settings.qml",
       "snapshotEntry": "Snapshot.qml"
     },
     {
@@ -40,6 +41,7 @@
       "style": "material",
       "widgetEntry": "Widget.qml",
       "popupEntry": "Popup.qml",
+      "settingsEntry": "Settings.qml",
       "snapshotEntry": "Snapshot.qml"
     }
   ]

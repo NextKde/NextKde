@@ -76,15 +76,24 @@ Item {
         readonly property string container: root.containerType
         readonly property string orientation: root.containerOrientation
         readonly property string packageId: root.packageId
+        readonly property string cardId: root.packageId
         readonly property string instanceId: ""
+        readonly property bool hasSettings: false
+        readonly property bool dockRevealed: true
+        readonly property bool sessionLocked: false
+        readonly property bool systemSoundEnabled: true
+        readonly property bool systemDoNotDisturb: false
         readonly property var clock: null
         readonly property var media: null
         readonly property var weather: null
         readonly property var system: null
         readonly property var activity: null
         readonly property var pim: null
+        readonly property var pointer: null
         readonly property var settings: ({})
         readonly property var lastActionResult: null
+        readonly property var calloutEvent: ({ actionId: "", seq: 0 })
+        readonly property int dataFileRevision: 0
 
         function hasAction(actionName) {
             return WidgetHostService.hasAction(actionName)
@@ -97,6 +106,21 @@ Item {
         }
         function patchSettings(partial) {
             return false
+        }
+        function dataFilePath(fileName) {
+            return ""
+        }
+        function readDataFile(fileName) {
+            return ""
+        }
+        function reloadDataFile(fileName) {
+            return ""
+        }
+        function writeDataFile(fileName, content) {
+            return false
+        }
+        function openSettings() {
+            return { ok: false, code: "unavailable", message: "Settings are disabled in gallery preview" }
         }
     }
 

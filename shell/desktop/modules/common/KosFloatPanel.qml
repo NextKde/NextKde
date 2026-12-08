@@ -110,9 +110,12 @@ Scope {
             popupMotion.open()
     }
     function hide() {
-        if (root.animateOnShow && cardWindow.visible) {
-            popupMotion.close()
-            return
+        if (root.animateOnShow) {
+            if (cardWindow.visible) {
+                popupMotion.close()
+                return
+            }
+            popupMotion.reset()
         }
         cardWindow.visible = false
     }
@@ -122,7 +125,7 @@ Scope {
 
     PanelWindow {
         id: cardWindow
-        screen: root.targetScreen
+        screen: root.targetScreen !== null ? root.targetScreen : ScreenLifecycle.activeScreen
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.namespace: "quickshell-kosfloatpanel-overlay"
@@ -270,12 +273,26 @@ Scope {
     }
 
     Connections {
+        target: ScreenLifecycle
+        function onOutputAvailableChanged() {
+            if (!ScreenLifecycle.outputAvailable) {
+                if (root.animateOnShow)
+                    popupMotion.reset()
+                cardWindow.visible = false
+            }
+        }
+    }
+
+    Connections {
         target: cardWindow
         function onVisibleChanged() {
-            if (cardWindow.visible)
+            if (cardWindow.visible) {
                 root.aboutToShow()
-            else
+            } else {
+                if (root.animateOnShow && (popupMotion.requestedOpen || popupMotion.mapped || popupMotion.progress > 0))
+                    popupMotion.reset()
                 root.aboutToHide()
+            }
         }
     }
 }

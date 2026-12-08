@@ -751,13 +751,14 @@ test("dock separators", () => {
     assert.equal(separatorSlotWidth(10), 20);
     assert.equal(separatorSlotWidth(0), 0);
 
-    // Layout width. Two separators add a row gap plus a 2×spacing slot each.
-    const proportions = { spacing: 0.1, vpad: 0.2, hpad: 0.4, divmargin: 0.2 };
+    // Layout width. Each separator adds its floored slot plus the Row's normal
+    // gap on top of the existing spacing.
+    const proportions = { spacing: 0.1, divmargin: 0.2 };
     const plain = computeLayout(60, 3, 0, false, 1920, proportions);
     const withSeps = computeLayout(60, 3, 0, false, 1920, proportions, 0.98, 4, false, 2);
     assert.equal(withSeps.separatorCount, 2);
     assert.equal(withSeps.iconSize, plain.iconSize);
-    const perSeparator = plain.iconSize * 0.1 * 3;
+    const perSeparator = separatorSlotWidth(plain.itemSpacing) + plain.itemSpacing;
     assert.ok(Math.abs(withSeps.dockWidth - plain.dockWidth - perSeparator * 2) < 1e-6,
         `width delta ${withSeps.dockWidth - plain.dockWidth} != ${perSeparator * 2}`);
     assert.equal(separatorSlotWidth(plain.itemSpacing),

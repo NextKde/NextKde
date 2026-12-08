@@ -125,8 +125,10 @@ Dock 支持底部横向与左/右侧边竖向停靠，组件通过 `host` 区分
 - `property var host: null`：
   - R1 数据快照（`host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim`）；
   - `host.active`：弹框真正可见时为 `true`，收起时为 `false`（建议把弹框内的动画/定时器绑定到 `host?.active` 省电）；
-  - `host.settings` & `host.patchSettings(partial)`：与同一包的 Dock `Widget.qml` 共享实例键 `"dock:<组件 ID>"`，在弹框里调整设置会实时持久化并同步到 Dock 槽位视图；
-  - `host.invokeAction(action, payload)`：可在弹框内放置按钮，直接触发播放控制或打开对应应用。
+  - `host.settings` & `host.patchSettings(partial)`：与同一包的 Dock `Widget.qml` 共享实例键 `"dock:<dockCardId>"`（兼容迁移旧版按子组件 ID 存储的配置），在弹框或设置窗里调整设置会实时持久化并同步到 Dock 槽位视图；
+  - `host.openSettings()`：打开可聚焦的模态设置窗（`Settings.qml`），支持文本框与快捷键输入；
+  - `host.readDataFile(name)` / `writeDataFile(name, text)` / `dataFilePath(name)` / `dataFileRevision`：读写并热监听 `$XDG_CONFIG_HOME/kos/widgets/<dockCardId>/<name>` 下的 `.json` 用户数据文件；
+  - `host.invokeAction(action, payload)`：除媒体与独立应用动作外，`apiRevision: 2` 新增 `dock.show-callout`（Dock 上方不抢焦点轻量主动气泡，支持快捷动作回传 `host.calloutEvent`）、`dock.dismiss-callout`、`dock.show-overlay` / `dock.dismiss-overlay`（屏幕中央置顶大卡片提醒）、`dock.open-settings`、`shell.play-sound`（可选 `{ tone: "alert" | "break-start" | "break-end", ignoreDnd?: bool }`，独立于全局通知提示音开关）、`shell.notify` 与 `shell.open-file`。
 
 ### 5.3 极简 `Popup.qml` 示例
 
@@ -190,3 +192,34 @@ Dock 里的音乐、天气、时钟、系统四张卡片不再是 Shell 里写�
 - 旧版本保存的 Dock 排序里的 `music` / `weather` / `clock` / `metrics`（及更早的 `temperature`）会在读取配置时自动迁移为对应的官方包 ID。
 
 宿主为这些卡片扩充了只读快照字段：`host.weather` 增加 `apparentTemperature`、`sunriseTime`、`sunsetTime`；`host.system` 增加 `temperatureMaxMilliC`（最近 5 分钟最高温度）。
+
+---
+
+## 7. 官方「灵动小伴（Dock Buddy）」自定义词库接口
+
+官方包 `org.nextkde.dock.eyes` 会监听以下用户词库 JSON 文件并在保存后自动热加载：
+
+- **文件路径**：`$XDG_CONFIG_HOME/kos/widgets/org.nextkde.dock.eyes/phrases.json`（默认 `~/.config/kos/widgets/org.nextkde.dock.eyes/phrases.json`）
+- **配置界面**：悬停小伴右上角 `⚙` 按钮可打开可输入焦点的设置窗，支持可视化增删改词条、开关内置 4 大分类（`eyecare` / `health` / `exercise` / `casual`）及一键用默认编辑器打开该 JSON 文件。
+
+```json
+{
+  "schemaVersion": 1,
+  "includeBuiltins": {
+    "eyecare": true,
+    "health": true,
+    "exercise": true,
+    "casual": true
+  },
+  "disabledBuiltinIds": [],
+  "customPhrases": [
+    {
+      "id": "custom-1",
+      "category": "exercise",
+      "text": "站起来做 10 个扩胸运动，松松肩膀！",
+      "scene": ["longBreak", "idle"],
+      "enabled": true
+    }
+  ]
+}
+```

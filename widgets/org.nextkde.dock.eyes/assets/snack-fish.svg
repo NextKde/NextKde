@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="fishBody" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE082"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="fishBelly" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF3C4"/>
+      <stop offset="100%" stop-color="#FBBF24"/>
+    </linearGradient>
+    <linearGradient id="fishFin" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#92400E"/>
+    </linearGradient>
+  </defs>
+  <!-- Tail fin -->
+  <path d="M 33 24 L 44 13 C 45 17 44 21 41 24 C 44 27 45 31 44 35 Z" fill="url(#fishFin)" stroke="#78350F" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Dorsal fin -->
+  <path d="M 19 14 C 22 8 28 9 30 15 Z" fill="url(#fishFin)" stroke="#78350F" stroke-width="1.5" stroke-linejoin="round"/>
+  <!-- Ventral fin -->
+  <path d="M 22 33 C 24 38 28 38 29 33 Z" fill="url(#fishFin)" stroke="#78350F" stroke-width="1.4" stroke-linejoin="round"/>
+  <!-- Main body -->
+  <path d="M 5 24 C 8 15 19 12 31 17 C 35 19 37 22 37 24 C 37 26 35 29 31 31 C 19 36 8 33 5 24 Z" fill="url(#fishBody)" stroke="#78350F" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Belly sheen -->
+  <path d="M 11 27 C 16 31 25 31 31 28 C 25 29 17 29 11 27 Z" fill="url(#fishBelly)" opacity="0.8"/>
+  <!-- Pan-seared grill marks -->
+  <path d="M 19 17 L 17 29" stroke="#78350F" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
+  <path d="M 24 17 L 22 30" stroke="#78350F" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
+  <path d="M 29 19 L 27 29" stroke="#78350F" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
+  <!-- Gill line -->
+  <path d="M 14 19 C 16 22 16 26 14 29" fill="none" stroke="#92400E" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Eye -->
+  <circle cx="10.5" cy="22.5" r="2.1" fill="#FFFBEB"/>
+  <circle cx="10.2" cy="22.5" r="1.1" fill="#451A03"/>
+  <!-- Crispy highlight & sparkle -->
+  <path d="M 12 16 C 17 14 23 14 27 16" fill="none" stroke="#FEF3C7" stroke-width="1.4" stroke-linecap="round" opacity="0.85"/>
+  <path d="M 8 10 L 9 12 L 11 13 L 9 14 L 8 16 L 7 14 L 5 13 L 7 12 Z" fill="#FDE68A"/>
+  <circle cx="38" cy="10" r="1.4" fill="#FDE68A"/>
+</svg>

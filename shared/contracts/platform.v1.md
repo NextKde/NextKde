@@ -126,6 +126,10 @@ Current operation groups are:
   with an empty `data` for a missing file)
 - `system.timezone` (read-only system zone lookup; returns `{timeZone}` as the
   system IANA ID, or an empty string when the platform cannot resolve one)
+- `session.user` (read-only current user profile lookup via AccountsService
+  with `~/.face.icon`, `~/.face` and `/var/lib/AccountsService/icons/<user>`
+  fallbacks; returns `{userName, displayName, avatarPath, avatarUrl}` with
+  empty avatar strings when no readable profile image exists)
 - Widget inspection (`application.widget-snapshot`, `application.widget-open`)
   has one worker slot per fixed app, shared between reads and launch preflight.
   Same-key reads coalesce under the bounded reply queue. At 15 seconds the daemon
@@ -186,7 +190,11 @@ Current operation groups are:
 - `network.*` (including `network.traffic` for read-only interface counters),
   `audio.*` (including `audio.applications`,
   `audio.application.set-volume`, and `audio.application.set-mute` for
-  per-application PipeWire/PulseAudio sink-input control), `bluetooth.*`, `display.*`, `session.*`,
+  per-application PipeWire/PulseAudio sink-input control), `bluetooth.*`
+  (`bluetooth.list` returns `{available, powered, devices}` where each device
+  carries `{address, name, paired, connected}` plus optional BlueZ `icon` and
+  connected `battery` percentage 0–100 from `org.bluez.Battery1` or kernel HID
+  `power_supply`), `display.*`, `session.*`,
   `theme.*`, and `screenshot.*`
 
 `network.details {device}` includes `macAddress` from NetworkManager's device

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="cellShell" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="cellGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="50%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="boltFill" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF9C3"/>
+      <stop offset="100%" stop-color="#FACC15"/>
+    </linearGradient>
+  </defs>
+  <!-- Top connector cap -->
+  <rect x="18" y="4" width="12" height="5" rx="2" fill="#94A3B8" stroke="#0F172A" stroke-width="1.4"/>
+  <!-- Outer cyber battery chassis -->
+  <rect x="11" y="8" width="26" height="35" rx="6" fill="url(#cellShell)" stroke="#38BDF8" stroke-width="1.6"/>
+  <!-- Glowing energy chamber -->
+  <rect x="14.5" y="12" width="19" height="27" rx="3.5" fill="url(#cellGlow)"/>
+  <!-- Segment grid lines -->
+  <line x1="15" y1="21" x2="33" y2="21" stroke="#083344" stroke-width="1.2" opacity="0.4"/>
+  <line x1="15" y1="30" x2="33" y2="30" stroke="#083344" stroke-width="1.2" opacity="0.4"/>
+  <!-- Glass reflection -->
+  <rect x="16" y="13.5" width="3.5" height="24" rx="1.6" fill="#ECFEFF" opacity="0.45"/>
+  <!-- High-voltage lightning bolt -->
+  <path d="M 26 15 L 18.5 26 H 24 L 22 36 L 29.5 24 H 24 Z" fill="url(#boltFill)" stroke="#0F172A" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Cyber sparks -->
+  <path d="M 6 15 L 7.2 17 L 9 18 L 7.2 19 L 6 21 L 4.8 19 L 3 18 L 4.8 17 Z" fill="#67E8F9"/>
+  <circle cx="42" cy="14" r="1.5" fill="#34D399"/>
+  <circle cx="41" cy="34" r="1.2" fill="#67E8F9"/>
+</svg>

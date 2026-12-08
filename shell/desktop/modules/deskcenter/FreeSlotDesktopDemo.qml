@@ -1,6 +1,7 @@
 import QtQuick
 import "../../../shared/qml/i18n"
 import "DesktopGridMetrics.mjs" as DesktopGridMetrics
+import "DesktopOrder.mjs" as DesktopOrder
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Widgets
@@ -252,13 +253,8 @@ Item {
     }
 
     function displayName(entry) {
-        const path = entry && entry.path ? entry.path : ""
-        const name = (entry && (entry.title || entry.name))
-            || path.split("/").pop() || I18n.tr("Untitled")
-        if (showExtensions || (entry && entry.kind === "folder"))
-            return name
-        const extensionIndex = name.lastIndexOf(".")
-        return extensionIndex > 0 ? name.slice(0, extensionIndex) : name
+        return DesktopOrder.visibleDesktopName(entry, showExtensions)
+            || I18n.tr("Untitled")
     }
 
     function folderCustomFor(id) {

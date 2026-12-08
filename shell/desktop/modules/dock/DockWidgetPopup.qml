@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import qs.desktop.modules.common
 import qs.desktop.modules.deskcenter
 import "../../../Kos/Ui"
+import "DockInfoCardOrder.mjs" as DockInfoCardOrder
 
 // Unified hover detail popup shell for third-party and package-backed Dock widgets.
 // The host owns the glass/Material surface, fixed 300px width, clamped 72..480px
@@ -18,6 +19,7 @@ AnimatedPopupWindow {
     property var packageEntry: null
     property var _latchedEntry: null
     readonly property var effectiveEntry: packageEntry ?? _latchedEntry
+    readonly property string effectiveCardId: DockInfoCardOrder.cardIdOf(effectiveEntry)
 
     onPackageEntryChanged: {
         if (packageEntry) _latchedEntry = packageEntry
@@ -77,6 +79,14 @@ AnimatedPopupWindow {
         margins.left: popup.dockEdge === "right" ? -8 : 0
     }
 
+    Connections {
+        target: WidgetHostService
+        function onDockSettingsRequested() {
+            if (popup.visible)
+                popup.requestClose()
+        }
+    }
+
     function requestClose() { hide() }
 
     Item {
@@ -123,10 +133,23 @@ AnimatedPopupWindow {
                     height: popupFlick.contentHeight
                     useImplicitHeight: true
                     packageId: String(popup.effectiveEntry?.id ?? "")
-                    instanceId: "dock:" + String(popup.effectiveEntry?.id ?? "")
+                    cardId: popup.effectiveCardId
+                    packageTitle: {
+                        const e = popup.effectiveEntry
+                        if (!e) return ""
+                        const loc = String(WidgetHostService.locale || "")
+                        const base = loc.split(/[-_]/)[0]
+                        return String(e.i18n?.[loc]?.name ?? e.i18n?.[base]?.name ?? e.name ?? "")
+                    }
+                    instanceId: "dock:" + popup.effectiveCardId
+                    legacySettingsKeys: (popup.effectiveEntry && popup.effectiveEntry.id
+                            && String(popup.effectiveEntry.id) !== popup.effectiveCardId)
+                        ? ["dock:" + String(popup.effectiveEntry.id)] : []
                     widgetEntry: (popup.visible || popup.requestedOpen) && popup.effectiveEntry?.hasPopup
                         ? String(popup.effectiveEntry?.popupEntry ?? "") : ""
+                    settingsEntry: String(popup.effectiveEntry?.settingsEntry ?? "")
                     packageRevision: String(popup.effectiveEntry?.revision ?? "")
+                    hasSettings: Boolean(popup.effectiveEntry?.hasSettings)
                     containerType: "dock"
                     containerOrientation: popup.dockEdge === "bottom" ? "horizontal" : "vertical"
                     hostActive: popup.visible

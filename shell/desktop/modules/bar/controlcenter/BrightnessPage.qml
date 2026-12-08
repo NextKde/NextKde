@@ -18,7 +18,7 @@ Item {
             bottom: parent.bottom
             leftMargin: 14
             rightMargin: 14
-            bottomMargin: 38
+            bottomMargin: 46
         }
         spacing: 4
         clip: true
@@ -79,31 +79,10 @@ Item {
         font { pixelSize: 11; family: AppearanceTokens.typography.textFamily }
     }
 
-    Item {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 38
-        Rectangle {
-            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 12; rightMargin: 12 }
-            height: 1
-            color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
-        }
-        GlassText {
-            anchors { left: parent.left; leftMargin: 16; verticalCenter: parent.verticalCenter }
-            text: I18n.tr("Display settings…")
-            color: AppearanceTokens.content.glassInk()
-            font { pixelSize: 11; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
-        }
-        BundledIcon {
-            anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
-            name: "brightness.settings"
-            color: AppearanceTokens.content.glassInk()
-            size: 13
-        }
-        MouseArea {
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: brightnessSubmenuView.settingsRequested("kcm_kscreen")
-        }
+    SubmenuSettingsFooter {
+        id: brightnessFooter
+        text: I18n.tr("Display settings…")
+        iconName: "brightness.settings"
+        onClicked: brightnessSubmenuView.settingsRequested("kcm_kscreen")
     }
 }

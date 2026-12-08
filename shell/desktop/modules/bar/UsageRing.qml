@@ -36,12 +36,13 @@ Item {
             ctx.arc(center, center, radius, start, start + Math.PI * 2 * amount)
             ctx.stroke()
         }
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
+        onWidthChanged: if (ring.visible) requestPaint()
+        onHeightChanged: if (ring.visible) requestPaint()
+        onVisibleChanged: if (ring.visible) requestPaint()
         Connections {
             target: root
-            function onValueChanged() { ring.requestPaint() }
-            function onAccentColorChanged() { ring.requestPaint() }
+            function onValueChanged() { if (ring.visible) ring.requestPaint() }
+            function onAccentColorChanged() { if (ring.visible) ring.requestPaint() }
         }
 
         Text {
