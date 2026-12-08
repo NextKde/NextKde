@@ -444,7 +444,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             width: carousel.iconSize * cardUnits + carousel.cardGap
             height: carousel.height
-            visible: carousel.cardVisibleId(cardId)
+            visible: carousel.cardVisibleId(cardId) && (shown || opacity > 0.001)
             enabled: shown
             x: carousel.layoutXForId(cardId)
             opacity: shown ? 1 : 0

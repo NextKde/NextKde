@@ -1,6 +1,7 @@
 #include "../windowbuttons/titlebargputint.h"
 #include "../windowbuttons/titlebarmetrics.h"
 #include "../windowbuttons/titlebartint.h"
+#include "../../common/colormanagement.h"
 
 #include <core/rendertarget.h>
 #include <core/renderviewport.h>
@@ -67,6 +68,12 @@ std::unique_ptr<KWin::GLTexture> drawPanel(KOS::TitlebarGpuTint &tint, bool back
     glActiveTexture(GL_TEXTURE0);
     auto *manager = KWin::ShaderManager::instance();
     manager->pushShader(tint.panelShader());
+    // The panel shader converts into the render target's space and reads the
+    // source/destination uniforms. Production declares that pair through
+    // bindTo(); this oracle draws into an untagged test framebuffer, so it
+    // declares the same identity conversion explicitly instead of leaving the
+    // uniforms at zero (which would multiply the whole panel by nothing).
+    KOS::Color::bind(tint.panelShader(), KOS::Color::sRGB(), KOS::Color::sRGB());
     tint.panelShader()->setUniform("sampler", 0);
     tint.panelShader()->setUniform("tintSampler", 1);
     tint.panelShader()->setUniform("tintBackground", int(background));

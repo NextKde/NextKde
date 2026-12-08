@@ -89,6 +89,14 @@ private:
         QString lastCaption;
         bool dynamicCaption = false;
         std::optional<GeometryRule> pinnedRule;
+        mutable quint64 cachedGeneration = 0;
+        mutable QString cachedClass;
+        mutable QString cachedCaption;
+        mutable QString cachedRole;
+        mutable int cachedType = 0;
+        mutable bool cachedPinnedValid = false;
+        mutable AppConfig cachedConfig;
+        mutable bool configValid = false;
     };
 
     ButtonRenderer *m_renderer;
