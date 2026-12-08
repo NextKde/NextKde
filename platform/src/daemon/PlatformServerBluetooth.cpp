@@ -1,4 +1,5 @@
 #include "PlatformServer.h"
+#include "BluetoothData.h"
 #include "PlatformDbus.h"
 
 #include <QDBusArgument>
@@ -91,18 +92,8 @@ void PlatformServer::runBluetoothList(QLocalSocket *socket, const QJsonObject &r
         if (!device.value(QStringLiteral("Paired")).toBool()
             && !device.value(QStringLiteral("Connected")).toBool())
             continue;
-        QString name = device.value(QStringLiteral("Name")).toString().trimmed();
-        if (name.isEmpty())
-            name = device.value(QStringLiteral("Alias")).toString().trimmed();
-        if (name.isEmpty())
-            name = device.value(QStringLiteral("Address")).toString();
-        devices.append(QJsonObject{
-            {QStringLiteral("address"), device.value(QStringLiteral("Address")).toString()},
-            {QStringLiteral("name"), name},
-            {QStringLiteral("paired"), device.value(QStringLiteral("Paired")).toBool()},
-            // The text parser could never fill this in; ObjectManager carries
-            // the real link state.
-            {QStringLiteral("connected"), device.value(QStringLiteral("Connected")).toBool()}});
+        const QVariantMap battery = it.value().value(QStringLiteral("org.bluez.Battery1"));
+        devices.append(buildBluetoothDeviceObject(device, battery));
     }
     const QJsonObject result{{QStringLiteral("available"), adapterFound},
                              {QStringLiteral("powered"), powered},

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
-import { artworkSources, icons } from "../../shell/desktop/modules/common/ShellIconMap.mjs";
+import { artworkSources, bluetoothDeviceRole, icons } from "../../shell/desktop/modules/common/ShellIconMap.mjs";
 
 // A role value has to name bundled artwork: a font glyph, a compatible alias,
 // or a key in artworkSources. A value that names nothing renders nothing, and a
@@ -15,7 +15,7 @@ const iconMap = vm.createContext({});
 vm.runInContext(iconMapSource, iconMap);
 
 // Artwork compiled into BundledIcons.qml instead of listed in artworkSources.
-const inlineArtwork = ["nextkde", "kos-calendar", "kos-music", "kos-weather", "default-cover"];
+const inlineArtwork = ["nextkde", "kos-calendar", "kos-music", "kos-weather", "bluetooth-mouse", "default-cover"];
 
 // IconRegistry.resolve takes one alias hop, and the font then needs the glyph.
 function resolves(value) {
@@ -48,4 +48,25 @@ test("dock menu roles are registered", () => {
     assert.ok(roles.size > 0, "dock menu roles must stay discoverable in the QML sources");
     for (const role of roles)
         assert.ok(Object.hasOwn(icons, role), `${role} must be registered in ShellIconMap`);
+});
+
+test("bluetooth device icons map to registered bundled roles", () => {
+    const cases = [
+        ["input-mouse", "bluetooth.device.mouse"],
+        ["input-keyboard", "bluetooth.device.keyboard"],
+        ["input-gaming", "bluetooth.device.gaming"],
+        ["audio-headset", "bluetooth.device.headphones"],
+        ["audio-headphones", "bluetooth.device.headphones"],
+        ["audio-card", "bluetooth.device.audio"],
+        ["phone", "bluetooth.device.phone"],
+        ["computer", "bluetooth.device.computer"],
+        ["", "bluetooth.device"],
+        ["unknown-icon", "bluetooth.device"],
+    ];
+    for (const [bluezIcon, expectedRole] of cases) {
+        const role = bluetoothDeviceRole(bluezIcon);
+        assert.equal(role, expectedRole);
+        assert.ok(Object.hasOwn(icons, role), `${role} must be registered in ShellIconMap`);
+        assert.ok(resolves(icons[role]), `${role} -> ${icons[role]} must resolve to bundled artwork`);
+    }
 });

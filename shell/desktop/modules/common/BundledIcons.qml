@@ -13,6 +13,7 @@ QtObject {
         "kos-calendar": '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 128 128"><rect x="8" y="8" width="112" height="112" rx="26" fill="#fff"/><path d="M34 8h60c14.36 0 26 11.64 26 26v12H8V34C8 19.64 19.64 8 34 8Z" fill="#f4434e"/><path d="M37 20h54v5H37zm10 10h34v5H47z" fill="#fff"/><path d="M25 73c0-11 7-17 18-17s18 6 18 16c0 8-5 13-12 18l-11 8h23v10H24V98l19-15c5-4 7-7 7-11 0-4-3-7-7-7s-7 3-7 8Z" fill="#242426"/><path fill="#242426" fill-rule="evenodd" d="M86 55c12 0 19 6 19 15 0 6-3 10-8 12 6 2 10 6 10 13 0 10-8 16-21 16s-21-6-21-16c0-7 4-11 10-13-5-2-8-6-8-12 0-9 7-15 19-15Zm0 9c-5 0-8 3-8 7s3 7 8 7 8-3 8-7-3-7-8-7Zm0 23c-6 0-10 3-10 8s4 8 10 8 10-3 10-8-4-8-10-8Z"/></svg>',
         "kos-music": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ff5f8a"/><stop offset=".52" stop-color="#c64ce5"/><stop offset="1" stop-color="#6658ef"/></linearGradient></defs><rect x="10" y="10" width="108" height="108" rx="27" fill="url(#b)"/><path d="M52 39v47c-5-3-13-2-19 2-8 5-10 13-6 19s13 6 21 1c6-4 9-9 9-15V55l38-8v30c-5-3-13-2-19 2-8 5-10 13-6 19s13 6 21 1c6-4 9-9 9-15V27z" fill="white"/></svg>',
         "kos-weather": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5ca9ff"/><stop offset="1" stop-color="#5860ca"/></linearGradient></defs><rect x="10" y="10" width="108" height="108" rx="27" fill="url(#b)"/><circle cx="78" cy="48" r="25" fill="#ffd45e"/><path d="M31 94h63c13 0 20-8 20-18s-8-18-19-18c-4-15-16-23-31-23-18 0-32 13-34 30-10 1-17 7-17 15 0 8 7 14 18 14z" fill="#f8fbff"/><path d="M31 94h63c11 0 18-6 20-14-8 4-20 5-33 5H18c3 6 7 9 13 9z" fill="#dce7f4"/></svg>',
+        "bluetooth-mouse": '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#ffffff" fill-rule="evenodd" d="M5.5 8.5A6.5 6.5 0 0 1 18.5 8.5V15.5A6.5 6.5 0 0 1 5.5 15.5ZM7.3 8.5A4.7 4.7 0 0 1 16.7 8.5V15.5A4.7 4.7 0 0 1 7.3 15.5Z"/><rect x="11.1" y="6.2" width="1.8" height="4.2" rx="0.9" fill="#ffffff"/></svg>',
     })
 
     readonly property var raster: ({
@@ -57,6 +58,8 @@ QtObject {
     readonly property var roles: IconMap.icons
 
     function resolveName(name) { return IconMap.resolve(name) }
+
+    function bluetoothDeviceRole(iconName) { return IconMap.bluetoothDeviceRole(iconName) }
 
     function roleName(role, state) {
         const name = IconMap.roleName(role, state)
