@@ -1291,12 +1291,10 @@ Item {
         DockDivider {
             dockHeight: container.computedDockHeight
             contentThickness: container.contentThickness
-            // Make the app/window boundary read as a deliberate section break.
+            // Section boundaries share the dock's single divider ink so no
+            // hairline reads lighter or darker than its neighbours.
             dividerWidth: 2
             sideMargin: container.dividerMargin
-            lineColor: Qt.rgba(1, 1, 1, 1)
-            lineOpacity: 0.46
-            lineRadius: 999
             visible: container.pinnedCount > 0 && container.windowCount > 0
         }
 
