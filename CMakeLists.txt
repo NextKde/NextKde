@@ -129,6 +129,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/shortcut-alignment.test.mjs)
         set_tests_properties(kos-deskcenter.shortcut-alignment PROPERTIES LABELS logic TIMEOUT 10)
+        # Arrange by Name must follow the icon label, not the on-disk file name.
+        add_test(NAME kos-deskcenter.arrange-by-name
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/arrange-by-name.test.mjs)
+        set_tests_properties(kos-deskcenter.arrange-by-name PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: SurfaceShape ignored scale changes, so panels animating
         # scale on entry (wallpaper preview) fringed at the corners.
         add_test(NAME kos-surface-shape.scale-sync
