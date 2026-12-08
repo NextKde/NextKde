@@ -1,8 +1,10 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
+import qs.desktop.modules.notifications
 import qs.desktop.modules.weather
 import "../../../Kos/Ui"
 import "../../../shared/qml/i18n"
@@ -24,8 +26,11 @@ QtObject {
     // ── SDK version & capability probing ───────────────────────────────────
 
     readonly property int sdkVersion: 1
-    readonly property int apiRevision: 1
+    readonly property int apiRevision: 2
     readonly property string locale: String(I18n.language || "en")
+    readonly property bool sessionLocked: ScreenLifecycle.sessionLocked
+    readonly property bool systemSoundEnabled: NotificationPolicyService.ready && NotificationPolicyService.soundEnabled
+    readonly property bool systemDoNotDisturb: NotificationPolicyService.ready && NotificationPolicyService.doNotDisturbEnabled
     readonly property var availableSources: ["clock", "media", "weather", "system", "activity", "pim", "pointer"]
     readonly property var supportedActions: [
         "media.previous",
@@ -34,8 +39,108 @@ QtObject {
         "media.seek",
         "media.raise-player",
         "app.open-weather",
-        "app.open-calendar"
+        "app.open-calendar",
+        "dock.show-callout",
+        "dock.dismiss-callout",
+        "dock.show-overlay",
+        "dock.dismiss-overlay",
+        "dock.open-settings",
+        "shell.play-sound",
+        "shell.notify",
+        "shell.open-file"
     ]
+
+    signal dockCalloutRequested(var payload)
+    signal dockCalloutDismissRequested(string cardId)
+    signal dockCalloutActionTriggered(string cardId, string actionId)
+    signal dockOverlayRequested(var payload)
+    signal dockOverlayDismissRequested(string cardId)
+    signal dockSettingsRequested(var payload)
+
+    function triggerCalloutAction(cardId, actionId) {
+        dockCalloutActionTriggered(String(cardId ?? ""), String(actionId ?? ""))
+    }
+
+    readonly property string _alertSoundPath:
+        decodeURIComponent(String(Qt.resolvedUrl("sounds/alert.wav")).replace(/^file:\/\//, ""))
+    readonly property string _breakEndSoundPath:
+        decodeURIComponent(String(Qt.resolvedUrl("sounds/break-end.wav")).replace(/^file:\/\//, ""))
+
+    property double _lastSoundPlayMs: 0
+    property string _activeSoundPath: ""
+    property string _pendingSoundPath: ""
+    property bool _pendingSoundIgnoreDnd: false
+    property bool _soundIgnoreDnd: false
+    property Process _soundProc: Process {
+        onExited: {
+            host._soundDeadlineTimer.stop()
+            host._soundIgnoreDnd = false
+            host._activeSoundPath = ""
+            const nextPath = host._pendingSoundPath
+            const nextIgnoreDnd = host._pendingSoundIgnoreDnd
+            host._pendingSoundPath = ""
+            host._pendingSoundIgnoreDnd = false
+            if (nextPath.length > 0) {
+                Qt.callLater(() => {
+                    if (!host._soundProc.running)
+                        host._launchSoundProcess(nextPath, nextIgnoreDnd)
+                })
+            }
+        }
+    }
+    property Timer _soundDeadlineTimer: Timer {
+        interval: 5500
+        onTriggered: {
+            if (host._soundProc.running)
+                host._soundProc.running = false
+        }
+    }
+    property Connections _soundDndConn: Connections {
+        target: NotificationPolicyService
+        function onDoNotDisturbEnabledChanged() {
+            if (NotificationPolicyService.doNotDisturbEnabled && host._soundProc.running && !host._soundIgnoreDnd) {
+                host._pendingSoundPath = ""
+                host._pendingSoundIgnoreDnd = false
+                host._soundProc.running = false
+            }
+        }
+    }
+
+    function _launchSoundProcess(soundPath, ignoreDnd) {
+        _activeSoundPath = soundPath
+        _soundIgnoreDnd = Boolean(ignoreDnd)
+        _soundProc.command = [
+            "sh", "-c",
+            "if command -v pw-play >/dev/null 2>&1; then exec pw-play \"$1\"; "
+            + "elif command -v paplay >/dev/null 2>&1; then exec paplay \"$1\"; "
+            + "elif command -v aplay >/dev/null 2>&1; then exec aplay -q \"$1\"; "
+            + "else exit 127; fi",
+            "kos-widget-sound",
+            soundPath
+        ]
+        _soundProc.running = true
+        _soundDeadlineTimer.restart()
+    }
+
+    property var _notifyQueue: []
+    property Process _notifyProc: Process {
+        onExited: host._drainNotifyQueue()
+    }
+
+    function _drainNotifyQueue() {
+        if (_notifyProc.running || _notifyQueue.length === 0) return
+        const job = _notifyQueue.shift()
+        const cmd = ["notify-send", "-a", job.appName, "-u", job.urgency]
+        if (job.category.length > 0) {
+            cmd.push("-c")
+            cmd.push(job.category)
+        }
+        cmd.push("--")
+        cmd.push(job.title)
+        cmd.push(job.body)
+        _notifyProc.command = cmd
+        _notifyProc.running = true
+    }
 
     function hasAction(actionName) {
         return supportedActions.indexOf(String(actionName ?? "")) >= 0
@@ -421,6 +526,102 @@ QtObject {
             IndependentAppWidgetService.open("calendar", opts)
             return { ok: true, code: "ok", message: "" }
         }
+
+        case "dock.show-callout": {
+            const callout = _sanitizeDockCalloutPayload(payload)
+            if (callout === null)
+                return { ok: false, code: "invalid-argument", message: "Invalid callout payload" }
+            dockCalloutRequested(callout)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "dock.dismiss-callout": {
+            const cardId = String(payload?.cardId ?? "").trim()
+            if (cardId.length === 0)
+                return { ok: false, code: "invalid-argument", message: "Missing cardId" }
+            dockCalloutDismissRequested(cardId)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "dock.show-overlay": {
+            const overlay = _sanitizeDockOverlayPayload(payload)
+            if (overlay === null)
+                return { ok: false, code: "invalid-argument", message: "Invalid overlay payload" }
+            dockOverlayRequested(overlay)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "dock.dismiss-overlay": {
+            const cardId = String(payload?.cardId ?? "").trim()
+            if (cardId.length === 0)
+                return { ok: false, code: "invalid-argument", message: "Missing cardId" }
+            dockOverlayDismissRequested(cardId)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "dock.open-settings": {
+            const req = _sanitizeDockSettingsPayload(payload)
+            if (req === null)
+                return { ok: false, code: "invalid-argument", message: "Invalid dock settings payload" }
+            dockSettingsRequested(req)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "shell.play-sound": {
+            const req = _sanitizePlaySoundPayload(payload)
+            if (req === null)
+                return { ok: false, code: "invalid-argument", message: "Invalid play-sound payload" }
+            if (!req.ignoreDnd
+                    && typeof NotificationPolicyService !== "undefined"
+                    && NotificationPolicyService.doNotDisturbEnabled)
+                return { ok: false, code: "unavailable", message: "Sound suppressed by Do Not Disturb" }
+            const soundPath = (req.tone === "break-end" || req.tone === "complete")
+                ? _breakEndSoundPath : _alertSoundPath
+            const highPriority = req.ignoreDnd || req.tone === "break-end" || req.tone === "complete"
+            const nowMs = Date.now()
+            if (!highPriority && (nowMs - _lastSoundPlayMs) < 600)
+                return { ok: false, code: "unavailable", message: "Sound throttled" }
+            if (_soundProc.running) {
+                if (!req.ignoreDnd && _activeSoundPath === soundPath && (nowMs - _lastSoundPlayMs) < 600)
+                    return { ok: true, code: "ok", message: "" }
+                if (highPriority) {
+                    _pendingSoundPath = soundPath
+                    _pendingSoundIgnoreDnd = req.ignoreDnd
+                    _soundProc.running = false
+                    _lastSoundPlayMs = nowMs
+                    return { ok: true, code: "ok", message: "" }
+                }
+                return { ok: false, code: "unavailable", message: "Sound playback busy" }
+            }
+            _lastSoundPlayMs = nowMs
+            _launchSoundProcess(soundPath, req.ignoreDnd)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "shell.notify": {
+            const n = _sanitizeNotifyPayload(payload)
+            if (n === null)
+                return { ok: false, code: "invalid-argument", message: "Invalid notification payload" }
+            if (n.urgency !== "critical"
+                    && typeof NotificationPolicyService !== "undefined"
+                    && NotificationPolicyService.doNotDisturbEnabled)
+                return { ok: false, code: "unavailable", message: "Suppressed by Do Not Disturb" }
+            _notifyQueue.push(n)
+            _drainNotifyQueue()
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "shell.open-file": {
+            if (!payload || typeof payload !== "object" || Array.isArray(payload))
+                return { ok: false, code: "invalid-argument", message: "Invalid file payload" }
+            const cardId = String(payload.cardId ?? "").trim()
+            const fileName = String(payload.fileName ?? "").trim()
+            const defContent = payload.defaultContent !== undefined && payload.defaultContent !== null
+                ? String(payload.defaultContent) : ""
+            if (!WidgetUserDataService.openInEditor(cardId, fileName, defContent))
+                return { ok: false, code: "invalid-argument", message: "Invalid widget data file path" }
+            return { ok: true, code: "ok", message: "" }
+        }
         }
         return { ok: false, code: "unknown-action", message: "Unsupported host action: " + name }
     }
@@ -473,5 +674,142 @@ QtObject {
             out.item = payload.item
         }
         return out
+    }
+
+    function _sanitizeDockCalloutPayload(payload) {
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null
+        const cardId = String(payload.cardId ?? "").trim()
+        if (!WidgetUserDataService.isValidCardId(cardId)) return null
+        const title = String(payload.title ?? "").trim().slice(0, 80)
+        const message = String(payload.message ?? "").trim().slice(0, 260)
+        if (title.length === 0 && message.length === 0) return null
+        const tone = ["neutral", "accent", "positive", "warning", "easter"].indexOf(String(payload.tone ?? "")) >= 0
+            ? String(payload.tone) : "accent"
+        const style = payload.style === "speech" ? "speech" : "alert"
+        const rawTail = Number(payload.tailRatio)
+        const tailRatio = Number.isFinite(rawTail) ? Math.max(0.12, Math.min(0.88, rawTail)) : 0.24
+        const rawDur = Number(payload.durationMs)
+        const durationMs = Number.isFinite(rawDur) && rawDur > 0
+            ? Math.max(1500, Math.min(60000, Math.round(rawDur))) : 6000
+        const actions = []
+        if (Array.isArray(payload.actions)) {
+            for (let i = 0; i < payload.actions.length && actions.length < 3; ++i) {
+                const a = payload.actions[i]
+                if (!a || typeof a !== "object") continue
+                const id = String(a.id ?? "").trim().slice(0, 48)
+                const label = String(a.label ?? "").trim().slice(0, 32)
+                if (id.length === 0 || label.length === 0) continue
+                const aTone = ["neutral", "accent", "positive", "warning"].indexOf(String(a.tone ?? "")) >= 0
+                    ? String(a.tone) : "neutral"
+                actions.push({ id: id, label: label, tone: aTone, keepOpen: Boolean(a.keepOpen) })
+            }
+        }
+        return {
+            cardId: cardId,
+            style: style,
+            tailRatio: tailRatio,
+            title: title,
+            message: message,
+            category: String(payload.category ?? "").trim().slice(0, 32),
+            badgeText: String(payload.badgeText ?? "").trim().slice(0, 24),
+            tone: tone,
+            durationMs: durationMs,
+            sticky: Boolean(payload.sticky),
+            forceShow: Boolean(payload.forceShow),
+            actions: actions
+        }
+    }
+
+    function _sanitizeDockOverlayPayload(payload) {
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null
+        const cardId = String(payload.cardId ?? "").trim()
+        if (!WidgetUserDataService.isValidCardId(cardId)) return null
+        const validPhases = ["breakDue", "shortBreak", "longBreak", "done", "preview"]
+        const phase = validPhases.indexOf(String(payload.phase ?? "")) >= 0
+            ? String(payload.phase) : "breakDue"
+        const tone = ["neutral", "accent", "positive", "warning"].indexOf(String(payload.tone ?? "")) >= 0
+            ? String(payload.tone) : "positive"
+        const rawTotal = Number(payload.totalMs)
+        const totalMs = Number.isFinite(rawTotal) && rawTotal > 0
+            ? Math.max(1000, Math.min(7200000, Math.round(rawTotal))) : 20000
+        const rawEnd = Number(payload.endMs)
+        const endMs = Number.isFinite(rawEnd) && rawEnd > 0 ? rawEnd : 0
+        const rawRem = Number(payload.remainingSec)
+        const remainingSec = Number.isFinite(rawRem) && rawRem >= 0 ? Math.round(rawRem) : 0
+        const rawAutoClose = Number(payload.autoCloseMs)
+        const autoCloseMs = Number.isFinite(rawAutoClose) && rawAutoClose > 0
+            ? Math.max(400, Math.min(15000, Math.round(rawAutoClose))) : 0
+        const actions = []
+        if (Array.isArray(payload.actions)) {
+            for (let i = 0; i < payload.actions.length && actions.length < 3; ++i) {
+                const a = payload.actions[i]
+                if (!a || typeof a !== "object") continue
+                const id = String(a.id ?? "").trim().slice(0, 48)
+                const label = String(a.label ?? "").trim().slice(0, 32)
+                if (id.length === 0 || label.length === 0) continue
+                const aTone = ["neutral", "accent", "positive", "warning"].indexOf(String(a.tone ?? "")) >= 0
+                    ? String(a.tone) : "neutral"
+                actions.push({ id: id, label: label, tone: aTone, keepOpen: Boolean(a.keepOpen) })
+            }
+        }
+        return {
+            cardId: cardId,
+            phase: phase,
+            isLong: Boolean(payload.isLong),
+            endMs: endMs,
+            totalMs: totalMs,
+            remainingSec: remainingSec,
+            badgeText: String(payload.badgeText ?? "").trim().slice(0, 32),
+            title: String(payload.title ?? "").trim().slice(0, 100),
+            message: String(payload.message ?? "").trim().slice(0, 300),
+            tone: tone,
+            roundCompleted: Math.max(0, Math.min(12, Math.round(Number(payload.roundCompleted ?? 0) || 0))),
+            roundTotal: Math.max(0, Math.min(12, Math.round(Number(payload.roundTotal ?? 0) || 0))),
+            autoCloseMs: autoCloseMs,
+            showNextTipButton: payload.showNextTipButton !== false,
+            actions: actions
+        }
+    }
+
+    function _sanitizeDockSettingsPayload(payload) {
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null
+        const cardId = String(payload.cardId ?? "").trim()
+        const instanceId = String(payload.instanceId ?? "").trim()
+        const settingsEntry = String(payload.settingsEntry ?? "").trim()
+        if (cardId.length === 0 || instanceId.length === 0 || settingsEntry.length === 0) return null
+        return {
+            cardId: cardId,
+            packageId: String(payload.packageId ?? cardId).trim(),
+            instanceId: instanceId,
+            settingsEntry: settingsEntry,
+            revision: String(payload.revision ?? ""),
+            title: String(payload.title ?? cardId).trim().slice(0, 80)
+        }
+    }
+
+    function _sanitizePlaySoundPayload(payload) {
+        if (payload === undefined || payload === null)
+            return { tone: "alert", ignoreDnd: false }
+        if (typeof payload !== "object" || Array.isArray(payload))
+            return null
+        const rawTone = String(payload.tone ?? "alert").trim()
+        const tone = ["alert", "break-start", "break-end", "complete"].indexOf(rawTone) >= 0
+            ? rawTone : "alert"
+        return {
+            tone: tone,
+            ignoreDnd: Boolean(payload.ignoreDnd)
+        }
+    }
+
+    function _sanitizeNotifyPayload(payload) {
+        if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null
+        const title = String(payload.title ?? "").trim().slice(0, 120)
+        const body = String(payload.body ?? "").trim().slice(0, 400)
+        if (title.length === 0 && body.length === 0) return null
+        const urgency = ["low", "normal", "critical"].indexOf(String(payload.urgency ?? "")) >= 0
+            ? String(payload.urgency) : "normal"
+        const appName = String(payload.appName ?? "NextKde").trim().slice(0, 64) || "NextKde"
+        const category = String(payload.category ?? "").trim().slice(0, 48)
+        return { title: title, body: body, urgency: urgency, appName: appName, category: category }
     }
 }
