@@ -1,7 +1,8 @@
 /* GTK 4 stretches the button's hit target over the header bar. Paint the
    centered image node, so the light stays circular at any header bar height.
    Match the KOS decoration and the GTK 3 module: a 14 px light centered in a
-   28 px hit target, giving the same 28 px center-to-center pitch. The stock
+   28 px hit target, giving the same 28 px center-to-center pitch, with the
+   same macOS-style glyph SVGs, hover ring, and pressed opacity. The stock
    themes space the buttons apart, so take over the spacing as well. */
 windowcontrols {
     border-spacing: 0;
@@ -16,6 +17,9 @@ windowcontrols button.maximize {
     border: none;
     border-radius: 0;
     background: none;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 28px 28px;
     box-shadow: none;
 }
 windowcontrols button.close > image,
@@ -28,23 +32,47 @@ windowcontrols button.maximize > image {
     border: 1px solid alpha(black, 0.18);
     border-radius: 999px;
     background-image: none;
+    background-origin: border-box;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 14px 14px;
     box-shadow: none;
-    color: alpha(black, 0.75);
+    color: transparent;
     -gtk-icon-shadow: none;
     -gtk-icon-size: 12px;
+    -gtk-icon-filter: opacity(0);
 }
-windowcontrols button.close > image { background-color: #ff5f57; border-color: #e0443e; }
-windowcontrols button.minimize > image { background-color: #febc2e; border-color: #dea123; }
-windowcontrols button.maximize > image { background-color: #28c840; border-color: #1aab29; }
-windowcontrols button.close:hover > image,
-windowcontrols button.minimize:hover > image,
-windowcontrols button.maximize:hover > image {
-    background-image: linear-gradient(alpha(white, 0.18), alpha(white, 0.18));
+windowcontrols button.close > image {
+    background-color: #ff5f57;
+    border-color: #e0443e;
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgMy45MkwxMC4wOCAxMC4wOE0xMC4wOCAzLjkyTDMuOTIgMTAuMDgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS1vcGFjaXR5PSIuNjI3IiBzdHJva2Utd2lkdGg9IjIuMjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg==");
+}
+windowcontrols button.minimize > image {
+    background-color: #febc2e;
+    border-color: #dea123;
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgN0gxMC4wOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLW9wYWNpdHk9Ii42MjciIHN0cm9rZS13aWR0aD0iMi4yNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+");
+}
+windowcontrols button.maximize > image {
+    background-color: #28c840;
+    border-color: #1aab29;
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuMjIgMy4yMkg4LjY2TDMuMjIgOC42NlpNMTAuNzggMTAuNzhINS4zNEwxMC43OCA1LjM0WiIgZmlsbD0iYmxhY2siIGZpbGwtb3BhY2l0eT0iLjc1MyIvPjwvc3ZnPg==");
+}
+window.maximized windowcontrols button.maximize > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTYuNzcgNi43N0gxLjMzTDYuNzcgMS4zM1pNNy4yMyA3LjIzSDEyLjY3TDcuMjMgMTIuNjdaIiBmaWxsPSJibGFjayIgZmlsbC1vcGFjaXR5PSIuNzUzIi8+PC9zdmc+");
+}
+windowcontrols button.close:hover {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+}
+windowcontrols button.minimize:hover {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjYyNyIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjIwOSIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjIwOSIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+}
+windowcontrols button.maximize:hover {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
 }
 windowcontrols button.close:active > image,
 windowcontrols button.minimize:active > image,
 windowcontrols button.maximize:active > image {
-    background-image: linear-gradient(alpha(black, 0.16), alpha(black, 0.16));
+    opacity: 0.8;
 }
 headerbar:backdrop > windowhandle {
     filter: none;

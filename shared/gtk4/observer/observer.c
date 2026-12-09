@@ -3,7 +3,9 @@
  * GTK 4 native title-button observer.
  *
  * Preloaded through LD_PRELOAD, never linked against libgtk. It waits for
- * g_application_run()/gtk_window_present(), then watches the real
+ * g_application_run()/gtk_window_present() (including lookups resolved via
+ * g_module_symbol() by GObject Introspection bindings such as PyGObject and
+ * GJS), then watches the real
  * GtkWindowControls widgets. A mapped, visible `windowcontrols` close button
  * declares that the window already owns its traffic lights: the KOS
  * window-controls protocol on Wayland, the established X11 atom on XWayland.
@@ -20,6 +22,7 @@
 #include <string.h>
 
 #include <gtk/gtk.h>
+#include <gmodule.h>
 #ifdef GDK_WINDOWING_WAYLAND
 #include <gdk/wayland/gdkwayland.h>
 #include <wayland-client.h>
@@ -133,6 +136,7 @@ static Api api;
 static gboolean api_ready;
 static gboolean started;
 static guint idle;
+static int (*real_application_run)(GApplication *, int, char **);
 #ifdef GDK_WINDOWING_WAYLAND
 static gboolean wayland_ready;
 #endif
@@ -386,8 +390,8 @@ static void destroy_wayland(WindowState *state, gboolean send_request)
     if (!state->controls) return;
     struct wl_proxy *controls = state->controls;
     WindowState **link = &state->wayland->windows;
-    while (*link != state) link = &(*link)->wayland_next;
-    *link = state->wayland_next;
+    while (*link && *link != state) link = &(*link)->wayland_next;
+    if (*link == state) *link = state->wayland_next;
     state->controls = NULL;
     state->wayland = NULL;
     state->wayland_next = NULL;
@@ -570,19 +574,20 @@ static gboolean start_idle(gpointer unused)
 
 /* GTK 4 removed GTK modules. g_application_run and gtk_window_present have the
  * same ABI in GTK 3 and 4 and cover both GtkApplication and plain GTK 4 apps;
+ * g_module_symbol covers GObject Introspection bindings (PyGObject, GJS) that
+ * look up those symbols directly on loaded shared libraries via gmodule.
  * gtk_init is deliberately not interposed because its GTK 3 signature differs
  * and a global override would break every GTK 3 process in the session. */
 API int g_application_run(GApplication *application, int argc, char **argv)
 {
-    static int (*real)(GApplication *, int, char **);
-    if (!real) *(void **)(&real) = dlsym(RTLD_NEXT, "g_application_run");
-    if (!real) return 1;
+    if (!real_application_run) *(void **)(&real_application_run) = dlsym(RTLD_NEXT, "g_application_run");
+    if (!real_application_run) return 1;
     /* GtkApplication's internal gtk_init() may bypass interposition. Its
      * startup runs before the first main-loop iteration, so attach from an
      * idle instead of touching GTK before it is initialized. */
     if (resolve() && !started)
         api.idle_add(G_PRIORITY_DEFAULT_IDLE, start_idle, NULL, NULL);
-    return real(application, argc, argv);
+    return real_application_run(application, argc, argv);
 }
 
 API void gtk_window_present(GtkWindow *window)
@@ -601,6 +606,39 @@ API void gtk_window_present(GtkWindow *window)
         if (!real) *(void **)(&real) = dlsym(RTLD_NEXT, "gtk_window_present");
     }
     if (real) real(window);
+}
+
+static void maybe_interpose_module_symbol(const char *symbol_name, gpointer *symbol)
+{
+    if (!symbol_name || !symbol || !*symbol) return;
+    if (strcmp(symbol_name, "g_application_run") == 0) {
+        if (resolve()) {
+            if (!real_application_run && *symbol != (gpointer)g_application_run)
+                *(void **)(&real_application_run) = *symbol;
+            *symbol = (gpointer)g_application_run;
+        }
+    } else if (strcmp(symbol_name, "gtk_window_present") == 0) {
+        /* Only replace GTK 4's gtk_window_present so mixed GTK 3/4 processes
+         * keep GTK 3's own symbol untouched. */
+        if (resolve() && *symbol == (gpointer)api.window_present)
+            *symbol = (gpointer)gtk_window_present;
+    }
+}
+
+API gboolean g_module_symbol(GModule *module, const gchar *symbol_name, gpointer *symbol)
+{
+    static gboolean (*real)(GModule *, const gchar *, gpointer *);
+    if (!real) {
+        *(void **)(&real) = dlsym(RTLD_NEXT, "g_module_symbol");
+        if (!real) {
+            void *gmodule = dlopen("libgmodule-2.0.so.0", RTLD_LAZY | RTLD_NOLOAD);
+            if (gmodule) *(void **)(&real) = dlsym(gmodule, "g_module_symbol");
+        }
+    }
+    if (!real) return FALSE;
+    gboolean ok = real(module, symbol_name, symbol);
+    if (ok) maybe_interpose_module_symbol(symbol_name, symbol);
+    return ok;
 }
 
 #ifdef GDK_WINDOWING_WAYLAND
