@@ -211,6 +211,7 @@ wait "$child"
                      'apps/settings/kos-apps', 'apps/settings/kos-flatpak-worker',
                      'apps/settings/kos-app-update-agent',
                      'apps/settings/gtk-module/libkos-gtk-window-controls.so',
+                     'apps/settings/gtk4-observer/libkos-gtk4-window-controls.so',
                      'platform/fcitx-panel/libnextkde-inputpanel.so'):
             path = build / name
             path.parent.mkdir(parents=True, exist_ok=True)

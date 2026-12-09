@@ -51,20 +51,36 @@ then drops overlay input, rendering and background sampling. Removing or hiding
 the native buttons revokes the declaration and restores the existing fallback.
 Widget events drive detection; no process, pixel or title-bar polling is used.
 
-Fresh installs and upgrades deploy the module with Settings. The shared switch
-maintains a marked Plasma startup fragment under
-`plasma-workspace/env/kos-gtk-window-controls.sh`, preserving other GTK_MODULES
-entries. Log out and back in once after the first module installation/upgrade;
-subsequently launched standard GTK 3 applications participate automatically.
+Fresh installs and upgrades deploy the GTK 3 module and GTK 4 observer with
+Settings. The shared switch maintains a marked Plasma startup fragment under
+`plasma-workspace/env/kos-gtk-window-controls.sh`, preserving other
+`GTK_MODULES` and `LD_PRELOAD` entries. Log out and back in once after the
+first installation/upgrade; subsequently launched standard GTK 3 applications
+participate automatically, and GTK 4 applications receive the observer from the
+same fragment.
 Disabling restores managed styles/startup configuration; existing processes
 retain their startup environment until restarted, and a new login fully refreshes
-it. Saved opt-outs survive upgrades. Missing installed modules cause an explicit
-error instead of silently reporting style-only installation as complete.
+it. Saved opt-outs survive upgrades. Missing installed modules or observers cause
+an explicit error instead of silently reporting style-only installation as complete.
 
-GTK 4 does not load GTK 3 modules: it receives the common CSS but automatic GTK 4
-ownership is not claimed by this implementation. Unknown/custom windows,
-Chromium/Edge custom frames, and sandboxed applications unable to load the host
-module keep the overlay fallback. Server-decorated windows keep native KDecoration
+GTK 4 has no `GTK_MODULES`. Standard GTK 4 title bars use the installed
+`libkos-gtk4-window-controls.so` observer, added to `LD_PRELOAD` by the same
+startup fragment. After `GtkApplication` startup or a window `present()` it
+inspects the real `GtkWindowControls` widget (embedded by both `GtkHeaderBar`
+and libadwaita's `AdwHeaderBar`). A visible `windowcontrols` close button declares the existing
+client-owned controls: an empty `set_buttons` with `enabled=0` on Wayland, or
+`_KOS_GTK_NATIVE_CONTROLS_V1` on XWayland. KWin then drops the overlay, input
+interception and background sampling; hiding the buttons or unmapping the
+window revokes the declaration. See the [GTK 4 ownership contract](Gtk4NativeControlsPlan.md#detection-and-fallback)
+for close and minimize behavior. The observer never draws or hides a button
+and never matches app IDs, titles or executable names.
+
+The observer has no initialization constructor or toolkit link dependencies.
+It uses libc and, on systems where it is separate, libdl. KWin, Plasma and shell
+processes that never load GTK resolve no GTK, Wayland or X11 symbols on behalf
+of the observer. Flatpak clears the host `LD_PRELOAD`; sandboxed apps,
+Chromium/Edge custom frames and windows without standard `windowcontrols` keep
+the overlay fallback. Server-decorated windows keep native KDecoration
 controls. No Flatpak permissions are changed.
 
 Legacy compatibility rules remain available after application verification; automatic GTK 3 detection does not need them:
@@ -101,9 +117,11 @@ python3 tests/gtk-buttons/run-vm.py --plugin .build/gtk-buttons/kos_bridge.so --
 
 The nested KWin runner uses the candidate plugin and an isolated configuration.
 With `--settings`, styles are enabled through the real shared default-install
-backend, using embedded resources. It runs GTK 3/4 in light/dark appearance and
-checks native controls, maximize/restore (not fullscreen), minimize and close.
-It requires PyGObject and the corresponding GTK introspection packages.
+backend, using embedded resources. It runs GTK 3, GTK 4 and libadwaita in light
+and dark appearance and checks native controls, maximize/restore (not fullscreen),
+minimize and close. The libadwaita cases also sample the unfocused title buttons'
+rendered fill and border. It requires PyGObject, Pycairo, Pillow and the GTK and
+libadwaita introspection packages.
 
 Wayland does not report minimized state to clients; `minimize-probe.js` observes
 it in the nested compositor. The standalone `native_controls.py` accepts
@@ -114,10 +132,11 @@ compatibility with arbitrary third-party applications.
 
 Firefox browser chrome requires its own [native adapter](FirefoxWindowButtons.md), following the same switch after profile registration.
 
-## Automatic GTK 3 ownership acceptance
+## Automatic ownership acceptance
 
-Build the module with Settings (GTK 3 development files and wayland-scanner are
-required), then run in the VM with an outer X11 display and Remmina installed:
+Build the GTK 3 module and GTK 4 observer with Settings (GTK 3/4 development
+files and wayland-scanner are required), then run in the VM with an outer X11
+or Wayland display, `readelf`, PyGObject, Remmina and the host GNOME 2048 package:
 
 ```sh
 python3 tests/gtk-buttons/automatic-vm.py \
@@ -126,12 +145,21 @@ python3 tests/gtk-buttons/automatic-vm.py \
   --output /tmp/gtk-auto-fresh
 ```
 
-Repeat with `--upgrade` and a fresh output path to exercise existing integration
-state. The runner sources exactly the generated Plasma startup fragment and
-asserts that no application rules were created. It checks Wayland and XWayland
-ownership, native-button removal/restoration, and real Remmina with isolated data
-and no saved connections. It captures only the nested compositor output.
+On an outer Wayland display, pass `--outer-wayland`. The runner still tests both
+client backends and omits the optional Remmina screenshot. Without `--settings`,
+pass `--module PATH` and `--observer PATH`. Repeat with
+`--upgrade` and a fresh output path to exercise existing integration state. The
+runner sources exactly the generated Plasma startup fragment, applies both
+`GTK_MODULES` and `LD_PRELOAD`, and asserts that no application rules were
+created. It checks fresh processes before and after disabling the switch,
+then tests GTK 3 and GTK 4 ownership and hide/restore on Wayland and XWayland.
+It also tests Remmina and records GNOME 2048 separately in `2048-result.txt`,
+with an explicit skip when the host package is missing. It captures only the
+nested compositor output. See the [GTK 4 contract](Gtk4NativeControlsPlan.md)
+for the preload and Wayland lifecycle checks.
 
-### GTK 3 button appearance
+### GTK button appearance
 
 The module draws existing GtkHeaderBar buttons, preserving GTK input and accessibility without an overlay. Lights use the KWin decoration’s 14 px diameter, 0.75 px border, colors and glyph proportions, inside a minimum 28 px hit target. The green button switches between maximize and restore wedges, and glyph visibility follows the shared setting. Removing the managed style returns drawing to GTK.
+
+GTK 4 uses the same geometry without drawing its buttons: `gtk-4.0.css` paints a 14 px light centered in a 28 px hit target over the stock `windowcontrols` buttons, and takes over their spacing so the GTK and libadwaita styles both give the decoration's 28 px center-to-center pitch. Light and backdrop colors match the GTK 3 module; the glyphs remain the icon theme's symbolic ones.

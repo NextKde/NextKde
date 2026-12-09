@@ -52,6 +52,28 @@ class GtkButtonsTests(unittest.TestCase):
         self.assertEqual(ini.read_text(), original)
         self.assertFalse(startup.exists())
 
+    def test_gtk4_observer_preload_and_restore(self):
+        binary = self.config / 'libkos-gtk-window-controls.so'
+        observer = self.config / 'libkos-gtk4-window-controls.so'
+        binary.touch()
+        observer.touch()
+        module.install(self.config, gtk3_module=str(binary), gtk4_observer=str(observer))
+        module.install(self.config, gtk3_module=str(binary), gtk4_observer=str(observer))
+        startup = self.config/'plasma-workspace/env/kos-gtk-window-controls.sh'
+        env = dict(os.environ, GTK_MODULES='existing-module', LD_PRELOAD='/usr/lib/keep.so')
+        output = subprocess.check_output(
+            ['sh', '-c', '. "$1"; . "$1"; printf "%s\\n%s" "$GTK_MODULES" "$LD_PRELOAD"', 'sh', str(startup)],
+            env=env, text=True)
+        modules, preloads = output.split('\n')
+        self.assertEqual(modules.split(':'), ['existing-module', str(binary)])
+        self.assertEqual(preloads.split(':'), ['/usr/lib/keep.so', str(observer)])
+        module.restore_styles(self.config)
+        self.assertFalse(startup.exists())
+
+    def test_missing_gtk4_observer_is_reported(self):
+        with self.assertRaises(ValueError):
+            module.install(self.config, gtk4_observer=str(self.config / 'missing.so'))
+
     def test_module_restore_preserves_later_settings(self):
         binary = self.config / 'module.so'
         binary.touch()

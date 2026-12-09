@@ -144,6 +144,7 @@ sudo zypper install \
   qt6-base-private-devel qt6-declarative-private-devel \
   kf6-extra-cmake-modules \
   wayland-devel wayland-protocols-devel \
+  gtk3-devel gtk4-devel \
   libxkbcommon-devel libxkbcommon-x11-devel \
   kf6-kwindowsystem-devel kf6-kiconthemes-devel kf6-kglobalaccel-devel \
   kf6-kio-devel kf6-kcalendarcore-devel kf6-kconfig-devel kf6-ki18n-devel \

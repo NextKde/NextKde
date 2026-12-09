@@ -92,6 +92,13 @@ bool syncGtkControls(bool enabled, const QString &glyphMode, QString &error) {
         module = QStringLiteral(KOS_GTK_MODULE_BUILD_PATH);
     arguments << QStringLiteral("--gtk3-module") << QDir::cleanPath(module);
 #endif
+#ifdef KOS_GTK4_OBSERVER_BUILD_PATH
+    QString observer = QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(
+        QStringLiteral("../lib/libkos-gtk4-window-controls.so"));
+    if (QCoreApplication::applicationDirPath() == QStringLiteral(KOS_SETTINGS_BUILD_DIR))
+        observer = QStringLiteral(KOS_GTK4_OBSERVER_BUILD_PATH);
+    arguments << QStringLiteral("--gtk4-observer") << QDir::cleanPath(observer);
+#endif
     QProcess process;
     process.start(QStringLiteral("python3"), arguments);
     if (!process.waitForStarted(1000) || !process.waitForFinished(5000)) {

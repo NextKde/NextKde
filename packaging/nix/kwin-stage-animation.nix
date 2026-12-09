@@ -9,7 +9,8 @@
 stdenv.mkDerivation {
   pname = "kwin-stage-animation";
   version = lib.removeSuffix "\n" (builtins.readFile "${src}/VERSION");
-  src = "${src}/kwin/kwin-effects-stageanim";
+  inherit src;
+  sourceRoot = "source/kwin/kwin-effects-stageanim";
 
   nativeBuildInputs = [
     cmake

@@ -231,10 +231,129 @@ static void removed(void *data, struct wl_registry *r, uint32_t name) {
     manager = NULL;
 }
 static const struct wl_registry_listener registry_listener = { global, removed };
+
+/* Chromium (and other GTK3 hosts) never draws a GtkButton. On KDE it samples
+ * headerbar titlebuttons with gtk_render_background plus a symbolic icon.
+ * Breeze sets that icon to transparent and paints the button as a background
+ * image; kde-gtk-config then replaces the image at priority 801, and the
+ * exported assets are empty. The cairo draw hook above never runs for that
+ * sample, so the caption buttons are fully transparent. Publish the same 14px
+ * lights as a background image at a higher priority. Real GTK windows still
+ * use draw_native_button, which stops the default paint. */
+static char *caption_svg(const char *fill, const char *stroke, const char *glyph, gboolean filled) {
+    if (!glyph)
+        return g_strdup_printf("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"28\" height=\"28\">"
+            "<circle cx=\"14\" cy=\"14\" r=\"6.625\" fill=\"%s\" stroke=\"%s\" stroke-width=\"0.75\"/></svg>",
+            fill, stroke);
+    if (filled)
+        return g_strdup_printf("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"28\" height=\"28\">"
+            "<circle cx=\"14\" cy=\"14\" r=\"6.625\" fill=\"%s\" stroke=\"%s\" stroke-width=\"0.75\"/>"
+            "<path transform=\"translate(7 7)\" d=\"%s\" fill=\"black\" fill-opacity=\".753\"/></svg>",
+            fill, stroke, glyph);
+    return g_strdup_printf("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"28\" height=\"28\">"
+        "<circle cx=\"14\" cy=\"14\" r=\"6.625\" fill=\"%s\" stroke=\"%s\" stroke-width=\"0.75\"/>"
+        "<path transform=\"translate(7 7)\" d=\"%s\" fill=\"none\" stroke=\"black\" stroke-opacity=\".627\" "
+        "stroke-width=\"2.24\" stroke-linecap=\"round\"/></svg>",
+        fill, stroke, glyph);
+}
+static gboolean write_caption(const char *dir, const char *name, const char *svg) {
+    char *path = g_build_filename(dir, name, NULL);
+    char *old = NULL;
+    gboolean same = g_file_get_contents(path, &old, NULL, NULL) && strcmp(old, svg) == 0;
+    g_free(old);
+    GError *error = NULL;
+    gboolean ok = same || g_file_set_contents(path, svg, -1, &error);
+    if (error) { g_warning("caption asset %s: %s", path, error->message); g_error_free(error); }
+    g_free(path);
+    return ok;
+}
+static void install_caption_snapshots(void) {
+    static const struct {
+        const char *klass, *fill, *stroke, *fill_down, *stroke_down, *glyph;
+        gboolean filled;
+    } buttons[] = {
+        {"close", "#ff5f57", "#e0443e", "#cc4c46", "#b33632",
+            "M3.92 3.92L10.08 10.08M10.08 3.92L3.92 10.08", FALSE},
+        {"minimize", "#febc2e", "#dea123", "#cb9625", "#b2811c", "M3.92 7H10.08", FALSE},
+        {"maximize", "#28c840", "#1aab29", "#20a033", "#158921",
+            "M3.22 3.22H8.66L3.22 8.66ZM10.78 10.78H5.34L10.78 5.34Z", TRUE},
+    };
+    const char *restore = "M6.77 6.77H1.33L6.77 1.33ZM7.23 7.23H12.67L7.23 12.67Z";
+    const char *idle = "#9a9a9e", *idle_stroke = "#828286";
+    char *dir = g_build_filename(g_get_user_cache_dir(), "kos", "gtk-chrome-buttons", NULL);
+    if (g_mkdir_with_parents(dir, 0700) != 0) { g_free(dir); return; }
+    char *idle_svg = caption_svg(idle, idle_stroke, NULL, FALSE);
+    gboolean ok = write_caption(dir, "idle.svg", idle_svg);
+    g_free(idle_svg);
+    for (guint i = 0; i < G_N_ELEMENTS(buttons) && ok; i++) {
+        char *plain = caption_svg(buttons[i].fill, buttons[i].stroke, NULL, FALSE);
+        char *hover = caption_svg(buttons[i].fill, buttons[i].stroke, buttons[i].glyph, buttons[i].filled);
+        char *active = caption_svg(buttons[i].fill_down, buttons[i].stroke_down, buttons[i].glyph, buttons[i].filled);
+        char *dim = caption_svg(idle, idle_stroke, buttons[i].glyph, buttons[i].filled);
+        char *plain_name = g_strdup_printf("%s.svg", buttons[i].klass);
+        char *hover_name = g_strdup_printf("%s-hover.svg", buttons[i].klass);
+        char *active_name = g_strdup_printf("%s-active.svg", buttons[i].klass);
+        char *dim_name = g_strdup_printf("%s-backdrop-hover.svg", buttons[i].klass);
+        ok = write_caption(dir, plain_name, plain) && write_caption(dir, hover_name, hover)
+            && write_caption(dir, active_name, active) && write_caption(dir, dim_name, dim);
+        g_free(plain); g_free(hover); g_free(active); g_free(dim);
+        g_free(plain_name); g_free(hover_name); g_free(active_name); g_free(dim_name);
+    }
+    char *restore_hover = caption_svg("#28c840", "#1aab29", restore, TRUE);
+    char *restore_active = caption_svg("#20a033", "#158921", restore, TRUE);
+    char *restore_dim = caption_svg(idle, idle_stroke, restore, TRUE);
+    ok = ok && write_caption(dir, "restore-hover.svg", restore_hover)
+        && write_caption(dir, "restore-active.svg", restore_active)
+        && write_caption(dir, "restore-backdrop-hover.svg", restore_dim);
+    g_free(restore_hover); g_free(restore_active); g_free(restore_dim);
+    if (!ok) { g_free(dir); return; }
+    GString *css = g_string_new(
+        "headerbar button.titlebutton.close,"
+        "headerbar button.titlebutton.minimize,"
+        "headerbar button.titlebutton.maximize {"
+        "background-color: transparent; background-repeat: no-repeat;"
+        "background-position: center; background-size: 28px 28px; }\n");
+    for (guint i = 0; i < G_N_ELEMENTS(buttons); i++) {
+        g_string_append_printf(css,
+            "headerbar button.titlebutton.%s { background-image: url(\"%s/%s.svg\"); }\n"
+            "headerbar button.titlebutton.%s:hover { background-image: url(\"%s/%s-hover.svg\"); }\n"
+            "headerbar button.titlebutton.%s:active,"
+            "headerbar button.titlebutton.%s:hover:active { background-image: url(\"%s/%s-active.svg\"); }\n"
+            "headerbar button.titlebutton.%s:backdrop { background-image: url(\"%s/idle.svg\"); }\n"
+            "headerbar button.titlebutton.%s:backdrop:hover { background-image: url(\"%s/%s-backdrop-hover.svg\"); }\n",
+            buttons[i].klass, dir, buttons[i].klass,
+            buttons[i].klass, dir, buttons[i].klass,
+            buttons[i].klass, buttons[i].klass, dir, buttons[i].klass,
+            buttons[i].klass, dir,
+            buttons[i].klass, dir, buttons[i].klass);
+    }
+    g_string_append_printf(css,
+        ".maximized headerbar button.titlebutton.maximize:hover { background-image: url(\"%s/restore-hover.svg\"); }\n"
+        ".maximized headerbar button.titlebutton.maximize:active,"
+        ".maximized headerbar button.titlebutton.maximize:hover:active { background-image: url(\"%s/restore-active.svg\"); }\n"
+        ".maximized headerbar button.titlebutton.maximize:backdrop:hover { background-image: url(\"%s/restore-backdrop-hover.svg\"); }\n",
+        dir, dir, dir);
+    GtkCssProvider *provider = gtk_css_provider_new();
+    GError *error = NULL;
+    if (gtk_css_provider_load_from_data(provider, css->str, css->len, &error)) {
+        GdkScreen *screen = gdk_screen_get_default();
+        if (screen)
+            gtk_style_context_add_provider_for_screen(screen, GTK_STYLE_PROVIDER(provider),
+                GTK_STYLE_PROVIDER_PRIORITY_USER + 100);
+    } else if (error) {
+        g_warning("caption css: %s", error->message);
+        g_error_free(error);
+    }
+    g_string_free(css, TRUE);
+    g_object_unref(provider);
+    g_free(dir);
+}
+
 G_MODULE_EXPORT void gtk_module_init(gint *argc, gchar ***argv) {
     static gboolean initialized;
     if (initialized) return;
     initialized = TRUE;
+    install_caption_snapshots();
     GdkDisplay *display = gdk_display_get_default();
     g_debug("module initialized; display=%s", display ? G_OBJECT_TYPE_NAME(display) : "none");
     if (GDK_IS_WAYLAND_DISPLAY(display)) {

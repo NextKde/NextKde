@@ -24,6 +24,7 @@
 
 #include "windowbuttons/adjustbar.h"
 #include "windowbuttons/buttonconfig.h"
+#include "windowbuttons/controlownership.h"
 #include "windowbuttons/panelgeometry.h"
 #include "windowbuttons/tilemenu.h"
 #include "windowbuttons/windowrules.h"
@@ -55,6 +56,24 @@ bool near(qreal a, qreal b)
 }
 
 #define CHECK(condition) check((condition), #condition, __LINE__)
+
+void testControlsDuringAnimation()
+{
+    const auto client = ControlsOwner::Client;
+    const auto fallback = ControlsOwner::Fallback;
+    const auto cooperative = ControlsOwner::Cooperative;
+
+    bool remembered = rememberClientControls(false, client, false);
+    remembered = rememberClientControls(remembered, fallback, false);
+    CHECK(skipLegacyControls(fallback, true, remembered));
+    CHECK(!skipLegacyControls(fallback, false, remembered));
+    CHECK(!rememberClientControls(remembered, fallback, true));
+
+    CHECK(!skipLegacyControls(cooperative, true, remembered));
+    remembered = rememberClientControls(remembered, cooperative, false);
+    CHECK(!skipLegacyControls(fallback, true, remembered));
+    CHECK(!skipLegacyControls(fallback, true, false));
+}
 
 QString dataHome()
 {
@@ -1735,6 +1754,7 @@ int main(int argc, char **argv)
     testTileMenu();
     testResolution();
     testNativeGtkControls();
+    testControlsDuringAnimation();
     testFormaControls();
     testStore();
     testIndependentBackground();
