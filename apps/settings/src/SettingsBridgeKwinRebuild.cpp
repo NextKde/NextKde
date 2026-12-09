@@ -1,0 +1,193 @@
+#include "SettingsBridge.h"
+#include "ShellIpcClient.h"
+
+#include <QDir>
+#include <QFile>
+#include <QFileDevice>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QStandardPaths>
+#include <QTimer>
+
+namespace {
+
+constexpr int kOutputThrottleMs = 120;
+
+// sudo -A runs SUDO_ASKPASS with the sudo prompt as its first argument.
+// kdialog --password takes the prompt text as the dialog label, so the prompt
+// sudo passes is what the dialog shows, and the title identifies the operation.
+QString writeAskPass(const QString& kdialog)
+{
+    if (kdialog.isEmpty())
+        return {};
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
+    if (dir.isEmpty())
+        return {};
+    QDir().mkpath(dir);
+    const QString script = QDir(dir).filePath(QStringLiteral("kwin-rebuild-askpass.sh"));
+    QFile file(script);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        return {};
+    const QByteArray body = QStringLiteral(
+        "#!/bin/sh\nexec \"%1\" --title \"KOS KWin Plugin Rebuild\" --password \"$1\" 2>/dev/null\n")
+        .arg(kdialog)
+        .toUtf8();
+    file.write(body);
+    file.close();
+    // sudo runs the askpass as the invoking user; keep it private and just
+    // executable enough for sudo to exec it.
+    QFile::setPermissions(script,
+        QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    return script;
+}
+
+} // namespace
+
+bool SettingsBridge::kwinRebuildRunning() const
+{
+    return m_kwinRebuildProcess != nullptr;
+}
+
+QString SettingsBridge::kwinRebuildLog() const
+{
+    return m_kwinRebuildLog;
+}
+
+QString SettingsBridge::kwinRebuildSummary() const
+{
+    return m_kwinRebuildSummary;
+}
+
+QString SettingsBridge::kwinRebuildSourceRoot() const
+{
+    // The Shell directory this window talks to names a checkout when the
+    // session is a development one; the checkout root is one level up and
+    // holds tools/kosctl. An installed shell is a destination, not an edit
+    // surface, and has no checkout to rebuild from.
+    if (m_sessionShellDir.isEmpty()
+        || ShellIpcClient::isInstalledShellDirectory(m_sessionShellDir))
+        return {};
+    const QString root
+        = QDir::cleanPath(QDir(m_sessionShellDir).filePath(QStringLiteral("..")));
+    if (QFileInfo::exists(QDir(root).filePath(QStringLiteral("tools/kosctl"))))
+        return root;
+    return {};
+}
+
+void SettingsBridge::rebuildKwinPlugins()
+{
+    if (kwinRebuildRunning())
+        return;
+
+    const QString root = kwinRebuildSourceRoot();
+    if (root.isEmpty()) {
+        m_kwinRebuildSummary = tr("Could not locate the NextKde checkout. Open the settings "
+            "from a development session (./tools/kosctl dev settings), or run "
+            "./tools/kosctl kwin-rebuild from your checkout.");
+        emit kwinRebuildSummaryChanged();
+        return;
+    }
+    const QString kosctl = QDir(root).filePath(QStringLiteral("tools/kosctl"));
+    if (!QFileInfo::exists(kosctl)) {
+        m_kwinRebuildSummary = tr("tools/kosctl was not found in %1.").arg(root);
+        emit kwinRebuildSummaryChanged();
+        return;
+    }
+
+    const QString kdialog = QStandardPaths::findExecutable(QStringLiteral("kdialog"));
+    const QString askpass = writeAskPass(kdialog);
+    if (askpass.isEmpty()) {
+        m_kwinRebuildSummary = tr("KDialog was not found; install the kdialog package so the "
+            "administrator password can be prompted for.");
+        emit kwinRebuildSummaryChanged();
+        return;
+    }
+
+    auto* process = new QProcess(this);
+    m_kwinRebuildProcess = process;
+    m_kwinRebuildCancelled = false;
+    m_kwinRebuildLog.clear();
+    m_kwinRebuildSummary.clear();
+    emit kwinRebuildLogChanged();
+    emit kwinRebuildSummaryChanged();
+
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert(QStringLiteral("KOS_BUILD_KWIN_PLUGINS"), QStringLiteral("ON"));
+    env.insert(QStringLiteral("KOS_SUDO_ASKPASS"), QStringLiteral("1"));
+    env.insert(QStringLiteral("SUDO_ASKPASS"), askpass);
+    process->setProcessEnvironment(env);
+    process->setWorkingDirectory(root);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+
+    // Throttle the log so a chatty build does not repaint the page on every
+    // line. The timer is owned by the process and dies with it.
+    auto* throttle = new QTimer(process);
+    throttle->setSingleShot(true);
+    throttle->setInterval(kOutputThrottleMs);
+    m_kwinRebuildOutputPending = false;
+    connect(throttle, &QTimer::timeout, this, [this] {
+        m_kwinRebuildOutputPending = false;
+        emit kwinRebuildLogChanged();
+    });
+    auto appendOutput = [this, throttle] {
+        if (!m_kwinRebuildProcess)
+            return;
+        m_kwinRebuildLog += QString::fromUtf8(m_kwinRebuildProcess->readAll());
+        if (!m_kwinRebuildOutputPending) {
+            m_kwinRebuildOutputPending = true;
+            throttle->start();
+        }
+    };
+    connect(process, &QProcess::readyReadStandardOutput, this, appendOutput);
+
+    auto finish = [this, process, throttle](bool ok, const QString& summary) {
+        if (m_kwinRebuildProcess != process)
+            return;
+        throttle->stop();
+        m_kwinRebuildLog += QString::fromUtf8(process->readAll());
+        m_kwinRebuildSummary = summary;
+        m_kwinRebuildProcess = nullptr;
+        emit kwinRebuildLogChanged();
+        emit kwinRebuildSummaryChanged();
+        emit kwinRebuildRunningChanged();
+        process->deleteLater();
+        // Refresh the ABI status so the page reflects the new install.
+        if (ok)
+            integrationSnapshot();
+    };
+    connect(process, &QProcess::finished, this,
+        [this, process, finish](int exitCode, QProcess::ExitStatus status) {
+            QString summary;
+            if (m_kwinRebuildCancelled) {
+                summary = tr("Rebuild cancelled.");
+            } else if (status != QProcess::NormalExit) {
+                summary = tr("Rebuild was interrupted before completing.");
+            } else if (exitCode == 0) {
+                summary = tr("KWin plugins rebuilt. Log out and back in so the "
+                    "compositor loads them.");
+            } else {
+                summary = tr("Rebuild failed (exit %1). See the log above.").arg(exitCode);
+            }
+            finish(status == QProcess::NormalExit && exitCode == 0
+                    && !m_kwinRebuildCancelled, summary);
+        });
+    connect(process, &QProcess::errorOccurred, this,
+        [this, process, finish](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {
+                finish(false, tr("Could not start tools/kosctl. Run it from a terminal to "
+                    "see why."));
+            }
+        });
+
+    emit kwinRebuildRunningChanged();
+    process->start(kosctl, { QStringLiteral("kwin-rebuild") });
+}
+
+void SettingsBridge::cancelKwinRebuild()
+{
+    if (!m_kwinRebuildProcess)
+        return;
+    m_kwinRebuildCancelled = true;
+    m_kwinRebuildProcess->kill();
+}
