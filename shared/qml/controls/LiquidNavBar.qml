@@ -86,9 +86,16 @@ Item {
     }
     // Layouts may constrain the preferred width. All geometry must use the
     // resulting width, including labels, click targets and selection physics.
+    // The thumb width is derived from the item width the caller is using, not
+    // read back from the binding: while itemWidth changes, thumbWidth is still
+    // on its previous value, and a geometry callback that read it would keep
+    // the thumb half a slot off until the next click.
+    function thumbWidthFor(item) {
+        return Math.max(item * 0.5, item - 12 * root.scaleFactor)
+    }
     readonly property real itemWidth: width / Math.max(1, model.length)
     readonly property real sliderWidth: width
-    readonly property real thumbWidth: Math.max(itemWidth * 0.5, itemWidth - 12 * scaleFactor)
+    readonly property real thumbWidth: thumbWidthFor(itemWidth)
     readonly property real thumbHeight: dims.thumbHeight * scaleFactor
     readonly property real iconSize: Math.max(6, Math.round(dims.iconSize * scaleFactor))
     readonly property real fontSize: labelFontPixelSize > 0
@@ -157,7 +164,9 @@ Item {
     }
 
     function targetX(index) {
-        return index * root.itemWidth + (root.itemWidth - root.thumbWidth) / 2
+        const item = root.itemWidth
+        const thumb = thumbWidthFor(item)
+        return index * item + (item - thumb) / 2
     }
 
     function updatePhysics() {
