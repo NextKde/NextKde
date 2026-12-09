@@ -30,6 +30,17 @@ bool PlatformServer::handleWallpaperOperation(QLocalSocket *socket,
             && op != QStringLiteral("wallpaper.plasma.restore"))
         return false;
 
+    // A shell that keeps the Plasma wallpaper in sync is only meaningful while
+    // a plasmashell owns the desktop. Without it (masked by the user, or a
+    // session where the takeover never ran) the mirror is a no-op: reporting a
+    // failure would make the Shell retry a service that does not exist and
+    // leave a permanent error in the wallpaper page.
+    if (!PlasmaWallpaperAdapter::available()) {
+        respond(socket, request, true,
+            QJsonObject{{QStringLiteral("skipped"), true}});
+        return true;
+    }
+
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const int screens = payload.value(QStringLiteral("screenCount")).toInt();
     const QString accent = payload.value(QStringLiteral("accent")).toString();
