@@ -105,6 +105,15 @@ to the service it starts) into `~/.config/systemd/user/`. All three are
 | `kos-platform.service` | C++ platform daemon: KWin bridge, live window events, thumbnails, and privileged host adapters. Loads the bridge QtScript from `~/.local/share/kos/platform/kwin/window-bridge.js`. | `~/.local/libexec/kos-platform daemon` |
 | `kos-data.service` | Go data daemon: telemetry, activity ledger, and desktop-directory snapshots served on `$XDG_RUNTIME_DIR/kos-data.sock`. | `~/.local/libexec/kos-data-service` |
 
+`kos-shell.service` stops by running `qs kill --pid "$MAINPID"` and then waiting
+for that PID to exit. The explicit wait covers Quickshell 0.3.0, whose kill
+command returns before the process is gone. This runs ordinary QML destruction
+handlers before systemd's fallback SIGTERM; it is also the path used by
+`systemctl restart` and logout. `TimeoutStopSec=10s` bounds the ExecStop step;
+if the IPC stop fails or hangs, systemd falls back to SIGTERM, which cannot run
+QML teardown. An actual process crash never reaches the handler, so the widget
+crash guard still pauses packages that really fail.
+
 The shell requires the platform daemon (`Requires=kos-platform.service`) and
 wants the data daemon (`Wants=kos-data.service`). All three wait on
 `plasma-kwin_wayland.service` because Plasma marks `graphical-session.target`

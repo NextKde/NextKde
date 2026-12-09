@@ -35,6 +35,14 @@ Environment=MALLOC_ARENA_MAX=2
 # Let Qt choose its render loop for the active platform and graphics backend.
 Environment=QML2_IMPORT_PATH=%h/.config/quickshell/kos:%h/.local/lib/qt6/qml
 ExecStart=@QS_EXEC@ --no-duplicate -c kos
+# systemd sends SIGTERM by default, which bypasses QML destruction handlers and
+# leaves WidgetCrashGuard pending-load markers behind. Ask the running shell to
+# quit through IPC and wait for the PID to disappear. Quickshell 0.3.0's kill
+# command returns before the process exits, so waiting in the unit is required
+# for every supported 0.3.x release.
+ExecStop=-/bin/sh -c '@QS_EXEC@ kill --pid "$MAINPID" || true; while [ -n "$MAINPID" ] && kill -0 "$MAINPID" 2>/dev/null; do sleep 0.1; done'
+# Bound logout/restart if QML teardown hangs; systemd then falls back to SIGTERM.
+TimeoutStopSec=10s
 # Login spinner in its own Quickshell instance: this process cannot run any QML
 # until the desktop tree is built, so a spinner started from there would only
 # appear at the end of the wait. The Shell stops it when the arrival animation

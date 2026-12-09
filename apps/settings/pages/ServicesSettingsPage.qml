@@ -11,6 +11,7 @@ GridLayout {
     id: page
     property var bridge: null
     property var store: null
+    property var aiServices: null
     property bool openSourcesOnCompleted: false
     signal sourcesOpened()
     // Keep delegate identity stable while per-app status queries finish.
@@ -132,12 +133,18 @@ GridLayout {
 
     onSelectedCategoryChanged: {
         Qt.callLater(page.refreshVisibleList);
-        if (selectedCategory === 1) Qt.callLater(page.inspectSpatialService);
+        if (selectedCategory === 1) {
+            Qt.callLater(page.inspectSpatialService);
+            Qt.callLater(page.refreshAiServices);
+        }
     }
     onVisibleChanged: {
         if (visible) {
             Qt.callLater(page.refreshVisibleList);
-            if (selectedCategory === 1) Qt.callLater(page.inspectSpatialService);
+            if (selectedCategory === 1) {
+                Qt.callLater(page.inspectSpatialService);
+                Qt.callLater(page.refreshAiServices);
+            }
         }
         if (!visible) {
             pendingPlanRequest = null;
@@ -174,6 +181,27 @@ GridLayout {
     readonly property bool compatible: !!bridge && typeof bridge.initializeSpatialService === "function"
     readonly property bool checking: !snapshotReceived || !!resources.checking
     readonly property bool available: compatible && resources.available !== false
+
+    readonly property var aiEngineInfo: aiServices && aiServices.engine ? aiServices.engine : ({})
+    readonly property var aiServicesList: aiServices && aiServices.services ? aiServices.services : []
+    readonly property var spatialServiceManifest: {
+        for (let i = 0; i < aiServicesList.length; ++i) {
+            if (aiServicesList[i] && aiServicesList[i].id === "spatial-wallpaper")
+                return aiServicesList[i];
+        }
+        return null;
+    }
+    readonly property var extraAiServices: aiServicesList.filter(s => s && s.id !== "spatial-wallpaper")
+    readonly property bool aiEngineInstalled: !!aiEngineInfo.installed
+    readonly property bool aiEngineBusy: !!aiServices && !!aiServices.busy && aiServices.activeTarget === "engine"
+    readonly property int aiUpdateCount: {
+        let count = 0;
+        if (aiEngineInfo.updateAvailable || aiEngineInfo.qtRebuildNeeded) count += 1;
+        for (let i = 0; i < aiServicesList.length; ++i) {
+            if (aiServicesList[i] && aiServicesList[i].updateAvailable) count += 1;
+        }
+        return count;
+    }
 
     columns: 2
     columnSpacing: 24
@@ -488,6 +516,23 @@ GridLayout {
         refresh();
     }
 
+    function refreshAiServices() {
+        if (!visible || selectedCategory !== 1 || !aiServices) return;
+        aiServices.refresh();
+    }
+
+    function openAiUninstall(targetType, targetId, targetName) {
+        aiUninstallDialog.targetType = targetType;
+        aiUninstallDialog.targetId = targetId || "";
+        aiUninstallDialog.targetName = targetName || "";
+        aiPurgeModelsCheckbox.checked = false;
+        aiUninstallDialog.open();
+    }
+
+    function aiAgentErrorText(code, raw) {
+        return Messages.aiAgentError(I18n, code, raw);
+    }
+
     function refreshVisibleList() {
         if (!visible || !store) return;
         if (selectedCategory === 0) store.refreshApps();
@@ -503,7 +548,27 @@ GridLayout {
         syncAppIds();
         syncWidgetIds();
         Qt.callLater(page.refreshVisibleList);
-        if (selectedCategory === 1) Qt.callLater(page.inspectSpatialService);
+        if (selectedCategory === 1) {
+            Qt.callLater(page.inspectSpatialService);
+            Qt.callLater(page.refreshAiServices);
+        }
+    }
+
+    Connections {
+        target: page.aiServices
+        ignoreUnknownSignals: true
+        function onOperationFinished(action, target, ok) {
+            if (ok && page.compatible) {
+                page.bridge.inspectSpatialService();
+                if (target === "spatial-wallpaper" && (action === "install-service" || action === "update-service"))
+                    page.bridge.initializeSpatialService();
+                page.refresh();
+            }
+            if (ok && (action === "install-engine" || action === "rebuild-engine")
+                    && page.aiServices && page.aiServices.shellRestartRecommended) {
+                aiShellRestartDialog.open();
+            }
+        }
     }
 
     Connections {
@@ -527,61 +592,165 @@ GridLayout {
         onTriggered: page.refresh()
     }
 
+    // Services category toolbar (visible when AiServicesController is attached).
+    RowLayout {
+        visible: page.selectedCategory === 1 && !!page.aiServices
+        Layout.columnSpan: 2
+        Layout.fillWidth: true
+        Layout.bottomMargin: 4
+        spacing: 8
+        Text {
+            objectName: "aiServicesSummary"
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            text: page.aiUpdateCount
+                ? I18n.tr("%1 AI updates available").arg(page.aiUpdateCount)
+                : I18n.tr("On-device AI services")
+            color: page.colors.primaryText
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+        }
+        Controls.SettingsTextButton {
+            objectName: "aiEngineViewLog"
+            visible: !!(page.aiServices && page.aiServices.logPath)
+            label: I18n.tr("View log")
+            colors: page.colors
+            implicitHeight: 28
+            cornerRadius: 14
+            onClicked: page.aiServices.openLog()
+        }
+        Controls.SettingsTextButton {
+            objectName: "aiServicesCheckUpdates"
+            loading: !!(page.aiServices && page.aiServices.checking)
+            label: loading ? I18n.tr("Checking for updates…") : I18n.tr("Check for updates")
+            colors: page.colors
+            implicitHeight: 28
+            cornerRadius: 14
+            enabled: !!(page.aiServices && !page.aiServices.busy)
+            onClicked: page.aiServices.checkUpdates()
+        }
+    }
+
+    StoreErrorBanner {
+        id: aiMissingDepsBanner
+        readonly property var missingDeps: page.aiServices && page.aiServices.missingDeps && page.aiServices.missingDeps.length
+            ? page.aiServices.missingDeps
+            : (page.aiEngineInfo.missingRequiredDeps || [])
+        visible: page.selectedCategory === 1 && !!page.aiServices && missingDeps.length > 0
+        message: I18n.tr("Missing build dependencies: %1. Install them with your system package manager and retry.")
+            .arg(missingDeps.join(", "))
+        messageObjectName: "aiEngineMissingDeps"
+    }
+
+    StoreErrorBanner {
+        id: aiGlobalErrorBanner
+        readonly property bool showEngineError: !!(page.aiServices && page.aiServices.error && page.aiServices.errorCode !== "MISSING_DEPS"
+            && (page.aiServices.activeTarget === "engine" || page.aiServices.action === "check-updates"
+                || page.aiServices.action === "install-engine" || page.aiServices.action === "rebuild-engine"
+                || page.aiServices.action === "uninstall-engine"))
+        visible: page.selectedCategory === 1 && showEngineError
+        message: page.aiServices ? page.aiAgentErrorText(page.aiServices.errorCode, page.aiServices.error) : ""
+        messageObjectName: "aiEngineError"
+    }
+
+    Rectangle {
+        objectName: "aiShellRestartBanner"
+        visible: page.selectedCategory === 1 && !!page.aiServices && !!page.aiServices.shellRestartRecommended
+        Layout.columnSpan: 2
+        Layout.fillWidth: true
+        implicitHeight: aiRestartBannerRow.implicitHeight + 16
+        radius: 10
+        color: Qt.rgba(page.accentColor.r, page.accentColor.g, page.accentColor.b, 0.10)
+        border.width: 1
+        border.color: Qt.rgba(page.accentColor.r, page.accentColor.g, page.accentColor.b, 0.25)
+        RowLayout {
+            id: aiRestartBannerRow
+            anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; margins: 10 }
+            spacing: 12
+            Text {
+                Layout.fillWidth: true
+                text: I18n.tr("3D wallpaper plugin installed. Restart the desktop shell to take effect.")
+                textFormat: Text.PlainText
+                color: page.colors.primaryText
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+            Controls.SettingsTextButton {
+                objectName: "aiRestartShellButton"
+                label: I18n.tr("Restart now")
+                colors: page.colors
+                implicitHeight: 28
+                cornerRadius: 14
+                emphasized: true
+                onClicked: if (page.aiServices) page.aiServices.restartShell()
+            }
+        }
+    }
+
     ColumnLayout {
-        id: spatialCard
-        property bool detailsExpanded: false
-        visible: page.selectedCategory === 1
+        id: aiEngineCard
+        objectName: "aiEngineCard"
+        readonly property var missingDeps: aiMissingDepsBanner.missingDeps
+        readonly property bool isChecking: !!(page.aiServices && page.aiServices.checking && !page.aiEngineInfo.qtVersion && !page.aiEngineInstalled)
+        readonly property bool isBusy: page.aiEngineBusy
+        visible: page.selectedCategory === 1 && !!page.aiServices
         Layout.fillWidth: true
         Layout.preferredWidth: page.entryWidth
         Layout.minimumWidth: 0
         Layout.alignment: Qt.AlignTop
-        spacing: 12
+        spacing: 8
         Controls.ExtensionEntry {
-            id: spatialEntry
+            id: aiEngineEntry
             Layout.fillWidth: true
             category: I18n.tr("Service")
             colors: page.colors
-            title: I18n.tr("Spatial wallpaper")
-            description: I18n.tr("Add depth and motion to your wallpaper")
-            iconSource: Qt.resolvedUrl("../icons/spatial-wallpaper.svg")
-            actionObjectName: "spatialServiceAction"
-            actionLoading: !!page.resources.busy || page.checking
-            actionText: !page.available ? I18n.tr("Unavailable") : page.resources.busy ? I18n.tr("Preparing…") : page.checking ? I18n.tr("Checking…") : page.resources.enabled ? I18n.tr("Disable") : page.resources.ready ? I18n.tr("Enable") : I18n.tr("Get")
-            actionEnabled: page.available && !page.resources.busy && !page.checking
-            onDetailsRequested: spatialCard.detailsExpanded = !spatialCard.detailsExpanded
+            title: I18n.tr("On-device AI engine")
+            description: {
+                if (aiEngineCard.isBusy) {
+                    const pct = Number(page.aiServices.progress) >= 0
+                        ? " · " + Math.round(Number(page.aiServices.progress) * 100) + "%" : "";
+                    return (page.aiServices.stage || I18n.tr("Preparing…")) + pct;
+                }
+                if (page.aiEngineInfo.qtRebuildNeeded) return I18n.tr("Qt updated · Rebuild required");
+                if (page.aiServices && page.aiServices.shellRestartRecommended) return I18n.tr("Restart shell to enable 3D plugin");
+                if (page.aiEngineInfo.updateAvailable) return I18n.tr("Update available");
+                if (page.aiEngineInstalled)
+                    return page.aiEngineInfo.hasSpatial3D ? I18n.tr("Ready · 3D enabled") : I18n.tr("Ready");
+                return I18n.tr("Local inference runtime for spatial wallpaper and AI services");
+            }
+            iconName: "cpu"
+            actionObjectName: "aiEngineAction"
+            actionLoading: aiEngineCard.isBusy || aiEngineCard.isChecking
+            actionText: aiEngineCard.isBusy
+                ? I18n.tr("Working…")
+                : aiEngineCard.isChecking
+                ? I18n.tr("Checking…")
+                : !page.aiEngineInstalled
+                ? I18n.tr("Install")
+                : page.aiEngineInfo.qtRebuildNeeded
+                ? I18n.tr("Rebuild")
+                : page.aiEngineInfo.updateAvailable
+                ? I18n.tr("Update")
+                : I18n.tr("Installed")
+            actionEnabled: !!page.aiServices && !page.aiServices.busy
+                && (page.aiEngineInstalled ? true : (aiEngineCard.missingDeps.length === 0 && page.aiEngineInfo.sourceRootAvailable !== false))
+            onDetailsRequested: aiEngineDetailsDialog.open()
             onActivated: {
-                if (page.resources.enabled)
-                    page.bridge.disableSpatialService();
-                else
-                    page.bridge.initializeSpatialService();
+                if (!page.aiServices) return;
+                if (!page.aiEngineInstalled) page.aiServices.installEngine();
+                else if (page.aiEngineInfo.qtRebuildNeeded || page.aiEngineInfo.updateAvailable) page.aiServices.rebuildEngine();
+                else aiEngineDetailsDialog.open();
             }
         }
-        ColumnLayout {
+        RowLayout {
             Layout.fillWidth: true
-            visible: spatialCard.detailsExpanded || !!page.resources.busy || page.errorText.length > 0
+            visible: aiEngineCard.isBusy
             spacing: 8
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: Qt.rgba(page.secondaryColor.r, page.secondaryColor.g, page.secondaryColor.b, 0.15)
-            }
-            Text {
-                textFormat: Text.PlainText
-                objectName: "spatialServiceStatus"
-                visible: spatialCard.detailsExpanded || !page.available || page.checking || !!page.resources.busy
-                Layout.fillWidth: true
-                text: !page.compatible ? I18n.tr("The Settings bridge has not been built") : page.resources.available === false ? I18n.tr("This build does not include the spatial wallpaper component") : page.resources.busy ? I18n.tr("Preparing…") + (Number(page.resources.progress) >= 0 ? " · " + Math.round(Number(page.resources.progress) * 100) + "%" : "") : page.checking ? I18n.tr("Checking resources…") : page.resources.enabled ? I18n.tr("Enabled") : page.resources.ready ? I18n.tr("Ready to enable") : I18n.tr("Required resources are downloaded on first enablement")
-                color: page.colors.secondaryText
-                font.pixelSize: 11
-                wrapMode: Text.Wrap
-            }
             ProgressBar {
-                id: downloadProgress
-                objectName: "spatialServiceProgress"
+                objectName: "aiEngineProgress"
                 Layout.fillWidth: true
-                visible: !!page.resources.busy
-                indeterminate: !(Number(page.resources.progress) >= 0)
-                value: Math.max(0, Math.min(1, Number(page.resources.progress) || 0))
+                indeterminate: !(Number(page.aiServices ? page.aiServices.progress : -1) >= 0)
+                value: Math.max(0, Math.min(1, Number(page.aiServices ? page.aiServices.progress : 0) || 0))
                 implicitHeight: 4
                 background: Rectangle {
                     radius: 2
@@ -589,12 +758,106 @@ GridLayout {
                 }
                 contentItem: Item {
                     Rectangle {
-                        width: parent.width * (page.resources.progress >= 0 ? downloadProgress.position : 0.3)
+                        width: parent.width * (Number(page.aiServices ? page.aiServices.progress : -1) >= 0 ? parent.parent.position : 0.3)
+                        height: parent.height
+                        radius: 2
+                        color: page.accentColor
+                    }
+                }
+            }
+            Controls.SettingsTextButton {
+                objectName: "aiEngineCancel"
+                label: I18n.tr("Cancel")
+                colors: page.colors
+                onClicked: page.aiServices.cancel()
+            }
+        }
+    }
+
+    ColumnLayout {
+        id: spatialCard
+        readonly property var svc: page.spatialServiceManifest
+        readonly property bool agentBusy: !!page.aiServices && !!page.aiServices.busy && page.aiServices.activeTarget === "spatial-wallpaper"
+        readonly property bool serviceBusy: agentBusy || !!page.resources.busy
+        readonly property bool serviceInstalled: !!(svc && svc.installed) || !!page.resources.ready
+        readonly property bool canRunWithEngine: !!page.aiServices && page.aiEngineInstalled && !(svc && svc.engineUpgradeRequired)
+        readonly property double activeProgress: agentBusy ? Number(page.aiServices.progress) : Number(page.resources.progress)
+        readonly property string agentErrorMsg: (page.aiServices && page.aiServices.error && page.aiServices.activeTarget === "spatial-wallpaper")
+            ? page.aiAgentErrorText(page.aiServices.errorCode, page.aiServices.error) : ""
+        readonly property string combinedErrorText: page.errorText.length > 0 ? page.errorText : agentErrorMsg
+        visible: page.selectedCategory === 1
+        Layout.fillWidth: true
+        Layout.preferredWidth: page.entryWidth
+        Layout.minimumWidth: 0
+        Layout.alignment: Qt.AlignTop
+        spacing: 8
+        Controls.ExtensionEntry {
+            id: spatialEntry
+            Layout.fillWidth: true
+            category: I18n.tr("Service")
+            colors: page.colors
+            title: I18n.tr("Spatial wallpaper")
+            description: {
+                if (spatialCard.serviceBusy) {
+                    const pct = spatialCard.activeProgress >= 0 ? " · " + Math.round(spatialCard.activeProgress * 100) + "%" : "";
+                    return (spatialCard.agentBusy ? (page.aiServices.stage || I18n.tr("Preparing…")) : I18n.tr("Preparing…")) + pct;
+                }
+                if (!page.aiServices || !page.aiEngineInstalled) return I18n.tr("Install On-device AI engine first");
+                if (spatialCard.svc && spatialCard.svc.engineUpgradeRequired) return I18n.tr("Update On-device AI engine first");
+                if (spatialCard.svc && spatialCard.svc.updateAvailable)
+                    return I18n.tr("Update available") + " · " + I18n.tr("Add depth and motion to your wallpaper");
+                if (page.resources.enabled)
+                    return I18n.tr("Enabled") + " · " + I18n.tr("Add depth and motion to your wallpaper");
+                return I18n.tr("Add depth and motion to your wallpaper");
+            }
+            iconSource: Qt.resolvedUrl("../icons/spatial-wallpaper.svg")
+            actionObjectName: "spatialServiceAction"
+            actionLoading: spatialCard.serviceBusy || (!!page.aiServices && page.aiServices.checking && !spatialCard.svc)
+            actionText: {
+                if (spatialCard.serviceBusy) return I18n.tr("Preparing…");
+                if (!spatialCard.canRunWithEngine) return I18n.tr("Install");
+                if (spatialCard.svc && spatialCard.svc.updateAvailable) return I18n.tr("Update");
+                if (!spatialCard.serviceInstalled) return I18n.tr("Install");
+                return page.resources.enabled ? I18n.tr("Disable") : I18n.tr("Enable");
+            }
+            actionEnabled: spatialCard.canRunWithEngine && !spatialCard.serviceBusy && !(page.aiServices && page.aiServices.busy)
+            onDetailsRequested: spatialDetailsDialog.open()
+            onActivated: {
+                if (!page.aiServices) return;
+                if (spatialCard.svc && spatialCard.svc.updateAvailable) {
+                    page.aiServices.updateService("spatial-wallpaper");
+                } else if (!spatialCard.serviceInstalled) {
+                    page.aiServices.installService("spatial-wallpaper");
+                } else if (page.resources.enabled) {
+                    if (page.bridge) page.bridge.disableSpatialService();
+                } else if (page.bridge) {
+                    page.bridge.initializeSpatialService();
+                }
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: spatialCard.serviceBusy
+            spacing: 8
+            ProgressBar {
+                id: downloadProgress
+                objectName: "spatialServiceProgress"
+                Layout.fillWidth: true
+                indeterminate: !(spatialCard.activeProgress >= 0)
+                value: Math.max(0, Math.min(1, spatialCard.activeProgress || 0))
+                implicitHeight: 4
+                background: Rectangle {
+                    radius: 2
+                    color: Qt.rgba(page.accentColor.r, page.accentColor.g, page.accentColor.b, 0.1)
+                }
+                contentItem: Item {
+                    Rectangle {
+                        width: parent.width * (spatialCard.activeProgress >= 0 ? downloadProgress.position : 0.3)
                         height: parent.height
                         radius: 2
                         color: page.accentColor
                         SequentialAnimation on opacity {
-                            running: !!page.resources.busy && !(Number(page.resources.progress) >= 0)
+                            running: spatialCard.serviceBusy && !(spatialCard.activeProgress >= 0)
                             loops: Animation.Infinite
                             NumberAnimation { from: 0.4; to: 1; duration: 650 }
                             NumberAnimation { from: 1; to: 0.4; duration: 650 }
@@ -602,15 +865,96 @@ GridLayout {
                     }
                 }
             }
-            Text {
-                textFormat: Text.PlainText
-                objectName: "spatialServiceError"
+            Controls.SettingsTextButton {
+                objectName: "spatialServiceCancel"
+                visible: spatialCard.agentBusy
+                label: I18n.tr("Cancel")
+                colors: page.colors
+                onClicked: page.aiServices.cancel()
+            }
+        }
+        Text {
+            textFormat: Text.PlainText
+            objectName: "spatialServiceError"
+            Layout.fillWidth: true
+            visible: spatialCard.combinedErrorText.length > 0
+            text: spatialCard.combinedErrorText
+            wrapMode: Text.Wrap
+            color: page.errorColor
+            font.pixelSize: 11
+        }
+    }
+
+    Repeater {
+        model: page.selectedCategory === 1 && !!page.aiServices ? page.extraAiServices : []
+        delegate: ColumnLayout {
+            id: extraSvcCard
+            required property var modelData
+            readonly property bool svcBusy: !!page.aiServices && !!page.aiServices.busy && page.aiServices.activeTarget === modelData.id
+            readonly property bool canRun: page.aiEngineInstalled && !modelData.engineUpgradeRequired
+            visible: page.selectedCategory === 1 && !!page.aiServices
+            Layout.fillWidth: true
+            Layout.preferredWidth: page.entryWidth
+            Layout.minimumWidth: 0
+            Layout.alignment: Qt.AlignTop
+            spacing: 8
+            Controls.ExtensionEntry {
                 Layout.fillWidth: true
-                visible: page.errorText.length > 0
-                text: page.errorText
-                wrapMode: Text.Wrap
-                color: page.colors.primaryText
-                font.pixelSize: 12
+                category: I18n.tr("Service")
+                colors: page.colors
+                title: page.localText(modelData.nameLocales, I18n.tr(modelData.name || modelData.id))
+                description: !page.aiEngineInstalled
+                    ? I18n.tr("Install On-device AI engine first")
+                    : modelData.engineUpgradeRequired
+                    ? I18n.tr("Update On-device AI engine first")
+                    : page.localText(modelData.descriptionLocales, I18n.tr(modelData.description || ""))
+                iconName: modelData.iconName || "grid"
+                actionObjectName: modelData.id + "ServiceAction"
+                actionLoading: extraSvcCard.svcBusy
+                actionText: extraSvcCard.svcBusy
+                    ? I18n.tr("Preparing…")
+                    : !extraSvcCard.canRun
+                    ? I18n.tr("Install")
+                    : modelData.updateAvailable
+                    ? I18n.tr("Update")
+                    : modelData.installed
+                    ? I18n.tr("Installed")
+                    : I18n.tr("Install")
+                actionEnabled: extraSvcCard.canRun && !extraSvcCard.svcBusy && !(page.aiServices && page.aiServices.busy)
+                    && (!modelData.installed || !!modelData.updateAvailable)
+                onDetailsRequested: extraServiceDetailsDialog.openFor(modelData)
+                onActivated: {
+                    if (modelData.updateAvailable) page.aiServices.updateService(modelData.id);
+                    else if (!modelData.installed) page.aiServices.installService(modelData.id);
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: extraSvcCard.svcBusy
+                spacing: 8
+                ProgressBar {
+                    Layout.fillWidth: true
+                    indeterminate: !(Number(page.aiServices ? page.aiServices.progress : -1) >= 0)
+                    value: Math.max(0, Math.min(1, Number(page.aiServices ? page.aiServices.progress : 0) || 0))
+                    implicitHeight: 4
+                    background: Rectangle {
+                        radius: 2
+                        color: Qt.rgba(page.accentColor.r, page.accentColor.g, page.accentColor.b, 0.1)
+                    }
+                    contentItem: Item {
+                        Rectangle {
+                            width: parent.width * (Number(page.aiServices ? page.aiServices.progress : -1) >= 0 ? parent.parent.position : 0.3)
+                            height: parent.height
+                            radius: 2
+                            color: page.accentColor
+                        }
+                    }
+                }
+                Controls.SettingsTextButton {
+                    label: I18n.tr("Cancel")
+                    colors: page.colors
+                    onClicked: page.aiServices.cancel()
+                }
             }
         }
     }
@@ -1039,6 +1383,318 @@ GridLayout {
                 color: page.errorColor
                 wrapMode: Text.Wrap
             }
+        }
+    }
+
+    SettingsDialogBase {
+        id: aiUninstallDialog
+        objectName: "aiUninstallDialog"
+        property string targetType: ""
+        property string targetId: ""
+        property string targetName: ""
+        colors: page.colors
+        width: Math.min(400, parent ? parent.width - 32 : 400)
+        title: I18n.tr("Uninstall %1?").arg(targetName)
+        footer: Item {
+            implicitHeight: 58
+            RowLayout {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
+                spacing: 8
+                Controls.SettingsTextButton {
+                    label: I18n.tr("Cancel")
+                    colors: page.colors
+                    implicitHeight: 30
+                    cornerRadius: 15
+                    onClicked: aiUninstallDialog.reject()
+                }
+                Controls.SettingsTextButton {
+                    objectName: "confirmAiUninstall"
+                    label: I18n.tr("Uninstall")
+                    colors: page.colors
+                    implicitHeight: 30
+                    cornerRadius: 15
+                    emphasized: true
+                    onClicked: aiUninstallDialog.accept()
+                }
+            }
+        }
+        onAccepted: {
+            if (!page.aiServices) return;
+            const purge = aiPurgeModelsCheckbox.checked;
+            if (targetType === "engine") {
+                if (page.bridge) page.bridge.disableSpatialService();
+                page.aiServices.uninstallEngine(purge);
+            } else if (targetType === "service") {
+                if (targetId === "spatial-wallpaper" && page.bridge)
+                    page.bridge.disableSpatialService();
+                page.aiServices.uninstallService(targetId, purge);
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: (aiUninstallDialog.targetType === "engine"
+                    ? I18n.tr("The AI engine, compiled 3D plugin and generated wallpaper cache will be removed.")
+                    : I18n.tr("The service and its generated cache will be removed."))
+                    + "\n"
+                    + (aiPurgeModelsCheckbox.checked
+                        ? I18n.tr("Downloaded model files will also be deleted and must be downloaded again if reinstalled.")
+                        : I18n.tr("Downloaded model files will be kept on disk for faster reinstallation."))
+                color: page.colors.primaryText
+                font.pixelSize: 12
+                wrapMode: Text.Wrap
+            }
+            Basic.CheckBox {
+                id: aiPurgeModelsCheckbox
+                objectName: "aiPurgeModelsCheckbox"
+                text: I18n.tr("Also delete downloaded AI models")
+            }
+        }
+    }
+
+    SettingsDialogBase {
+        id: aiEngineDetailsDialog
+        objectName: "aiEngineDetailsDialog"
+        colors: page.colors
+        width: Math.min(440, parent ? parent.width - 32 : 440)
+        title: I18n.tr("On-device AI engine")
+        footer: Item {
+            implicitHeight: 58
+            RowLayout {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
+                spacing: 8
+                Controls.SettingsTextButton {
+                    objectName: "aiEngineRebuild"
+                    visible: page.aiEngineInstalled
+                    label: I18n.tr("Rebuild")
+                    colors: page.colors
+                    enabled: !!(page.aiServices && !page.aiServices.busy)
+                    onClicked: {
+                        aiEngineDetailsDialog.close();
+                        page.aiServices.rebuildEngine();
+                    }
+                }
+                Controls.SettingsTextButton {
+                    objectName: "aiEngineUninstall"
+                    visible: page.aiEngineInstalled
+                    label: I18n.tr("Uninstall")
+                    colors: page.colors
+                    enabled: !!(page.aiServices && !page.aiServices.busy)
+                    onClicked: {
+                        aiEngineDetailsDialog.close();
+                        page.openAiUninstall("engine", "engine", I18n.tr("On-device AI engine"));
+                    }
+                }
+                Controls.SettingsTextButton {
+                    objectName: "aiEngineRestartShell"
+                    visible: !!page.aiServices && !!page.aiServices.shellRestartRecommended
+                    label: I18n.tr("Restart shell")
+                    colors: page.colors
+                    onClicked: {
+                        if (page.aiServices) page.aiServices.restartShell();
+                        aiEngineDetailsDialog.close();
+                    }
+                }
+                Controls.SettingsTextButton {
+                    label: I18n.tr("Close")
+                    colors: page.colors
+                    emphasized: true
+                    onClicked: aiEngineDetailsDialog.close()
+                }
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                objectName: "aiEngineStatus"
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+                color: page.colors.primaryText
+                text: {
+                    if (page.aiEngineInfo.qtRebuildNeeded)
+                        return I18n.tr("System Qt updated (%1 → %2). Rebuild the AI engine to keep 3D effects compatible.")
+                            .arg(page.aiEngineInfo.installedQtVersion || "?").arg(page.aiEngineInfo.qtVersion || "?");
+                    if (page.aiServices && page.aiServices.shellRestartRecommended)
+                        return I18n.tr("Restart the shell to activate the newly installed 3D wallpaper plugin.");
+                    if (page.aiEngineInfo.updateAvailable)
+                        return I18n.tr("Source update available for the AI engine.");
+                    if (page.aiEngineInstalled) {
+                        if (page.aiEngineInfo.hasSpatial3D)
+                            return I18n.tr("Ready (Qt %1, 3D plugin enabled)").arg(page.aiEngineInfo.installedQtVersion || page.aiEngineInfo.qtVersion || "?");
+                        if ((page.aiEngineInfo.missingOptionalDeps || []).indexOf("qt6-quick3d") >= 0)
+                            return I18n.tr("Qt Quick 3D is unavailable; spatial wallpaper will use the 2D parallax shader.");
+                        return I18n.tr("Ready (Qt %1)").arg(page.aiEngineInfo.installedQtVersion || page.aiEngineInfo.qtVersion || "?");
+                    }
+                    return I18n.tr("Builds locally from your KOS checkout (requires OpenCV and a C++ compiler).");
+                }
+            }
+        }
+    }
+
+    SettingsDialogBase {
+        id: spatialDetailsDialog
+        objectName: "spatialDetailsDialog"
+        colors: page.colors
+        width: Math.min(440, parent ? parent.width - 32 : 440)
+        title: I18n.tr("Spatial wallpaper")
+        footer: Item {
+            implicitHeight: 58
+            RowLayout {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
+                spacing: 8
+                Controls.SettingsTextButton {
+                    objectName: "spatialServiceClearCache"
+                    visible: !!page.bridge && Number(page.resources.generatedBytes || (spatialCard.svc ? spatialCard.svc.generatedBytes : 0) || 0) > 0
+                    label: I18n.tr("Clear cache")
+                    colors: page.colors
+                    enabled: !spatialCard.serviceBusy && !(page.aiServices && page.aiServices.busy)
+                    onClicked: page.bridge.clearSpatialCache("generated")
+                }
+                Controls.SettingsTextButton {
+                    objectName: "spatialServiceUninstall"
+                    visible: !!page.aiServices && spatialCard.serviceInstalled
+                    label: I18n.tr("Uninstall")
+                    colors: page.colors
+                    enabled: !spatialCard.serviceBusy && !(page.aiServices && page.aiServices.busy)
+                    onClicked: {
+                        spatialDetailsDialog.close();
+                        page.openAiUninstall("service", "spatial-wallpaper", I18n.tr("Spatial wallpaper"));
+                    }
+                }
+                Controls.SettingsTextButton {
+                    label: I18n.tr("Close")
+                    colors: page.colors
+                    emphasized: true
+                    onClicked: spatialDetailsDialog.close()
+                }
+            }
+        }
+        contentItem: ColumnLayout {
+            spacing: 8
+            Text {
+                objectName: "spatialServiceStatus"
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+                color: page.colors.primaryText
+                text: {
+                    if (!page.aiServices || !page.aiEngineInstalled) return I18n.tr("Install the On-device AI engine first");
+                    if (spatialCard.svc && spatialCard.svc.engineUpgradeRequired) return I18n.tr("Update On-device AI engine to use this service");
+                    if (spatialCard.svc && spatialCard.svc.updateAvailable)
+                        return I18n.tr("Version %1 · Update to %2 available").arg(spatialCard.svc.installedVersion || "1.0.0").arg(spatialCard.svc.version || "");
+                    if (page.resources.enabled) return I18n.tr("Enabled");
+                    if (spatialCard.serviceInstalled)
+                        return spatialCard.svc && spatialCard.svc.installedVersion
+                            ? I18n.tr("Installed version %1").arg(spatialCard.svc.installedVersion)
+                            : I18n.tr("Ready to enable");
+                    if (spatialCard.svc && spatialCard.svc.modelsReady)
+                        return I18n.tr("Models cached locally; click Install to activate");
+                    return I18n.tr("Required resources are downloaded on first enablement");
+                }
+            }
+            Text {
+                objectName: "spatialMotionHint"
+                visible: spatialCard.serviceInstalled
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                font.pixelSize: 12
+                color: page.colors.secondaryText
+                text: I18n.tr("3D parallax and foreground layering pause while application windows are visible and resume after 5 seconds on an empty desktop.")
+            }
+        }
+    }
+
+    SettingsDialogBase {
+        id: extraServiceDetailsDialog
+        objectName: "extraServiceDetailsDialog"
+        property var serviceData: ({})
+        function openFor(data) {
+            serviceData = data || ({});
+            open();
+        }
+        colors: page.colors
+        width: Math.min(440, parent ? parent.width - 32 : 440)
+        title: page.localText(serviceData.nameLocales, I18n.tr(serviceData.name || serviceData.id || ""))
+        footer: Item {
+            implicitHeight: 58
+            RowLayout {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
+                spacing: 8
+                Controls.SettingsTextButton {
+                    visible: !!page.aiServices && !!extraServiceDetailsDialog.serviceData.installed
+                    label: I18n.tr("Uninstall")
+                    colors: page.colors
+                    enabled: !(page.aiServices && page.aiServices.busy)
+                    onClicked: {
+                        const data = extraServiceDetailsDialog.serviceData;
+                        extraServiceDetailsDialog.close();
+                        page.openAiUninstall("service", data.id,
+                            page.localText(data.nameLocales, data.name || data.id));
+                    }
+                }
+                Controls.SettingsTextButton {
+                    label: I18n.tr("Close")
+                    colors: page.colors
+                    emphasized: true
+                    onClicked: extraServiceDetailsDialog.close()
+                }
+            }
+        }
+        contentItem: Text {
+            textFormat: Text.PlainText
+            text: page.localText(extraServiceDetailsDialog.serviceData.descriptionLocales,
+                I18n.tr(extraServiceDetailsDialog.serviceData.description || ""))
+            color: page.colors.primaryText
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+        }
+    }
+
+    SettingsDialogBase {
+        id: aiShellRestartDialog
+        objectName: "aiShellRestartDialog"
+        colors: page.colors
+        width: Math.min(420, parent ? parent.width - 32 : 420)
+        title: I18n.tr("Restart desktop shell")
+        footer: Item {
+            implicitHeight: 58
+            RowLayout {
+                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 20; bottomMargin: 16 }
+                spacing: 8
+                Controls.SettingsTextButton {
+                    objectName: "aiShellRestartLater"
+                    label: I18n.tr("Later")
+                    colors: page.colors
+                    implicitHeight: 30
+                    cornerRadius: 15
+                    onClicked: aiShellRestartDialog.close()
+                }
+                Controls.SettingsTextButton {
+                    objectName: "aiShellRestartConfirm"
+                    label: I18n.tr("Restart now")
+                    colors: page.colors
+                    implicitHeight: 30
+                    cornerRadius: 15
+                    emphasized: true
+                    onClicked: {
+                        if (page.aiServices) page.aiServices.restartShell();
+                        aiShellRestartDialog.close();
+                    }
+                }
+            }
+        }
+        contentItem: Text {
+            textFormat: Text.PlainText
+            text: I18n.tr("The 3D spatial wallpaper plugin has been installed. Restart the desktop shell now to enable 3D mesh rendering and foreground layering.")
+            color: page.colors.primaryText
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
         }
     }
 }

@@ -100,6 +100,8 @@ qt_add_executable(kos-settings
     src/CacheMaintenance.cpp
     src/UpdateController.cpp
     src/UpdateController.h
+    src/AiServicesController.cpp
+    src/AiServicesController.h
     src/FontSettings.cpp
     src/FontSettings.h
     src/PowerSettings.cpp
@@ -299,6 +301,17 @@ if(BUILD_TESTING)
     target_link_libraries(kos-settings-update-status-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
     add_test(NAME kos-settings.update-status COMMAND kos-settings-update-status-test)
     set_tests_properties(kos-settings.update-status PROPERTIES LABELS logic TIMEOUT 20)
+
+    add_executable(kos-settings-ai-services-test
+        tests/backend/AiServicesTest.cpp
+        src/AiServicesController.cpp
+        src/AiServicesController.h)
+    target_include_directories(kos-settings-ai-services-test PRIVATE src)
+    target_link_libraries(kos-settings-ai-services-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    target_compile_definitions(kos-settings-ai-services-test PRIVATE
+        KOS_SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+    add_test(NAME kos-settings.ai-services COMMAND kos-settings-ai-services-test)
+    set_tests_properties(kos-settings.ai-services PROPERTIES LABELS logic TIMEOUT 20)
 
     add_executable(kos-settings-kwin-abi-test
         tests/backend/KWinPluginAbiTest.cpp

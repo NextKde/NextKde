@@ -12,7 +12,6 @@
 #include <LiquidAI/SpatialAssetGenerator.h>
 
 #include <QCoreApplication>
-#include <QNetworkProxyFactory>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QString>
@@ -123,22 +122,34 @@ QByteArray handleRequest(const QByteArray &line, LiquidAI::DepthGenerator &gener
         std::filesystem::path path;
         std::string error;
         if (!manager.ensureDepthAnythingV2Small(&path, &error)
-            || !manager.ensureForegroundIsNet(&path, &error))
-            return errorResponse(requestId, "model-initialization-failed",
+            || !manager.ensureForegroundBiRefNet(&path, &error)
+            || !manager.ensureInpaintLaMa(&path, &error))
+            return errorResponse(requestId, "model-not-installed",
                                  QString::fromStdString(error), false);
         return success({{"modelsReady", true}, {"modelBytes", bytes(cache + "models")},
                         {"generatedBytes", bytes(cache + "wallpapers")}});
     }
     if (operation == "spatial.inspect") {
         bool ready = true;
-        const std::pair<QString, const char *> models[] = {
-            {"depth-anything-v2-small-vits.onnx", LiquidAI::ModelManager::modelSha256},
-            {"isnet-general-use.onnx", LiquidAI::ModelManager::foregroundModelSha256}};
+        const std::pair<QString, std::string> models[] = {
+            {"depth-anything-v2-small-vits.onnx",
+             LiquidAI::ModelManager::resolvedModelSha256(
+                 "depth-anything-v2-small-vits.onnx",
+                 LiquidAI::ModelManager::modelSha256)},
+            {"birefnet-lite.onnx",
+             LiquidAI::ModelManager::resolvedModelSha256(
+                 "birefnet-lite.onnx",
+                 LiquidAI::ModelManager::birefnetModelSha256)},
+            {"lama-inpaint.onnx",
+             LiquidAI::ModelManager::resolvedModelSha256(
+                 "lama-inpaint.onnx",
+                 LiquidAI::ModelManager::inpaintModelSha256)}};
         for (const auto &model : models) {
             QFile file(cache + "models/" + model.first);
             QCryptographicHash hash(QCryptographicHash::Sha256);
             const bool opened = file.open(QIODevice::ReadOnly);
-            if (!opened || !hash.addData(&file) || hash.result().toHex() != model.second)
+            if (!opened || !hash.addData(&file)
+                || hash.result().toHex() != QByteArray::fromStdString(model.second))
                 ready = false;
         }
         return success({{"modelsReady", ready}, {"modelBytes", bytes(cache + "models")},
@@ -221,7 +232,6 @@ QByteArray handleRequest(const QByteArray &line, LiquidAI::DepthGenerator &gener
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
-    QNetworkProxyFactory::setUseSystemConfiguration(true);
 #ifdef Q_OS_LINUX
     // If the machine is under memory pressure, prefer reclaiming this
     // optional worker over the platform daemon that owns desktop controls.

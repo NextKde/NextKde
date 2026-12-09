@@ -1,10 +1,7 @@
 #pragma once
 
 #include "GtkMenuBridge.h"
-
-#ifdef KOS_SPATIAL_ENABLED
 #include "../ai/AiWorkerClient.h"
-#endif
 
 #include <QObject>
 #include <KService>
@@ -102,9 +99,7 @@ private:
                            const NmConnectRequest &connect);
     void runBluetoothList(QLocalSocket *socket, const QJsonObject &request);
     void runTrayIdentify(QLocalSocket *socket, const QJsonObject &request);
-#ifdef KOS_SPATIAL_ENABLED
     void runDepthGenerate(QLocalSocket *socket, const QJsonObject &request);
-#endif
     void sendEvent(QLocalSocket *socket, const QJsonObject &event);
     void watchAppMenu(QLocalSocket *socket, const QString &service, const QString &path);
     void unwatchAppMenu();
@@ -287,12 +282,10 @@ private:
     // here off the socket event loop. Declared last so ~QThreadPool waits for
     // in-flight installs before the platform server's other state is torn down.
     QThreadPool m_themePool;
-#ifdef KOS_SPATIAL_ENABLED
     // Starts the optional AI worker only for AI requests. Kept last so its
     // child process is stopped before the platform server's other state is
     // destroyed. An ONNX failure cannot take down core desktop operations.
     AiWorkerClient m_aiWorker;
-#endif
 };
 
 } // namespace KosPlatform

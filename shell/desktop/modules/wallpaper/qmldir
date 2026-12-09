@@ -19,3 +19,4 @@ ThemeForegroundWindow 1.0 ThemeForegroundWindow.qml
 WallpaperPreviewBar 1.0 WallpaperPreviewBar.qml
 
 SpatialWidgetForeground 1.0 SpatialWidgetForeground.qml
+SpatialForegroundWindow 1.0 SpatialForegroundWindow.qml

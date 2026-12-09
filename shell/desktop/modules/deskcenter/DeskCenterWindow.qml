@@ -76,6 +76,23 @@ PanelWindow {
 
     property var spatialWidgetRects: []
 
+    function updateSpatialWidgetRects() {
+        const rectangles = []
+        const themeRectangles = []
+        for (let i = 0; i < widgetRepeater.count; ++i) {
+            const card = widgetRepeater.itemAt(i)
+            if (!card || !card.visible) continue
+            const point = card.mapToItem(desktopCoordinates, 0, 0)
+            const base = {x: Math.round(point.x), y: Math.round(point.y),
+                width: Math.round(card.width * card.scale), height: Math.round(card.height * card.scale)}
+            rectangles.push(Object.assign({}, base, {hovered: !!card.widgetHovered}))
+            themeRectangles.push(base)
+        }
+        if (JSON.stringify(root.spatialWidgetRects) !== JSON.stringify(rectangles))
+            root.spatialWidgetRects = rectangles
+        ThemeWallpaperService.setWidgetRects(root.screen?.name, themeRectangles)
+    }
+
     // Publish current visual positions, including drag transforms. Both
     // wallpaper surfaces use these coordinates for a visible crossing orbit.
     Timer {
@@ -83,30 +100,7 @@ PanelWindow {
         repeat: true
         running: (ThemeWallpaperService.active || SpatialWallpaperService.layeredReady) && root.visible
         triggeredOnStart: true
-        onTriggered: {
-            const rectangles = []
-            for (let i = 0; i < widgetRepeater.count; ++i) {
-                const card = widgetRepeater.itemAt(i)
-                if (!card || !card.visible) continue
-                const point = card.mapToItem(desktopCoordinates, 0, 0)
-                rectangles.push({x: Math.round(point.x), y: Math.round(point.y),
-                    width: Math.round(card.width * card.scale), height: Math.round(card.height * card.scale)})
-            }
-            if (JSON.stringify(root.spatialWidgetRects) !== JSON.stringify(rectangles))
-                root.spatialWidgetRects = rectangles
-            ThemeWallpaperService.setWidgetRects(root.screen?.name, rectangles)
-        }
-    }
-
-    SpatialWidgetForeground {
-        objectName: "spatial-widget-foreground"
-        anchors.fill: parent
-        z: 2
-        targetScreen: root.screen
-        pointerX: root.depthPointerX
-        pointerY: root.depthPointerY
-        widgetRects: root.spatialWidgetRects
-        suspended: root.editMode || WallpaperPreviewService.active
+        onTriggered: root.updateSpatialWidgetRects()
     }
 
     // Ten square units are derived exclusively from screen width. Every
@@ -1077,6 +1071,8 @@ PanelWindow {
                 }
             }
 
+            property bool widgetHovered: widgetHover.hovered
+            onWidgetHoveredChanged: if (SpatialWallpaperService.layeredReady) root.updateSpatialWidgetRects()
             HoverHandler { id: widgetHover }
 
             Rectangle {

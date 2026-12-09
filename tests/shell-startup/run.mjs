@@ -24,17 +24,48 @@ const state = join(directory, "state");
 const platformSocket = join(runtime, "platform.sock");
 mkdirSync(shell);
 mkdirSync(join(state, "appearance"), { recursive: true });
+// Quickshell's StateDir pragma points here; QSettings needs the directory to
+// exist before the widget crash guard can persist its pending-load markers.
+mkdirSync(join(state, "quickshell", "kos-startup-test"), { recursive: true });
+const crashGuardState = join(state, "quickshell", "kos-startup-test",
+    "widget-crash-guard.ini");
 writeFileSync(join(state, "appearance/config.json"), JSON.stringify({
     version: 33, reduceMotion: false, startupRevealDuration: 800,
 }));
 // Link the production modules; only the entrypoint's persistence namespace changes.
 for (const name of ["desktop", "shared", "Kos"])
     symlinkSync(join(sourceShell, name), join(shell, name));
-writeFileSync(join(shell, "shell.qml"), readFileSync(join(sourceShell, "shell.qml"), "utf8")
-    .replace("$BASE/quickshell/kos", `${state}/quickshell/kos-startup-test`));
+
+// The fixture also owns the widget crash-guard regression: quitting on purpose
+// while a widget load is in flight must not leave a pending marker behind, or
+// the next start reports every loading widget as crashed and retires it. The
+// endpoint is injected only into this temporary entrypoint.
+const entrypoint = readFileSync(join(sourceShell, "shell.qml"), "utf8")
+    .replace("$BASE/quickshell/kos", `${state}/quickshell/kos-startup-test`)
+    .replace("import Quickshell\n", "import Quickshell\nimport Quickshell.Io\n")
+    .replace("import qs.desktop\n", "import qs.desktop\nimport qs.desktop.modules.deskcenter\n")
+    .replace("ShellRoot {", `ShellRoot {
+    IpcHandler {
+        target: "kos-startup-guard"
+        // Arm a synthetic in-flight package load. Quickshell must drop the
+        // marker while the ordinary component tree is destroyed, whether the
+        // quit comes from Qt.quit() or the qs kill IPC command used by the
+        // service's ExecStop.
+        function armLoad(): void {
+            WidgetCrashGuard.beginLoad("org.nextkde.test.crash-guard", "test-revision")
+            // Keep the marker in flight while this harness opens a second IPC
+            // connection for the quit/kill command.
+            WidgetCrashGuard._settleTimer.running = false
+        }
+        function quitShell(): void {
+            Qt.quit()
+        }
+    }`);
+writeFileSync(join(shell, "shell.qml"), entrypoint);
 let platformProcess;
 let westonProcess;
 let shellProcess;
+let shellOutput = "";
 
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -62,6 +93,109 @@ async function stop(process_) {
         await sleep(100);
     if (process_.exitCode === null && process_.signalCode === null)
         process_.kill("SIGKILL");
+}
+
+function runtimeEnvironment() {
+    return { ...process.env, XDG_RUNTIME_DIR: runtime, WAYLAND_DISPLAY: display };
+}
+
+function shellEnvironment() {
+    return {
+        ...runtimeEnvironment(),
+        QT_QPA_PLATFORM: "wayland",
+        QT_QUICK_BACKEND: "software",
+        QT_FORCE_STDERR_LOGGING: "1",
+        KOS_PLATFORM_SOCKET: platformSocket,
+    };
+}
+
+function startShell() {
+    shellProcess = spawn(quickshell, ["-p", shell, "--no-color"], {
+        env: shellEnvironment(),
+        stdio: ["ignore", "pipe", "pipe"],
+    });
+    shellOutput = "";
+    shellProcess.stdout.on("data", (chunk) => { shellOutput += chunk; });
+    shellProcess.stderr.on("data", (chunk) => { shellOutput += chunk; });
+}
+
+async function waitForConfiguration() {
+    const deadline = Date.now() + 45000;
+    while (Date.now() < deadline) {
+        if (shellOutput.includes("Configuration Loaded"))
+            return true;
+        if (shellProcess.exitCode !== null || shellProcess.signalCode !== null)
+            return false;
+        await sleep(250);
+    }
+    return false;
+}
+
+async function waitForExit(process_, deadlineMs) {
+    const deadline = Date.now() + deadlineMs;
+    while (Date.now() < deadline && process_.exitCode === null
+            && process_.signalCode === null)
+        await sleep(100);
+    return process_.exitCode !== null || process_.signalCode !== null;
+}
+
+function readCrashGuard() {
+    try {
+        return readFileSync(crashGuardState, "utf8");
+    } catch {
+        return "";
+    }
+}
+
+function pendingMarker(contents) {
+    const match = contents.match(/^pendingJson=(.*)$/m);
+    return match ? match[1].trim() : "";
+}
+
+function callGuard(functionName) {
+    return spawnSync(quickshell,
+        ["-p", shell, "ipc", "call", "kos-startup-guard", functionName], {
+        env: runtimeEnvironment(),
+        encoding: "utf8",
+        timeout: 10000,
+    });
+}
+
+function armWidgetLoad() {
+    const armed = callGuard("armLoad");
+    if (armed.error || armed.status !== 0) {
+        console.error(`could not arm a widget load marker\n${armed.stderr || ""}`);
+        return false;
+    }
+    const contents = readCrashGuard();
+    const marker = pendingMarker(contents);
+    if (marker.length === 0 || marker === "{}") {
+        console.error("the regression did not persist an in-flight load marker:\n"
+            + (contents || `(missing ${crashGuardState})`));
+        return false;
+    }
+    return true;
+}
+
+async function verifyIntentionalExit(label, request, requireSuccess = false) {
+    if (request.error || (requireSuccess && request.status !== 0)
+            || !await waitForExit(shellProcess, 5000)) {
+        console.error(`${label} did not stop the shell cleanly\n`
+            + `${request.stderr || ""}\n${shellOutput}`);
+        return false;
+    }
+    if (shellProcess.exitCode !== 0 || shellProcess.signalCode !== null) {
+        console.error(`${label} exited unsuccessfully (code ${shellProcess.exitCode}, `
+            + `signal ${shellProcess.signalCode})\n${shellOutput}`);
+        return false;
+    }
+    const contents = readCrashGuard();
+    if (pendingMarker(contents) !== "{}") {
+        console.error(`${label} left widget load markers behind:\n`
+            + (contents || `(missing ${crashGuardState})`));
+        return false;
+    }
+    return true;
 }
 
 async function main() {
@@ -97,36 +231,10 @@ async function main() {
         return 1;
     }
 
-    shellProcess = spawn(quickshell, ["-p", shell, "--no-color"], {
-        env: {
-            ...process.env,
-            XDG_RUNTIME_DIR: runtime,
-            WAYLAND_DISPLAY: display,
-            QT_QPA_PLATFORM: "wayland",
-            QT_QUICK_BACKEND: "software",
-            QT_FORCE_STDERR_LOGGING: "1",
-            KOS_PLATFORM_SOCKET: platformSocket,
-        },
-        stdio: ["ignore", "pipe", "pipe"],
-    });
-    let shellOutput = "";
-    shellProcess.stdout.on("data", (chunk) => { shellOutput += chunk; });
-    shellProcess.stderr.on("data", (chunk) => { shellOutput += chunk; });
-
+    startShell();
     // "Configuration Loaded" is Quickshell's own success line: printed once
     // the whole configuration has been parsed and the object tree built.
-    let loaded = false;
-    const deadline = Date.now() + 45000;
-    while (Date.now() < deadline && !loaded) {
-        if (shellOutput.includes("Configuration Loaded"))
-            loaded = true;
-        else if (shellProcess.exitCode !== null
-                || shellProcess.signalCode !== null)
-            break;
-        else
-            await sleep(250);
-    }
-    if (!loaded) {
+    if (!await waitForConfiguration()) {
         console.error(`no "Configuration Loaded" from quickshell\n${shellOutput}`);
         await stop(shellProcess);
         await stop(westonProcess);
@@ -151,7 +259,50 @@ async function main() {
         await stop(westonProcess);
         return 1;
     }
-    await stop(shellProcess);
+
+    // Quit through Qt.quit() with a widget load still in flight. WidgetCrashGuard
+    // is a singleton whose own destruction handler never runs on this path, so
+    // the ordinary desktop tree must clear the marker (clearPendingAll).
+    if (!armWidgetLoad()) {
+        await stop(shellProcess);
+        await stop(westonProcess);
+        return 1;
+    }
+    const qtQuit = callGuard("quitShell");
+    if (!await verifyIntentionalExit("Qt.quit", qtQuit)) {
+        await stop(shellProcess);
+        await stop(westonProcess);
+        return 1;
+    }
+    console.log("Qt.quit cleared in-flight widget load markers");
+
+    // The systemd unit stops the Shell through `qs kill --pid`, so exercise the
+    // same IPC path after a fresh startup. This is the production restart and
+    // logout path; it must clear markers before systemd would send SIGTERM.
+    startShell();
+    if (!await waitForConfiguration()) {
+        console.error(`no "Configuration Loaded" from restarted quickshell\n${shellOutput}`);
+        await stop(shellProcess);
+        await stop(westonProcess);
+        return 1;
+    }
+    await sleep(1000);
+    if (!armWidgetLoad()) {
+        await stop(shellProcess);
+        await stop(westonProcess);
+        return 1;
+    }
+    const killed = spawnSync(quickshell, ["kill", "--pid", String(shellProcess.pid)], {
+        env: runtimeEnvironment(),
+        encoding: "utf8",
+        timeout: 10000,
+    });
+    if (!await verifyIntentionalExit("qs kill", killed, true)) {
+        await stop(shellProcess);
+        await stop(westonProcess);
+        return 1;
+    }
+    console.log("qs kill cleared in-flight widget load markers");
     await stop(westonProcess);
     return 0;
 }

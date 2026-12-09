@@ -951,6 +951,7 @@ ApplicationWindow {
                             }
                             requestedApp: window.requestedApp
                             store: typeof appStore !== "undefined" ? appStore : null
+                            aiServices: typeof aiServicesController !== "undefined" ? aiServicesController : null
                             bridge: (typeof settingsBridge !== "undefined") ? settingsBridge : null
                             colors: theme
                         }

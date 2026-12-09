@@ -17,11 +17,11 @@ def function(name):
 
 
 class OpenSuseSelection(unittest.TestCase):
-    def run_selection(self, missing='', plugins='ON', spatial='AUTO', failure=False):
+    def run_selection(self, missing='', plugins='ON', failure=False):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / 'sudo.log'
             script = '\n'.join(ARRAYS + [function(name) for name in (
-                'kwin_plugins_enabled', 'spatial_requested',
+                'kwin_plugins_enabled',
                 'ensure_build_dependencies')])
             # Only intercept package-manager discovery. No host package mutation.
             script += r'''
@@ -53,7 +53,6 @@ ensure_build_dependencies
                     'LOG': str(log),
                     'INSTALL_FAILURE': '1' if failure else '0',
                     'KOS_BUILD_KWIN_PLUGINS': plugins,
-                    'KOS_BUILD_SPATIAL': spatial,
                 },
             )
             return result.returncode, log.read_text().splitlines() if log.exists() else []
@@ -66,13 +65,12 @@ ensure_build_dependencies
         }
         self.assertEqual(
             set(groups),
-            {'core_build', 'spatial_build', 'kwin_build', 'optional_runtime'},
+            {'core_build', 'kwin_build', 'optional_runtime'},
         )
         self.assertTrue(
             {'flatpak-devel', 'libostree-devel', 'fcitx5-devel', 'gtk3-devel', 'gtk4-devel'}
             <= groups['core_build']
         )
-        self.assertIn('opencv-devel', groups['spatial_build'])
         self.assertIn('kwin6-devel', groups['kwin_build'])
 
     def test_documentation_lists_the_complete_default_build(self):
@@ -100,7 +98,7 @@ ensure_build_dependencies
         self.assertEqual(
             self.run_selection('cmake gtk4-devel kwin6-devel opencv-devel cliphist'),
             (0, ['zypper', '--non-interactive', 'install', '--',
-                 'cmake', 'gtk4-devel', 'kwin6-devel', 'opencv-devel']),
+                 'cmake', 'gtk4-devel', 'kwin6-devel']),
         )
 
     def test_disabled_features_and_optional_runtime_are_not_installed(self):
@@ -108,7 +106,6 @@ ensure_build_dependencies
             self.run_selection(
                 'kwin6-devel opencv-devel cliphist',
                 plugins='OFF',
-                spatial='OFF',
             ),
             (0, []),
         )
@@ -119,7 +116,7 @@ ensure_build_dependencies
             configure_stamp = build / 'kos-configure-inputs'
             configure_stamp.write_text('old configure inputs\n')
             script = '\n'.join(ARRAYS + [function(name) for name in (
-                'kwin_plugins_enabled', 'spatial_requested',
+                'kwin_plugins_enabled',
                 'opensuse_build_dependency_signature',
                 'refresh_opensuse_cmake_configuration')])
             script += r'''
@@ -147,7 +144,6 @@ wc -l < "$build_dir/opensuse-build-dependencies"
                     **os.environ,
                     'BUILD_DIR': str(build),
                     'KOS_BUILD_KWIN_PLUGINS': 'ON',
-                    'KOS_BUILD_SPATIAL': 'AUTO',
                 },
             )
             self.assertEqual(result.returncode, 0, result.stderr)

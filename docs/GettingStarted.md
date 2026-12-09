@@ -65,8 +65,7 @@ Quickshell availability before installing.
 ### Fedora 44 (community-contributed)
 
 `kosctl doctor` checks these packages; `kosctl install` installs missing build packages through dnf; the list
-below covers the core and KWin packages for a manual install; the default spatial AUTO mode
-also requests `opencv-devel` (set `KOS_BUILD_SPATIAL=OFF` to omit it). This community recipe is not official Fedora runtime
+below covers the core and KWin packages for a manual install. This community recipe is not official Fedora runtime
 acceptance:
 
 ```sh
@@ -160,7 +159,7 @@ sudo zypper install \
   flatpak-devel libostree-devel fcitx5-devel libarchive-devel \
   qt6-base-common-devel qt6-declarative-devel qt6-declarative-imports \
   qt6-tools-devel qt6-linguist-devel qt6-translations \
-  qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats opencv-devel \
+  qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats \
   qt6-wayland-devel qt6-wayland-imports \
   qt6-qt5compat-devel qt6-qt5compat-imports \
   qt6-base-private-devel qt6-declarative-private-devel \
@@ -198,17 +197,9 @@ NetworkManager, WirePlumber/PipeWire, BlueZ, brightnessctl, wl-clipboard/cliphis
 Spectacle supply per-feature integration. Package names differ by distro.
 `KOS_BUILD_KWIN_PLUGINS=OFF` omits native effects/decoration for limited development builds.
 
-`KOS_BUILD_SPATIAL=AUTO` is default. Direct CMake builds when OpenCV/ONNX are available; kosctl
-on Arch/Debian/Fedora installs OpenCV and prepares a pinned ONNX SDK when possible. AUTO can skip on
-SDK preparation failure; ON requires success. OFF skips discovery/preparation:
-
-```sh
-KOS_BUILD_SPATIAL=OFF ./tools/kosctl install
-```
-
-Keep the environment choice for later reinstalls if desired. x86_64 can use the cached SDK;
-other architectures need installed ONNX development libraries. Models download separately when
-enabled in Settings. A built worker does not prove full model download/inference acceptance.
+Spatial wallpaper and other on-device AI services are installed and managed separately from
+**Settings → Apps & Services → Services**, where missing build dependencies (such as OpenCV and
+Qt Quick 3D) are reported so you can install them for your distribution when needed.
 
 ## 2. Select and install
 

@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "engineApiVersion": 2,
+  "catalogUrl": "https://github.com/NextKde/depthrelease/releases/latest/download/ai-services.json",
+  "services": [
+    {
+      "id": "spatial-wallpaper",
+      "version": "2.0.0",
+      "minEngineApi": 2,
+      "category": "wallpaper",
+      "iconName": "spatial-wallpaper",
+      "name": "Spatial wallpaper",
+      "nameLocales": {
+        "en": "Spatial wallpaper",
+        "zh-CN": "空间壁纸"
+      },
+      "description": "Add depth and motion to your wallpaper",
+      "descriptionLocales": {
+        "en": "Add depth and motion to your wallpaper",
+        "zh-CN": "为壁纸添加景深与空间视差效果"
+      },
+      "optionalPlugin": "Kos.Spatial3D",
+      "cacheSubdir": "wallpapers",
+      "files": [
+        {
+          "name": "depth-anything-v2-small-vits.onnx",
+          "url": "https://github.com/NextKde/depthrelease/releases/download/v1.0.0/depth-anything-v2-small-vits.onnx",
+          "mirrors": [
+            "https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vits_dynamic.onnx"
+          ],
+          "sha256": "46c4e8eeda3a27f34701831b6a2ec7753d7b38779b215acb5633424703deed8f",
+          "size": 99092268,
+          "contract": "depth-anything-v2-small-vits-onnx-v1"
+        },
+        {
+          "name": "birefnet-lite.onnx",
+          "url": "https://github.com/NextKde/depthrelease/releases/download/v2.0.0/birefnet-lite.onnx",
+          "mirrors": [
+            "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx"
+          ],
+          "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
+          "size": 224005088,
+          "contract": "birefnet-lite-onnx-v1"
+        },
+        {
+          "name": "lama-inpaint.onnx",
+          "url": "https://github.com/NextKde/depthrelease/releases/download/v2.0.0/lama-inpaint.onnx",
+          "mirrors": [
+            "https://huggingface.co/Carve/LaMa-ONNX/resolve/main/lama_fp32.onnx"
+          ],
+          "sha256": "1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6",
+          "size": 208044816,
+          "contract": "lama-fp32-512-onnx-v1"
+        }
+      ]
+    }
+  ]
+}

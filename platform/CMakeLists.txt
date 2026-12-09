@@ -93,12 +93,9 @@ set(kos_platform_sources
     src/kwin/DesktopTransitionMonitor.h
     src/wallpaper/PlasmaWallpaperAdapter.cpp
     src/wallpaper/PlasmaWallpaperAdapter.h
+    src/ai/AiWorkerClient.cpp
+    src/ai/AiWorkerClient.h
 )
-if(KOS_SPATIAL_ENABLED)
-    list(APPEND kos_platform_sources
-        src/ai/AiWorkerClient.cpp
-        src/ai/AiWorkerClient.h)
-endif()
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
@@ -173,12 +170,6 @@ qt_add_executable(kos-platform ${kos_platform_sources})
 set_target_properties(kos-platform PROPERTIES
     INSTALL_RPATH "$ORIGIN/../lib")
 
-# The daemon drops the spatial operations, and the capability that gates the
-# Shell's spatial UI, when there is no worker to talk to.
-if(KOS_SPATIAL_ENABLED)
-    target_compile_definitions(kos-platform PRIVATE KOS_SPATIAL_ENABLED)
-endif()
-
 target_link_libraries(kos-platform PRIVATE
     Qt6::Core
     Qt6::Concurrent
@@ -222,7 +213,7 @@ install(FILES ${KOS_PLATFORM_KWIN_SCRIPT_SOURCE}
 # private session bus, wait for its READY line, answer-check platform.ping
 # and confirm SIGTERM stops it cleanly. It needs an interpreter and
 # dbus-run-session, so it registers only when both exist.
-if(BUILD_TESTING AND KOS_SPATIAL_ENABLED)
+if(BUILD_TESTING)
     qt_add_executable(kos-ai-worker-fake tests/fake_ai_worker.cpp)
     target_link_libraries(kos-ai-worker-fake PRIVATE Qt6::Core)
     set_target_properties(kos-ai-worker-fake PROPERTIES
