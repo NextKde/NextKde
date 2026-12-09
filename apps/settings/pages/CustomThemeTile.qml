@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import Kos.Icons as Symbols
+import "../components" as Controls
 import "../../../shared/qml/i18n"
 
 // One installed KDE theme tile, laid out the way macOS shows pickers: a
@@ -180,11 +181,13 @@ Item {
             radius: width / 2
             color: tile.accent
             Text {
+                id: selectedBadge
                 anchors.centerIn: parent
                 text: "✓"
                 color: "#ffffff"
                 font.pixelSize: 11
                 font.weight: Font.Bold
+                Controls.SettingsTextRendering { target: selectedBadge }
             }
         }
 

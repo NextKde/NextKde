@@ -32,6 +32,7 @@ Item {
         font.pixelSize: 15
         font.weight: Font.Bold
         wrapMode: Text.Wrap
+        renderType: AppTheme.textRenderType(heading)
         Accessible.role: Accessible.Heading
     },
 

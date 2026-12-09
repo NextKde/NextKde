@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import Kos.Demo as Demo
+import "../components" as Controls
 import "../../../shared/qml/i18n"
 
 Demo.LiquidDialog {
@@ -111,6 +112,7 @@ Demo.LiquidDialog {
                 }
             }
             Text {
+                id: errorLabel
                 visible: text.length > 0
                 Layout.fillWidth: true
                 text: dialog.page.developmentError(dialog.errorText)
@@ -118,6 +120,7 @@ Demo.LiquidDialog {
                 color: Demo.AppTheme.destructive
                 font.pixelSize: 12
                 wrapMode: Text.Wrap
+                Controls.SettingsTextRendering { target: errorLabel }
             }
         }
     }

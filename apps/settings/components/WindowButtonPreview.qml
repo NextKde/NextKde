@@ -242,6 +242,7 @@ ColumnLayout {
                     }
                 }
                 Text {
+                    id: exampleAppLabel
                     x: 18; y: 20
                     width: 196
                     text: I18n.tr("Example app")
@@ -249,6 +250,7 @@ ColumnLayout {
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
+                    SettingsTextRendering { target: exampleAppLabel }
                 }
                 Rectangle {
                     x: 1; y: 53
@@ -402,12 +404,14 @@ ColumnLayout {
                         }
                     }
                     Text {
+                        id: gestureLabel
                         x: 29; anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - 36
                         text: root.gesture
                         font.pixelSize: 10
                         color: root.colors.primaryText
                         elide: Text.ElideRight
+                        SettingsTextRendering { target: gestureLabel }
                     }
                 }
             }

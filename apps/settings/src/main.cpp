@@ -57,7 +57,6 @@ int main(int argc, char* argv[])
     }
     QQuickWindow::setDefaultAlphaBuffer(true);
     QGuiApplication application(argc, argv);
-    Kos::App::applyDesktopTypography(application);
     // This session's single Settings process owns installation tasks and their
     // results. Closing a window hides it; relaunching activates the same owner.
     // Keep the event loop alive even when all windows are hidden.
@@ -132,6 +131,7 @@ int main(int argc, char* argv[])
     UpdateController updateController;
     AiServicesController aiServices;
     QQmlApplicationEngine engine;
+    Kos::App::applyDesktopTypography(application, engine);
     FontSettings fontSettings(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("fontSettings"), &fontSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("settingsBridge"), &bridge);

@@ -16,6 +16,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
+#include <QScopedPointer>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
@@ -76,10 +77,71 @@ private slots:
         QFont desktopFont = originalFont;
         desktopFont.setHintingPreference(QFont::PreferVerticalHinting);
         qGuiApp->setFont(desktopFont);
-        Kos::App::applyDesktopTypography(*qGuiApp);
+        QQmlEngine engine;
+        QQuickWindow::setTextRenderType(QQuickWindow::QtTextRendering);
+        Kos::App::applyDesktopTypography(*qGuiApp, engine);
 
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick.Controls
+            Label { text: "Settings" }
+        )", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QScopedPointer<QObject> label(component.create());
+        QVERIFY2(label, qPrintable(component.errorString()));
         QCOMPARE(QQuickWindow::textRenderType(), QQuickWindow::NativeTextRendering);
+        QCOMPARE(label->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
         QCOMPARE(qGuiApp->font().hintingPreference(), desktopFont.hintingPreference());
+    }
+
+    void sharedTextFollowsProcessRenderer_data()
+    {
+        QTest::addColumn<int>("renderer");
+        QTest::newRow("distance-field") << int(QQuickWindow::QtTextRendering);
+        QTest::newRow("native") << int(QQuickWindow::NativeTextRendering);
+    }
+
+    void sharedTextFollowsProcessRenderer()
+    {
+        QFETCH(int, renderer);
+        const auto originalRenderer = QQuickWindow::textRenderType();
+        const auto restore = qScopeGuard([originalRenderer] {
+            QQuickWindow::setTextRenderType(originalRenderer);
+        });
+
+        QQmlEngine engine;
+        Kos::App::initializePlasmaTheme(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import Kos.Demo as Demo
+
+            Item {
+                Demo.SettingsTextField {
+                    objectName: "editor"
+                    text: "Settings"
+                }
+            }
+        )", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow::setTextRenderType(static_cast<QQuickWindow::TextRenderType>(renderer));
+        QScopedPointer<QObject> fixture(component.create());
+        auto *container = qobject_cast<QQuickItem *>(fixture.data());
+        QVERIFY2(container, qPrintable(component.errorString()));
+        auto *editor = visualItem(container, QStringLiteral("editor"));
+        QVERIFY(editor);
+        const int transformedRenderer = renderer == QQuickWindow::NativeTextRendering
+            ? int(QQuickWindow::QtTextRendering) : renderer;
+
+        QCOMPARE(editor->property("renderType").toInt(), renderer);
+        container->setScale(0.9);
+        QCOMPARE(editor->property("renderType").toInt(), transformedRenderer);
+        container->setScale(1);
+        QCOMPARE(editor->property("renderType").toInt(), renderer);
+        editor->setRotation(15);
+        QCOMPARE(editor->property("renderType").toInt(), transformedRenderer);
+        editor->setRotation(0);
+        QCOMPARE(editor->property("renderType").toInt(), renderer);
     }
 
     void kdeRoundTrip()
@@ -266,7 +328,14 @@ private slots:
 
     void nativePage()
     {
+        const QFont originalFont = qGuiApp->font();
+        const auto originalRenderer = QQuickWindow::textRenderType();
+        const auto restore = qScopeGuard([&] {
+            qGuiApp->setFont(originalFont);
+            QQuickWindow::setTextRenderType(originalRenderer);
+        });
         QQmlEngine engine;
+        Kos::App::applyDesktopTypography(*qGuiApp, engine);
         FontSettings settings(&engine);
         settings.refresh();
         QVERIFY2(settings.available(), qPrintable(settings.error()));
@@ -339,10 +408,14 @@ private slots:
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
             fontRow->mapToScene(fontRow->boundingRect().center()).toPoint());
         QTRY_VERIFY(picker->property("visible").toBool());
+        auto previewLabel = visualItem(window.contentItem(), QStringLiteral("font-selection-preview"));
         auto sizeInput = visualItem(window.contentItem(), QStringLiteral("font-size-input"));
         auto confirm = visualItem(window.contentItem(), QStringLiteral("font-picker-confirm"));
+        QVERIFY(previewLabel);
         QVERIFY(sizeInput);
         QVERIFY(confirm);
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QCOMPARE(previewLabel->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
         const auto original = settings.fonts()->property("font").value<QFont>();
         const QString chosenSize = QString::number(original.pointSizeF() + 2);
         sizeInput->setProperty("text", chosenSize);

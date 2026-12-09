@@ -23,6 +23,7 @@ TextField {
     placeholderTextColor: AppTheme.mutedText
     selectionColor: AppTheme.accent
     selectedTextColor: AppTheme.accentText
+    renderType: AppTheme.textRenderType(editor)
     verticalAlignment: TextInput.AlignVCenter
     selectByMouse: true
     background: Rectangle { radius: 6; color: editor.filled ? editor.fillColor : "transparent" }

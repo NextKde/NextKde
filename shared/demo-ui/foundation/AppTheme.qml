@@ -251,6 +251,19 @@ QtObject {
     readonly property real hoverScale: reduceMotion ? 1 : 1.012
     readonly property real pressScale: reduceMotion ? 1 : 0.968
 
+    readonly property Text _textDefaults: Text {}
+
+    function textRenderType(item: Item): int {
+        const renderer = _textDefaults.renderType
+        if (renderer === Text.NativeRendering) {
+            for (let current = item; current; current = current.parent) {
+                if (current.scale !== 1 || current.rotation !== 0)
+                    return Text.QtRendering
+            }
+        }
+        return renderer
+    }
+
     function clamp(value, minimum, maximum) {
         return Math.max(minimum, Math.min(maximum, value))
     }

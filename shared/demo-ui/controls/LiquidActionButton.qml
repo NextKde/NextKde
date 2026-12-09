@@ -107,6 +107,7 @@ Button {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: root.iconOnly ? Text.ElideNone : Text.ElideRight
+            renderType: Foundation.AppTheme.textRenderType(caption)
         }
         VectorIcon {
             anchors.centerIn: parent
