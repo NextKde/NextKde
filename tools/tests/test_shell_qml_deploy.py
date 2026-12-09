@@ -171,6 +171,18 @@ echo unexpected
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, '')
 
+    def test_existing_spatial3d_plugin_is_preserved_across_qml_deploy(self):
+        spatial_dir = self.output / 'Kos/Spatial3D'
+        spatial_dir.mkdir(parents=True)
+        (spatial_dir / 'qmldir').write_text('module Kos.Spatial3D\nplugin kos_spatial3d\n')
+        (spatial_dir / 'libkos_spatial3d.so').write_bytes(b'elf-fixture')
+        DEPLOY.deploy(self.shell, self.shared, self.output)
+        self.assert_materialized()
+        self.assertEqual((self.output / 'Kos/Spatial3D/qmldir').read_text(),
+                         'module Kos.Spatial3D\nplugin kos_spatial3d\n')
+        self.assertEqual((self.output / 'Kos/Spatial3D/libkos_spatial3d.so').read_bytes(),
+                         b'elf-fixture')
+
 
 if __name__ == '__main__':
     unittest.main()

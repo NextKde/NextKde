@@ -25,11 +25,11 @@ constexpr int edgeRefinement = 8;
 constexpr int fineColumns = (columns - 1) * edgeRefinement + 1;
 constexpr int fineRows = (rows - 1) * edgeRefinement + 1;
 constexpr double farDistance = 3.3;
-constexpr double depthSpan = 1.3;
-constexpr double foregroundDepthScale = 0.55;
-constexpr double backgroundDepthScale = 1.45;
+constexpr double depthSpan = 1.45;
+constexpr double foregroundDepthScale = 0.65;
+constexpr double backgroundDepthScale = 1.55;
 constexpr double fovDegrees = 42.0;
-constexpr double refinementThreshold = 0.08;
+constexpr double refinementThreshold = 0.04;
 
 struct Vertex { float x, y, z, u, v; };
 
@@ -206,10 +206,10 @@ void DepthMeshGeometry::rebuild()
     const double pivotDistance = farDistance - pivotDepth * depthSpan;
     const auto distanceAtDepth = [this, pivotDepth, pivotDistance](double value) {
         if (m_foreground)
-            return pivotDistance - (value - pivotDepth) * depthSpan * foregroundDepthScale;
+            return std::max(0.5, pivotDistance - (value - pivotDepth) * depthSpan * foregroundDepthScale);
         if (value >= pivotDepth)
-            return pivotDistance - (value - pivotDepth) * depthSpan * foregroundDepthScale;
-        return pivotDistance + (pivotDepth - value) * depthSpan * backgroundDepthScale;
+            return std::max(0.5, pivotDistance - (value - pivotDepth) * depthSpan * foregroundDepthScale);
+        return std::max(0.5, pivotDistance + (pivotDepth - value) * depthSpan * backgroundDepthScale);
     };
     const float newFocusDistance = static_cast<float>(pivotDistance);
     if (std::abs(m_focusDistance - newFocusDistance) > 1e-5f) {

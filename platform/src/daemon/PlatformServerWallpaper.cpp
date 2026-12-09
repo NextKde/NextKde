@@ -1,6 +1,7 @@
 #include "PlatformServer.h"
 #include "../wallpaper/PlasmaWallpaperAdapter.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QFutureWatcher>
 #include <QtConcurrent>
@@ -57,9 +58,16 @@ bool PlatformServer::handleWallpaperOperation(QLocalSocket *socket,
     return true;
 }
 
-#ifdef KOS_SPATIAL_ENABLED
 void PlatformServer::runDepthGenerate(QLocalSocket *socket, const QJsonObject &request)
 {
+    const QFileInfo worker(QCoreApplication::applicationDirPath()
+        + QStringLiteral("/kos-ai-worker"));
+    if (!worker.exists() || !worker.isFile() || !worker.isExecutable()) {
+        respond(socket, request, false, {}, QStringLiteral("ai-worker-not-installed"),
+                QStringLiteral("端侧 AI 引擎未安装"), false);
+        return;
+    }
+
     const QString requestedPath = request.value(QStringLiteral("payload")).toObject()
         .value(QStringLiteral("imagePath")).toString();
     const QFileInfo imageInfo(requestedPath);
@@ -85,6 +93,5 @@ void PlatformServer::runDepthGenerate(QLocalSocket *socket, const QJsonObject &r
         respond(guardedSocket.data(), request, true, result);
     }, prepareSpatial);
 }
-#endif
 
 } // namespace KosPlatform
