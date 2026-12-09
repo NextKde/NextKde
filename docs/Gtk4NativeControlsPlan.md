@@ -38,8 +38,10 @@ managed configuration. A new login rebuilds the session environment and
 already-running processes retain theirs.
 
 The observer has no initialization constructor and links only against libc
-and, where separate, libdl. Its two exported entry points, `g_application_run`
-and `gtk_window_present`, share the GTK 3 and GTK 4 ABI. It probes for an
+and, where separate, libdl. Its exported entry points, `g_application_run`,
+`gtk_window_present` and `g_module_symbol`, share the GTK 3 and GTK 4 ABI
+(with `g_module_symbol` catching GObject Introspection lookups from bindings
+such as PyGObject and GJS). It probes for an
 already-loaded `libgtk-4.so.1` before resolving observer symbols. Wayland and
 Xlib are also opened with `RTLD_NOLOAD`. The observer attaches after a
 `GtkApplication` startup idle or when a plain GTK 4 app calls `gtk_window_present`.

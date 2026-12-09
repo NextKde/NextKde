@@ -54,7 +54,7 @@ GTK 4.24 没有 GTK 3 的模块加载器：
 约束：
 
 - 动态依赖限于 libc 和系统单独提供的 libdl。尤其不能链接 `libgtk-4.so.1`、`libadwaita` 或 `libwayland-client`，以免 Plasma 会话中包括 KWin 在内的进程被拉入工具包依赖。
-- 没有构造函数。`g_application_run` 和 `gtk_window_present` 是仅有的导出入口；它们用 `dlsym` 转调原实现。两个符号在 GTK 3/4 中 ABI 相同，GTK 3 进程只会多一次转发；`gtk_window_present` 再按窗口类型分派，避免混合进程把 GTK 3 窗口交给 GTK 4。只有在 `dlopen` 确认 `libgtk-4.so.1` 已加载时才挂观察者。`g_application_run` 在主循环第一个 idle 启动，避开 GtkApplication 内部可能不经过符号拦截的 `gtk_init`。
+- 没有构造函数。`g_application_run`、`gtk_window_present` 和 `g_module_symbol` 是仅有的导出入口；它们用 `dlsym` 转调原实现。`g_application_run` 和 `gtk_window_present` 在 GTK 3/4 中 ABI 相同，GTK 3 进程只会多一次转发；`gtk_window_present` 再按窗口类型分派，避免混合进程把 GTK 3 窗口交给 GTK 4。`g_module_symbol` 则用于在 PyGObject、GJS 等通过 `libgirepository` 直接对动态库句柄查表调用时拦截上述两个符号。只有在 `dlopen` 确认 `libgtk-4.so.1` 已加载时才挂观察者。`g_application_run` 在主循环第一个 idle 启动，避开 GtkApplication 内部可能不经过符号拦截的 `gtk_init`。
 - 不拦截 `gtk_init` / `gtk_init_check`：GTK 3 的原型是 `(int *, char ***)`，GTK 4 是 `(void)`，全局覆盖会让会话里的每个 GTK 3 应用按错误 ABI 调用。纯 GTK 4 应用经 `gtk_window_present` 接入；不走 `GtkApplication` 又不用 `present` 的窗口继续使用浮层，可用 `kosctl gtk-buttons adapt` 人工确认。
 - 启动时先 `dlopen("libgtk-4.so.1", RTLD_NOLOAD)`；只有这个进程已经加载 GTK 4 时才 `dlsym` 其余符号。没有 GTK 的进程不会解析 GTK、Wayland 或 X11 符号。
 - Wayland 与 Xlib 函数同样通过 `RTLD_NOLOAD` 取得；对应库不在进程里时保持空指针并跳过该后端。

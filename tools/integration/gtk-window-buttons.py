@@ -102,10 +102,10 @@ def glyph_css(version, mode):
         selectors = [f'headerbar button.titlebutton.{kind}' for kind in ('close', 'minimize', 'maximize')]
         return ('\n@define-color kos_native_glyph transparent;\n' + ',\n'.join(s + ' image' for s in selectors) + ' { opacity: 0; }\n'
                 + ',\n'.join(s + ':hover image' for s in selectors) + ' { opacity: 1; }\n')
-    selectors = [f'windowcontrols button.{kind}' for kind in ('close', 'minimize', 'maximize')]
-    # Filter only the icon, not the image node's circular background.
-    return ('\n' + ',\n'.join(s + ' > image' for s in selectors) + ' { -gtk-icon-filter: opacity(0); }\n'
-            + ',\n'.join(s + ':hover > image' for s in selectors) + ' { -gtk-icon-filter: none; }\n')
+    selectors = [f'windowcontrols:not(:hover) button.{kind} > image' for kind in ('close', 'minimize', 'maximize')]
+    selectors.append('window.maximized windowcontrols:not(:hover) button.maximize > image')
+    # Hide only the SVG glyph background when not hovering the control group.
+    return '\n' + ',\n'.join(selectors) + ' { background-image: none; }\n'
 
 
 def layout_for_install(config, state):

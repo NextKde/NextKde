@@ -12,6 +12,60 @@ struct wl_proxy {
 static struct wl_proxy replacement_manager;
 static unsigned requests;
 
+static int fake_application_run(GApplication *application, int argc, char **argv)
+{
+    (void)application;
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+
+static void fake_gtk4_present(GtkWindow *window)
+{
+    (void)window;
+}
+
+static void fake_gtk3_present(GtkWindow *window)
+{
+    (void)window;
+}
+
+static void fake_other_symbol(void)
+{
+}
+
+static void test_module_symbol_interposition(void)
+{
+    api_ready = TRUE;
+    api.window_present = fake_gtk4_present;
+    real_application_run = NULL;
+
+    gpointer sym = (gpointer)fake_application_run;
+    maybe_interpose_module_symbol("g_application_run", &sym);
+    assert(real_application_run == fake_application_run);
+    assert(sym == (gpointer)g_application_run);
+
+    maybe_interpose_module_symbol("g_application_run", &sym);
+    assert(real_application_run == fake_application_run);
+    assert(sym == (gpointer)g_application_run);
+
+    sym = (gpointer)fake_gtk4_present;
+    maybe_interpose_module_symbol("gtk_window_present", &sym);
+    assert(sym == (gpointer)gtk_window_present);
+
+    sym = (gpointer)fake_gtk3_present;
+    maybe_interpose_module_symbol("gtk_window_present", &sym);
+    assert(sym == (gpointer)fake_gtk3_present);
+
+    sym = (gpointer)fake_other_symbol;
+    maybe_interpose_module_symbol("other_symbol", &sym);
+    assert(sym == (gpointer)fake_other_symbol);
+
+    api_ready = FALSE;
+    api.window_present = NULL;
+    real_application_run = NULL;
+}
+
 static void destroy_proxy(struct wl_proxy *proxy)
 {
     assert(proxy && !proxy->destroyed);
@@ -72,6 +126,7 @@ int main(void)
     assert(!first_registry.destroyed && !replacement_manager.destroyed && requests == 1);
     wayland_display_closed(NULL, FALSE, &first);
     assert(first_registry.destroyed && replacement_manager.destroyed && requests == 1);
+    test_module_symbol_interposition();
 }
 #else
 int main(void)

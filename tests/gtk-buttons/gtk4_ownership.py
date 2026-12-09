@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """VM-only: unregistered GTK 4 windows release/reclaim the legacy overlay."""
-import ctypes
 import gi
 import json
 import subprocess
@@ -14,15 +13,6 @@ APP_ID = 'org.nextkde.Gtk4Ownership'
 GLib.set_prgname(APP_ID)
 
 
-gtk = ctypes.CDLL('libgtk-4.so.1', mode=ctypes.RTLD_GLOBAL)
-present = ctypes.CDLL(None).gtk_window_present
-present.argtypes = [ctypes.c_void_p]
-present.restype = None
-capsule_pointer = ctypes.pythonapi.PyCapsule_GetPointer
-capsule_pointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
-capsule_pointer.restype = ctypes.c_void_p
-
-
 class Window(Gtk.Window):
     def __init__(self):
         super().__init__(title='GTK 4 automatic ownership fixture')
@@ -31,7 +21,7 @@ class Window(Gtk.Window):
         self.header.set_show_title_buttons(True)
         self.set_titlebar(self.header)
         self.set_child(Gtk.Label(label='No per-application adaptation rule'))
-        present(capsule_pointer(self.__gpointer__, None))
+        self.present()
 
 
 step = 0
