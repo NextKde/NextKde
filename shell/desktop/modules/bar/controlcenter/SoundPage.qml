@@ -65,8 +65,11 @@ Item {
             height: 28
             value: soundSubmenuView.volumePreview / 100
             onPreviewChanged: function(v) {
+                const pct = Math.round(v * 100)
                 soundSubmenuView.draggingVolumeRequested(true)
-                soundSubmenuView.volumePreviewRequested(Math.round(v * 100))
+                soundSubmenuView.volumePreviewRequested(pct)
+                if (typeof soundSubmenuView.service.previewVolume === "function")
+                    soundSubmenuView.service.previewVolume(pct)
             }
             onCanceled: {
                 soundSubmenuView.draggingVolumeRequested(false)
@@ -74,9 +77,10 @@ Item {
             }
             onCommitRequested: function(v) {
                 soundSubmenuView.draggingVolumeRequested(false)
-                if (soundSubmenuView.service.audioMuted)
+                const pct = Math.round(v * 100)
+                if (pct > 0 && soundSubmenuView.service.audioMuted)
                     soundSubmenuView.service.setMuted(false)
-                soundSubmenuView.service.setVolume(Math.round(v * 100))
+                soundSubmenuView.service.setVolume(pct)
             }
         }
     }

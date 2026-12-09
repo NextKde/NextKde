@@ -249,17 +249,68 @@ QtObject {
         })
     }
 
-    function setVolume(percent) {
-        const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
-        if (!audioAvailable || volumeChangeInProgress)
-            return false
+    property int _queuedVolume: -1
+    property bool _queuedVolumeRefresh: false
+    property real _lastVolumeSendMs: 0
+    property Timer _volumeThrottleTimer: Timer {
+        interval: 35
+        repeat: false
+        onTriggered: svc._flushQueuedVolume()
+    }
+
+    function _flushQueuedVolume() {
+        if (!audioAvailable || volumeChangeInProgress || _queuedVolume < 0)
+            return
+        const value = _queuedVolume
+        const wantsRefresh = _queuedVolumeRefresh
+        _queuedVolume = -1
+        _queuedVolumeRefresh = false
+        _lastVolumeSendMs = Date.now()
         volumeChangeInProgress = true
         PlatformClient.request("audio.set-volume", { percent: value }, function(response) {
             volumeChangeInProgress = false
-            if (response?.ok)
+            if (response?.ok) {
                 volumePercent = value
-            refresh()
+                if (value > 0 && audioMuted)
+                    audioMuted = false
+            }
+            if (_queuedVolume >= 0) {
+                _flushQueuedVolume()
+            } else if (wantsRefresh) {
+                refresh()
+            }
         })
+    }
+
+    function previewVolume(percent) {
+        if (!audioAvailable)
+            return false
+        const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
+        if (value === volumePercent && _queuedVolume < 0 && !audioMuted)
+            return true
+        _queuedVolume = value
+        if (volumeChangeInProgress)
+            return true
+        const elapsed = Date.now() - _lastVolumeSendMs
+        if (elapsed >= 35) {
+            _volumeThrottleTimer.stop()
+            _flushQueuedVolume()
+        } else if (!_volumeThrottleTimer.running) {
+            _volumeThrottleTimer.interval = Math.max(8, 35 - elapsed)
+            _volumeThrottleTimer.start()
+        }
+        return true
+    }
+
+    function setVolume(percent) {
+        if (!audioAvailable)
+            return false
+        const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
+        _volumeThrottleTimer.stop()
+        _queuedVolume = value
+        _queuedVolumeRefresh = true
+        if (!volumeChangeInProgress)
+            _flushQueuedVolume()
         return true
     }
 
@@ -272,7 +323,10 @@ QtObject {
             volumeChangeInProgress = false
             if (response?.ok)
                 audioMuted = desired
-            refresh()
+            if (_queuedVolume >= 0)
+                _flushQueuedVolume()
+            else
+                refresh()
         })
         return true
     }

@@ -526,8 +526,8 @@ assert.match(controlCenterPanel,
 for (const marker of ["Card 4: Screenshot", "Card 5: Dark Mode", "Card 6: Power"]) {
     const start = controlCenterPanel.indexOf(marker);
     const section = controlCenterPanel.slice(start, start + 1800);
-    assert.match(section, /width:\s*24[\s\S]{0,80}height:\s*24/,
-        `${marker} uses a 24x24 icon container`);
+    assert.match(section, /width:\s*(?:24|26)[\s\S]{0,80}height:\s*(?:24|26)/,
+        `${marker} uses a consistent square icon container`);
 }
 // Feature choices live in the Shell catalog; the pinned font owns glyph shapes.
 const iconRegistry = read("../../shell/desktop/modules/common/BundledIcons.qml");

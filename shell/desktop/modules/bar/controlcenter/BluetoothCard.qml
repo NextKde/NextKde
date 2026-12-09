@@ -21,8 +21,8 @@ ControlCenterCard {
     cardOpacity: bluetoothCard.service.bluetoothAvailable ? 1 : 0.48
     Rectangle {
         id: bluetoothToggleDisc
-        width: 39; height: 39; radius: width / 2
-        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+        width: 42; height: 42; radius: width / 2
+        anchors { left: parent.left; leftMargin: 11; verticalCenter: parent.verticalCenter }
         color: bluetoothCard.service.bluetoothPowered
             ? ThemeService.tileActiveFill
             : (AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceContainerHigh, ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0, 0, 0, 0.05)))
@@ -34,7 +34,7 @@ ControlCenterCard {
         BundledIcon {
             id: controlBtGlyph
             anchors.centerIn: parent
-            width: 21; height: 21
+            width: 22; height: 22
             name: "bluetooth.control"
             color: ThemeService.tileGlyph
             opacity: bluetoothCard.service.bluetoothChangeInProgress ? 0 : 1
@@ -93,13 +93,13 @@ ControlCenterCard {
         }
     }
     Column {
-        anchors { left: parent.left; right: parent.right; leftMargin: 58; rightMargin: 18; verticalCenter: parent.verticalCenter }
-        spacing: 1
+        anchors { left: parent.left; right: parent.right; leftMargin: 62; rightMargin: 20; verticalCenter: parent.verticalCenter }
+        spacing: 2
         GlassText {
             width: parent.width
             text: "Bluetooth"
             color: bluetoothCard.materialForegroundColor
-            font { pixelSize: 12; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: 13; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
         GlassText {
             width: parent.width
@@ -107,7 +107,7 @@ ControlCenterCard {
                 ? I18n.tr("On") : I18n.tr("Off")
             color: bluetoothCard.materialSecondaryForegroundColor
             opacity: 1.0
-            font { pixelSize: 10; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: 11; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
         }
     }
     BundledIcon {
