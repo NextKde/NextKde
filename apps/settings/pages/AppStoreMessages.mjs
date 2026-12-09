@@ -78,6 +78,32 @@ export function spatialError(i18n, error) {
     }
 }
 
+export function aiAgentError(i18n, errorCode, rawError) {
+    if (!errorCode && !rawError) return "";
+    switch (errorCode) {
+    case "MISSING_SOURCE":
+        return i18n.tr("Cannot find the KOS source checkout. Reinstall KOS from source first.");
+    case "CATALOG_FETCH_FAILED":
+        return i18n.tr("Failed to check AI service updates. View the log for details.");
+    case "ENGINE_REQUIRED":
+        return i18n.tr("Install the On-device AI engine first");
+    case "ENGINE_UPGRADE_REQUIRED":
+        return i18n.tr("Update On-device AI engine to use this service");
+    case "NETWORK_ERROR":
+        return i18n.tr("Network request failed. Check your connection and try again.");
+    case "DOWNLOAD_TIMEOUT":
+        return i18n.tr("Download timed out. Check your connection or proxy and try again.");
+    case "CHECKSUM_MISMATCH":
+        return i18n.tr("Downloaded file verification failed. Please retry.");
+    case "FILE_TOO_LARGE":
+        return i18n.tr("Downloaded file exceeded the size limit.");
+    case "CANCELLED":
+        return i18n.tr("Operation cancelled");
+    default:
+        return i18n.tr("AI service operation failed. View the log for details.");
+    }
+}
+
 export function formatBytes(i18n, value) {
     if (value === undefined || value === null || value === "" || Number(value) < 0 || !isFinite(Number(value)))
         return i18n.tr("Unknown");

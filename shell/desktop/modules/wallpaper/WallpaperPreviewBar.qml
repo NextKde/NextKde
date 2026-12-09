@@ -81,6 +81,16 @@ PanelWindow {
         }
     }
 
+    Connections {
+        target: SpatialWallpaperService
+        function onPreviewEnabledChanged() {
+            if (SpatialWallpaperService.previewEnabled && WallpaperPreviewService.active)
+                effectFeedback.show(
+                    I18n.tr("Spatial wallpaper enabled · Desktop 3D and layering resume after 5s on an empty desktop"),
+                    "wallpaper.spatial")
+        }
+    }
+
     LiquidGlassPanel {
         id: backdropPanel
         opacity: stage.listExpanded && !stage.spatialPromptActive ? 1 : 0
@@ -354,12 +364,24 @@ PanelWindow {
     DesktopConfirmDialog {
         id: spatialServiceDialog
         targetScreen: stage.screen
-        titleText: I18n.tr("Spatial wallpaper service is not enabled")
-        bodyText: I18n.tr("Once enabled, spatial effects can be generated. The first run downloads the required resources.")
-        confirmText: I18n.tr("Enable service")
+        readonly property bool needsSetup: !SpatialResourceService.available || !SpatialResourceService.modelsReady
+        titleText: needsSetup
+            ? I18n.tr("Spatial wallpaper service is not installed")
+            : I18n.tr("Spatial wallpaper service is not enabled")
+        bodyText: needsSetup
+            ? I18n.tr("Install the On-device AI engine and Spatial wallpaper service in Settings → Apps & Services → Services first.")
+            : I18n.tr("Enable spatial wallpaper to generate depth and parallax assets for this wallpaper.")
+        confirmText: needsSetup ? I18n.tr("Open Settings") : I18n.tr("Enable service")
         iconName: "wallpaper.spatial"
         destructive: false
-        onAccepted: SpatialWallpaperService.prepareForEnable()
+        onAccepted: {
+            if (needsSetup) {
+                WallpaperPreviewService.finish(false)
+                DesktopAppLauncher.openSettings()
+            } else {
+                SpatialWallpaperService.prepareForEnable()
+            }
+        }
     }
 
     SpatialPreparationOverlay {

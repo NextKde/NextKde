@@ -57,6 +57,10 @@ type Activity struct {
 	// JournalSeeded marks that journald boot history was already folded into
 	// UptimeByDay, so seeding never runs twice.
 	JournalSeeded bool `json:"journalSeeded"`
+	// JournalSeedVersion records which history-seeding algorithm populated
+	// UptimeByDay. Version 2 subtracts suspend/hibernate intervals and starts
+	// each boot after RTC timezone adjustment.
+	JournalSeedVersion int `json:"journalSeedVersion,omitempty"`
 }
 
 type DesktopEntry struct {

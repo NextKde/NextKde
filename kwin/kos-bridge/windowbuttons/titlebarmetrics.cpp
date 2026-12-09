@@ -161,6 +161,10 @@ bool TitlebarSampler::enqueue(const KWin::RenderTarget &renderTarget,
             if (!m_readback.enqueue(renderTarget, m_rect)) {
                 return false;
             }
+            // The pixels are captured in this description; the readback is
+            // consumed in a later frame, when the target may already describe
+            // a different output.
+            m_sourceDescription = KOS::Color::capturedFrom(renderTarget);
             m_usedFallback = m_fallback;
             m_panelBottom = panel.bottom();
             return true;
@@ -185,8 +189,20 @@ bool TitlebarSampler::take(bool *dark, QColor *color)
         }
     }
     const quint64 tintArea = quint64(m_tintRect.width()) * m_tintRect.height();
-    const bool usable = histogram.tint(dark, color, (tintArea * 3 + 3) / 4);
+    bool sampledDark = false;
+    QColor sampledColor;
+    const bool usable = histogram.tint(&sampledDark, &sampledColor, (tintArea * 3 + 3) / 4);
     m_backgroundBottom = -1;
+    if (usable) {
+        // The histogram works on raw target-space bytes, and the row profile
+        // below compares them with sampledColor directly. The caller, however,
+        // blends the result into an sRGB panel texture that is converted once
+        // at draw time, so hand it the authored-sRGB colour instead of the
+        // output-space value; otherwise dimming is applied twice.
+        *color = KOS::Color::toSrgb(m_sourceDescription, sampledColor);
+        *dark = ((54 * color->red() + 183 * color->green() + 19 * color->blue()) >> 8) < 128;
+        KOS::Color::trace("buttonrenderer/cpu-tint", m_sourceDescription, KOS::Color::sRGB());
+    }
     // Never trim the right/left button cover from an opposite-end fallback strip,
     // and never treat internal tabs/search pills inside the button band itself as
     // the bottom edge of the titlebar.
@@ -195,7 +211,7 @@ bool TitlebarSampler::take(bool *dark, QColor *color)
             m_tintRect.bottom() - m_rect.y() + 1,
             int(std::ceil((m_panelBottom - m_probeTop) * m_deviceScale)));
         const int bottom = tintBackgroundBottom(reinterpret_cast<const uchar *>(m_pixels.constData()),
-            m_rect.width(), m_rect.height(), *color, minBoundaryRow,
+            m_rect.width(), m_rect.height(), sampledColor, minBoundaryRow,
             qRound(3 * m_deviceScale));
         if (bottom < m_rect.height()) {
             const qreal logicalBottom = bottom / m_deviceScale + m_probeTop;

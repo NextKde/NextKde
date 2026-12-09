@@ -2,7 +2,8 @@ import QtQuick
 
 // ────────────────────────────────────────────────────────────────
 // DockDivider — Hairline separator between dock sections.
-// Height is a fraction of the dock height (centred vertically).
+// The slot uses the content thickness; the painted line remains a
+// fraction of the full dock height (both centred vertically).
 // Can be toggled visible (e.g. second divider hides with music).
 // ────────────────────────────────────────────────────────────────
 
@@ -11,6 +12,7 @@ Rectangle {
 
     // ── Inputs ──
     property int dockHeight:   60
+    property int contentThickness: dockHeight
     property int dividerWidth: 1
     property int sideMargin:   8
     property real lineHeightRatio: 0.45
@@ -20,7 +22,7 @@ Rectangle {
 
     // ── Layout ──
     width: dividerWidth + sideMargin * 2   // total slot width including margins
-    height: dockHeight
+    height: contentThickness
     color: "transparent"
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
 

@@ -6,6 +6,7 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const binary=resolve(process.argv[2]);
 const gtkModule=resolve(process.argv[3]);
+const gtk4Observer=resolve(process.argv[4]);
 const root=mkdtempSync(join(tmpdir(),'kos-window-install-'));
 const repo=fileURLToPath(new URL('../../../..',import.meta.url));
 try {
@@ -44,11 +45,20 @@ try {
     const installedModule=join(prefix,'lib/gtk-3.0/modules/libkos-gtk-window-controls.so');
     mkdirSync(join(prefix,'lib/gtk-3.0/modules'),{recursive:true});
     copyFileSync(gtkModule,installedModule);
+    const installedObserver=join(prefix,'lib/libkos-gtk4-window-controls.so');
+    // A failed sync leaves integration state behind; keep it out of the main config.
+    env.XDG_CONFIG_HOME=join(root,'missing-observer-config');
+    mkdirSync(env.XDG_CONFIG_HOME);
+    assert.match(run('--install-window-defaults',1),/GTK 4 detection observer is missing/);
+    env.XDG_CONFIG_HOME=config;
+    copyFileSync(gtk4Observer,installedObserver);
     run('--install-window-defaults');
     const startup=join(config,'plasma-workspace/env/kos-gtk-window-controls.sh');
     assert.ok(readFileSync(startup,'utf8').includes(installedModule));
+    assert.ok(readFileSync(startup,'utf8').includes(installedObserver));
     run('--install-window-defaults'); // Existing integration state upgrades without an app list.
     assert.ok(readFileSync(startup,'utf8').includes(installedModule));
+    assert.ok(readFileSync(startup,'utf8').includes(installedObserver));
     assert.match(readFileSync(join(config,'kwinrc'),'utf8'),/library=kos_decoration/);
     assert.match(readFileSync(join(config,'gtk-3.0/gtk.css'),'utf8'),/kos_native_controls/);
     assert.match(readFileSync(join(config,'gtk-4.0/gtk.css'),'utf8'),/#28c840/);

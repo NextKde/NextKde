@@ -4,6 +4,7 @@ import qs.desktop
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import "../../../shared/qml/i18n"
+import "../../../Kos/Ui"
 
 // The leftmost bar logo uses the same popup and session actions as the rest
 // of the shell. Unsupported Apple-menu counterparts remain visibly disabled.
@@ -56,11 +57,23 @@ Item {
         menu.show()
     }
 
+    SelectionHighlight {
+        objectName: "system-menu-selection-highlight"
+        anchors.fill: parent
+        cornerRadius: 8
+        enabled: AppearanceTokens.surface.selectionHighlightStyle === "glass"
+        hovered: pointer.containsMouse || pointer.activeFocus
+        pressed: pointer.pressed
+        selected: root.menuOpen
+        dark: AppearanceTokens.isDarkTheme
+    }
+
     Rectangle {
         anchors.fill: parent
         radius: 8
-        color: (pointer.containsMouse || root.menuOpen)
-            ? Qt.rgba(root.color.r, root.color.g, root.color.b, 0.16) : "transparent"
+        visible: AppearanceTokens.surface.selectionHighlightStyle !== "glass"
+            && (pointer.containsMouse || root.menuOpen)
+        color: Qt.rgba(root.color.r, root.color.g, root.color.b, 0.16)
     }
 
     BundledIcon {
@@ -69,12 +82,15 @@ Item {
         size: root.size
         color: root.color
         outlined: !AppearanceTokens.bar.macStyle
+        scale: pointer.pressed ? 0.90 : pointer.containsMouse ? 1.06 : 1
+        Behavior on scale { NumberAnimation { duration: AppearanceTokens.motion.fastDuration; easing.type: AppearanceTokens.motion.enterCurve } }
     }
 
     MouseArea {
         id: pointer
         anchors.fill: parent
         hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
         onClicked: {
             if (menu.visible)
                 menu.hide()

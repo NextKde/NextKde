@@ -40,12 +40,12 @@ endforeach()
 # built; the resolution below turns it into KOS_SPATIAL_ENABLED, which both this
 # file and platform/CMakeLists.txt read:
 #
-#   AUTO (default)  build them when the dependencies are already installed
+#   OFF (default)   never build them, never look for them (managed in Settings)
+#   AUTO            build them when the dependencies are already installed
 #   ON              require them; configure fails when they are missing
-#   OFF             never build them, never look for them
 if(NOT DEFINED KOS_BUILD_SPATIAL)
-    set(KOS_BUILD_SPATIAL "AUTO" CACHE STRING
-        "Build the ONNX/OpenCV depth engine and 3D wallpaper plugin: AUTO, ON or OFF")
+    set(KOS_BUILD_SPATIAL "OFF" CACHE STRING
+        "Build the ONNX/OpenCV depth engine and 3D wallpaper plugin: OFF, AUTO or ON")
 endif()
 set_property(CACHE KOS_BUILD_SPATIAL PROPERTY STRINGS AUTO ON OFF)
 
@@ -129,6 +129,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/shortcut-alignment.test.mjs)
         set_tests_properties(kos-deskcenter.shortcut-alignment PROPERTIES LABELS logic TIMEOUT 10)
+        # Arrange by Name must follow the icon label, not the on-disk file name.
+        add_test(NAME kos-deskcenter.arrange-by-name
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/arrange-by-name.test.mjs)
+        set_tests_properties(kos-deskcenter.arrange-by-name PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: SurfaceShape ignored scale changes, so panels animating
         # scale on entry (wallpaper preview) fringed at the corners.
         add_test(NAME kos-surface-shape.scale-sync

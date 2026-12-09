@@ -105,6 +105,15 @@ Item {
     // same value so the larger plate cannot collide with its neighbours.
     property real activeBackgroundGap: AdaptiveMath.activeBackgroundPadding(
         iconSize, AppearanceTokens.dock.activeRadiusRatio)
+    // Cross-axis thickness of the Dock's solved content frame. Every row child
+    // shares it, so the icon slot keeps the same gap to both long surface
+    // edges. Standalone hosts (visual tests, previews) leave it at 0 and fall
+    // back to the historical artwork-sized slot.
+    property real slotThickness: 0
+    // Distance from the content frame's edge to the Dock surface on the
+    // screen-edge side. The running marker is painted in this band, so it can
+    // never take room from the artwork. 0 keeps standalone hosts unchanged.
+    property real slotInset: 0
     // Side-dock layout: the whole row is rotated 90 degrees; the icon image
     // counter-rotates so the artwork stays upright.
     property bool   vertical: false
@@ -135,6 +144,9 @@ Item {
         Math.max(iconSize, iconPaintedWidth) + activeBackgroundGap * 2
     readonly property real iconSlotHeight:
         Math.max(iconSize, iconPaintedHeight) + activeBackgroundGap * 2
+    readonly property bool _hasContentSlot: slotThickness > 0
+    readonly property real resolvedSlotThickness: _hasContentSlot
+        ? slotThickness : iconSlotHeight
     // The item magnifies as a whole. Counter-scale the plate's padding and
     // radius so their on-screen sizes stay constant as the artwork grows.
     // Keep the reserved slot unchanged: this is paint geometry only.
@@ -149,21 +161,40 @@ Item {
         - hoverGapReduction * magnificationProgress
     readonly property real activePlateWidth:
         Math.max(iconSize, iconPaintedWidth) + 2 * _plateHoverGap / _plateHoverScale
-    readonly property real activePlateHeight:
-        Math.max(iconSize, iconPaintedHeight) + 2 * _plateHoverGap / _plateHoverScale
+    // Inside the Dock's content frame the plate spans the slot across the
+    // thickness, so its edge sits at the same fixed inset as the card frames.
+    readonly property real activePlateHeight: _hasContentSlot
+        ? resolvedSlotThickness
+        : Math.max(iconSize, iconPaintedHeight) + 2 * _plateHoverGap / _plateHoverScale
     readonly property real activePlateRadius: activeBackgroundRadius / _plateHoverScale
     readonly property bool dotIndicator:
         AppearanceTokens.dock.indicatorStyle === "dot"
     readonly property real runningIndicatorWidth: dotIndicator
         ? Math.max(4, Math.round(iconSize * AppearanceTokens.dock.indicatorLengthRatio))
         : Math.max(12, Math.round(iconSize * AppearanceTokens.dock.indicatorLengthRatio))
-    readonly property real runningIndicatorHeight: dotIndicator
+    readonly property real _indicatorPaintedHeight: dotIndicator
         ? runningIndicatorWidth
         : Math.max(3, Math.round(iconSize
             * AppearanceTokens.dock.indicatorThicknessRatio))
+    // The marker is painted in the screen-edge inset band, outside the content
+    // frame, and is capped to that band so it never takes room from the
+    // artwork. A marker taller than the band overlaps the artwork instead of
+    // shrinking it, and showing or hiding it never moves the artwork.
+    readonly property bool _slotIndicator: slotInset > 0 && slotThickness > 0
+    readonly property real _indicatorBand: slotInset > 0 ? slotInset : activeBackgroundGap
+    readonly property real runningIndicatorHeight: _slotIndicator
+        ? Math.min(_indicatorPaintedHeight, _indicatorBand)
+        : _indicatorPaintedHeight
     readonly property real runningIndicatorGap: Math.max(1,
         (iconSize * AppearanceTokens.dock.verticalPaddingRatio
             - runningIndicatorHeight) / 2)
+    // The item's hover transform keeps its screen-edge edge fixed, so a child
+    // beyond that edge would drift outward as the icon scales. Cancel that
+    // drift so the marker's outer edge stays on the surface edge.
+    readonly property real _indicatorScale: Math.max(1, _hoverScale * _magnificationScale)
+    readonly property real _indicatorDrift: _slotIndicator
+        ? -_hoverDirection * _indicatorBand * (_indicatorScale - 1) / _indicatorScale
+        : 0
     readonly property real activeBackgroundAlpha: {
         const configuredAlpha = IconAppearanceService.mode === "color"
             ? 0.5 : Math.max(0.1, IconAppearanceService.opacity)
@@ -276,7 +307,7 @@ Item {
     // window paints it; reserving the slot prevents focus changes from moving
     // the surrounding icons.
     width:  iconSlotWidth
-    height: iconSlotHeight
+    height: resolvedSlotThickness
     anchors.verticalCenter: parent ? parent.verticalCenter : undefined
 
     // ═══════════════════════════════════════════════════════════
@@ -994,12 +1025,22 @@ Item {
         visible: opacity > 0.01
         z: 2
         anchors.horizontalCenter: iconRenderer.horizontalCenter
+        // Inside a content frame the marker sits in the screen-edge inset band,
+        // outside the icon item, with its outer edge on the surface edge.
+        // Standalone hosts keep the artwork-edge gap.
         anchors.top: icon.vertical && icon.dockEdge === "right"
-            ? undefined : iconRenderer.bottom
+            ? undefined
+            : (icon._slotIndicator ? parent.bottom : iconRenderer.bottom)
         anchors.bottom: icon.vertical && icon.dockEdge === "right"
-            ? iconRenderer.top : undefined
-        anchors.topMargin: icon.runningIndicatorGap
-        anchors.bottomMargin: icon.runningIndicatorGap
+            ? (icon._slotIndicator ? parent.top : iconRenderer.top)
+            : undefined
+        anchors.topMargin: icon._slotIndicator
+            ? icon._indicatorBand - icon.runningIndicatorHeight
+            : icon.runningIndicatorGap
+        anchors.bottomMargin: icon._slotIndicator
+            ? icon._indicatorBand - icon.runningIndicatorHeight
+            : icon.runningIndicatorGap
+        transform: Translate { y: icon._indicatorDrift }
 
         Behavior on opacity {
             NumberAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve }

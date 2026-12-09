@@ -18,6 +18,23 @@ before adding Dock, Alt+Tab, preview, workspace, or app-menu behavior.
 6. Hyprland metadata may be added as an adapter, but must not replace the
    provider-neutral `desktopId` contract.
 
+## Content geometry
+
+`AdaptiveMath.mjs` solves the Dock surface thickness and the row's content frame
+together. The configured height is the candidate maximum; a fixed 6 logical
+pixel inset separates both long surface edges from the content thickness. Icon
+slots, information cards, accessory hosts and divider slots use that content
+thickness. A divider's painted hairline remains a fraction of the full Dock
+height. Row end insets start at the same content inset and grow only to clear
+the rounded surface ends. Length-constrained layouts lower thickness and
+artwork together, and `capacityExceeded` reports rows that cannot fit even at
+the icon floor.
+
+`DockContainer.qml` owns the host wiring. Pure layout behavior and its
+regression cases live in `AdaptiveMath.mjs` and `tests/dock/policy.test.mjs`.
+The full geometry contract and graphical VM acceptance matrix are in
+[Dock content insets](DockContentInsets.md).
+
 ## Pointer magnification
 
 `DockContainer` measures pointer distance from untransformed layout slots in

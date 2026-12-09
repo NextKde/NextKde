@@ -261,7 +261,8 @@ private:
     // to the part of the window that is actually being painted. The panel and
     // the tile menu both come through here, so the shader setup, the blend
     // state and its restoration exist once.
-    void blit(const KWin::RenderViewport &viewport, const KWin::Region &clip,
+    void blit(const KWin::RenderTarget &renderTarget,
+              const KWin::RenderViewport &viewport, const KWin::Region &clip,
               const QRectF &logicalRect, KWin::GLTexture *texture,
               const QColor &modulation = Qt::white,
               bool sameFrameTint = false, bool tintBackground = true,

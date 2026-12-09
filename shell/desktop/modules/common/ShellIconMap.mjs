@@ -98,6 +98,19 @@ export const icons = Object.freeze({
     "bluetooth.control": "bluetooth",
     "bluetooth.details": "chevron_right",
     "bluetooth.device": "bluetooth",
+    "bluetooth.device.audio": "hifispeaker",
+    "bluetooth.device.camera": "camera",
+    "bluetooth.device.computer": "device_laptop",
+    "bluetooth.device.display": "tv",
+    "bluetooth.device.gaming": "gamecontroller",
+    "bluetooth.device.headphones": "headphones",
+    "bluetooth.device.keyboard": "keyboard",
+    "bluetooth.device.mouse": "bluetooth-mouse",
+    "bluetooth.device.network": "antenna_radiowaves_left_right",
+    "bluetooth.device.phone": "device_phone_portrait",
+    "bluetooth.device.printer": "printer",
+    "bluetooth.device.tablet": "device_tablet_portrait",
+    "bluetooth.device.watch": "clock",
     "bluetooth.settings": "chevron_right",
 
     // brightness
@@ -382,6 +395,47 @@ const legacyRoles = {
 export function resolve(name) {
     const key = String(name || "");
     return Object.prototype.hasOwnProperty.call(icons, key) ? icons[key] : key;
+}
+
+export function bluetoothDeviceRole(iconName) {
+    const key = String(iconName || "").trim().toLowerCase();
+    switch (key) {
+    case "input-mouse":
+        return "bluetooth.device.mouse";
+    case "input-keyboard":
+        return "bluetooth.device.keyboard";
+    case "input-gaming":
+        return "bluetooth.device.gaming";
+    case "input-tablet":
+        return "bluetooth.device.tablet";
+    case "audio-headset":
+    case "audio-headphones":
+        return "bluetooth.device.headphones";
+    case "audio-card":
+    case "audio-speakers":
+    case "audio-speaker":
+    case "multimedia-player":
+        return "bluetooth.device.audio";
+    case "phone":
+        return "bluetooth.device.phone";
+    case "computer":
+        return "bluetooth.device.computer";
+    case "camera-photo":
+    case "camera-video":
+        return "bluetooth.device.camera";
+    case "printer":
+        return "bluetooth.device.printer";
+    case "video-display":
+        return "bluetooth.device.display";
+    case "modem":
+    case "network-wireless":
+        return "bluetooth.device.network";
+    case "watch":
+    case "wearable":
+        return "bluetooth.device.watch";
+    default:
+        return "bluetooth.device";
+    }
 }
 
 export function roleName(role, state) {

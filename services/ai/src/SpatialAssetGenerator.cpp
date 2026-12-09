@@ -1,5 +1,6 @@
 #include <LiquidAI/SpatialAssetGenerator.h>
 
+#include "BackgroundInpainter.h"
 #include "ForegroundSegmenter.h"
 
 #include <QDateTime>
@@ -74,7 +75,7 @@ bool writeMetadata(const fs::path &path, int width, int height,
         {QStringLiteral("width"), width},
         {QStringLiteral("height"), height},
         {QStringLiteral("segmentation"), modelSegmentation
-            ? QStringLiteral("isnet-general-use") : QStringLiteral("depth-fallback")},
+            ? QStringLiteral("birefnet-lite") : QStringLiteral("depth-fallback")},
         {QStringLiteral("created"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
     };
     const QByteArray bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
@@ -323,18 +324,75 @@ cv::Mat extendedBackground(const cv::Mat &photo, const cv::Mat &subject)
     return blended;
 }
 
-cv::Mat handInfluence(const cv::Mat &depth, const cv::Mat &subject)
+cv::Mat inpaintedBackgroundDepth(const cv::Mat &depth, const cv::Mat &subject,
+                                 int fillRadius)
 {
-    cv::Mat near = depth > static_cast<ushort>(0.82 * 65535);
-    cv::bitwise_and(near, subject, near);
-    near = largestComponent(near, 0.001, 0.30);
-    if (near.empty())
-        return cv::Mat(depth.size(), CV_8UC1, cv::Scalar(0));
-    cv::dilate(near, near,
+    cv::Mat depth8;
+    depth.convertTo(depth8, CV_8UC1, 1.0 / 257.0);
+    cv::Mat hidden;
+    const int fillDiameter = fillRadius * 2 + 1;
+    cv::dilate(subject, hidden,
                cv::getStructuringElement(cv::MORPH_ELLIPSE,
-                                         cv::Size(101, 101)));
-    cv::GaussianBlur(near, near, cv::Size(), 25.0);
-    return near;
+                                         cv::Size(fillDiameter, fillDiameter)));
+    cv::Mat distance, labels;
+    cv::distanceTransform(hidden, distance, labels, cv::DIST_L2,
+                          5, cv::DIST_LABEL_PIXEL);
+    double minimum = 0, maximum = 0;
+    cv::minMaxLoc(labels, &minimum, &maximum);
+    std::vector<uchar> nearest(static_cast<size_t>(maximum) + 1, 0);
+    for (int y = 0; y < depth8.rows; ++y) {
+        const auto *hiddenRow = hidden.ptr<uchar>(y);
+        const auto *labelRow = labels.ptr<int>(y);
+        const auto *depthRow = depth8.ptr<uchar>(y);
+        for (int x = 0; x < depth8.cols; ++x) {
+            if (!hiddenRow[x])
+                nearest.at(labelRow[x]) = depthRow[x];
+        }
+    }
+    cv::Mat filled = depth8.clone();
+    for (int y = 0; y < depth8.rows; ++y) {
+        const auto *hiddenRow = hidden.ptr<uchar>(y);
+        const auto *labelRow = labels.ptr<int>(y);
+        auto *row = filled.ptr<uchar>(y);
+        for (int x = 0; x < depth8.cols; ++x) {
+            if (hiddenRow[x])
+                row[x] = nearest.at(labelRow[x]);
+        }
+    }
+    cv::Mat softened;
+    cv::GaussianBlur(filled, softened, cv::Size(), 6.0);
+    softened.copyTo(filled, hidden);
+    return filled;
+}
+
+cv::Mat pruneByDepth(const cv::Mat &proposed, const cv::Mat &depth,
+                     const cv::Mat &seedOverlap)
+{
+    if (proposed.empty() || seedOverlap.empty() || !cv::countNonZero(seedOverlap))
+        return proposed;
+    const double coreDepth = cv::mean(depth, seedOverlap)[0];
+    const cv::Mat bgMask = (proposed == 0);
+    const double bgDepth = cv::countNonZero(bgMask) ? cv::mean(depth, bgMask)[0] : 0.0;
+    const double threshold = bgDepth + std::max(0.0, coreDepth - bgDepth) * 0.28;
+    cv::Mat depthConsistent = depth >= threshold;
+    cv::Mat pruned;
+    cv::bitwise_and(proposed, depthConsistent, pruned);
+
+    cv::Mat labels, stats, centroids;
+    const int count = cv::connectedComponentsWithStats(pruned, labels, stats,
+                                                        centroids, 8);
+    int best = 0;
+    int bestOverlap = 0;
+    for (int index = 1; index < count; ++index) {
+        cv::Mat hit;
+        cv::bitwise_and(labels == index, seedOverlap, hit);
+        const int overlap = cv::countNonZero(hit);
+        if (overlap > bestOverlap) {
+            bestOverlap = overlap;
+            best = index;
+        }
+    }
+    return best ? (labels == best) : cv::Mat{};
 }
 
 } // namespace
@@ -371,7 +429,7 @@ SpatialAssetResult SpatialAssetGenerator::generate(const fs::path &imagePath,
             if (metadata.value(QStringLiteral("contract")).toString()
                     == QString::fromLatin1(contractVersion)
                 && metadata.value(QStringLiteral("segmentation")).toString()
-                    == QStringLiteral("isnet-general-use")
+                    == QStringLiteral("birefnet-lite")
                 && metadata.value(QStringLiteral("width")).toInt() == width
                 && metadata.value(QStringLiteral("height")).toInt() == height
                 && decode(result.backgroundPath, cv::IMREAD_COLOR).size()
@@ -404,42 +462,45 @@ SpatialAssetResult SpatialAssetGenerator::generate(const fs::path &imagePath,
         cv::Mat modelAlpha = segmenter.segment(photo, &segmentError);
         if (!modelAlpha.empty()) {
             cv::Mat proposed = modelAlpha > 64;
-            proposed = largestComponent(proposed, 0.005, 0.60, true);
+            proposed = largestComponent(proposed, 0.005, 0.72, true);
             if (!proposed.empty()) {
-                cv::Mat strongDepth = depth > static_cast<ushort>(0.58 * 65535);
+                cv::Mat strongDepth = depth > static_cast<ushort>(0.55 * 65535);
                 strongDepth.rowRange(static_cast<int>(height * 0.78), height)
                     .setTo(0);
                 strongDepth.colRange(0, static_cast<int>(width * 0.12))
                     .setTo(0);
                 strongDepth.colRange(static_cast<int>(width * 0.88), width)
                     .setTo(0);
-                strongDepth = largestComponent(strongDepth, 0.004, 0.22);
+                strongDepth = largestComponent(strongDepth, 0.004, 0.50);
                 cv::Mat overlap;
                 if (!strongDepth.empty())
                     cv::bitwise_and(strongDepth, proposed, overlap);
                 if (!strongDepth.empty() && cv::countNonZero(overlap)
                         >= cv::countNonZero(strongDepth) * 0.55) {
-                    mask = proposed;
-                    // Depth-guided GrabCut can recover holes in a salient
-                    // matte (bright palms and dark flower centers), but only
-                    // next to pixels already selected by the model. Do not
-                    // grow into a separate person or nearby ground.
-                    cv::Mat depthMask = foregroundMask(photo, depth);
-                    if (depthMask.empty())
-                        depthMask = bottomEdgeForegroundMask(photo, depth);
-                    if (!depthMask.empty()) {
-                        cv::Mat vicinity, support;
-                        cv::dilate(mask, vicinity,
-                            cv::getStructuringElement(cv::MORPH_ELLIPSE,
-                                                      cv::Size(31, 31)));
-                        cv::bitwise_and(depthMask, vicinity, support);
-                        cv::bitwise_or(mask, support, mask);
-                        depthSupport = std::move(support);
+                    cv::Mat pruned = pruneByDepth(proposed, depth, overlap);
+                    if (!pruned.empty()) {
+                        mask = pruned;
+                        // Depth-guided GrabCut can recover holes in a salient
+                        // matte (bright palms and dark flower centers), but only
+                        // next to pixels already selected by the model. Do not
+                        // grow into a separate person or nearby ground.
+                        cv::Mat depthMask = foregroundMask(photo, depth);
+                        if (depthMask.empty())
+                            depthMask = bottomEdgeForegroundMask(photo, depth);
+                        if (!depthMask.empty()) {
+                            cv::Mat vicinity, support;
+                            cv::dilate(mask, vicinity,
+                                cv::getStructuringElement(cv::MORPH_ELLIPSE,
+                                                          cv::Size(31, 31)));
+                            cv::bitwise_and(depthMask, vicinity, support);
+                            cv::bitwise_or(mask, support, mask);
+                            depthSupport = std::move(support);
+                        }
+                        const cv::Mat beforeRepair = mask.clone();
+                        fillEnclosedHoles(mask, depth);
+                        cv::subtract(mask, beforeRepair, holeSupport);
+                        modelSegmentation = true;
                     }
-                    const cv::Mat beforeRepair = mask.clone();
-                    fillEnclosedHoles(mask, depth);
-                    cv::subtract(mask, beforeRepair, holeSupport);
-                    modelSegmentation = true;
                 }
             }
         }
@@ -456,17 +517,35 @@ SpatialAssetResult SpatialAssetGenerator::generate(const fs::path &imagePath,
             // Preserve IS-Net's soft confidence along hair and grass edges.
             // The previous binary threshold discarded it and a later blur
             // could only create a broad halo, not restore the lost contour.
-            cv::Mat allowed;
+            cv::Mat allowed, softAllowed;
             cv::dilate(mask, allowed,
                 cv::getStructuringElement(cv::MORPH_ELLIPSE,
-                                          cv::Size(17, 17)));
-            alpha = cv::Mat::zeros(modelAlpha.size(), CV_8UC1);
-            modelAlpha.copyTo(alpha, allowed);
+                                          cv::Size(9, 9)));
+            cv::GaussianBlur(allowed, softAllowed, cv::Size(), 1.0);
+            alpha = cv::min(modelAlpha, softAllowed);
+            // Low-contrast portraits (e.g. monochrome illustrations) can have
+            // mid-gray IS-Net confidence on cheeks/skin deep inside the subject.
+            // Smoothly boost the eroded interior opaque while cleaning faint
+            // background halos and preserving soft hair/edge alpha.
+            cv::Mat solidInterior, solidBoost;
+            cv::erode(mask, solidInterior,
+                cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(11, 11)));
+            cv::GaussianBlur(solidInterior, solidBoost, cv::Size(), 3.0);
+            alpha = cv::max(alpha, solidBoost);
+
+            cv::Mat alphaF;
+            alpha.convertTo(alphaF, CV_32F, 1.0 / 255.0);
+            alphaF = (alphaF - 0.08f) / 0.70f;
+            cv::threshold(alphaF, alphaF, 1.0, 1.0, cv::THRESH_TRUNC);
+            cv::threshold(alphaF, alphaF, 0.0, 0.0, cv::THRESH_TOZERO);
+            alphaF = alphaF.mul(alphaF).mul(3.0f - 2.0f * alphaF);
+            alphaF.convertTo(alpha, CV_8UC1, 255.0);
+
             if (!depthSupport.empty())
                 alpha.setTo(255, depthSupport);
             if (!holeSupport.empty())
                 alpha.setTo(255, holeSupport);
-            cv::GaussianBlur(alpha, alpha, cv::Size(), 0.7);
+            cv::GaussianBlur(alpha, alpha, cv::Size(), 0.6);
         } else {
             cv::Mat matteCore;
             cv::erode(mask, matteCore,
@@ -474,8 +553,22 @@ SpatialAssetResult SpatialAssetGenerator::generate(const fs::path &imagePath,
                                           cv::Size(3, 3)));
             cv::GaussianBlur(matteCore, alpha, cv::Size(), 0.9);
         }
-        const cv::Mat background = extendedBackground(photo, mask);
-        const cv::Mat influence = handInfluence(depth, mask);
+        const int fillRadius = std::max(28, static_cast<int>(std::lround(
+            std::min(photo.cols, photo.rows) * 0.032)));
+        const int fillDiameter = fillRadius * 2 + 1;
+        cv::Mat inpaintSource = mask.clone();
+        if (modelSegmentation && !modelAlpha.empty())
+            cv::bitwise_or(inpaintSource, modelAlpha > 8, inpaintSource);
+        cv::Mat inpaintMask;
+        cv::dilate(inpaintSource, inpaintMask,
+                   cv::getStructuringElement(cv::MORPH_ELLIPSE,
+                                             cv::Size(fillDiameter, fillDiameter)));
+        static BackgroundInpainter inpainter;
+        std::string inpaintError;
+        cv::Mat background = inpainter.inpaint(photo, inpaintMask, &inpaintError);
+        if (background.empty())
+            background = extendedBackground(photo, inpaintSource);
+        const cv::Mat influence = inpaintedBackgroundDepth(depth, inpaintSource, fillRadius);
         if (!QDir().mkpath(toQString(directory))
             || !writePng(result.backgroundPath, background)
             || !writePng(result.mattePath, alpha)

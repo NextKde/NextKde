@@ -14,7 +14,7 @@ The root README introduces the desktop in [English](../README.md), [简体中文
 | Dependencies, install, update, uninstall | [Getting started](GettingStarted.md) |
 | NixOS declarative installation | [NixOS](nixos-quickstart.md) |
 | Window animation choices, native Genie and fallback | [Window animations](WindowAnimations.md) |
-| Native GTK traffic lights and overlay fallback | [GTK window buttons](GtkWindowButtons.md) |
+| Native GTK traffic lights and overlay fallback | [GTK window buttons](GtkWindowButtons.md); GTK 4 ownership details are in the [design contract](Gtk4NativeControlsPlan.md) |
 | Firefox native buttons and themes | [Firefox window buttons](FirefoxWindowButtons.md) |
 | App-provided placement and transparent compositor controls | [Cooperative window controls](CooperativeWindowControls.md) |
 | Native KDE decoration controls | [Native window decoration](NativeWindowDecoration.md) |
@@ -34,8 +34,9 @@ ownership; they are not chronological work logs or proof that a feature passed r
 | Platform adapters and IPC | [Platform architecture](PlatformArchitecture.md), [wire contract](../shared/contracts/platform.v1.md) |
 | Durable data, sockets and concurrency | [Data service](DataServiceArchitecture.md) |
 | Appearance, tokens and icons | [Appearance](AppearanceArchitecture.md), [desktop icons](DesktopIcons.md) |
+| Effect drawing and render-target colour | [Colour management](ColorManagement.md) |
 | Window clipping, shadows, resource limits and VM review | [Window appearance](WindowAppearance.md) |
-| Dock input, lifecycle and animations | [Dock](DockArchitecture.md) |
+| Dock input, lifecycle, animations and content geometry | [Dock](DockArchitecture.md), [content insets](DockContentInsets.md), [macOS icon geometry](MacDockIconGeometry.md) |
 | Wallpaper ownership and theme format | [Wallpaper](WallpaperArchitecture.md), [theme packs](ThemePackFormat.md), [depth engine](DepthEngine.md) |
 | Network, PIM and weather | [Network](NetworkArchitecture.md), [PIM](PimArchitecture.md), [weather](WeatherArchitecture.md) |
 | Independent applications and lifecycle | [Applications](../apps/README.md), [ListenFree](https://github.com/NextKde/ListenFree) |

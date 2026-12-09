@@ -184,6 +184,8 @@ BridgeEffect::BridgeEffect()
     connect(m_cooperative.get(), &CooperativeControls::changed, this, [this](KWin::SurfaceInterface *surface) {
         for (auto *window : KWin::effects->stackingOrder()) {
             if (!window->window() || (surface && window->window()->surface() != surface)) continue;
+            AppConfig config;
+            rememberControls(window, controlsOwner(window, config), false);
             m_input->forgetWindow(window);
             m_renderer->forget(window); // Drops pending tint timers/readbacks on handoff.
             m_continuousClip->invalidate(window);
@@ -195,6 +197,8 @@ BridgeEffect::BridgeEffect()
         if (m_input) {
             m_input->trackWindow(window);
         }
+        AppConfig config;
+        rememberControls(window, controlsOwner(window, config), false);
         connect(window, &KWin::EffectWindow::windowDamaged, this,
                 [this, window] { m_renderer->contentChanged(window); });
         if (auto *native = window->window()) {
@@ -263,6 +267,7 @@ BridgeEffect::BridgeEffect()
                     m_continuousClip->forget(window);
                     m_appearance->forget(window);
                 }
+                m_clientControlsBeforeAnimation.remove(window);
                 if (m_lastActive == window) {
                     m_lastActive = nullptr;
                 }
@@ -516,22 +521,42 @@ BridgeEffect::drawWindow(const KWin::RenderTarget &renderTarget,
     const bool legacyCapture = window->data(LegacyWindowSourceCaptureRole).toBool();
     // A continuous window is marked translucent so the scene paints the
     // background under its clipped corners. That also disables KWin's own
-    // occlusion culling for it, so windows completely behind other opaque
-    // windows keep being captured and drawn. Skip those here instead: the
-    // covering windows paint later in this same pass, so their pixels are
-    // still written. Anything transformed (morphs, animations, slide) keeps
-    // the normal path, because its geometry no longer describes the screen.
-    if (!legacyCapture && !(mask & PAINT_WINDOW_TRANSFORMED)
-        && !window->data(DockSourceAnimationRole).toBool()
-        && fullyOccluded(window, viewport)) {
-        m_renderer->clearHits(window);
+    // occlusion culling for it, so regions behind upper opaque continuous
+    // windows keep being captured and drawn. Subtract those occluded regions
+    // here instead: the covering windows paint later in this same pass, so
+    // their pixels are still written. Anything transformed (morphs,
+    // animations, slide) keeps the normal path, because its geometry no
+    // longer describes the screen.
+    KWin::Region effectiveRegion = deviceRegion;
+    if (!legacyCapture
+        && !(mask & (PAINT_WINDOW_TRANSFORMED | PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS))
+        && !window->data(DockSourceAnimationRole).toBool()) {
+        const KWin::Rect target =
+            viewport.mapToDeviceCoordinatesAligned(window->expandedGeometry())
+            & viewport.deviceRect();
+        const KWin::Region clipTarget = (deviceRegion == KWin::Region::infinite())
+            ? KWin::Region(target)
+            : (deviceRegion & KWin::Region(target));
+        if (!clipTarget.isEmpty()) {
+            const KWin::Region occluded =
+                occludedDeviceRegion(window, viewport, clipTarget.boundingRect());
+            if (!occluded.isEmpty()) {
+                effectiveRegion = clipTarget - occluded;
+                if (effectiveRegion.isEmpty()) {
+                    if ((deviceRegion == KWin::Region::infinite() || clipTarget.contains(target))
+                        && occluded.contains(target)) {
+                        m_renderer->clearHits(window);
+                    }
 #ifdef KOS_KWIN_PAINT_RESULT_API
-        return true;
+                    return true;
 #else
-        return;
+                    return;
 #endif
+                }
+            }
+        }
     }
-    if (!legacyCapture && drawSharedWindow(renderTarget, viewport, window, mask, deviceRegion, data, {})) {
+    if (!legacyCapture && drawSharedWindow(renderTarget, viewport, window, mask, effectiveRegion, data, {})) {
 #ifdef KOS_KWIN_PAINT_RESULT_API
         return true;
 #else
@@ -594,32 +619,77 @@ bool BridgeEffect::drawSharedWindow(const KWin::RenderTarget &target,
     // invalidating the whole-window source, and the source itself changes only
     // when the window content is damaged.
     const bool morphing = static_cast<bool>(morph);
-    const bool result = m_continuousClip->paint(target, viewport, window, mask, region, data,
-        *style, [this, window, morphing](const auto &sourceTarget, const auto &sourceViewport,
-                                        const auto &sourceRegion) {
-            const QVariant previous = window->data(WindowSourceCaptureRole);
-            window->setData(WindowSourceCaptureRole, true);
-            KWin::WindowPaintData sourceData;
-            sourceData.setOpacity(1.0);
+    const auto sourcePainter = [this, window, morphing](const auto &sourceTarget,
+                                                        const auto &sourceViewport,
+                                                        const auto &sourceRegion) {
+        const QVariant previous = window->data(WindowSourceCaptureRole);
+        window->setData(WindowSourceCaptureRole, true);
+        KWin::WindowPaintData sourceData;
+        sourceData.setOpacity(1.0);
 #ifdef KOS_KWIN_PAINT_RESULT_API
-            const bool painted =
+        const bool painted =
 #endif
-            KWin::effects->drawWindow(sourceTarget, sourceViewport, window,
-                PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT,
-                sourceRegion, sourceData);
+        KWin::effects->drawWindow(sourceTarget, sourceViewport, window,
+            PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT,
+            sourceRegion, sourceData);
 #ifdef KOS_KWIN_PAINT_RESULT_API
-            if (painted && morphing)
+        if (painted && morphing)
 #else
-            if (morphing)
+        if (morphing)
 #endif
-                paintButtons(sourceTarget, sourceViewport, window, 0, KWin::Region::infinite(), sourceData, true);
-            window->setData(WindowSourceCaptureRole, previous);
+            paintButtons(sourceTarget, sourceViewport, window, 0, KWin::Region::infinite(), sourceData, true);
+        window->setData(WindowSourceCaptureRole, previous);
 #ifdef KOS_KWIN_PAINT_RESULT_API
-            return painted;
+        return painted;
 #else
-            return true;
+        return true;
 #endif
-        }, morph);
+    };
+    bool result = true;
+    bool paintedWithDirectInterior = false;
+    const bool neutralOnScreen = !morphing
+        && target.framebuffer() == m_screenFramebuffer
+        && region != KWin::Region::infinite()
+        && !(mask & (PAINT_WINDOW_TRANSFORMED | PAINT_SCREEN_TRANSFORMED))
+        && data.scale() == QVector3D(1, 1, 1)
+        && qFuzzyIsNull(data.rotationAngle())
+        && qFuzzyIsNull(data.xTranslation())
+        && qFuzzyIsNull(data.yTranslation())
+        && data.opacity() >= 1.0
+        && qFuzzyCompare(data.brightness(), 1.0)
+        && qFuzzyCompare(data.saturation(), 1.0)
+        && window->opacity() >= 1.0
+        && window->windowItem()
+        && window->windowItem()->opacity() >= 1.0;
+    if (neutralOnScreen) {
+        const QRect interior = m_continuousClip->directInteriorRect(window, viewport, *style);
+        if (!interior.isEmpty()) {
+            const KWin::Region deviceClip = region & viewport.deviceRect();
+            const KWin::Region interiorRegion = KWin::Region(KWin::Rect(interior));
+            const KWin::Region interiorClip = deviceClip & interiorRegion;
+            const KWin::Region perimeterClip = deviceClip - interiorRegion;
+            paintedWithDirectInterior = true;
+            if (!interiorClip.isEmpty()) {
+#ifdef KOS_KWIN_PAINT_RESULT_API
+                if (KWin::EglContext::currentContext() != KWin::effects->openglContext()) {
+                    result = false;
+                } else {
+                    result = Effect::drawWindow(target, viewport, window, mask, interiorClip, data);
+                }
+#else
+                Effect::drawWindow(target, viewport, window, mask, interiorClip, data);
+#endif
+            }
+            if (result && !perimeterClip.isEmpty()) {
+                result = m_continuousClip->paint(target, viewport, window, mask,
+                    perimeterClip, data, *style, sourcePainter, morph);
+            }
+        }
+    }
+    if (!paintedWithDirectInterior) {
+        result = m_continuousClip->paint(target, viewport, window, mask, region,
+            data, *style, sourcePainter, morph);
+    }
     if (!result) {
         // The source could not be allocated/uploaded. Restore native rounding
         // before the downstream scene (or legacy Dock capture) paints it,
@@ -659,12 +729,33 @@ void BridgeEffect::refreshGtkNativeControls(KWin::EffectWindow *window)
     const bool previous = m_gtkNativeWindows.contains(window);
     if (native) m_gtkNativeWindows.insert(window); else m_gtkNativeWindows.remove(window);
     if (previous != native) {
+        AppConfig config;
+        rememberControls(window, controlsOwner(window, config), false);
         m_input->forgetWindow(window);
         m_renderer->forget(window);
         m_continuousClip->invalidate(window);
         window->addRepaintFull();
     }
 #endif
+}
+
+ControlsOwner BridgeEffect::controlsOwner(KWin::EffectWindow *window, AppConfig &config) const
+{
+    const bool declared = m_cooperative && m_cooperative->configureWindow(window, config);
+    if (declared)
+        return config.showButtons ? ControlsOwner::Cooperative : ControlsOwner::Client;
+    if (config.usesClientControls(window->hasDecoration())
+        || (!window->hasDecoration() && m_gtkNativeWindows.contains(window)))
+        return ControlsOwner::Client;
+    return ControlsOwner::Fallback;
+}
+
+void BridgeEffect::rememberControls(KWin::EffectWindow *window, ControlsOwner owner, bool liveFrame)
+{
+    if (rememberClientControls(m_clientControlsBeforeAnimation.contains(window), owner, liveFrame))
+        m_clientControlsBeforeAnimation.insert(window);
+    else
+        m_clientControlsBeforeAnimation.remove(window);
 }
 
 void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
@@ -714,9 +805,10 @@ void BridgeEffect::paintButtons(const KWin::RenderTarget &renderTarget,
     // to know what an effect window is.
     AppConfig config = m_input ? m_input->configForWindow(window)
                                : m_config->getAppConfig(windowQueryFor(window));
-    if (m_cooperative) m_cooperative->configureWindow(window, config);
-    if (config.usesClientControls(window->hasDecoration())
-        || (!window->hasDecoration() && !config.cooperativeControls && m_gtkNativeWindows.contains(window))) {
+    const ControlsOwner owner = controlsOwner(window, config);
+    const bool animating = window->isDeleted() || window->isMinimized();
+    rememberControls(window, owner, !animating);
+    if (skipLegacyControls(owner, animating, m_clientControlsBeforeAnimation.contains(window))) {
         // A previous overlay rule may still have live input/tint state. Give
         // ownership back completely, including the sampling timer and PBO.
         m_input->forgetWindow(window);
@@ -800,43 +892,37 @@ KWin::Region BridgeEffect::visibleRegionFor(KWin::EffectWindow *window,
     return visible;
 }
 
-bool BridgeEffect::fullyOccluded(KWin::EffectWindow *window,
-                                 const KWin::RenderViewport &viewport) const
+KWin::Region BridgeEffect::occludedDeviceRegion(KWin::EffectWindow *window,
+                                                  const KWin::RenderViewport &viewport,
+                                                  const KWin::Rect &queryRect) const
 {
-    if (!window || !window->windowItem() || !window->isVisible() || !m_appearance) {
-        return false;
+    if (!window || !window->windowItem() || !window->isVisible() || !m_appearance
+        || queryRect.isEmpty()) {
+        return {};
     }
     // Native-rounded windows are not marked translucent, so KWin computes
     // their opaque region and culls this window itself. Only the continuous
     // path lost that and needs the check.
     const auto style = m_appearance->continuousStyle(window);
     if (!style) {
-        return false;
+        return {};
     }
     // Fullscreen effects paint bottom-to-top with an infinite deviceRegion,
     // so geometry no longer says which pixels this pass covers.
     if (KWin::effects->activeFullScreenEffect()) {
-        return false;
+        return {};
     }
     if (window->opacity() < 1.0 || window->windowItem()->opacity() < 1.0) {
-        return false;
+        return {};
     }
 
     const auto windows = KWin::effects->stackingOrder();
     const int index = windows.indexOf(window);
     if (index < 0 || index + 1 >= windows.size()) {
-        return false;
+        return {};
     }
 
     const KWin::Rect output = viewport.deviceRect();
-    // Everything this window can paint: the shader quad is exactly
-    // expandedGeometry, and both shadow layers live inside it. Clipping to
-    // the output keeps off-screen shadow from demanding coverage.
-    const KWin::Rect target =
-        viewport.mapToDeviceCoordinatesAligned(window->expandedGeometry()) & output;
-    if (target.isEmpty()) {
-        return false;
-    }
     const KWin::Rect targetFrame =
         viewport.mapToDeviceCoordinatesAligned(window->frameGeometry());
     const qreal scale = viewport.scale();
@@ -860,9 +946,9 @@ bool BridgeEffect::fullyOccluded(KWin::EffectWindow *window,
         }
         const KWin::Rect frame =
             viewport.mapToDeviceCoordinatesAligned(above->frameGeometry());
-        // A window whose frame misses the target contributes nothing to the
-        // coverage union; skip mapping its opaque regions.
-        if (!frame.intersects(target)) {
+        // A window whose frame misses the queried region contributes nothing to
+        // coverage for this paint pass; skip mapping its opaque regions.
+        if (!frame.intersects(queryRect)) {
             continue;
         }
         KWin::Region content = opaqueContentDeviceRegion(above, viewport);
@@ -891,11 +977,11 @@ bool BridgeEffect::fullyOccluded(KWin::EffectWindow *window,
             }
         }
         covered |= content;
-        if (covered.contains(target)) {
-            return true;
+        if (covered.contains(queryRect)) {
+            break;
         }
     }
-    return false;
+    return covered;
 }
 
 } // namespace KOS

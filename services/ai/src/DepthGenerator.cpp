@@ -176,8 +176,11 @@ GenerateDepthResult DepthGenerator::generate(const std::filesystem::path &imageP
         result.width = image.cols;
         result.height = image.rows;
 
+        const QString activeModelSha256 = QString::fromStdString(
+            ModelManager::resolvedModelSha256("depth-anything-v2-small-vits.onnx",
+                                              ModelManager::modelSha256));
         const QString keyInput = QString::fromLatin1(sourceHash) + QLatin1Char('\n')
-            + QString::fromLatin1(ModelManager::modelSha256) + QLatin1Char('\n')
+            + activeModelSha256 + QLatin1Char('\n')
             + QString::fromLatin1(contractVersion);
         const QString key = QCryptographicHash::hash(keyInput.toUtf8(),
             QCryptographicHash::Sha256).toHex();
@@ -192,7 +195,7 @@ GenerateDepthResult DepthGenerator::generate(const std::filesystem::path &imageP
                 && metadataFile.open(QIODevice::ReadOnly)) {
                 const auto metadata = QJsonDocument::fromJson(metadataFile.readAll()).object();
                 if (metadata.value(QStringLiteral("model_sha256")).toString()
-                        == QString::fromLatin1(ModelManager::modelSha256)
+                        == activeModelSha256
                     && metadata.value(QStringLiteral("contract")).toString()
                         == QString::fromLatin1(contractVersion)
                     && metadata.value(QStringLiteral("source_sha256")).toString()
@@ -309,7 +312,7 @@ GenerateDepthResult DepthGenerator::generate(const std::filesystem::path &imageP
         const QJsonObject metadata{
             {QStringLiteral("version"), 1},
             {QStringLiteral("model"), QString::fromLatin1(ModelManager::modelId)},
-            {QStringLiteral("model_sha256"), QString::fromLatin1(ModelManager::modelSha256)},
+            {QStringLiteral("model_sha256"), activeModelSha256},
             {QStringLiteral("contract"), QString::fromLatin1(contractVersion)},
             {QStringLiteral("source_sha256"), QString::fromLatin1(sourceHash)},
             {QStringLiteral("created"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},

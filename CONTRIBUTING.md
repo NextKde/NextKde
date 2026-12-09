@@ -44,6 +44,9 @@ Compiled and runtime tests remain mandatory. Do not disable a valid check to obt
   screenshots and session reports in ignored `tmp/` or external CI/Release artifacts.
 - `.gitignore` covers stable generated paths; one-off scratch files belong in `tmp/`.
   Preserve third-party notices, licenses and asset provenance.
+- KWin effect drawing goes through `kwin/common/colormanagement.h`: name the source space,
+  construct `RenderTarget` with its description, and convert captures to sRGB when they enter
+  the effect's pipeline. See [colour management](docs/ColorManagement.md).
 
 ## Commit messages
 
