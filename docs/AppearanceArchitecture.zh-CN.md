@@ -107,6 +107,14 @@ Material 沿用原有合成器模糊策略。文件夹内容拆除且模糊过�
 `LiquidGlassPanel.maskContent: false` 时 QML 背景保留独立遮罩，使 Material 及回退背景仍有
 正确圆角，无需把文字与背景栅格化到同一张离屏纹理。
 
+## Settings 文字渲染
+
+Settings 先初始化可用的 Plasma QML 主题，再将原生栅格化设为进程内 Qt Quick 的默认渲染方式，
+避免主题在首次加载时覆盖 Settings 的选择。字体保留桌面的 hinting 偏好。
+`AppTheme.textRenderType(item)` 读取宿主的默认渲染方式。默认使用原生栅格化时，若控件自身或
+视觉祖先的 `scale` 不为 1 或 `rotation` 不为 0，则改用距离场渲染。
+这项检查的范围是 Item 属性，显式的 `Scale` 和 `Rotation` 变换对象由使用方处理。
+
 ## 验证与审阅
 
 按[开发指南](Development.zh-CN.md)仅 VM/CI 验证。覆盖迁移、快照/IPC、浅/深/系统主题、浅桌面深玻璃、

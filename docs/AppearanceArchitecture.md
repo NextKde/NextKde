@@ -150,6 +150,16 @@ fit draw their inset rows directly into the window. `LiquidGlassPanel.maskConten
 keeps the QML body independently masked, so Material/fallback corners remain
 shaped without rasterizing text into the same offscreen texture.
 
+## Settings text rendering
+
+Settings initializes the optional Plasma QML theme before setting the Qt Quick
+process default to native rasterization. This keeps the theme's first-use
+renderer selection from overriding Settings. The desktop font's hinting
+preference is preserved. `AppTheme.textRenderType(item)` reads the
+host's default renderer. For a native default, it selects distance-field rendering
+while the item or a visual ancestor has a non-identity `scale` or `rotation`.
+Explicit `Scale` and `Rotation` transform objects are outside this check.
+
 ## Verification and review
 
 Run tests only in VM/CI per [Development](Development.md). Cover migrations, snapshot/IPC values,
