@@ -98,6 +98,22 @@ class KosctlQdbusAndKWinAbiTests(unittest.TestCase):
             self.assertEqual(clean.returncode, 0, clean.stderr)
             self.assertEqual(clean.stdout.strip(), '')
 
+    def test_kwin_rebuild_requires_plugins_enabled(self):
+        # The rebuild subcommand must refuse to run when KWin plugin building is
+        # disabled rather than silently configuring a tree without the effect
+        # components (which `cmake --install --component kwin_plugins` would
+        # then find empty).
+        script = '\n'.join([
+            function('kwin_plugins_enabled'),
+            function('kwin_rebuild'),
+            'kwin_rebuild',
+        ])
+        res = subprocess.run(
+            ['bash', '-euc', script], text=True, capture_output=True,
+            env={**os.environ, 'KOS_BUILD_KWIN_PLUGINS': 'OFF'})
+        self.assertEqual(res.returncode, 1)
+        self.assertIn('KWin plugin building is disabled', res.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

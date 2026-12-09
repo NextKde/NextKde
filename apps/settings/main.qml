@@ -44,6 +44,12 @@ ApplicationWindow {
             Foundation.AppTheme.reduceMotion = !!(state && state.reduceMotion);
         }
     }
+    Connections {
+        target: typeof settingsBridge !== "undefined" ? settingsBridge : null
+        function onIntegrationSnapshotChanged(state) {
+            window.kwinAbiMismatch = !!(state && state.kwinAbiMismatch);
+        }
+    }
 
     // 永远无边框(CSD):顶部 30px 保留带承载拖拽/双击最大化/窗口按钮。
     // 按钮有两层:右上的自绘简单按钮(常驻、永远可点),以及 kos-bridge
@@ -54,6 +60,10 @@ ApplicationWindow {
     flags: Qt.Window | Qt.FramelessWindowHint
 
     property int currentPage: 1
+    // Surfaced by the integration probe (also used by the Integration Status
+    // page). When KWin plugins are built for a different KWin than the running
+    // compositor, show a top-bar alert that takes the user to that page.
+    property bool kwinAbiMismatch: false
     // Fonts (14) and Themes & icon packs (16) are sub-pages of Theme: the sidebar
     // keeps Theme selected while either is shown.
     readonly property int navigationPage: currentPage === 14 || currentPage === 16
@@ -90,6 +100,8 @@ ApplicationWindow {
         navigationReady = true
         if (window.appearanceBridge)
             window.appearanceBridge.appearanceSnapshot()
+        if (typeof settingsBridge !== "undefined" && settingsBridge)
+            settingsBridge.integrationSnapshot()
     }
     onCurrentPageChanged: {
         if (!navigationReady || restoringHistory)
@@ -1159,6 +1171,45 @@ ApplicationWindow {
         }
 
         Demo.LiquidActionButton {
+            id: kwinAbiAlertButton
+            objectName: "settingsKwinAbiAlert"
+            // Only surfaces while the installed KWin plugins are built for a
+            // different KWin than the running compositor. Takes the user to the
+            // Integration Status page, which owns the rebuild steps.
+            visible: window.kwinAbiMismatch
+            anchors.right: kdeSettingsButton.left
+            anchors.rightMargin: 22
+            anchors.verticalCenter: windowControls.verticalCenter
+            width: Demo.LiquidStyle.toolbarButtonHeight
+            height: Demo.LiquidStyle.toolbarButtonHeight
+            z: 2
+            iconOnly: true
+            contentItem: Item {
+                implicitWidth: 16
+                implicitHeight: 16
+                Image {
+                    objectName: "settingsKwinAbiIcon"
+                    anchors.centerIn: parent
+                    width: 16
+                    height: 16
+                    source: theme.dark ? Qt.resolvedUrl("icons/kwin-update-symbolic-dark.svg")
+                        : Qt.resolvedUrl("icons/kwin-update-symbolic.svg")
+                    sourceSize: Qt.size(64, 64)
+                    fillMode: Image.PreserveAspectFit
+                }
+            }
+            materialForm: !window.liquidEnabled
+            backdrop: sidebarBackdrop
+            focusRingColor: materialForm ? Foundation.AppTheme.focusRing : "transparent"
+            Accessible.name: I18n.tr("KWin plugins need rebuilding")
+            Demo.KosToolTip {
+                target: kwinAbiAlertButton
+                text: I18n.tr("KWin plugins need rebuilding — open the fix steps")
+            }
+            onClicked: window.currentPage = 6
+        }
+
+        Demo.LiquidActionButton {
             id: kdeSettingsButton
             objectName: "settingsOpenKdeSettings"
             anchors.right: windowControls.left
@@ -1201,7 +1252,7 @@ ApplicationWindow {
             objectName: "settingsPageToolbar"
             x: contentSurface.x + 20
             y: windowControls.y + (windowControls.height - height) / 2
-            width: Math.max(0, kdeSettingsButton.x - x - 12)
+            width: Math.max(0, (window.kwinAbiMismatch ? kwinAbiAlertButton.x : kdeSettingsButton.x) - x - 12)
             height: Demo.LiquidStyle.toolbarButtonHeight
             spacing: 10
             z: 2

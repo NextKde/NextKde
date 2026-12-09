@@ -379,7 +379,7 @@ record_kwin_plugin_api_version() {
 
 usage() {
     cat <<'EOF'
-Usage: ./tools/kosctl <update [stable|main|vX.Y.Z[-rc.N]]|version|doctor|build|install [lockscreen|apps]|start|dev [shell|settings]|run|uninstall [lockscreen]|glass-settings|nix [build|install|start|shell]|nix-status|shortcuts install|shortcuts uninstall>
+Usage: ./tools/kosctl <update [stable|main|vX.Y.Z[-rc.N]]|version|doctor|build|install [lockscreen|apps]|kwin-rebuild|start|dev [shell|settings]|run|uninstall [lockscreen]|glass-settings|nix [build|install|start|shell]|nix-status|shortcuts install|shortcuts uninstall>
 
 NixOS remote install:
   git clone <repo> && cd NextKde
@@ -408,6 +408,11 @@ Optional components are installed by naming them:
   ./tools/kosctl install apps status --app calendar # also update/check-update/uninstall
   # --with-listenfree-video is unsupported; use NextKde/ListenFree for video builds.
   ./tools/kosctl uninstall lockscreen
+
+Rebuild the KWin effects after a system KWin upgrade without a full install:
+  ./tools/kosctl kwin-rebuild   # rebuilds the plugins for the installed KWin ABI
+                                # and installs them into /usr (prompts for root);
+                                # log out and back in afterwards
 
 Plain `install` / `uninstall` cover the core desktop only -- no apps, no lock
 screen. The SDDM sign-in theme (apps/sddm) is not installed by kosctl while its
@@ -2014,6 +2019,56 @@ install_all() {
     print_install_summary
 }
 
+# Rebuild only the KWin effect plugins (and the glass effect) for the KWin ABI
+# currently installed, then install them into /usr. Unlike `install`, this does
+# not rebuild or redeploy any other KOS component, and it never touches the
+# user's desktop takeover: it exists so the Settings app (and a user following
+# docs/GettingStarted.md) can fix an effect-plugin ABI mismatch after a system
+# KWin upgrade without running a full `install`.
+kwin_rebuild() {
+    if ! kwin_plugins_enabled; then
+        printf 'KWin plugin building is disabled (KOS_BUILD_KWIN_PLUGINS=%s).\n' \
+            "${KOS_BUILD_KWIN_PLUGINS:-ON}" >&2
+        printf 'Run: KOS_BUILD_KWIN_PLUGINS=ON ./tools/kosctl kwin-rebuild\n' >&2
+        return 1
+    fi
+    ensure_build_dependencies
+
+    # This subcommand exists to rebuild the effects for the currently installed
+    # KWin ABI, so always do the clean rebuild that `build()` only triggers
+    # after it detects a KWin package upgrade.
+    kwin_plugin_rebuild_required=1
+    detect_kwin_plugin_api_version
+    refresh_opensuse_cmake_configuration
+    # A KWin package upgrade changes the imported library's absolute path
+    # (for example libkwin.so.6.8.0 -> libkwin.so.6.8.1). Cleaning object
+    # files alone leaves Ninja holding the old path as a generated-file
+    # dependency. Drop both configure stamps so CMake regenerates the link
+    # rules before the clean rebuild.
+    rm -f -- "$build_dir/kos-configure-inputs" \
+        "$glass_build_dir/kos-configure-inputs"
+    configure_build
+    cmake --build "$build_dir" --target clean
+
+    # Build only what `cmake --install --component kwin_plugins` (and the
+    # decoration) installs: the effect modules, the window decoration, the
+    # surface-shape QML module, and the separately built glass effect.
+    local -a plugin_targets=(
+        kos_bridge kos_context_menu_input kos_dock_window_animation
+        stageanim13 kos_decoration kos_surface_shape
+    )
+    cmake --build "$build_dir" \
+        --target "${plugin_targets[@]}" \
+        --parallel "$(kos_build_jobs)" 2>&1 | filter_vendored_warnings
+
+    build_kwin_glass
+    record_kwin_plugin_api_version
+    install_kwin_plugins
+
+    printf '\nKWin effects rebuilt for KWin %s.\n' "$kwin_plugin_api_version"
+    printf 'Log out and back in so the compositor loads the new plugins.\n'
+}
+
 run_shell() {
     configure_render_backend
     if [[ -z "$qs_bin" ]]; then
@@ -2319,6 +2374,7 @@ case "${1:-}" in
             apps) install_apps "${@:3}" ;;
             *) usage >&2; exit 2 ;;
         esac ;;
+    kwin-rebuild) kwin_rebuild ;;
     start) start_all ;;
     dev)
         case "${2:-shell}" in

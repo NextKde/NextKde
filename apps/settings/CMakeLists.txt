@@ -84,6 +84,7 @@ qt_add_executable(kos-settings
     src/SettingsBridge.h
     src/SettingsBridge.cpp
     src/SettingsBridgeDesktop.cpp
+    src/SettingsBridgeKwinRebuild.cpp
     src/KWinPluginAbi.cpp
     src/KWinPluginAbi.h
     src/SettingsBridgeAppearance.cpp

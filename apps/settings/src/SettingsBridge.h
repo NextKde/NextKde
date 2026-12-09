@@ -10,6 +10,8 @@
 #include <QVariantMap>
 #include <functional>
 
+class QProcess;
+
 // Stable QML facade. Feature implementations live in SettingsBridge*.cpp;
 // IPC and local image resources are owned by the concrete modules below.
 class SettingsBridge final : public QObject {
@@ -32,6 +34,14 @@ class SettingsBridge final : public QObject {
     // sections.
     Q_PROPERTY(QString customThemeError READ customThemeError NOTIFY
             customThemeErrorChanged)
+    // One-click KWin plugin rebuild. See rebuildKwinPlugins(); the log streams
+    // the kosctl output so the Integration Status page can show progress.
+    Q_PROPERTY(bool kwinRebuildRunning READ kwinRebuildRunning NOTIFY
+            kwinRebuildRunningChanged)
+    Q_PROPERTY(QString kwinRebuildLog READ kwinRebuildLog NOTIFY
+            kwinRebuildLogChanged)
+    Q_PROPERTY(QString kwinRebuildSummary READ kwinRebuildSummary NOTIFY
+            kwinRebuildSummaryChanged)
 
 public:
     Q_INVOKABLE void launchSystemSettings();
@@ -168,6 +178,9 @@ public:
     Q_INVOKABLE void integrationSnapshot();
     Q_INVOKABLE void setInputMethodEnabled(bool enabled);
     Q_INVOKABLE void setInputMethodPresentation(const QVariantMap& patch);
+    Q_INVOKABLE void rebuildKwinPlugins();
+    Q_INVOKABLE void cancelKwinRebuild();
+    Q_INVOKABLE QString kwinRebuildSourceRoot() const;
     Q_INVOKABLE void i18nSnapshot();
     Q_INVOKABLE void clearImportedWidgetData(const QStringList& widgetIds);
     Q_INVOKABLE void updateLanguage(const QString& language);
@@ -194,6 +207,9 @@ signals:
     void glassDebugSnapshotChanged(const QVariantList& controls, const QString& presetStyle);
     void integrationSnapshotChanged(const QVariantMap& snapshot);
     void systemAppearanceApplied(bool accepted);
+    void kwinRebuildRunningChanged();
+    void kwinRebuildLogChanged();
+    void kwinRebuildSummaryChanged();
     // Theme catalog results: the installed-themes grid, a completed install,
     // and the result of applying a theme. Errors surface through
     // customThemeError (see that property's note on lastError).
@@ -275,6 +291,9 @@ private:
     void failKind(RequestKind kind);
     void setLastError(const QString& error);
     void setCustomThemeError(const QString& error);
+    bool kwinRebuildRunning() const;
+    QString kwinRebuildLog() const;
+    QString kwinRebuildSummary() const;
 
     void sendShellRequest(const QString& target, const QStringList& arguments,
         const QString& fallbackError, RequestKind kind);
@@ -313,6 +332,16 @@ private:
     // page poll must not pile up another.
     bool m_integrationPending = false;
     bool m_modelInspectionPending = false;
+    // KWin plugin rebuild (one-click fix). The process owns no UI; the log is
+    // the kosctl output and the summary the terminal result.
+    QProcess* m_kwinRebuildProcess = nullptr;
+    QString m_kwinRebuildLog;
+    QString m_kwinRebuildSummary;
+    // Throttle flag for kwinRebuildLogChanged (see SettingsBridgeKwinRebuild.cpp).
+    bool m_kwinRebuildOutputPending = false;
+    // Set by cancelKwinRebuild() so the finish summary says "cancelled" rather
+    // than "failed" for a kill.
+    bool m_kwinRebuildCancelled = false;
 
     // Last-good stage config snapshot. Void IPCs routed through this request
     // kind (stage-sidebar enable/disable) and failed set() replies produce no

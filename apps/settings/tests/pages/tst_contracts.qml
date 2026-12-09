@@ -53,6 +53,9 @@ Item {
     QtObject {
         id: candidateBridge
         property string lastError: ""
+        property bool kwinRebuildRunning: false
+        property string kwinRebuildLog: ""
+        property string kwinRebuildSummary: ""
         property var calls: []
         signal integrationSnapshotChanged(var state)
         function integrationSnapshot() {}
@@ -62,6 +65,19 @@ Item {
         function setInputMethodEnabled(enabled) {
             calls = calls.concat([{operation:"takeover", enabled:enabled}])
         }
+    }
+
+    QtObject {
+        id: rebuildBridge
+        property string lastError: ""
+        property bool kwinRebuildRunning: false
+        property string kwinRebuildLog: ""
+        property string kwinRebuildSummary: ""
+        property var calls: []
+        signal integrationSnapshotChanged(var state)
+        function integrationSnapshot() {}
+        function rebuildKwinPlugins() { calls = calls.concat(["rebuild"]) }
+        function cancelKwinRebuild() { calls = calls.concat(["cancel"]) }
     }
 
     TestCase {
@@ -160,6 +176,49 @@ Item {
             }
             verify(!mismatchItem.visible)
             compare(page.rows[5].label, I18n.tr("Loaded"))
+        }
+        function test_kwin_abi_rebuild_action() {
+            const page = makePage("IntegrationStatusPage")
+            page.bridge = rebuildBridge
+            rebuildBridge.calls = []
+            const rebuildNow = findChild(page, "kwinAbiRebuildNow")
+            const progress = findChild(page, "kwinAbiRebuildProgress")
+            const result = findChild(page, "kwinAbiRebuildResult")
+            verify(rebuildNow !== null && progress !== null && result !== null)
+
+            page.snapshot = {
+                glassLoaded: false,
+                dockAnimationLoaded: false,
+                contextMenuInputLoaded: false,
+                kwinAbiMismatch: true,
+                kwinPluginVersion: "6.7.5",
+                kwinCurrentVersion: "6.8.3"
+            }
+            verify(rebuildNow.visible)
+            verify(rebuildNow.enabled)
+            verify(!progress.visible)
+            verify(!result.visible)
+
+            rebuildNow.clicked()
+            compare(rebuildBridge.calls, ["rebuild"])
+
+            // While running the primary button steps aside for the live log.
+            rebuildBridge.kwinRebuildRunning = true
+            rebuildBridge.kwinRebuildLog = "Building..."
+            verify(!rebuildNow.visible)
+            verify(progress.visible)
+            compare(progress.description, "Building...")
+            const cancel = findChild(page, "kwinAbiRebuildCancel")
+            verify(cancel !== null)
+            cancel.clicked()
+            compare(rebuildBridge.calls, ["rebuild", "cancel"])
+
+            // Finished: the summary row replaces the progress.
+            rebuildBridge.kwinRebuildRunning = false
+            rebuildBridge.kwinRebuildSummary = "Rebuilt."
+            verify(!progress.visible)
+            verify(result.visible)
+            compare(result.description, "Rebuilt.")
         }
         function test_isolated_load(data) {
             const page = makePage(data.name)

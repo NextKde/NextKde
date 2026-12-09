@@ -333,7 +333,13 @@ mismatch between installed plugin ABI and the system KWin version. To recover, m
 development packages match the upgraded KWin, then rebuild and reinstall:
 
 ```sh
-./tools/kosctl install
+./tools/kosctl kwin-rebuild    # rebuilds only the KWin effects, then installs them into /usr
 ```
+
+`kwin-rebuild` is the targeted fix: it compiles just the effect plugins and the glass effect for
+the installed KWin ABI and installs them (it prompts for administrator permission), without
+rebuilding or redeploying any other KOS component. From a development session, **Settings →
+Integration Status → Rebuild Now** runs the same command for you and streams its progress; the
+manual `./tools/kosctl install` also works and additionally rebuilds and redeploys the rest of KOS.
 
 Log out and log back in (or reboot) so KWin loads the rebuilt plugins.
