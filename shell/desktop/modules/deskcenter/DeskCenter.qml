@@ -44,7 +44,15 @@ Scope {
                     id: widgetWindow
                     screen: outputScope.modelData
                     visible: ScreenLifecycle.outputAvailable
-                    spatialWallpaperActive: wallpaperWindow.active
+                    spatialWallpaperActive: wallpaperWindow.spatialActive
+                }
+
+                SpatialForegroundWindow {
+                    screen: outputScope.modelData
+                    widgetRects: widgetWindow.spatialWidgetRects
+                    pointerX: widgetWindow.depthPointerX
+                    pointerY: widgetWindow.depthPointerY
+                    suspended: widgetWindow.editMode || WallpaperPreviewService.active
                 }
 
                 // Only the active screen ever opens its gallery (DeskCenterWindow

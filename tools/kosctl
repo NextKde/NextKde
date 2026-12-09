@@ -106,11 +106,6 @@ arch_core_build_packages=(
     extra-cmake-modules wayland gtk3 pkgconf flatpak ostree gnupg libarchive
     kwindowsystem kiconthemes kglobalaccel kio kcmutils patchelf fcitx5 libxcb
 )
-# The depth engine and 3D wallpaper plugin follow KOS_BUILD_SPATIAL.
-# AUTO enables them when their build dependencies are available.
-arch_spatial_build_packages=(
-    opencv
-)
 arch_kwin_build_packages=(
     kwin kconfig ki18n kguiaddons
     kcoreaddons kdecoration gettext vulkan-headers
@@ -139,9 +134,6 @@ debian_core_build_packages=(
     libkf6windowsystem-dev libkf6iconthemes-dev libkf6globalaccel-dev
     libkf6kio-dev libkf6kcmutils-dev libkf6calendarcore-dev
     libfcitx5core-dev fcitx5-modules-dev libxcb1-dev
-)
-debian_spatial_build_packages=(
-    libopencv-dev
 )
 debian_kwin_build_packages=(
     kwin-dev libdrm-dev libgbm-dev libepoxy-dev
@@ -185,9 +177,6 @@ fedora_core_build_packages=(
     kf6-kio-devel kf6-kcmutils-devel kf6-kcalendarcore-devel
     fcitx5-devel libxcb-devel
 )
-fedora_spatial_build_packages=(
-    opencv-devel
-)
 fedora_kwin_build_packages=(
     kwin-devel libdrm-devel mesa-libgbm-devel libepoxy-devel
     kf6-kconfig-devel kf6-ki18n-devel kf6-kguiaddons-devel
@@ -200,9 +189,9 @@ fedora_optional_runtime_packages=(
 )
 
 # OpenSUSE Tumbleweed package names for the same default build. The KWin list
-# stays separate because compositor plugins are optional, while the spatial
-# list follows KOS_BUILD_SPATIAL. Flatpak/OSTree and Fcitx5 development files
-# are core requirements so Settings always receives its app worker and panel.
+# stays separate because compositor plugins are optional. Flatpak/OSTree and
+# Fcitx5 development files are core requirements so Settings always receives its
+# app worker and panel.
 opensuse_core_build_packages=(
     git python313 cmake ninja gcc-c++ go curl patchelf
     pkgconf-pkg-config gettext-tools
@@ -220,9 +209,6 @@ opensuse_core_build_packages=(
     kf6-kwindowsystem-devel kf6-kiconthemes-devel kf6-kglobalaccel-devel
     kf6-kio-devel kf6-kcalendarcore-devel kf6-kcmutils-devel
     libxcb-devel
-)
-opensuse_spatial_build_packages=(
-    opencv-devel
 )
 opensuse_kwin_build_packages=(
     kf6-kconfig-devel kf6-ki18n-devel kf6-kguiaddons-devel
@@ -294,37 +280,6 @@ kwin_plugins_enabled() {
         0|OFF|off|FALSE|false|NO|no) return 1 ;;
         *) return 0 ;;
     esac
-}
-
-# The depth engine is optional. AUTO, the default, builds it when OpenCV and the
-# ONNX Runtime are already installed and quietly leaves it out otherwise; ON
-# requires them; OFF never looks for them. Turning it off is what a machine that
-# does not want the spatial wallpaper uses to skip OpenCV entirely.
-spatial_requested() {
-    case "${KOS_BUILD_SPATIAL:-AUTO}" in
-        OFF|off|0|FALSE|false|NO|no) return 1 ;;
-        *) return 0 ;;
-    esac
-}
-
-spatial_forced() {
-    case "${KOS_BUILD_SPATIAL:-AUTO}" in
-        1|ON|on|TRUE|true|YES|yes) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-# AUTO resolves inside CMake, which records the answer in the build tree. Read
-# that instead of the option or a leftover binary: a worker built by an earlier
-# configuration stays on disk after the option is turned off.
-spatial_built() {
-    [[ -r "$build_dir/kos-spatial-enabled" ]] \
-        && [[ "$(<"$build_dir/kos-spatial-enabled")" == ON ]] \
-        && [[ -x "$build_dir/platform/kos-ai-worker" ]]
-}
-
-opencv_available() {
-    command -v pkg-config >/dev/null 2>&1 && pkg-config --exists opencv4
 }
 
 detect_kwin_header_version() {
@@ -457,7 +412,7 @@ Plain `install` / `uninstall` cover the core desktop only -- no apps, no lock
 screen. The SDDM sign-in theme (apps/sddm) is not installed by kosctl while its
 greeter integration is being reworked; see the README for the status.
 
-Environment overrides: KOS_BUILD_DIR, KOS_PREFIX, KOS_BUILD_TYPE, KOS_BUILD_KWIN_PLUGINS, KOS_BUILD_SPATIAL, GOPROXY
+Environment overrides: KOS_BUILD_DIR, KOS_PREFIX, KOS_BUILD_TYPE, KOS_BUILD_KWIN_PLUGINS, GOPROXY
 
 The first core install selects KOS window decoration and saves the previous choice.
 Later decoration choices are preserved. Change it in Settings > Window and animations;
@@ -527,9 +482,6 @@ doctor() {
         if kwin_plugins_enabled; then
             required_packages+=("${arch_kwin_build_packages[@]}")
         fi
-        if spatial_requested; then
-            required_packages+=("${arch_spatial_build_packages[@]}")
-        fi
         for package in "${required_packages[@]}"; do
             if pacman -Q "$package" >/dev/null 2>&1; then
                 printf 'ok   pkg:%-8s installed\n' "$package"
@@ -548,9 +500,6 @@ doctor() {
         local -a required_packages=("${debian_core_build_packages[@]}")
         if kwin_plugins_enabled; then
             required_packages+=("${debian_kwin_build_packages[@]}")
-        fi
-        if spatial_requested; then
-            required_packages+=("${debian_spatial_build_packages[@]}")
         fi
         if ! debian_apt_lists_ready; then
             printf 'warn %-12s apt package lists are empty, dependency check skipped\n' packages
@@ -593,9 +542,6 @@ doctor() {
         if kwin_plugins_enabled; then
             required_packages+=("${opensuse_kwin_build_packages[@]}")
         fi
-        if spatial_requested; then
-            required_packages+=("${opensuse_spatial_build_packages[@]}")
-        fi
         for package in "${required_packages[@]}"; do
             if rpm -q "$package" >/dev/null 2>&1; then
                 printf 'ok   pkg:%-8s installed\n' "$package"
@@ -614,9 +560,6 @@ doctor() {
         local -a required_packages=("${fedora_core_build_packages[@]}")
         if kwin_plugins_enabled; then
             required_packages+=("${fedora_kwin_build_packages[@]}")
-        fi
-        if spatial_requested; then
-            required_packages+=("${fedora_spatial_build_packages[@]}")
         fi
         for package in "${required_packages[@]}"; do
             if fedora_package_installed "$package"; then
@@ -708,9 +651,6 @@ opensuse_build_dependency_signature() {
     if kwin_plugins_enabled; then
         required_packages+=("${opensuse_kwin_build_packages[@]}")
     fi
-    if spatial_requested; then
-        required_packages+=("${opensuse_spatial_build_packages[@]}")
-    fi
     for package in "${required_packages[@]}"; do
         rpm -q --qf '%{NAME}=%{VERSION}-%{RELEASE}\n' "$package" 2>/dev/null \
             || printf '%s=missing\n' "$package"
@@ -736,18 +676,6 @@ refresh_opensuse_cmake_configuration() {
 configure_build() {
     local build_type=${KOS_BUILD_TYPE:-Release}
     local plugins=${KOS_BUILD_KWIN_PLUGINS:-ON}
-    local spatial=${KOS_BUILD_SPATIAL:-AUTO}
-    local ort_include="" ort_library=""
-    local -a spatial_flags=()
-    if spatial_forced; then
-        ensure_onnxruntime_paths || return 1
-    elif spatial_requested && opencv_available; then
-        ensure_onnxruntime_paths || { ort_include=""; ort_library=""; }
-    fi
-    if [[ -n "$ort_include" && -n "$ort_library" ]]; then
-        spatial_flags=(-DONNXRUNTIME_INCLUDE_DIR="$ort_include"
-            -DONNXRUNTIME_LIBRARY="$ort_library")
-    fi
     prepare_cmake_build_dir "$build_dir" "$project_dir"
     # include(CTest) turns BUILD_TESTING on unless it is told otherwise, and a
     # bare `cmake --build` then compiles every registered test before deploying
@@ -772,86 +700,9 @@ configure_build() {
         -U KOS_BUILD_LISTENFREE -U KOS_BUILD_CALCULATOR \
         -DCMAKE_BUILD_TYPE="$build_type" \
         -DCMAKE_INSTALL_PREFIX="$kwin_system_prefix" \
-        "${spatial_flags[@]}" \
         -DKOS_BUILD_KWIN_PLUGINS="$plugins" \
-        -DKOS_BUILD_SPATIAL="$spatial" \
+        -DKOS_BUILD_SPATIAL=OFF \
         -DBUILD_TESTING=OFF
-}
-
-find_path_onnxruntime_header() {
-    for d in /usr/include/onnxruntime /usr/local/include/onnxruntime; do
-        [[ -f "$d/onnxruntime_cxx_api.h" ]] && { printf '%s' "$d"; return 0; }
-    done
-    return 1
-}
-
-find_lib_onnxruntime() {
-    local lib
-    lib=$(ls /usr/lib/*/libonnxruntime.so 2>/dev/null | head -n 1)
-    [[ -n "$lib" ]] && { printf '%s' "$lib"; return 0; }
-    return 1
-}
-
-# Keep the CPU runtime deterministic across machines. The SDK is a build
-# dependency only; the model remains a separately downloaded, hash-pinned user
-# cache asset. A Nix build gets onnxruntime from its declared package instead.
-# Resolves ort_include/ort_library. x86_64 keeps the pinned SDK for a
-# deterministic CPU runtime across machines; other architectures fall back to
-# the distro's onnxruntime development package, which the kos-ai API
-# surface (basic Ort API) builds against just as well.
-ensure_onnxruntime_paths() {
-    if [[ "$(uname -m)" != "x86_64" ]]; then
-        ort_include=$(find_path_onnxruntime_header) || {
-            printf 'kosctl: no non-x86_64 onnxruntime headers; install libonnxruntime-dev\n' >&2
-            return 1
-        }
-        ort_library=$(find_lib_onnxruntime) || {
-            printf 'kosctl: no non-x86_64 onnxruntime library; install libonnxruntime-dev\n' >&2
-            return 1
-        }
-        return 0
-    fi
-    local root
-    root=$(ensure_onnxruntime_sdk) || return 1
-    ort_include="$root/include"
-    ort_library="$root/lib/libonnxruntime.so"
-}
-
-ensure_onnxruntime_sdk() {
-    local root="$build_dir/deps/onnxruntime-linux-x64-1.30.0"
-    local archive="$build_dir/deps/onnxruntime-linux-x64-1.30.0.tgz"
-    local sha="a5ed5a3cac51fbb2e90da632ae43d19212faaa20e76484e62bcb7c23ddb3b3fd"
-    if [[ -f "$root/include/onnxruntime_cxx_api.h" \
-            && -f "$root/lib/libonnxruntime.so" ]]; then
-        printf '%s' "$root"
-        return 0
-    fi
-    mkdir -p "$build_dir/deps"
-    if [[ ! -f "$archive" ]]; then
-        command -v curl >/dev/null 2>&1 || {
-            printf 'curl is required to fetch the pinned ONNX Runtime SDK.\n' >&2
-            return 1
-        }
-        if ! curl -fL --retry 3 --connect-timeout 30 --speed-limit 1024 --speed-time 60 \
-                -o "$archive.part" \
-                https://github.com/microsoft/onnxruntime/releases/download/v1.30.0/onnxruntime-linux-x64-1.30.0.tgz; then
-            rm -f -- "$archive.part"
-            return 1
-        fi
-        mv -f "$archive.part" "$archive"
-    fi
-    printf '%s  %s\n' "$sha" "$archive" | sha256sum --check --status || {
-        rm -f -- "$archive"
-        printf 'Pinned ONNX Runtime SDK archive SHA256 mismatch; retry install to download again.\n' >&2
-        return 1
-    }
-    tar -xzf "$archive" -C "$build_dir/deps"
-    [[ -f "$root/include/onnxruntime_cxx_api.h" \
-        && -f "$root/lib/libonnxruntime.so" ]] || {
-        printf 'Pinned ONNX Runtime SDK extracted without expected files.\n' >&2
-        return 1
-    }
-    printf '%s' "$root"
 }
 
 prepare_cmake_build_dir() {
@@ -908,9 +759,6 @@ ensure_build_dependencies() {
         if kwin_plugins_enabled; then
             required_packages+=("${arch_kwin_build_packages[@]}")
         fi
-        if spatial_requested; then
-            required_packages+=("${arch_spatial_build_packages[@]}")
-        fi
         for package in "${required_packages[@]}"; do
             if ! pacman -Q "$package" >/dev/null 2>&1; then
                 missing_packages+=("$package")
@@ -928,9 +776,6 @@ ensure_build_dependencies() {
         local -a required_packages=("${debian_core_build_packages[@]}")
         if kwin_plugins_enabled; then
             required_packages+=("${debian_kwin_build_packages[@]}")
-        fi
-        if spatial_requested; then
-            required_packages+=("${debian_spatial_build_packages[@]}")
         fi
         if ! debian_apt_lists_ready; then
             printf 'The apt package lists are empty, so build dependencies cannot be resolved.\n'
@@ -968,9 +813,6 @@ ensure_build_dependencies() {
         if kwin_plugins_enabled; then
             required_packages+=("${opensuse_kwin_build_packages[@]}")
         fi
-        if spatial_requested; then
-            required_packages+=("${opensuse_spatial_build_packages[@]}")
-        fi
         for package in "${required_packages[@]}"; do
             if ! rpm -q "$package" >/dev/null 2>&1; then
                 missing_packages+=("$package")
@@ -987,9 +829,6 @@ ensure_build_dependencies() {
         local -a required_packages=("${fedora_core_build_packages[@]}")
         if kwin_plugins_enabled; then
             required_packages+=("${fedora_kwin_build_packages[@]}")
-        fi
-        if spatial_requested; then
-            required_packages+=("${fedora_spatial_build_packages[@]}")
         fi
         for package in "${required_packages[@]}"; do
             if ! fedora_package_installed "$package"; then
@@ -1114,10 +953,8 @@ deploy_artifacts() {
     local -a required_files
     if [[ "$nix_artifact" == true ]]; then
         required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
-        spatial_requested && required_files+=(libexec/kos-ai-worker)
     else
         required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
-        spatial_built && required_files+=(platform/kos-ai-worker)
     fi
     for required in "${required_files[@]}"; do
         [[ -x "$artifact_root/$required" ]] || {
@@ -1160,12 +997,19 @@ deploy_artifacts() {
         --template "$project_dir/platform/fcitx-panel/nextkde-inputpanel.conf" \
         --addon-dir "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon"
     # --- Binaries ---
-    rm -f "$prefix/libexec/kos-platform" "$prefix/libexec/kos-ai-worker" \
+    # Preserve Settings-managed AI binaries once installed.json exists;
+    # otherwise clean up legacy kosctl-deployed AI binaries once.
+    local ai_installed_record="${KOS_AI_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/kos/ai}/installed.json"
+    if [[ ! -f "$ai_installed_record" ]]; then
+        rm -f "$prefix/libexec/kos-ai-worker" \
+            "$prefix/lib/libonnxruntime.so" "$prefix/lib/libonnxruntime.so.1" \
+            "$prefix/lib/libonnxruntime.so.1.30.0" \
+            "$prefix/lib/libonnxruntime_providers_shared.so"
+    fi
+    rm -f "$prefix/libexec/kos-platform" \
         "$prefix/libexec/kos-data-service" "$prefix/bin/kos-settings" "$prefix/bin/kos-apps" "$prefix/bin/kos-flatpak-worker" "$prefix/bin/kos-app-update-agent"
     if [[ "$nix_artifact" == true ]]; then
         ln -s "$artifact_root/libexec/kos-platform"    "$prefix/libexec/kos-platform"
-        spatial_requested && ln -s "$artifact_root/libexec/kos-ai-worker" \
-            "$prefix/libexec/kos-ai-worker"
         ln -s "$artifact_root/libexec/kos-data-service" "$prefix/libexec/kos-data-service"
         ln -s "$artifact_root/bin/kos-settings"          "$prefix/bin/kos-settings"
         ln -s "$artifact_root/bin/kos-apps"              "$prefix/bin/kos-apps"
@@ -1173,27 +1017,6 @@ deploy_artifacts() {
         ln -s "$artifact_root/bin/kos-app-update-agent"   "$prefix/bin/kos-app-update-agent"
     else
         install -m 0755 "$artifact_root/platform/kos-platform"    "$prefix/libexec/kos-platform"
-        if spatial_built; then
-            install -m 0755 "$artifact_root/platform/kos-ai-worker" \
-                "$prefix/libexec/kos-ai-worker"
-            local ort_root="$build_dir/deps/onnxruntime-linux-x64-1.30.0"
-            if [[ -f "$ort_root/lib/libonnxruntime.so.1.30.0" ]]; then
-                install -m 0755 "$ort_root/lib/libonnxruntime.so.1.30.0" \
-                    "$prefix/lib/libonnxruntime.so.1.30.0"
-                ln -sfn libonnxruntime.so.1.30.0 "$prefix/lib/libonnxruntime.so.1"
-                ln -sfn libonnxruntime.so.1 "$prefix/lib/libonnxruntime.so"
-                if [[ -f "$ort_root/lib/libonnxruntime_providers_shared.so" ]]; then
-                    install -m 0755 "$ort_root/lib/libonnxruntime_providers_shared.so" \
-                        "$prefix/lib/libonnxruntime_providers_shared.so"
-                fi
-            fi
-        else
-            # The binaries above were just removed: a build without the depth
-            # engine must not leave its runtime library behind either.
-            rm -f "$prefix/lib/libonnxruntime.so" "$prefix/lib/libonnxruntime.so.1" \
-                "$prefix/lib/libonnxruntime.so.1.30.0" \
-                "$prefix/lib/libonnxruntime_providers_shared.so"
-        fi
         install -m 0755 "$artifact_root/bin/kos-data-service"     "$prefix/libexec/kos-data-service"
         install -m 0755 "$artifact_root/apps/settings/kos-settings" "$prefix/bin/kos-settings"
         install -m 0755 "$artifact_root/apps/settings/kos-apps"     "$prefix/bin/kos-apps"
@@ -1201,10 +1024,15 @@ deploy_artifacts() {
         install -m 0755 "$artifact_root/apps/settings/kos-app-update-agent" "$prefix/bin/kos-app-update-agent"
         if command -v patchelf >/dev/null 2>&1; then
             patchelf --set-rpath '$ORIGIN/../lib' "$prefix/libexec/kos-platform"
-            if spatial_built; then
-                patchelf --set-rpath '$ORIGIN/../lib' "$prefix/libexec/kos-ai-worker"
-            fi
         fi
+    fi
+    if [[ -f "$project_dir/tools/ai/kos-ai-agent.py" ]]; then
+        install -m 0755 "$project_dir/tools/ai/kos-ai-agent.py" "$prefix/libexec/kos-ai-agent.py"
+    fi
+    if [[ -f "$project_dir/apps/settings/app-store/ai-services.json" ]]; then
+        mkdir -p "$prefix/share/kos/ai"
+        install -m 0644 "$project_dir/apps/settings/app-store/ai-services.json" \
+            "$prefix/share/kos/ai/ai-services.json"
     fi
 
     # --- KWin bridge script ---
@@ -1294,10 +1122,8 @@ deploy_artifacts() {
         rm -rf "$shell_config/Kos/SurfaceShape"
         cp -rL --no-preserve=mode "$artifact_root/qml/Kos/SurfaceShape" "$shell_config/Kos/"
     fi
-    # Optional Qt Quick 3D mesh geometry used by the spatial wallpaper layer.
-    if [[ -d "$artifact_root/qml/Kos/Spatial3D" ]]; then
+    if [[ ! -f "$ai_installed_record" ]]; then
         rm -rf "$shell_config/Kos/Spatial3D"
-        cp -rL --no-preserve=mode "$artifact_root/qml/Kos/Spatial3D" "$shell_config/Kos/"
     fi
 
     # --- Systemd user services ---
@@ -1480,12 +1306,6 @@ print_install_summary() {
     printf '  ⚠️  注意：KWin 特效与桌面接管（plasmashell 换 shell）要到下次登录才生效\n'
     printf '     Note: KWin effects and the desktop takeover apply at your next login.\n'
     printf '\n'
-    if spatial_requested && ! spatial_built; then
-        printf '  ℹ️  景深/空间壁纸未构建（缺少 OpenCV 或 ONNX Runtime）\n'
-        printf '     Depth engine not built (OpenCV or ONNX Runtime missing).\n'
-        printf '     需要时安装依赖并用 KOS_BUILD_SPATIAL=ON 重新执行 install。\n'
-        printf '\n'
-    fi
     printf '  📦 安装位置：%s\n' "$prefix"
     printf '     (shell 配置：%s)\n' "$shell_config"
     printf '\n'

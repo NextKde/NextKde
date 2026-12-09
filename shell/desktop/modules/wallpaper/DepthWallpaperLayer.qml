@@ -13,8 +13,6 @@ Item {
     property var targetScreen: null
     readonly property bool selectedOutput: targetScreen !== null
         && targetScreen !== undefined
-        && ScreenLifecycle.activeScreen !== null
-        && targetScreen.name === ScreenLifecycle.activeScreen.name
     readonly property bool active: renderingEnabled && selectedOutput && SpatialWallpaperService.ready
         && (!WallpaperPreviewService.active || WallpaperPreviewService.mode === "image")
     visible: selectedOutput
@@ -35,14 +33,20 @@ Item {
     property real pointerSensitivity: 3
     // Keep prepared assets and presentation readiness independent of motion:
     // Settings may cover the desktop while spatial mode is being enabled.
-    readonly property bool motionRunning: active && SpatialWallpaperService.motionRunning
+    WallpaperMotionGate {
+        id: screenMotion
+        targetScreen: root.targetScreen
+        enabled: root.active
+        preview: WallpaperPreviewService.active && WallpaperPreviewService.mode === "image"
+    }
+    readonly property bool motionRunning: active && screenMotion.running
     property real renderedPointerX: motionRunning
         ? SpatialPointer.responsivePointer(pointerX, pointerSensitivity) : 0
     property real renderedPointerY: motionRunning
         ? SpatialPointer.responsivePointer(pointerY, pointerSensitivity) : 0
     // motion-exception: Pointer filtering is part of depth parallax response.
-    Behavior on renderedPointerX { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
-    Behavior on renderedPointerY { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+    Behavior on renderedPointerX { NumberAnimation { duration: 260; easing.type: Easing.OutQuart } }
+    Behavior on renderedPointerY { NumberAnimation { duration: 260; easing.type: Easing.OutQuart } }
 
     // ShaderEffect receives the raw Image texture, not Image's fillMode.
     // Recreate PreserveAspectCrop in texture coordinates for both inputs.
@@ -168,12 +172,12 @@ Item {
         }
     }
 
-    // Loaded only when depth assets are ready. If the optional Qt Quick 3D
-    // runtime/plugin is unavailable, Loader falls back to the shader paths.
+    // Pixel-accurate ray-marching ShaderEffect renders wide-FOV spherical depth
+    // without triangle edge aliasing; keep legacy 3D mesh loader disabled.
     Loader {
         id: meshRenderer
         anchors.fill: parent
-        active: root.active && root.layeredTexturesReady
+        active: false
         source: Qt.resolvedUrl("DepthWallpaper3D.qml")
         onLoaded: root.syncMeshRenderer()
         onStatusChanged: if (status === Loader.Error)

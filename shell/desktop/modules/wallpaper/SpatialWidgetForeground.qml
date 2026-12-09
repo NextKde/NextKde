@@ -12,7 +12,7 @@ Item {
     property bool suspended: false
     readonly property bool meshRendererAvailable: subject.meshRendererAvailable
     readonly property bool ready: subject.visualReady && SpatialWallpaperService.layeredReady
-    visible: ready && !suspended && SpatialWallpaperService.motionRunning
+    visible: ready && !suspended && subject.motionRunning
 
     DepthWallpaperLayer {
         id: subject
@@ -38,15 +38,12 @@ Item {
         model: root.widgetRects
         delegate: ShaderEffect {
             required property var modelData
-            x: modelData.x
-            y: modelData.y
-            width: modelData.width
-            height: modelData.height
-            // Keep the item mapped while transparent. Its hover observer
-            // must remain active until the pointer actually leaves the card.
-            opacity: subject.opacity * (widgetHover.hovered ? 0 : 1)
+            x: modelData.x - 6
+            y: modelData.y - 6
+            width: modelData.width + 12
+            height: modelData.height + 12
+            opacity: subject.opacity * (modelData.hovered ? 0 : 1)
             Behavior on opacity { NumberAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve } }
-            HoverHandler { id: widgetHover }
             property var source: subjectTexture
             property vector2d viewport: Qt.vector2d(root.width, root.height)
             property vector4d rect: Qt.vector4d(x, y, width, height)

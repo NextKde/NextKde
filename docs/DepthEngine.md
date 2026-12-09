@@ -1,14 +1,15 @@
 # Local AI depth engine
 
-`services/ai/` is a standalone C++ library. It depends on Qt Core/Network,
+`services/ai/` is a standalone C++ library. It depends on Qt Core,
 OpenCV and ONNX Runtime, but has no dependency on Quickshell, Plasma, KDE or
 QML. The optional `kos-ai-worker` process owns `DepthGenerator` and its ONNX
-session. `kos-platform` starts it on the first request, sends bounded JSONL
-messages over stdin/stdout, serializes inference, and retires it after 15 idle
-seconds. A worker crash, timeout or failed model download returns an error for
-that request without stopping the platform daemon. On Linux, the worker runs at
-lower CPU priority and is made a preferred OOM victim so core desktop controls
-retain priority under system memory pressure.
+session, and runs purely offline against verified local model files.
+`kos-platform` probes `kos-ai-worker` dynamically at runtime, starts it on the
+first request, sends bounded JSONL messages over stdin/stdout, serializes
+inference, and retires it after 15 idle seconds. A worker crash or timeout returns
+an error for that request without stopping the platform daemon. On Linux, the
+worker runs at lower CPU priority and is made a preferred OOM victim so core
+desktop controls retain priority under system memory pressure.
 
 The Settings app exposes an opt-in **空间壁纸视差** toggle. It is off by
 default. `SpatialWallpaperService` requests assets only after the user enables
@@ -19,70 +20,60 @@ a local depth PNG, dimensions, cache status and model contract. The request can
 take up to five minutes during the first model download or a large inference.
 
 After depth generation, the worker optionally prepares a foreground matte, a
-filled background, and a near-field motion map under `spatial-v4/`. The matte
-uses a pinned local IS-Net general-use ONNX model. A depth island checks that
-the model selected the nearby subject; depth-guided GrabCut fills small gaps
-near that subject. If model download or inference fails, the bounded GrabCut
-path remains available. The preparation contract is
-`isnet-general-use-softmatte-depthholes-v15`; the model confidence matte is kept
-soft at the contour and the background fill halo is bounded to the expected
-parallax travel. Mismatched cached
-metadata forces regeneration. Preparation limits the longest dimension to 2560 pixels.
-The model runs only in `kos-ai-worker`. A rejected spatial result still returns
-the depth map and leaves the normal wallpaper usable.
+reconstructed background, and an inpainted background depth map under
+`spatial-v4/`. Foreground matting uses a pinned local `birefnet-lite.onnx` model.
+A depth island checks that the model selected the nearby subject; depth-guided
+GrabCut fills small gaps near that subject. If model loading or inference fails,
+the bounded GrabCut path remains available. Background occlusion behind the
+subject is reconstructed by a pinned local `lama-inpaint.onnx` model (512x512).
+The preparation contract is `birefnet-lama-raymarch-v22`; the model confidence
+matte is kept soft at the contour and the background fill mask covers the
+expected parallax travel. Mismatched cached metadata forces regeneration.
+Preparation limits the longest dimension to 2560 pixels. The models run only in
+`kos-ai-worker`. A rejected spatial result still returns the depth map and
+leaves the normal wallpaper usable.
 
-The foreground model is the `isnet-general-use.onnx` asset from the
-[`rembg` model release](https://github.com/danielgatis/rembg/releases/tag/v0.0.0),
-originally based on [DIS / IS-Net](https://github.com/xuebinqin/DIS).
-Its pinned SHA256 is
-`60920e99c45464f2ba57bee2ad08c919a52bbf852739e96947fbb4358c0d964a`.
-The worker validates float32 NCHW input `[1,3,1024,1024]`, 12 outputs, and
-the first output's float32 shape `[1,1,1024,1024]`. Input is RGB resized to
-1024 square with OpenCV area interpolation, scaled to `[0,1]`, then shifted by
-`0.5` per channel. The first output is normalized per image and resized to the
-working image size. No Python runtime is used.
+The foreground matting model is `birefnet-lite.onnx` (`1024x1024`, float32 NCHW
+`[1,3,1024,1024]` input, `[1,1,1024,1024]` logit output). Its pinned SHA256 is
+`5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333`. The
+background inpainting model is `lama-inpaint.onnx` (`512x512` RGB image and
+binary mask inputs, pinned SHA256
+`1faef5301d78db7dda502fe59966957ec4b79dd64e16f03ed96913c7a4eb68d6`). No Python
+runtime is used at inference time.
 
-When all three assets load, `DepthWallpaperLayer` prefers the optional
-Qt Quick 3D renderer. It projects the reconstructed background onto a depth
-mesh, orbits the camera around the center, and composites a mostly stationary
-original-photo foreground with the cached soft matte. The 16% image zoom keeps
-the orbit inside the source image. The foreground shader applies a bounded
-color correction only to partially transparent pixels: it estimates the
-foreground contribution using the reconstructed background color at the
-original coordinate before blending over the moving background. This reduces
-color spill without changing the matte outline. If the 3D plugin cannot load,
-the two-layer shader remains available, followed by the simpler depth shader
-when layered assets are unavailable. The shader fallback uses a 5% crop.
-The shader paths recreate Plasma's aspect-preserving center crop in texture
-coordinates because Qt does not pass an Image's `fillMode` into a
-`ShaderEffect` sampler. Pointer changes are eased over 150 ms.
-In the shader fallback, wallpaper and depth textures are decoded at the
-output's physical pixel size so high-DPI screens do not upscale a
-logical-resolution image.
-The renderer lives in a separate click-through Bottom-layer window, mapped
-before the desktop widget window. KWin can therefore blur the spatial wallpaper
-behind widget glass cards. It appears only on the selected desktop output;
-errors leave the normal wallpaper in place.
+When all layered assets load, `DepthWallpaperLayer` renders a restrained
+zero-artifact two-layer shader (`layered_wallpaper.frag.qsb`, 5% crop zoom) with
+a crisp hardware-bilinear foreground cutout over an opposing LaMa-inpainted
+background plane, falling back to `depth_parallax.frag.qsb` when layered assets
+are unavailable. The Qt Quick 3D mesh loader stays disabled
+(`meshRenderer.active: false`). The shader paths recreate Plasma's
+aspect-preserving center crop in texture coordinates because Qt does not pass an
+Image's `fillMode` into a `ShaderEffect` sampler, and decode textures at the
+output's physical pixel size.
+For desktop widget foreground occlusion, the subject cutout is rendered in a
+dedicated click-through Bottom-layer surface (`SpatialForegroundWindow.qml`)
+mapped after `DeskCenterWindow`, ensuring the foreground composites above
+KWin's LiquidGlass widget borders while staying below normal application
+windows. Parallax motion is gated per screen to resume after 5 seconds on an
+empty desktop (ignoring shell surfaces). Errors leave the normal wallpaper in
+place.
 
-The design follows [waydeeper's optional perspective mesh and flat
-mode](https://github.com/EdenQwQ/waydeeper) and the foreground-color
-decontamination used by [rembg](https://github.com/danielgatis/rembg/blob/main/rembg/bg.py).
-The bounded shader correction is an approximation: the matte is a model
-confidence map, and the reconstructed background may differ from the true
-hidden scene. [3D Photo Inpainting](https://github.com/vt-vl-lab/3d-photo-inpainting)
-shows the more complete approach of filling both occluded color and depth in
-a layered image, but that pipeline would add several inference models and
-substantial cost to this CPU-first feature. Large hidden areas and fine fur or
-grass cannot be made artifact-free from one photograph with the current assets.
+The design draws on the foreground-color decontamination approach used in
+[rembg](https://github.com/danielgatis/rembg/blob/main/rembg/bg.py) and
+restrains camera parallax to prevent outline ringing or edge smearing against
+single-image photographs.
 
 ## Pinned model
 
 The pinned model is Depth Anything V2 Small / ViT-S from the
 `fabio-sim/Depth-Anything-ONNX` `v2.0.0` release. The original Depth Anything V2
 project links this ONNX implementation from its community-support section.
-The AI worker downloads the dynamic-shape ONNX asset once to
-`~/.cache/liquid-shell/models/`, checks its SHA256 before atomically installing
-it, and rejects a mismatched input signature.
+`tools/ai/kos-ai-agent.py` (managed from Settings → Apps & Services → Services)
+downloads models from `NextKde/depthrelease` (or the configured `ai-services.json`
+manifest) to `~/.cache/liquid-shell/models/`, verifies SHA256 before atomically
+installing them, and records active hashes in `~/.local/state/kos/ai/models-manifest.json`.
+`kos-ai-worker` verifies local files offline against that manifest and rejects a
+mismatched input signature.
 
 | Property | Pinned value |
 | --- | --- |
@@ -128,12 +119,15 @@ and compositing path.
 
 ## Build runtime
 
-Nix builds use OpenCV and ONNX Runtime from `packaging/nix/kos-platform.nix`. On Arch,
-`kosctl build` installs OpenCV when needed and fetches the official ONNX Runtime
-Linux x64 1.30.0 C++ SDK into the ignored build directory. The SDK archive is
-SHA256-checked and its CPU shared libraries are installed beside
-`kos-platform` under `~/.local/lib`. The model itself is downloaded only when a
-non-cached depth request is made.
+Core installation (`tools/kosctl install`) builds with `-DKOS_BUILD_SPATIAL=OFF`
+and does not install OpenCV, ONNX Runtime, `kos-ai-worker`, or `Kos.Spatial3D`.
+Instead, users install and manage the On-device AI Engine and model services in
+**Settings → Apps & Services → Services**, which invokes `tools/ai/kos-ai-agent.py`
+to probe system dependencies (`opencv4`, compiler/CMake, optional `Qt6Quick3D`),
+fetch the pinned ONNX Runtime Linux x64 1.30.0 C++ SDK into `build-ai/deps`,
+build `services/ai/standalone` locally against the host Qt and OpenCV libraries,
+and deploy `kos-ai-worker`, `libonnxruntime.so*`, and optional `Kos/Spatial3D`.
+Nix builds continue to use OpenCV and ONNX Runtime from `packaging/nix/kos-platform.nix`.
 
 The ONNX Runtime archive is currently Linux x64. The `kos-ai` public API is
 standard C++ and the model/runtime design allows platform-specific SDKs, but

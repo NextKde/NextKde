@@ -1,4 +1,5 @@
 #include "AppStore.h"
+#include "AiServicesController.h"
 #include "AboutCache.h"
 #include "TaskNotifications.h"
 #include "PowerSettings.h"
@@ -129,6 +130,7 @@ int main(int argc, char* argv[])
     PowerSettings powerSettings;
     AboutCache aboutCache;
     UpdateController updateController;
+    AiServicesController aiServices;
     QQmlApplicationEngine engine;
     FontSettings fontSettings(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("fontSettings"), &fontSettings);
@@ -138,6 +140,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("powerSettings"), &powerSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("aboutCache"), &aboutCache);
     engine.rootContext()->setContextProperty(QStringLiteral("updateController"), &updateController);
+    engine.rootContext()->setContextProperty(QStringLiteral("aiServicesController"), &aiServices);
 
     const SettingsEntry entry
         = chooseSettingsEntry(bridge.isDevelopmentSession(), bridge.sessionShellDir());

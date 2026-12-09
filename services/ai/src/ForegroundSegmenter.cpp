@@ -6,10 +6,9 @@
 
 #include <opencv2/imgproc.hpp>
 
-#include <array>
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <string_view>
 #include <vector>
 
 namespace LiquidAI {
@@ -24,8 +23,8 @@ std::vector<float> preprocess(const cv::Mat &bgr)
     cv::cvtColor(bgr, rgb, cv::COLOR_BGR2RGB);
     cv::resize(rgb, resized, cv::Size(inputSize, inputSize),
                0, 0, cv::INTER_AREA);
-    constexpr std::array<float, 3> mean{0.5f, 0.5f, 0.5f};
-    constexpr std::array<float, 3> stddev{1.0f, 1.0f, 1.0f};
+    constexpr std::array<float, 3> mean{0.485f, 0.456f, 0.406f};
+    constexpr std::array<float, 3> stddev{0.229f, 0.224f, 0.225f};
     std::vector<float> tensor(3 * inputPixels);
     for (int y = 0; y < inputSize; ++y) {
         const auto *row = resized.ptr<cv::Vec3b>(y);
@@ -43,6 +42,8 @@ std::vector<float> preprocess(const cv::Mat &bgr)
 struct ForegroundSegmenter::Runtime {
     Ort::Env env{ORT_LOGGING_LEVEL_WARNING, "liquid-ai-foreground"};
     std::unique_ptr<Ort::Session> session;
+    std::string inputName;
+    std::string outputName;
     bool unavailable = false;
 };
 
@@ -67,7 +68,7 @@ cv::Mat ForegroundSegmenter::segment(const cv::Mat &bgr, std::string *error)
         if (!m_runtime->session) {
             std::filesystem::path modelPath;
             ModelManager manager;
-            if (!manager.ensureForegroundIsNet(&modelPath, error)) {
+            if (!manager.ensureForegroundBiRefNet(&modelPath, error)) {
                 m_runtime->unavailable = true;
                 return {};
             }
@@ -76,27 +77,25 @@ cv::Mat ForegroundSegmenter::segment(const cv::Mat &bgr, std::string *error)
             options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
             auto session = std::make_unique<Ort::Session>(
                 m_runtime->env, modelPath.c_str(), options);
-            if (session->GetInputCount() != 1 || session->GetOutputCount() != 12
-                || session->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo()
-                    .GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
-                || session->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo()
-                    .GetShape() != std::vector<int64_t>{1, 3, inputSize, inputSize}
-                || session->GetOutputTypeInfo(0).GetTensorTypeAndShapeInfo()
-                    .GetShape() != std::vector<int64_t>{1, 1, inputSize, inputSize}) {
-                *error = "前景模型输入输出与版本契约不匹配";
+            if (session->GetInputCount() < 1 || session->GetOutputCount() < 1) {
+                *error = "前景模型输入输出数量与版本契约不匹配";
                 m_runtime->unavailable = true;
                 return {};
             }
-            auto inputName = session->GetInputNameAllocated(
-                0, Ort::AllocatorWithDefaultOptions{});
-            auto outputName = session->GetOutputNameAllocated(
-                0, Ort::AllocatorWithDefaultOptions{});
-            if (std::string_view(inputName.get()) != "input_image"
-                || std::string_view(outputName.get()) != "output_image") {
-                *error = "前景模型输入输出名称与版本契约不匹配";
+            const auto inType = session->GetInputTypeInfo(0);
+            const auto inShape = inType.GetTensorTypeAndShapeInfo().GetShape();
+            const auto elemType = inType.GetTensorTypeAndShapeInfo().GetElementType();
+            if (elemType != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
+                || inShape.size() != 4 || inShape[1] != 3
+                || (inShape[2] > 0 && inShape[2] != inputSize)
+                || (inShape[3] > 0 && inShape[3] != inputSize)) {
+                *error = "前景模型输入形状与版本契约不匹配";
                 m_runtime->unavailable = true;
                 return {};
             }
+            Ort::AllocatorWithDefaultOptions alloc;
+            m_runtime->inputName = session->GetInputNameAllocated(0, alloc).get();
+            m_runtime->outputName = session->GetOutputNameAllocated(0, alloc).get();
             m_runtime->session = std::move(session);
         }
 
@@ -105,43 +104,42 @@ cv::Mat ForegroundSegmenter::segment(const cv::Mat &bgr, std::string *error)
         auto memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
         auto input = Ort::Value::CreateTensor<float>(memory, pixels.data(),
                          pixels.size(), shape.data(), shape.size());
-        auto inputName = m_runtime->session->GetInputNameAllocated(
-            0, Ort::AllocatorWithDefaultOptions{});
-        auto outputName = m_runtime->session->GetOutputNameAllocated(
-            0, Ort::AllocatorWithDefaultOptions{});
-        const char *inputNames[] = {inputName.get()};
-        const char *outputNames[] = {outputName.get()};
+        const char *inputNames[] = {m_runtime->inputName.c_str()};
+        const char *outputNames[] = {m_runtime->outputName.c_str()};
         auto outputs = m_runtime->session->Run(Ort::RunOptions{nullptr}, inputNames,
                                                 &input, 1, outputNames, 1);
-        const auto outputInfo = outputs[0].GetTensorTypeAndShapeInfo();
-        if (outputInfo.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
-            || outputInfo.GetShape()
-                != std::vector<int64_t>{1, 1, inputSize, inputSize}) {
+        const auto outInfo = outputs[0].GetTensorTypeAndShapeInfo();
+        const auto outShape = outInfo.GetShape();
+        if (outInfo.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
+            || outShape.size() != 4 || outShape[0] != 1 || outShape[1] != 1
+            || outShape[2] != inputSize || outShape[3] != inputSize) {
             *error = "前景模型输出形状与版本契约不匹配";
             return {};
         }
-        cv::Mat raw(inputSize, inputSize, CV_32FC1,
-                    outputs[0].GetTensorMutableData<float>());
-        double minimum = 0.0, maximum = 0.0;
-        cv::minMaxLoc(raw, &minimum, &maximum);
-        if (!std::isfinite(minimum) || !std::isfinite(maximum)
-            || maximum - minimum < 0.00001) {
-            *error = "前景模型输出无有效范围";
-            return {};
+
+        const float *logits = outputs[0].GetTensorData<float>();
+        cv::Mat alpha(inputSize, inputSize, CV_8UC1);
+        for (int y = 0; y < inputSize; ++y) {
+            auto *row = alpha.ptr<uchar>(y);
+            for (int x = 0; x < inputSize; ++x) {
+                const float v = logits[y * inputSize + x];
+                const float prob = 1.0f / (1.0f + std::exp(-std::clamp(v, -40.0f, 40.0f)));
+                row[x] = static_cast<uchar>(std::lround(std::clamp(prob, 0.0f, 1.0f) * 255.0f));
+            }
         }
-        cv::Mat normalized = (raw - minimum) * (255.0 / (maximum - minimum));
-        cv::Mat enlarged, matte;
-        cv::resize(normalized, enlarged, bgr.size(), 0, 0, cv::INTER_CUBIC);
-        enlarged.convertTo(matte, CV_8UC1);
-        return matte;
+        cv::Mat resized;
+        cv::resize(alpha, resized, bgr.size(), 0, 0, cv::INTER_LINEAR);
+        return resized;
     } catch (const Ort::Exception &exception) {
         *error = exception.what();
+        return {};
     } catch (const cv::Exception &exception) {
         *error = exception.what();
+        return {};
     } catch (const std::exception &exception) {
         *error = exception.what();
+        return {};
     }
-    return {};
 }
 
 } // namespace LiquidAI

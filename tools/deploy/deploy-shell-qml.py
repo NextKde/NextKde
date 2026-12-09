@@ -85,6 +85,10 @@ def deploy(shell, shared, destination):
         shutil.copytree(shared, staged / 'Kos/Ui', ignore=runtime_only)
         shutil.copy2(shell / 'Kos/Ui/qmldir', staged / 'Kos/Ui/qmldir')
         check_installed(staged)
+        # Preserve Settings-installed optional QML plugins (e.g. Kos.Spatial3D).
+        spatial3d_dest = destination / 'Kos/Spatial3D'
+        if spatial3d_dest.is_dir() and not spatial3d_dest.is_symlink():
+            shutil.copytree(spatial3d_dest, staged / 'Kos/Spatial3D', dirs_exist_ok=True)
         # Nix store input may carry read-only modes; the installed runtime must
         # be replaceable on the next deployment, like cp --no-preserve=mode.
         for path in staged.rglob('*'):

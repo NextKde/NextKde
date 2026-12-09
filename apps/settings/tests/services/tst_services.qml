@@ -23,6 +23,56 @@ TestCase {
         function clearImportedWidgetData(ids) { cleanedIds = ids }
     }
     QtObject {
+        id: fakeAiServices
+        property bool busy: false
+        property bool checking: false
+        property string action: ""
+        property string activeTarget: ""
+        property string stage: ""
+        property real progress: -1
+        property string error: ""
+        property string errorCode: ""
+        property var missingDeps: []
+        property string logPath: ""
+        property bool shellRestartRecommended: false
+        property var engine: ({
+            installed: false,
+            workerInstalled: false,
+            hasSpatial3D: false,
+            sourceRootAvailable: true,
+            qtVersion: "6.11.0",
+            installedQtVersion: "",
+            updateAvailable: false,
+            qtRebuildNeeded: false,
+            missingRequiredDeps: [],
+            missingOptionalDeps: []
+        })
+        property var services: []
+        property int refreshes: 0
+        property int updateChecks: 0
+        property int engineInstalls: 0
+        property int engineRebuilds: 0
+        property var engineUninstalls: []
+        property var installedServices: []
+        property var updatedServices: []
+        property var uninstalledServices: []
+        property int cancellations: 0
+        property int shellRestarts: 0
+        signal changed()
+        signal operationFinished(string action, string target, bool ok)
+        function refresh() { refreshes++ }
+        function checkUpdates() { updateChecks++ }
+        function installEngine() { engineInstalls++ }
+        function rebuildEngine() { engineRebuilds++ }
+        function uninstallEngine(purge) { engineUninstalls.push(purge) }
+        function installService(id) { installedServices.push(id) }
+        function updateService(id) { updatedServices.push(id) }
+        function uninstallService(id, purge) { uninstalledServices.push([id, purge]) }
+        function cancel() { cancellations++ }
+        function openLog() {}
+        function restartShell() { shellRestarts++; shellRestartRecommended = false; return true }
+    }
+    QtObject {
         id: fakeStore
         property var music: ({available: true, installed: false, busy: false})
         property var apps: []
@@ -148,6 +198,32 @@ TestCase {
         fakeStore.anyBusy = false; fakeStore.lastId = ""; fakeStore.checks = fakeStore.updates = 0
         fakeStore.widgetInstalls = fakeStore.widgetUpdates = fakeStore.widgetRemovals = fakeStore.widgetCancellations = 0
         fakeStore.widgetRefreshes = 0
+        fakeAiServices.busy = false
+        fakeAiServices.checking = false
+        fakeAiServices.action = ""
+        fakeAiServices.activeTarget = ""
+        fakeAiServices.stage = ""
+        fakeAiServices.progress = -1
+        fakeAiServices.error = ""
+        fakeAiServices.errorCode = ""
+        fakeAiServices.missingDeps = []
+        fakeAiServices.logPath = ""
+        fakeAiServices.shellRestartRecommended = false
+        fakeAiServices.engine = {
+            installed: false, workerInstalled: false, hasSpatial3D: false,
+            sourceRootAvailable: true, qtVersion: "6.11.0", installedQtVersion: "",
+            updateAvailable: false, qtRebuildNeeded: false,
+            missingRequiredDeps: [], missingOptionalDeps: []
+        }
+        fakeAiServices.services = []
+        fakeAiServices.refreshes = fakeAiServices.updateChecks = 0
+        fakeAiServices.engineInstalls = fakeAiServices.engineRebuilds = 0
+        fakeAiServices.engineUninstalls = []
+        fakeAiServices.installedServices = []
+        fakeAiServices.updatedServices = []
+        fakeAiServices.uninstalledServices = []
+        fakeAiServices.cancellations = 0
+        fakeAiServices.shellRestarts = 0
     }
     function snapshot(state) { bridge.wallpaperSnapshotChanged({spatialResources: state}) }
 
@@ -308,18 +384,27 @@ TestCase {
     }
 
     function test_action_waits_for_backend() {
-        const page = createTemporaryObject(factory, this, {bridge: bridge})
+        fakeAiServices.engine = {
+            installed: true, workerInstalled: true, hasSpatial3D: true,
+            sourceRootAvailable: true, qtVersion: "6.11.0", installedQtVersion: "6.11.0",
+            updateAvailable: false, qtRebuildNeeded: false,
+            missingRequiredDeps: [], missingOptionalDeps: []
+        }
+        fakeAiServices.services = [{
+            id: "spatial-wallpaper", version: "1.0.0", installedVersion: "1.0.0",
+            installed: true, modelsReady: true, updateAvailable: false, engineUpgradeRequired: false
+        }]
+        const page = createTemporaryObject(factory, this, {bridge: bridge, aiServices: fakeAiServices, selectedCategory: 1})
         verify(page)
         const action = findChild(page, "spatialServiceAction")
         verify(action)
-        compare(action.enabled, false) // no snapshot yet
-        snapshot({available: true, enabled: false, ready: false})
-        compare(action.text, "Get")
+        snapshot({available: true, enabled: false, ready: true})
+        compare(action.text, "Enable")
         verify(action.enabled)
         verify(waitForRendering(page))
         mouseClick(action, action.width / 2, action.height / 2)
         compare(bridge.starts, 1)
-        compare(action.text, "Get") // no optimistic completion
+        compare(action.text, "Enable") // no optimistic completion
         snapshot({available: true, enabled: false, busy: true, progress: 0.5})
         compare(action.enabled, false)
         compare(findChild(page, "spatialServiceProgress").value, 0.5)
@@ -338,13 +423,25 @@ TestCase {
         compare(bridge.starts, 2)
     }
     function test_unavailable_and_retry() {
-        const page = createTemporaryObject(factory, this, {bridge: bridge})
+        fakeAiServices.services = [{
+            id: "spatial-wallpaper", version: "1.0.0", installedVersion: "",
+            installed: false, modelsReady: false, updateAvailable: false, engineUpgradeRequired: false
+        }]
+        const page = createTemporaryObject(factory, this, {bridge: bridge, aiServices: fakeAiServices, selectedCategory: 1})
         const action = findChild(page, "spatialServiceAction")
-        snapshot({available: false})
         compare(action.enabled, false)
-        compare(action.text, "Unavailable")
-        snapshot({available: true, checking: true})
-        compare(action.enabled, false)
+        compare(action.text, "Install")
+
+        fakeAiServices.engine = {
+            installed: true, workerInstalled: true, hasSpatial3D: true,
+            sourceRootAvailable: true, qtVersion: "6.11.0", installedQtVersion: "6.11.0",
+            updateAvailable: false, qtRebuildNeeded: false,
+            missingRequiredDeps: [], missingOptionalDeps: []
+        }
+        fakeAiServices.services = [{
+            id: "spatial-wallpaper", version: "1.0.0", installedVersion: "1.0.0",
+            installed: true, modelsReady: true, updateAvailable: false, engineUpgradeRequired: false
+        }]
         snapshot({available: true, enabled: false, error: "Download failed"})
         compare(findChild(page, "spatialServiceError").text, "Download failed. Check your connection and try again.")
         verify(findChild(page, "spatialServiceError").visible, "download errors remain visible after busy ends")
@@ -363,7 +460,7 @@ TestCase {
     function test_no_bridge() {
         const page = createTemporaryObject(factory, this)
         compare(findChild(page, "spatialServiceAction").enabled, false)
-        compare(findChild(page, "spatialServiceAction").text, "Unavailable")
+        compare(findChild(page, "spatialServiceAction").text, "Install")
     }
     function test_appearance_data() {
         return [
@@ -374,7 +471,13 @@ TestCase {
     }
     function test_appearance(data) {
         I18n.language = data.language
-        const page = createTemporaryObject(factory, this, {bridge: bridge, colors: data.colors, width: data.width})
+        fakeAiServices.engine = {
+            installed: true, workerInstalled: true, hasSpatial3D: true,
+            sourceRootAvailable: true, qtVersion: "6.11.0", installedQtVersion: "6.11.0",
+            updateAvailable: false, qtRebuildNeeded: false,
+            missingRequiredDeps: [], missingOptionalDeps: []
+        }
+        const page = createTemporaryObject(factory, this, {bridge: bridge, aiServices: fakeAiServices, selectedCategory: 1, colors: data.colors, width: data.width})
         snapshot({available: true, enabled: false, ready: false})
         verify(waitForRendering(page))
         const action = findChild(page, "spatialServiceAction")
@@ -807,5 +910,172 @@ TestCase {
         verify(secondary);
         compare(secondary.loading, true);
         compare(secondary.label, "Cancelling…");
+    }
+
+    function test_ai_engine_missing_deps_and_rebuild() {
+        fakeAiServices.errorCode = "MISSING_DEPS";
+        fakeAiServices.missingDeps = ["opencv4", "cmake"];
+        fakeAiServices.services = [{
+            id: "spatial-wallpaper",
+            version: "1.0.0",
+            installed: false,
+            modelsReady: false,
+            updateAvailable: false,
+            engineUpgradeRequired: false
+        }];
+        const page = createTemporaryObject(factory, this, {bridge: bridge, aiServices: fakeAiServices, selectedCategory: 1});
+        verify(page);
+        const engineAction = findChild(page, "aiEngineAction");
+        verify(engineAction);
+        compare(engineAction.text, "Install");
+        compare(engineAction.enabled, false);
+        const missing = findChild(page, "aiEngineMissingDeps");
+        verify(missing.visible);
+        verify(missing.text.indexOf("opencv4, cmake") >= 0);
+        const spatialAction = findChild(page, "spatialServiceAction");
+        compare(spatialAction.text, "Install");
+        compare(spatialAction.enabled, false);
+
+        fakeAiServices.missingDeps = [];
+        fakeAiServices.errorCode = "";
+        verify(engineAction.enabled);
+        engineAction.clicked();
+        compare(fakeAiServices.engineInstalls, 1);
+
+        fakeAiServices.engine = {
+            installed: true, workerInstalled: true, hasSpatial3D: true,
+            sourceRootAvailable: true, qtVersion: "6.11.2", installedQtVersion: "6.11.0",
+            updateAvailable: false, qtRebuildNeeded: true,
+            missingRequiredDeps: [], missingOptionalDeps: []
+        };
+        compare(engineAction.text, "Rebuild");
+        engineAction.clicked();
+        compare(fakeAiServices.engineRebuilds, 1);
+    }
+
+    function test_ai_service_install_update_and_uninstall_purge_checkbox() {
+        fakeAiServices.engine = {
+            installed: true, workerInstalled: true, hasSpatial3D: true,
+            sourceRootAvailable: true, qtVersion: "6.11.2", installedQtVersion: "6.11.2",
+            updateAvailable: false, qtRebuildNeeded: false,
+            missingRequiredDeps: [], missingOptionalDeps: []
+        };
+        fakeAiServices.services = [{
+            id: "spatial-wallpaper",
+            version: "1.0.0",
+            installedVersion: "",
+            installed: false,
+            modelsReady: false,
+            updateAvailable: false,
+            engineUpgradeRequired: false,
+            generatedBytes: 1024
+        }];
+        const page = createTemporaryObject(factory, this, {bridge: bridge, aiServices: fakeAiServices, selectedCategory: 1});
+        verify(page);
+        snapshot({available: true, enabled: false, ready: false});
+        const spatialAction = findChild(page, "spatialServiceAction");
+        compare(spatialAction.text, "Install");
+        verify(spatialAction.enabled);
+        const startsBeforeInstall = bridge.starts;
+        spatialAction.clicked();
+        compare(fakeAiServices.installedServices, ["spatial-wallpaper"]);
+        fakeAiServices.operationFinished("install-service", "spatial-wallpaper", true);
+        compare(bridge.starts, startsBeforeInstall + 1);
+
+        fakeAiServices.services = [{
+            id: "spatial-wallpaper",
+            version: "2.0.0",
+            installedVersion: "1.0.0",
+            installed: true,
+            modelsReady: true,
+            updateAvailable: true,
+            engineUpgradeRequired: false,
+            generatedBytes: 1024
+        }];
+        compare(spatialAction.text, "Update");
+        spatialAction.clicked();
+        compare(fakeAiServices.updatedServices, ["spatial-wallpaper"]);
+
+        // Open details dialog and uninstall with purgeModels checkbox checked
+        findChild(page, "spatialServiceActionDetails").clicked();
+        const detailsDialog = findChild(page, "spatialDetailsDialog");
+        tryCompare(detailsDialog, "opened", true);
+        const uninstallBtn = findChild(detailsDialog.footer, "spatialServiceUninstall");
+        tryVerify(() => uninstallBtn.visible);
+        uninstallBtn.clicked();
+        const dialog = findChild(page, "aiUninstallDialog");
+        tryCompare(dialog, "opened", true);
+        const purgeBox = findChild(dialog.contentItem, "aiPurgeModelsCheckbox");
+        verify(purgeBox);
+        compare(purgeBox.checked, false);
+        purgeBox.checked = true;
+        findChild(dialog.footer, "confirmAiUninstall").clicked();
+        compare(bridge.stops, 1);
+        compare(fakeAiServices.uninstalledServices.length, 1);
+        compare(fakeAiServices.uninstalledServices[0][0], "spatial-wallpaper");
+        compare(fakeAiServices.uninstalledServices[0][1], true);
+    }
+
+    function test_ai_cancel_and_error_localization() {
+        fakeAiServices.busy = true;
+        fakeAiServices.activeTarget = "engine";
+        fakeAiServices.stage = "Downloading ONNX Runtime SDK";
+        fakeAiServices.progress = 0.4;
+        const page = createTemporaryObject(factory, this, {bridge: bridge, aiServices: fakeAiServices, selectedCategory: 1});
+        verify(page);
+        const engCancel = findChild(page, "aiEngineCancel");
+        tryVerify(() => engCancel.visible);
+        engCancel.clicked();
+        compare(fakeAiServices.cancellations, 1);
+
+        fakeAiServices.engine = {
+            installed: true, workerInstalled: true, hasSpatial3D: true,
+            sourceRootAvailable: true, qtVersion: "6.12.0", installedQtVersion: "6.12.0",
+            updateAvailable: false, qtRebuildNeeded: false,
+            missingRequiredDeps: [], missingOptionalDeps: []
+        };
+        fakeAiServices.activeTarget = "spatial-wallpaper";
+        fakeAiServices.stage = "Downloading model (1/2)";
+        const svcCancel = findChild(page, "spatialServiceCancel");
+        tryVerify(() => svcCancel.visible);
+        svcCancel.clicked();
+        compare(fakeAiServices.cancellations, 2);
+
+        fakeAiServices.busy = false;
+        fakeAiServices.errorCode = "DOWNLOAD_TIMEOUT";
+        fakeAiServices.error = "timed out";
+        I18n.language = "zh-CN";
+        compare(findChild(page, "spatialServiceError").text, "下载超时，请检查网络连接或代理后重试。");
+        fakeAiServices.errorCode = "CHECKSUM_MISMATCH";
+        compare(findChild(page, "spatialServiceError").text, "下载文件校验失败，请重试。");
+    }
+
+    function test_ai_shell_restart_banner_and_auto_dialog() {
+        fakeAiServices.engine = {
+            installed: true, workerInstalled: true, hasSpatial3D: true,
+            sourceRootAvailable: true, qtVersion: "6.11.2", installedQtVersion: "6.11.2",
+            updateAvailable: false, qtRebuildNeeded: false,
+            missingRequiredDeps: [], missingOptionalDeps: []
+        };
+        const page = createTemporaryObject(factory, this, {bridge: bridge, aiServices: fakeAiServices, selectedCategory: 1});
+        verify(page);
+
+        fakeAiServices.shellRestartRecommended = true;
+        const banner = findChild(page, "aiShellRestartBanner");
+        verify(banner);
+        tryVerify(() => banner.visible);
+
+        fakeAiServices.operationFinished("install-engine", "engine", true);
+        const dialog = findChild(page, "aiShellRestartDialog");
+        verify(dialog);
+        tryCompare(dialog, "opened", true);
+        findChild(dialog.footer, "aiShellRestartLater").clicked();
+        tryCompare(dialog, "opened", false);
+        compare(fakeAiServices.shellRestarts, 0);
+
+        findChild(page, "aiRestartShellButton").clicked();
+        compare(fakeAiServices.shellRestarts, 1);
+        compare(fakeAiServices.shellRestartRecommended, false);
+        tryVerify(() => !banner.visible);
     }
 }

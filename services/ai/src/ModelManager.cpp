@@ -4,17 +4,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
-#include <QSaveFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QStandardPaths>
-#include <QTimer>
-#include <QUrl>
-#include <QEventLoop>
-#include <QElapsedTimer>
-
-#include <limits>
 
 namespace {
 
@@ -22,6 +14,38 @@ QString modelCacheDirectory()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
         + QStringLiteral("/liquid-shell/models");
+}
+
+QJsonObject manifestEntry(const std::string &fileName)
+{
+    QString stateDir = qEnvironmentVariable("KOS_AI_STATE_DIR");
+    if (stateDir.isEmpty()) {
+        QString stateBase = qEnvironmentVariable("XDG_STATE_HOME");
+        if (stateBase.isEmpty())
+            stateBase = QDir::homePath() + QStringLiteral("/.local/state");
+        stateDir = stateBase + QStringLiteral("/kos/ai");
+    }
+    QFile file(stateDir + QStringLiteral("/models-manifest.json"));
+    if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
+        return {};
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll());
+    if (!doc.isObject())
+        return {};
+    return doc.object().value(QStringLiteral("models")).toObject()
+        .value(QString::fromStdString(fileName)).toObject();
+}
+
+bool isValidSha256Hex(const QString &value)
+{
+    if (value.size() != 64)
+        return false;
+    for (const QChar ch : value) {
+        if (!((ch >= QLatin1Char('0') && ch <= QLatin1Char('9'))
+              || (ch >= QLatin1Char('a') && ch <= QLatin1Char('f'))
+              || (ch >= QLatin1Char('A') && ch <= QLatin1Char('F'))))
+            return false;
+    }
+    return true;
 }
 
 std::filesystem::path toPath(const QString &path)
@@ -49,19 +73,21 @@ bool hashFile(const QString &path, QByteArray *digest)
     return true;
 }
 
-bool ensureVerifiedModel(const QString &fileName, const char *expectedSha256,
-                         const char *downloadUrl, std::filesystem::path *path,
-                         std::string *error, int timeoutMs)
+bool ensureVerifiedLocalModel(const QString &fileName, const char *expectedSha256,
+                              std::filesystem::path *path, std::string *error)
 {
     const QString directory = modelCacheDirectory();
-    if (directory.isEmpty() || !QDir().mkpath(directory)) {
-        *error = "无法创建模型缓存目录";
+    if (directory.isEmpty()) {
+        *error = "未找到模型缓存目录";
         return false;
     }
     const QString destination = directory + QLatin1Char('/') + fileName;
-    const std::string label = fileName.startsWith("depth-") ? "深度估计模型" : "前景分割模型";
+    const std::string label = fileName.startsWith("depth-")
+        ? "深度估计模型"
+        : (fileName.startsWith("lama-") ? "背景补全模型" : "前景分割模型");
     if (LiquidAI::ModelManager::progress)
         LiquidAI::ModelManager::progress("正在校验" + label, -1, -1);
+
     QByteArray digest;
     if (QFileInfo(destination).isFile() && hashFile(destination, &digest)
         && digest == QByteArray(expectedSha256)) {
@@ -69,98 +95,8 @@ bool ensureVerifiedModel(const QString &fileName, const char *expectedSha256,
         return true;
     }
 
-    QFile::remove(destination);
-    QNetworkAccessManager network;
-    QNetworkRequest request{QUrl(QString::fromLatin1(downloadUrl))};
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setTransferTimeout(60000); // Fail stalled transfers, allow slow active downloads.
-    QNetworkReply *reply = network.get(request);
-    reply->setReadBufferSize(1024 * 1024);
-    QSaveFile output(destination + QStringLiteral(".download"));
-    if (!output.open(QIODevice::WriteOnly)) {
-        reply->abort();
-        reply->deleteLater();
-        *error = "无法创建模型临时文件";
-        return false;
-    }
-
-    constexpr qint64 maximumModelBytes = 200LL * 1024 * 1024;
-    bool tooLarge = false;
-    bool writeFailed = false;
-    QObject::connect(reply, &QIODevice::readyRead, reply, [&] {
-        const QByteArray chunk = reply->readAll();
-        if (output.size() + chunk.size() > maximumModelBytes) {
-            tooLarge = true;
-            reply->abort();
-            return;
-        }
-        if (output.write(chunk) != chunk.size()) {
-            writeFailed = true;
-            reply->abort();
-        }
-    });
-    QElapsedTimer progressClock;
-    progressClock.start();
-    QObject::connect(reply, &QNetworkReply::downloadProgress, reply,
-        [label, &progressClock](qint64 received, qint64 total) {
-            if (progressClock.elapsed() < 200 && received != total)
-                return;
-            progressClock.restart();
-            if (LiquidAI::ModelManager::progress)
-                LiquidAI::ModelManager::progress("正在下载" + label, received, total);
-        });
-    QEventLoop loop;
-    QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-    QTimer timeout;
-    timeout.setSingleShot(true);
-    timeout.setInterval(timeoutMs);
-    bool timedOut = false;
-    QObject::connect(&timeout, &QTimer::timeout, reply, [&] {
-        timedOut = true;
-        reply->abort();
-    });
-    timeout.start();
-    loop.exec();
-
-    const QByteArray tail = reply->readAll();
-    if (output.size() + tail.size() > maximumModelBytes)
-        tooLarge = true;
-    else if (!tail.isEmpty() && output.write(tail) != tail.size())
-        writeFailed = true;
-    const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-    const auto networkError = reply->error();
-    const QString networkMessage = reply->errorString();
-    reply->deleteLater();
-    if (tooLarge || output.size() > maximumModelBytes) {
-        output.cancelWriting();
-        *error = "模型文件超过大小上限";
-        return false;
-    }
-    if (writeFailed) {
-        output.cancelWriting();
-        *error = "模型写入失败，请检查磁盘空间";
-        return false;
-    }
-    if (networkError != QNetworkReply::NoError || status < 200 || status >= 300) {
-        output.cancelWriting();
-        *error = timedOut ? "模型下载超时，请检查网络或代理后重试"
-            : "模型下载失败：" + networkMessage.toStdString();
-        return false;
-    }
-    if (!output.commit() || !hashFile(destination + QStringLiteral(".download"), &digest)
-        || digest != QByteArray(expectedSha256)) {
-        QFile::remove(destination + QStringLiteral(".download"));
-        *error = "模型 SHA256 校验失败";
-        return false;
-    }
-    if (!QFile::rename(destination + QStringLiteral(".download"), destination)) {
-        QFile::remove(destination + QStringLiteral(".download"));
-        *error = "无法安装已校验的模型";
-        return false;
-    }
-    *path = toPath(destination);
-    return true;
+    *error = "未安装空间壁纸模型，请在「设置 → 应用与服务 → 服务」中安装";
+    return false;
 }
 
 } // namespace
@@ -169,19 +105,38 @@ namespace LiquidAI {
 
 thread_local ModelManager::Progress ModelManager::progress;
 
+std::string ModelManager::resolvedModelSha256(const std::string &fileName,
+                                              const char *fallbackSha256)
+{
+    const QString overrideSha = manifestEntry(fileName)
+        .value(QStringLiteral("sha256")).toString().trimmed().toLower();
+    if (isValidSha256Hex(overrideSha))
+        return overrideSha.toStdString();
+    return fallbackSha256 ? std::string(fallbackSha256) : std::string();
+}
+
 bool ModelManager::ensureDepthAnythingV2Small(std::filesystem::path *path,
                                              std::string *error) const
 {
-    return ensureVerifiedModel(QStringLiteral("depth-anything-v2-small-vits.onnx"),
-                               modelSha256, modelUrl, path, error, 600000);
+    const std::string sha = resolvedModelSha256("depth-anything-v2-small-vits.onnx", modelSha256);
+    return ensureVerifiedLocalModel(QStringLiteral("depth-anything-v2-small-vits.onnx"),
+                                    sha.c_str(), path, error);
 }
 
-bool ModelManager::ensureForegroundIsNet(std::filesystem::path *path,
-                                         std::string *error) const
+bool ModelManager::ensureForegroundBiRefNet(std::filesystem::path *path,
+                                            std::string *error) const
 {
-    return ensureVerifiedModel(QStringLiteral("isnet-general-use.onnx"),
-                               foregroundModelSha256, foregroundModelUrl,
-                               path, error, 600000);
+    const std::string sha = resolvedModelSha256("birefnet-lite.onnx", birefnetModelSha256);
+    return ensureVerifiedLocalModel(QStringLiteral("birefnet-lite.onnx"),
+                                    sha.c_str(), path, error);
+}
+
+bool ModelManager::ensureInpaintLaMa(std::filesystem::path *path,
+                                     std::string *error) const
+{
+    const std::string sha = resolvedModelSha256("lama-inpaint.onnx", inpaintModelSha256);
+    return ensureVerifiedLocalModel(QStringLiteral("lama-inpaint.onnx"),
+                                    sha.c_str(), path, error);
 }
 
 } // namespace LiquidAI
