@@ -18,6 +18,7 @@ class ButtonRenderer;
 class ButtonConfig;
 class ButtonInput;
 class CooperativeControls;
+class TitlebarBlend;
 class WindowAppearanceManager;
 struct AppConfig;
 namespace WindowAppearance { class ContinuousClip; }
@@ -49,6 +50,15 @@ public:
                         , std::chrono::milliseconds presentTime
 #endif
                         ) override;
+
+    // Sampling runs here, outside any window's own draw. See TitlebarBlend.
+#ifdef KOS_KWIN_PAINT_RESULT_API
+    bool
+#else
+    void
+#endif
+    paintScreen(const KWin::RenderTarget &renderTarget, const KWin::RenderViewport &viewport,
+                int mask, const KWin::Region &deviceRegion, KWin::LogicalOutput *screen) override;
 
 #ifdef KOS_KWIN_PAINT_RESULT_API
     bool
@@ -98,6 +108,7 @@ private:
     std::unique_ptr<ButtonRenderer> m_renderer;
     std::unique_ptr<ButtonConfig> m_config;
     std::unique_ptr<ButtonInput> m_input;
+    std::unique_ptr<TitlebarBlend> m_titlebarBlend;
     std::unique_ptr<CooperativeControls> m_cooperative;
     std::unique_ptr<WindowAppearanceManager> m_appearance;
     std::unique_ptr<WindowAppearance::ContinuousClip> m_continuousClip;

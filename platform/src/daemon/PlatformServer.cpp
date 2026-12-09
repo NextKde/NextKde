@@ -1,6 +1,7 @@
 #include "PlatformServer.h"
 #include "KimpanelBridge.h"
 #include "WidgetPackageIndex.h"
+#include "TitlebarBlendBridge.h"
 #include "PlatformNetworkBackend.h"
 #include "KeepAwakeLease.h"
 #include "PlatformProcess.h"
@@ -169,6 +170,18 @@ PlatformServer::PlatformServer(QObject *parent)
     // requests queue off the socket loop instead of racing.
     m_themePool.setMaxThreadCount(1);
     initKimpanelBridge();
+    // The compositor plugin publishes the palette; the Shell has no D-Bus
+    // client, so every snapshot is forwarded over the JSONL socket instead.
+    m_titlebarBlend = new TitlebarBlendBridge(this);
+    connect(m_titlebarBlend, &TitlebarBlendBridge::snapshotChanged, this,
+        [this](const QJsonObject &snapshot) {
+            const QJsonObject event{
+                {QStringLiteral("event"), QStringLiteral("titlebar.palette")},
+                {QStringLiteral("payload"), snapshot}};
+            const QList<QLocalSocket *> sockets = m_buffers.keys();
+            for (QLocalSocket *socket : sockets)
+                sendEvent(socket, event);
+        });
     m_widgetPackageWatcher = new WidgetPackageIndex::WidgetPackageWatcher(this);
     connect(m_widgetPackageWatcher, &WidgetPackageIndex::WidgetPackageWatcher::snapshotChanged,
             this, [this](const QJsonObject &snapshot) {
@@ -638,11 +651,22 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
                 QStringLiteral("wallpaper.plasma.restore"),
                 QStringLiteral("wallpaper.preview.desktop"),
                 QStringLiteral("spatial.resources"),
+                QStringLiteral("titlebar.palette"),
                 QStringLiteral("session.visibility"),
                 QStringLiteral("keepawake"),
                 QStringLiteral("inputmethod.kimpanel"),
             }},
         });
+        return;
+    }
+    if (op == QStringLiteral("titlebar.palette")) {
+        respond(socket, request, true,
+            m_titlebarBlend ? m_titlebarBlend->cached()
+                            : QJsonObject{{QStringLiteral("available"), false}});
+        // A Shell that connects mid-window would otherwise wait for the next
+        // palette change before its top bar matches the window.
+        if (m_titlebarBlend)
+            m_titlebarBlend->refresh();
         return;
     }
     if (op == QStringLiteral("system.timezone")) {

@@ -5,6 +5,8 @@
 // The QVariantList default argument below is instantiated by moc, which needs
 // QVariant complete rather than merely forward-declared.
 #include <QVariant>
+#include <QBrush>
+#include <QColor>
 #include <QFileSystemWatcher>
 #include <KDecoration3/DecorationButtonGroup>
 
@@ -38,6 +40,8 @@ private:
     // the new state.
     void updateDerivedGeometry();
 
+    void updateContentColors();
+    const QList<QColor> &contentColors() const;
     QColor barColor() const;
     QColor captionColor() const;
 
@@ -46,6 +50,9 @@ private:
     KDecoration3::DecorationButtonGroup *m_leftButtons = nullptr;
     KDecoration3::DecorationButtonGroup *m_rightButtons = nullptr;
     QFileSystemWatcher m_buttonWatcher;
+    QList<QColor> m_contentColors;
+    QBrush m_contentBrush;
+    QColor m_contentCaptionColor = Qt::white;
     bool m_hoverGlyphs = false;
     bool m_updatingGeometry = false;
     bool m_bridgeShadowActive = false;

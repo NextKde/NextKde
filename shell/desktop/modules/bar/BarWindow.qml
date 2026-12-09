@@ -168,6 +168,23 @@ PanelWindow {
             z: -1
         }
 
+        // The maximized window's own top edge. It replaces the theme fill
+        // while such a window is active on this output and the user enabled
+        // "Top bar follows the maximized window"; every other state leaves the
+        // layers above untouched.
+        BarPaletteTint {
+            objectName: "barPaletteTint"
+            anchors.fill: parent
+            radius: AppearanceConfigService.barLayoutMode === "floating"
+                ? barWrapper.height * 0.5 : 0
+            colors: {
+                const sampled = TitlebarBlendService.forScreen(
+                    root.screen ? String(root.screen.name) : "")
+                return sampled ? sampled.colors : []
+            }
+            z: -1
+        }
+
         HoverHandler {
             id: contentHoverHandler
         }

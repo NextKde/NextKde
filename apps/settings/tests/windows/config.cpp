@@ -300,5 +300,40 @@ int main(int argc, char **argv) {
     const auto beforeRuleFailure = getRules();
     { QLockFile lock(rulesFilename + ".lock"); CHECK(lock.tryLock(0)); CHECK(!settings.removeWindowButtonRule(broadenedId)); }
     CHECK(getRules() == beforeRuleFailure);
+
+    // Immersive window: defaults, clamping and persistence in the integration
+    // document (the same file the compositor reads).
+    CHECK(!settings.state()["contentAdaptiveTitlebar"].toBool());
+    CHECK(!settings.state()["contentAdaptivePanel"].toBool());
+    CHECK(settings.state()["adaptivePanelSegments"].toInt() == 320);
+    CHECK(settings.state()["adaptivePanelFps"].toInt() == 60);
+    CHECK(settings.setContentAdaptiveTitlebar(true));
+    CHECK(settings.state()["contentAdaptiveTitlebar"].toBool());
+    CHECK(settings.setContentAdaptivePanel(true));
+    CHECK(settings.state()["contentAdaptivePanel"].toBool());
+    CHECK(settings.setAdaptivePanelSegments(4));
+    CHECK(settings.state()["adaptivePanelSegments"].toInt() == 16);
+    CHECK(settings.setAdaptivePanelSegments(4096));
+    CHECK(settings.state()["adaptivePanelSegments"].toInt() == 320);
+    CHECK(settings.setAdaptivePanelFps(0));
+    CHECK(settings.state()["adaptivePanelFps"].toInt() == 1);
+    CHECK(settings.setAdaptivePanelFps(120));
+    CHECK(settings.state()["adaptivePanelFps"].toInt() == 60);
+    const QString integrationFilename = temporary.path() + "/kos/window-integration.json";
+    {
+        QFile file(integrationFilename);
+        CHECK(file.open(QIODevice::ReadOnly));
+        const auto integration = QJsonDocument::fromJson(file.readAll()).object();
+        CHECK(integration["contentAdaptiveTitlebar"].toBool());
+        CHECK(integration["contentAdaptivePanel"].toBool());
+        CHECK(integration["adaptivePanelSegments"].toInt() == 320);
+    }
+    // A concurrent writer wins: the locked file must not be rewritten.
+    {
+        QLockFile lock(integrationFilename + ".lock");
+        CHECK(lock.tryLock(0));
+        CHECK(!settings.setContentAdaptivePanel(false));
+    }
+    CHECK(settings.state()["contentAdaptivePanel"].toBool());
     qInfo("Window settings configuration checks passed");
 }

@@ -55,6 +55,16 @@ Current operation groups are:
   `file.open-with`, `file.set-default`, `file.open-kde`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.animation.update-targets`, `kwin.animation.prepare-launch`
+- `titlebar.palette` (the palette the compositor sampled from the top edge of
+  the active, fully maximized, non-fullscreen window on its output: `{available,
+  colors?, foreground?, screen?, maximized?, fullscreen?, segments?, targetFps?,
+  sampleSerial?}`). A request answers the last snapshot received from
+  `org.kos.TitlebarBlend` on the session bus and asks the compositor to refresh;
+  every later change is forwarded to all sockets as a `titlebar.palette` event.
+  Sampling happens inside the compositor — the window is rendered into an
+  offscreen target — so this operation never exposes other windows or the
+  wallpaper. `available: false` is the normal answer when no such window exists
+  or the feature is switched off; consumers must restore their theme.
 - `appmenu.active`, `appmenu.layout`, `appmenu.open`, `appmenu.close`,
   `appmenu.trigger` (the focused window's `com.canonical.dbusmenu`; payload
   `{service, path, id}`).

@@ -9,6 +9,7 @@
 #include "windowbuttons/buttonconfig.h"
 #include "windowbuttons/buttoninput.h"
 #include "windowbuttons/windowquery.h"
+#include "windowbuttons/titlebarblend.h"
 #include "windowappearance/windowappearance.h"
 #include "windowappearance/appearanceprotocol.h"
 #include <KDecoration3/Decoration>
@@ -141,6 +142,7 @@ BridgeEffect::BridgeEffect()
     , m_renderer(std::make_unique<ButtonRenderer>())
     , m_config(std::make_unique<ButtonConfig>())
     , m_input(std::make_unique<ButtonInput>(m_renderer.get(), m_config.get()))
+    , m_titlebarBlend(std::make_unique<TitlebarBlend>())
     , m_appearance(std::make_unique<WindowAppearanceManager>())
     , m_continuousClip(std::make_unique<WindowAppearance::ContinuousClip>())
 {
@@ -263,6 +265,9 @@ BridgeEffect::BridgeEffect()
                 if (m_renderer) {
                     m_renderer->forget(window);
                 }
+                if (m_titlebarBlend) {
+                    m_titlebarBlend->forget(window);
+                }
                 if (m_appearance) {
                     m_continuousClip->forget(window);
                     m_appearance->forget(window);
@@ -337,6 +342,7 @@ BridgeEffect::~BridgeEffect()
     disconnect(KWin::effects, nullptr, this, nullptr);
     disconnect(m_renderer.get(), nullptr, this, nullptr);
     disconnect(m_appearance.get(), nullptr, this, nullptr);
+    m_titlebarBlend.reset();
     m_appearance->restoreAll();
 }
 
@@ -349,6 +355,7 @@ void BridgeEffect::reconfigure(ReconfigureFlags flags)
         m_config->load();
     }
     if (m_cooperative) m_cooperative->refresh();
+    if (m_titlebarBlend) m_titlebarBlend->reload();
     // The configuration feeds the title-bar scan (position, padding, tint
     // override), so every cached measurement is stale now.
     if (m_renderer) {
@@ -501,6 +508,50 @@ BridgeEffect::paintWindow(const KWin::RenderTarget &renderTarget,
 #else
     Effect::paintWindow(renderTarget, viewport, window, mask, deviceRegion, data);
     m_screenFramebuffer = previousScreenFramebuffer;
+#endif
+}
+
+#ifdef KOS_KWIN_PAINT_RESULT_API
+bool
+#else
+void
+#endif
+BridgeEffect::paintScreen(const KWin::RenderTarget &renderTarget,
+                          const KWin::RenderViewport &viewport, int mask,
+                          const KWin::Region &deviceRegion, KWin::LogicalOutput *screen)
+{
+    // Palette targets are filled before the scene paints. Drawing a window from
+    // here is a separate pass, so the source window's own drawWindow is never
+    // re-entered: nesting the effect chain inside a window's draw left the
+    // compositor's framebuffer stack on the offscreen target and lost that
+    // window. Screen transforms (overview, slide) would make the strip geometry
+    // and the sampled colours disagree, so those frames are skipped.
+    if (m_titlebarBlend
+        && !(mask & (PAINT_SCREEN_TRANSFORMED | PAINT_SCREEN_WITH_TRANSFORMED_WINDOWS))) {
+        m_titlebarBlend->captureInScreenPass(
+            [](KWin::EffectWindow *window, const auto &target, const auto &sourceViewport) {
+                const QVariant previous = window->data(WindowSourceCaptureRole);
+                window->setData(WindowSourceCaptureRole, true);
+                KWin::WindowPaintData sourceData;
+                sourceData.setOpacity(1.0);
+#ifdef KOS_KWIN_PAINT_RESULT_API
+                const bool painted =
+#endif
+                    KWin::effects->drawWindow(target, sourceViewport, window,
+                        PAINT_WINDOW_TRANSFORMED | PAINT_WINDOW_TRANSLUCENT,
+                        KWin::Region::infinite(), sourceData);
+                window->setData(WindowSourceCaptureRole, previous);
+#ifdef KOS_KWIN_PAINT_RESULT_API
+                return painted;
+#else
+                return true;
+#endif
+            });
+    }
+#ifdef KOS_KWIN_PAINT_RESULT_API
+    return Effect::paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
+#else
+    Effect::paintScreen(renderTarget, viewport, mask, deviceRegion, screen);
 #endif
 }
 
