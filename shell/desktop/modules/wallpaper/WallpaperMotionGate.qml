@@ -9,13 +9,14 @@ import "ThemeWallpaperPolicy.mjs" as Policy
 // desktop. Pointer movement remains available once that wait has completed.
 QtObject {
     id: root
+    property var targetScreen: null
     property bool enabled: false
     property bool preview: false
     property bool locked: false
     property bool lockPollPending: false
     readonly property bool hasVisibleWindows: {
         const revision = WindowService.revision + WindowService.placementRevision
-        return Policy.hasVisibleWindows(WindowService.records, WindowService.currentDesktopId)
+        return Policy.hasVisibleWindows(WindowService.records, WindowService.currentDesktopId, root.targetScreen)
     }
     readonly property bool idleEligible: enabled && !preview && !locked
         && !AppTheme.reduceMotion && ScreenLifecycle.outputAvailable

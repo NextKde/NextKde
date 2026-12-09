@@ -15,12 +15,12 @@ def function(name):
     return re.search(r'^' + name + r'\(\) \{.*?^\}', SOURCE, re.M | re.S).group()
 
 class FedoraSelection(unittest.TestCase):
-    def run_selection(self, missing='', plugins='ON', spatial='AUTO', failure=False):
+    def run_selection(self, missing='', plugins='ON', failure=False):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / 'sudo.log'
             script = '\n'.join(ARRAYS + [function(name) for name in (
                 'kos_sudo', 'fedora_package_installed', 'kwin_plugins_enabled',
-                'spatial_requested', 'ensure_build_dependencies')])
+                'ensure_build_dependencies')])
             # Only intercept package-manager discovery. No host package mutation.
             script += r'''
 is_nixos() { return 1; }
@@ -44,7 +44,7 @@ ensure_build_dependencies
             result = subprocess.run(['bash', '-euc', script], text=True, capture_output=True,
                 env={**os.environ, 'MISSING': missing, 'LOG': str(log),
                      'INSTALL_FAILURE': '1' if failure else '0',
-                     'KOS_BUILD_KWIN_PLUGINS': plugins, 'KOS_BUILD_SPATIAL': spatial})
+                     'KOS_BUILD_KWIN_PLUGINS': plugins})
             return result.returncode, log.read_text().splitlines() if log.exists() else []
 
     def test_installed_virtual_provider_does_not_reinstall(self):
@@ -52,10 +52,10 @@ ensure_build_dependencies
 
     def test_only_missing_required_packages_are_installed(self):
         self.assertEqual(self.run_selection('zlib-devel opencv-devel cliphist'),
-                         (0, ['dnf', 'install', '-y', 'zlib-devel', 'opencv-devel']))
+                         (0, ['dnf', 'install', '-y', 'zlib-devel']))
 
     def test_disabled_features_and_optional_runtime_are_not_installed(self):
-        self.assertEqual(self.run_selection('kwin-devel opencv-devel cliphist', 'OFF', 'OFF'),
+        self.assertEqual(self.run_selection('kwin-devel opencv-devel cliphist', 'OFF'),
                          (0, []))
 
     def test_install_failure_stops_execution(self):

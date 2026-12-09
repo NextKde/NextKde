@@ -58,6 +58,7 @@ PanelWindow {
 
     property real pointerX: 0
     property real pointerY: 0
+    readonly property bool spatialActive: wallpaperLayer.active
 
     ThemeWallpaperLayer {
         anchors.fill: parent

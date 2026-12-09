@@ -6,7 +6,9 @@ import qs.desktop.modules.platform
 
 QtObject {
     id: root
-    readonly property bool available: PlatformClient.supports("spatial.resources")
+    readonly property bool platformSupported: PlatformClient.supports("spatial.resources")
+    property bool workerInstalled: false
+    readonly property bool available: platformSupported && workerInstalled
     readonly property bool enabled: AppearanceConfigService.spatialServiceEnabled
     property bool modelsReady: false
     property bool busy: false
@@ -23,7 +25,7 @@ QtObject {
     signal initialized()
 
     function inspect() {
-        if (!available || busy || checking) return
+        if (!platformSupported || busy || checking) return
         checking = true
         const task = epoch
         PlatformClient.request("spatial.inspect", {}, response => {
@@ -31,14 +33,15 @@ QtObject {
             checking = false
             if (!response?.ok) { errorMessage = response?.error?.message || I18n.tr("Resource check failed"); return }
             errorMessage = ""
+            workerInstalled = response.result.workerInstalled !== false
             modelsReady = !!response.result.modelsReady
             modelBytes = Number(response.result.modelBytes || 0)
             generatedBytes = Number(response.result.generatedBytes || 0)
-            if (!modelsReady) AppearanceConfigService.updateSpatialServiceEnabled(false)
+            if (!workerInstalled || !modelsReady) AppearanceConfigService.updateSpatialServiceEnabled(false)
         })
     }
     function initialize() {
-        if (!available) { errorMessage = I18n.tr("Update the platform service to enable the spatial wallpaper component"); return false }
+        if (!platformSupported) { errorMessage = I18n.tr("Update the platform service to enable the spatial wallpaper component"); return false }
         if (busy || checking) return false
         busy = true
         errorMessage = ""
@@ -49,8 +52,14 @@ QtObject {
         PlatformClient.request("spatial.initialize", {}, response => {
             if (task !== epoch) return
             busy = false
-            if (!response?.ok) { errorMessage = response?.error?.message || I18n.tr("Initialization failed"); return }
+            if (!response?.ok) {
+                if (response?.error?.code === "ai-worker-not-installed")
+                    workerInstalled = false
+                errorMessage = response?.error?.message || I18n.tr("Initialization failed")
+                return
+            }
             stage = ""
+            workerInstalled = true
             modelsReady = true
             modelBytes = Number(response.result.modelBytes || 0)
             generatedBytes = Number(response.result.generatedBytes || 0)
@@ -75,7 +84,7 @@ QtObject {
         AppearanceConfigService.updateSpatialServiceEnabled(false)
     }
     function clear(kind) {
-        if (["generated", "models", "all"].indexOf(kind) < 0 || !available) return
+        if (["generated", "models", "all"].indexOf(kind) < 0 || !platformSupported) return
         SpatialWallpaperService.cancelPreparation()
         cancel()
         AppearanceConfigService.updateSpatialWallpaperEnabled(false)
@@ -95,7 +104,7 @@ QtObject {
         })
     }
     function poll() {
-        if (!available || pollPending) return
+        if (!platformSupported || pollPending) return
         pollPending = true
         const task = epoch
         PlatformClient.request("spatial.status", {}, response => {
@@ -113,6 +122,6 @@ QtObject {
         running: root.busy || SpatialWallpaperService.preparationRequested || SpatialWallpaperService.requestInFlight
         onTriggered: root.poll()
     }
-    onAvailableChanged: if (available) inspect()
+    onPlatformSupportedChanged: if (platformSupported) inspect()
     Component.onCompleted: inspect()
 }
