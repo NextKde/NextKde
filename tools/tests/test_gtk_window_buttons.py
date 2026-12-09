@@ -216,12 +216,13 @@ class GtkButtonsTests(unittest.TestCase):
         module.rules(self.config, 'org.example.Gtk')
         path = self.config / 'kos/window-buttons.json'
         before = path.read_text()
-        self.assertIn('-gtk-icon-filter: opacity(0)', (self.config / 'gtk-4.0/gtk.css').read_text())
+        self.assertIn('windowcontrols:not(:hover)', (self.config / 'gtk-4.0/gtk.css').read_text())
+        self.assertIn('background-image: none;', (self.config / 'gtk-4.0/gtk.css').read_text())
         module.restore_styles(self.config)
         self.assertEqual(path.read_text(), before)
         self.assertFalse((self.config / 'gtk-3.0/gtk.css').exists())
         module.install(self.config, 'always')
-        self.assertNotIn('-gtk-icon-filter: opacity(0)', (self.config / 'gtk-4.0/gtk.css').read_text())
+        self.assertNotIn('windowcontrols:not(:hover)', (self.config / 'gtk-4.0/gtk.css').read_text())
         self.assertEqual(path.read_text(), before)
 
     def test_managed_symlink_is_not_replaced(self):
