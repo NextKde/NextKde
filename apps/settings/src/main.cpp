@@ -10,6 +10,7 @@
 #include "UpdateController.h"
 #include "WindowSettings.h"
 #include "DesktopTypography.h"
+#include "TextPixelSnap.h"
 
 #include <QDebug>
 #include <QCryptographicHash>
@@ -132,6 +133,7 @@ int main(int argc, char* argv[])
     AiServicesController aiServices;
     QQmlApplicationEngine engine;
     Kos::App::applyDesktopTypography(application, engine);
+    Kos::App::installTextPixelSnap(application);
     FontSettings fontSettings(&engine);
     engine.rootContext()->setContextProperty(QStringLiteral("fontSettings"), &fontSettings);
     engine.rootContext()->setContextProperty(QStringLiteral("settingsBridge"), &bridge);

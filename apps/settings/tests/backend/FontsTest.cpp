@@ -1,11 +1,14 @@
 #include "DesktopTypography.h"
 #include "FontSettings.h"
+#include "TextPixelSnap.h"
 
 #include <KConfig>
 #include <KConfigGroup>
 #include <QDBusConnection>
 #include <QDir>
 #include <QFile>
+
+#include <cmath>
 #include <QFileInfo>
 #include <QFontInfo>
 #include <QGuiApplication>
@@ -92,6 +95,77 @@ private slots:
         QCOMPARE(QQuickWindow::textRenderType(), QQuickWindow::NativeTextRendering);
         QCOMPARE(label->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
         QCOMPARE(qGuiApp->font().hintingPreference(), desktopFont.hintingPreference());
+    }
+
+    void nativeTextAlignsToDevicePixels()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            Item {
+                objectName: "host"
+                x: 0.5
+                y: 0.4
+                Text {
+                    objectName: "label"
+                    text: "官方网站"
+                    font.pixelSize: 12
+                }
+                Item {
+                    objectName: "scaled"
+                    scale: 1.25
+                    Text {
+                        objectName: "scaledLabel"
+                        x: 0.4
+                        y: 1.6
+                        text: "官方网站"
+                    }
+                }
+            }
+        )", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(220, 140);
+        QScopedPointer<QObject> root(component.create());
+        auto *host = qobject_cast<QQuickItem *>(root.data());
+        QVERIFY2(host, qPrintable(component.errorString()));
+        host->setParentItem(window.contentItem());
+        auto *label = host->findChild<QQuickItem *>(QStringLiteral("label"));
+        auto *scaledLabel = host->findChild<QQuickItem *>(QStringLiteral("scaledLabel"));
+        QVERIFY(label);
+        QVERIFY(scaledLabel);
+
+        const qreal dpr = window.effectiveDevicePixelRatio();
+        const auto aligned = [dpr](QQuickItem *item) {
+            const QPointF scene = item->mapToScene(QPointF(0, 0));
+            return qAbs(scene.x() * dpr - std::round(scene.x() * dpr)) < 0.02
+                && qAbs(scene.y() * dpr - std::round(scene.y() * dpr)) < 0.02;
+        };
+        const auto nearLayout = [](QPointF scene, QPointF layout) {
+            return qAbs(scene.x() - layout.x()) < 0.51 && qAbs(scene.y() - layout.y()) < 0.51;
+        };
+
+        Kos::App::snapTextToDevicePixels(&window);
+        QVERIFY(aligned(label));
+        QVERIFY(label->findChild<QObject *>(QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly));
+        QVERIFY(nearLayout(label->mapToScene(QPointF(0, 0)), QPointF(0.5, 0.4)));
+        QVERIFY(!scaledLabel->findChild<QObject *>(QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly));
+
+        host->setX(2.25);
+        host->setY(4.75);
+        Kos::App::snapTextToDevicePixels(&window);
+        QVERIFY(aligned(label));
+        QVERIFY(nearLayout(label->mapToScene(QPointF(0, 0)), QPointF(2.25, 4.75)));
+        QVERIFY(!scaledLabel->findChild<QObject *>(QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly));
+
+        const QPointF landed(std::round(8 * dpr) / dpr, std::round(10 * dpr) / dpr);
+        host->setX(landed.x());
+        host->setY(landed.y());
+        Kos::App::snapTextToDevicePixels(&window);
+        const QPointF settled = label->mapToScene(QPointF(0, 0));
+        QVERIFY(qAbs(settled.x() - landed.x()) < 0.02);
+        QVERIFY(qAbs(settled.y() - landed.y()) < 0.02);
     }
 
     void sharedTextFollowsProcessRenderer_data()
