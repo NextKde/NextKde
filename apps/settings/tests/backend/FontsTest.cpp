@@ -1,10 +1,14 @@
+#include "DesktopTypography.h"
 #include "FontSettings.h"
+#include "TextPixelSnap.h"
 
 #include <KConfig>
 #include <KConfigGroup>
 #include <QDBusConnection>
 #include <QDir>
 #include <QFile>
+
+#include <cmath>
 #include <QFileInfo>
 #include <QFontInfo>
 #include <QGuiApplication>
@@ -14,6 +18,8 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
+#include <QScopedPointer>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QtQml/qqmlextensionplugin.h>
@@ -61,6 +67,219 @@ private slots:
         KConfig config(QStringLiteral("kdeglobals"));
         KConfigGroup(&config, "General").writeEntry("NextKdeUnknownFontOption", "preserve-me");
         QVERIFY(config.sync());
+    }
+
+    void settingsTextUsesPlatformRasterization()
+    {
+        const QFont originalFont = qGuiApp->font();
+        const auto originalRenderer = QQuickWindow::textRenderType();
+        const auto restore = qScopeGuard([&] {
+            qGuiApp->setFont(originalFont);
+            QQuickWindow::setTextRenderType(originalRenderer);
+        });
+        QFont desktopFont = originalFont;
+        desktopFont.setHintingPreference(QFont::PreferVerticalHinting);
+        qGuiApp->setFont(desktopFont);
+        QQmlEngine engine;
+        QQuickWindow::setTextRenderType(QQuickWindow::QtTextRendering);
+        Kos::App::applyDesktopTypography(*qGuiApp, engine);
+
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick.Controls
+            Label { text: "Settings" }
+        )", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QScopedPointer<QObject> label(component.create());
+        QVERIFY2(label, qPrintable(component.errorString()));
+        QCOMPARE(QQuickWindow::textRenderType(), QQuickWindow::NativeTextRendering);
+        QCOMPARE(label->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
+        QCOMPARE(qGuiApp->font().hintingPreference(), desktopFont.hintingPreference());
+    }
+
+    void nativeTextAlignsToDevicePixels()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            Item {
+                objectName: "host"
+                x: 0.5
+                y: 0.4
+                Text {
+                    objectName: "label"
+                    text: "官方网站"
+                    font.pixelSize: 12
+                }
+                Item {
+                    objectName: "scaled"
+                    scale: 1.25
+                    Text {
+                        objectName: "scaledLabel"
+                        x: 0.4
+                        y: 1.6
+                        text: "官方网站"
+                    }
+                }
+            }
+        )", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow window;
+        window.resize(220, 140);
+        QScopedPointer<QObject> root(component.create());
+        auto *host = qobject_cast<QQuickItem *>(root.data());
+        QVERIFY2(host, qPrintable(component.errorString()));
+        host->setParentItem(window.contentItem());
+        auto *label = host->findChild<QQuickItem *>(QStringLiteral("label"));
+        auto *scaledLabel = host->findChild<QQuickItem *>(QStringLiteral("scaledLabel"));
+        QVERIFY(label);
+        QVERIFY(scaledLabel);
+
+        const qreal dpr = window.effectiveDevicePixelRatio();
+        const auto aligned = [dpr](QQuickItem *item) {
+            const QPointF scene = item->mapToScene(QPointF(0, 0));
+            return qAbs(scene.x() * dpr - std::round(scene.x() * dpr)) < 0.02
+                && qAbs(scene.y() * dpr - std::round(scene.y() * dpr)) < 0.02;
+        };
+        const auto nearLayout = [](QPointF scene, QPointF layout) {
+            return qAbs(scene.x() - layout.x()) < 0.51 && qAbs(scene.y() - layout.y()) < 0.51;
+        };
+
+        Kos::App::snapTextToDevicePixels(&window);
+        QVERIFY(aligned(label));
+        auto *snap = label->findChild<QObject *>(
+            QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly);
+        QVERIFY(snap);
+        QVERIFY(nearLayout(label->mapToScene(QPointF(0, 0)), QPointF(0.5, 0.4)));
+        QVERIFY(!scaledLabel->findChild<QObject *>(QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly));
+
+        // Scaled or rotated text renders through Qt's distance field and must
+        // not keep an old device-grid translation.
+        label->setRotation(15);
+        Kos::App::snapTextToDevicePixels(&window);
+        QCOMPARE(snap->property("x").toDouble(), 0.0);
+        QCOMPARE(snap->property("y").toDouble(), 0.0);
+        label->setRotation(0);
+        Kos::App::snapTextToDevicePixels(&window);
+        QVERIFY(aligned(label));
+
+        host->setX(2.25);
+        host->setY(4.75);
+        Kos::App::snapTextToDevicePixels(&window);
+        QVERIFY(aligned(label));
+        QVERIFY(nearLayout(label->mapToScene(QPointF(0, 0)), QPointF(2.25, 4.75)));
+        QVERIFY(!scaledLabel->findChild<QObject *>(QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly));
+
+        const QPointF landed(std::round(8 * dpr) / dpr, std::round(10 * dpr) / dpr);
+        host->setX(landed.x());
+        host->setY(landed.y());
+        Kos::App::snapTextToDevicePixels(&window);
+        const QPointF settled = label->mapToScene(QPointF(0, 0));
+        QVERIFY(qAbs(settled.x() - landed.x()) < 0.02);
+        QVERIFY(qAbs(settled.y() - landed.y()) < 0.02);
+    }
+
+    void sharedTextFollowsProcessRenderer_data()
+    {
+        QTest::addColumn<int>("renderer");
+        QTest::newRow("distance-field") << int(QQuickWindow::QtTextRendering);
+        QTest::newRow("native") << int(QQuickWindow::NativeTextRendering);
+    }
+
+    void sharedTextFollowsProcessRenderer()
+    {
+        QFETCH(int, renderer);
+        const auto originalRenderer = QQuickWindow::textRenderType();
+        const auto restore = qScopeGuard([originalRenderer] {
+            QQuickWindow::setTextRenderType(originalRenderer);
+        });
+
+        QQmlEngine engine;
+        Kos::App::initializePlasmaTheme(engine);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import Kos.Demo as Demo
+
+            Item {
+                Demo.SettingsTextField {
+                    objectName: "editor"
+                    text: "Settings"
+                }
+            }
+        )", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow::setTextRenderType(static_cast<QQuickWindow::TextRenderType>(renderer));
+        QScopedPointer<QObject> fixture(component.create());
+        auto *container = qobject_cast<QQuickItem *>(fixture.data());
+        QVERIFY2(container, qPrintable(component.errorString()));
+        auto *editor = visualItem(container, QStringLiteral("editor"));
+        QVERIFY(editor);
+        const int transformedRenderer = renderer == QQuickWindow::NativeTextRendering
+            ? int(QQuickWindow::QtTextRendering) : renderer;
+
+        QCOMPARE(editor->property("renderType").toInt(), renderer);
+        container->setScale(0.9);
+        QCOMPARE(editor->property("renderType").toInt(), transformedRenderer);
+        container->setScale(1);
+        QCOMPARE(editor->property("renderType").toInt(), renderer);
+        editor->setRotation(15);
+        QCOMPARE(editor->property("renderType").toInt(), transformedRenderer);
+        editor->setRotation(0);
+        QCOMPARE(editor->property("renderType").toInt(), renderer);
+    }
+
+    void explicitTransformsUseDistanceFieldRendering()
+    {
+        const auto originalRenderer = QQuickWindow::textRenderType();
+        const auto restore = qScopeGuard([originalRenderer] {
+            QQuickWindow::setTextRenderType(originalRenderer);
+        });
+
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import Kos.Demo as Demo
+
+            Item {
+                property Item editorItem: editor
+                property QtObject scaleTransform: scaleObject
+                property QtObject rotationTransform: rotationObject
+
+                Demo.SettingsTextField {
+                    id: editor
+                    objectName: "editor"
+                    text: "Settings"
+                    transform: [
+                        Scale { id: scaleObject; xScale: 1; yScale: 1 },
+                        Rotation { id: rotationObject; angle: 0 }
+                    ]
+                }
+            }
+        )", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+        QScopedPointer<QObject> fixture(component.create());
+        QVERIFY2(fixture, qPrintable(component.errorString()));
+        auto *editor = fixture->property("editorItem").value<QQuickItem *>();
+        auto *scaleTransform = fixture->property("scaleTransform").value<QObject *>();
+        auto *rotationTransform = fixture->property("rotationTransform").value<QObject *>();
+        QVERIFY(editor);
+        QVERIFY(scaleTransform);
+        QVERIFY(rotationTransform);
+        QCOMPARE(editor->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
+
+        scaleTransform->setProperty("xScale", 1.25);
+        QTRY_COMPARE(editor->property("renderType").toInt(), int(QQuickWindow::QtTextRendering));
+        scaleTransform->setProperty("xScale", 1);
+        QTRY_COMPARE(editor->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
+
+        rotationTransform->setProperty("angle", 15);
+        QTRY_COMPARE(editor->property("renderType").toInt(), int(QQuickWindow::QtTextRendering));
+        rotationTransform->setProperty("angle", 0);
+        QTRY_COMPARE(editor->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
     }
 
     void kdeRoundTrip()
@@ -247,7 +466,14 @@ private slots:
 
     void nativePage()
     {
+        const QFont originalFont = qGuiApp->font();
+        const auto originalRenderer = QQuickWindow::textRenderType();
+        const auto restore = qScopeGuard([&] {
+            qGuiApp->setFont(originalFont);
+            QQuickWindow::setTextRenderType(originalRenderer);
+        });
         QQmlEngine engine;
+        Kos::App::applyDesktopTypography(*qGuiApp, engine);
         FontSettings settings(&engine);
         settings.refresh();
         QVERIFY2(settings.available(), qPrintable(settings.error()));
@@ -320,10 +546,14 @@ private slots:
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
             fontRow->mapToScene(fontRow->boundingRect().center()).toPoint());
         QTRY_VERIFY(picker->property("visible").toBool());
+        auto previewLabel = visualItem(window.contentItem(), QStringLiteral("font-selection-preview"));
         auto sizeInput = visualItem(window.contentItem(), QStringLiteral("font-size-input"));
         auto confirm = visualItem(window.contentItem(), QStringLiteral("font-picker-confirm"));
+        QVERIFY(previewLabel);
         QVERIFY(sizeInput);
         QVERIFY(confirm);
+        QTRY_VERIFY(picker->property("opened").toBool());
+        QCOMPARE(previewLabel->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
         const auto original = settings.fonts()->property("font").value<QFont>();
         const QString chosenSize = QString::number(original.pointSizeF() + 2);
         sizeInput->setProperty("text", chosenSize);

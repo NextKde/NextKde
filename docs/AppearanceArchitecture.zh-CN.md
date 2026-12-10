@@ -107,6 +107,19 @@ Material 沿用原有合成器模糊策略。文件夹内容拆除且模糊过�
 `LiquidGlassPanel.maskContent: false` 时 QML 背景保留独立遮罩，使 Material 及回退背景仍有
 正确圆角，无需把文字与背景栅格化到同一张离屏纹理。
 
+## Settings 文字渲染
+
+Settings 先初始化可用的 Plasma QML 主题，再将原生栅格化设为进程内 Qt Quick 的默认渲染方式，
+避免主题在首次加载时覆盖 Settings 的选择。`AppTheme.textRenderType(item)` 读取宿主的默认
+渲染方式。默认使用原生栅格化时，若控件自身或视觉祖先的 `scale` 不为 1、`rotation` 不为 0，
+或变换列表包含 `Translate` 及单位 `Scale`/`Rotation` 之外的变换，则改用距离场渲染。
+
+在分数设备像素比下，Qt 会用带缩放变换的字形缓存构建原生字形，FreeType 因而关闭这些字形的
+hinting。Plasma 因此在分数缩放时改用距离场渲染，避免原生文字失真（QTBUG-126577）。
+Settings 有意保留原生渲染，并把静止文字平移不到一个逻辑像素对齐到设备像素：栅格化后若仍
+停在分数位置，线性采样会把细笔画拆到两个像素上。代价是分数比例下无法获得 hinting 后的
+原生字形。缩放或旋转中的文字不对齐：局部平移不再对应设备像素。
+
 ## 验证与审阅
 
 按[开发指南](Development.zh-CN.md)仅 VM/CI 验证。覆盖迁移、快照/IPC、浅/深/系统主题、浅桌面深玻璃、

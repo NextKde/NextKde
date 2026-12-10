@@ -105,6 +105,8 @@ qt_add_executable(kos-settings
     src/AiServicesController.h
     src/FontSettings.cpp
     src/FontSettings.h
+    src/TextPixelSnap.cpp
+    src/TextPixelSnap.h
     src/PowerSettings.cpp
     src/PowerSettings.h
     src/WindowSettings.cpp
@@ -200,7 +202,8 @@ if(BUILD_TESTING)
             LABELS platform TIMEOUT 60)
     endif()
     find_program(XVFB_RUN_EXECUTABLE xvfb-run)
-    add_executable(kos-settings-fonts-test tests/backend/FontsTest.cpp src/FontSettings.cpp src/FontSettings.h)
+    add_executable(kos-settings-fonts-test tests/backend/FontsTest.cpp src/FontSettings.cpp src/FontSettings.h
+        src/TextPixelSnap.cpp src/TextPixelSnap.h)
     target_include_directories(kos-settings-fonts-test PRIVATE src)
     target_link_libraries(kos-settings-fonts-test PRIVATE Qt6::Gui Qt6::GuiPrivate
         Fontconfig::Fontconfig Qt6::Qml Qt6::Quick Qt6::Test Qt6::DBus

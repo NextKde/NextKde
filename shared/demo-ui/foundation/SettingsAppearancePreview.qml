@@ -76,12 +76,14 @@ Item {
             }
         }
         Text {
+            id: windowTitleLabel
             x: root.material ? 28 : 45
             y: root.material ? 8 : 5
             text: root.windowTitle
             color: root.ink
             font.pixelSize: 8
             font.weight: Font.Medium
+            renderType: AppTheme.textRenderType(windowTitleLabel)
         }
         Row {
             visible: !root.material
@@ -94,10 +96,12 @@ Item {
                     width: 16; height: 10; radius: 5
                     color: root.darkAppearance ? "#626267" : "#ffffff"
                     Text {
+                        id: glyphLabel
                         anchors.centerIn: parent
                         text: parent.modelData
                         color: root.ink
                         font.pixelSize: 9
+                        renderType: AppTheme.textRenderType(glyphLabel)
                     }
                 }
             }
@@ -136,12 +140,14 @@ Item {
             }
         }
         Text {
+            id: settingTitleLabel
             x: scene.sidebarWidth + 10
             y: scene.barHeight + 6
             text: root.settingTitle
             color: root.ink
             font.pixelSize: 8
             font.weight: Font.DemiBold
+            renderType: AppTheme.textRenderType(settingTitleLabel)
         }
         Rectangle {
             id: settings

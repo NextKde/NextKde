@@ -152,12 +152,14 @@ Demo.LiquidDialog {
                             picker.selectFamily(modelData);
                         }
                         contentItem: Text {
+                            id: familyLabel
                             text: familyRow.modelData
                             font.family: familyRow.modelData
                             font.pixelSize: 13
                             color: familyRow.highlighted ? "white" : picker.colors.primaryText
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
+                            Controls.SettingsTextRendering { target: familyLabel }
                         }
                         background: Rectangle {
                             radius: 6
@@ -166,11 +168,13 @@ Demo.LiquidDialog {
                         }
                     }
                     Text {
+                        id: emptyFontsLabel
                         anchors.centerIn: parent
                         visible: familyList.count === 0
                         text: I18n.tr("No matching fonts")
                         color: picker.colors.secondaryText
                         font.pixelSize: 12
+                        Controls.SettingsTextRendering { target: emptyFontsLabel }
                     }
                 }
             }
@@ -206,7 +210,13 @@ Demo.LiquidDialog {
                         Accessible.name: I18n.tr("Font size")
                         onTextEdited: picker.updateSelection()
                     }
-                    Text { text: "pt"; color: picker.colors.secondaryText; font.pixelSize: 12 }
+                    Text {
+                        id: sizeUnitLabel
+                        text: "pt"
+                        color: picker.colors.secondaryText
+                        font.pixelSize: 12
+                        Controls.SettingsTextRendering { target: sizeUnitLabel }
+                    }
                 }
             }
             Rectangle {
@@ -216,6 +226,7 @@ Demo.LiquidDialog {
                 color: picker.colors.card
                 clip: true
                 Text {
+                    id: previewLabel
                     objectName: "font-selection-preview"
                     anchors.fill: parent
                     anchors.margins: 12
@@ -225,6 +236,7 @@ Demo.LiquidDialog {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
+                    Controls.SettingsTextRendering { target: previewLabel }
                 }
             }
             Demo.SettingsGroup {

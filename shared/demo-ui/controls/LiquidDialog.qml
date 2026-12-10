@@ -19,6 +19,7 @@ Foundation.KosDialog {
     closePolicy: Popup.CloseOnEscape
     padding: 24
     header: Label {
+        id: headerLabel
         text: root.title
         padding: 24
         topPadding: 20
@@ -27,6 +28,7 @@ Foundation.KosDialog {
         font.pixelSize: Foundation.AppTheme.compactDesign ? 17 : 20
         font.weight: Font.DemiBold
         elide: Text.ElideRight
+        renderType: Foundation.AppTheme.textRenderType(headerLabel)
     }
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.16 * root.revealProgress) }
     background: LiquidDialogSurface {

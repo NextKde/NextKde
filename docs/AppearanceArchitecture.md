@@ -150,6 +150,26 @@ fit draw their inset rows directly into the window. `LiquidGlassPanel.maskConten
 keeps the QML body independently masked, so Material/fallback corners remain
 shaped without rasterizing text into the same offscreen texture.
 
+## Settings text rendering
+
+Settings initializes the optional Plasma QML theme before setting the Qt Quick
+process default to native rasterization. This keeps the theme's first-use
+renderer selection from overriding Settings. `AppTheme.textRenderType(item)`
+reads the host's default renderer. For a native default, it selects
+distance-field rendering while the item or a visual ancestor has a non-identity
+`scale` or `rotation`, or a transform list containing anything other than a
+`Translate` or an identity `Scale`/`Rotation`.
+
+At fractional device pixel ratios Qt builds native glyph caches with a scaled
+transform, so FreeType disables hinting for those glyphs. Plasma therefore
+selects distance-field rendering at fractional ratios to avoid distorted native
+text (QTBUG-126577). Settings deliberately keeps native rendering and shifts
+stationary text by less than one logical pixel onto the device grid: a
+fractional translation after rasterization samples the glyph bitmap with a
+linear filter and splits thin strokes. The tradeoff is that hinted native
+glyphs are unavailable at fractional ratios. Scaled or rotated text is not
+shifted: the local correction would no longer be a device-pixel move.
+
 ## Verification and review
 
 Run tests only in VM/CI per [Development](Development.md). Cover migrations, snapshot/IPC values,

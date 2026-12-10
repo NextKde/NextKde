@@ -28,11 +28,13 @@ Demo.LiquidActionButton {
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
+                id: buttonLabel
                 textFormat: Text.PlainText
                 text: button.text
                 font: button.font
                 color: button.textColor
                 elide: Text.ElideRight
+                SettingsTextRendering { target: buttonLabel }
                 anchors.verticalCenter: parent.verticalCenter
             }
         }

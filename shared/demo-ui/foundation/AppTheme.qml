@@ -251,6 +251,104 @@ QtObject {
     readonly property real hoverScale: reduceMotion ? 1 : 1.012
     readonly property real pressScale: reduceMotion ? 1 : 0.968
 
+    readonly property int _transformStateLimit: 512
+    readonly property Text _textRendererProbe: Text {}
+    property var _transformStates: new Map()
+    property int _transformRevision: 0
+    property bool _transformTrimScheduled: false
+
+    function _transformListActive(transforms): bool {
+        for (let i = 0; transforms && i < transforms.length; ++i) {
+            const transform = transforms[i]
+            if (transform instanceof Translate)
+                continue
+            if (transform instanceof Scale
+                    && transform.xScale === 1 && transform.yScale === 1)
+                continue
+            if (transform instanceof Rotation && transform.angle === 0)
+                continue
+            return true
+        }
+        return false
+    }
+
+    function _transformState(item: Item): var {
+        const key = String(item)
+        var state = _transformStates.get(key)
+        if (state && state.item === item)
+            return state
+        state = { item: item, active: false, watching: false }
+        _transformStates.set(key, state)
+        if (_transformStates.size > _transformStateLimit)
+            _scheduleTransformStateTrim()
+        Qt.callLater(function() { theme._watchTransforms(item, key, state) })
+        return state
+    }
+
+    function _scheduleTransformStateTrim(): void {
+        if (_transformTrimScheduled)
+            return
+        _transformTrimScheduled = true
+        Qt.callLater(function() { theme._trimTransformStates() })
+    }
+
+    function _trimTransformStates(): void {
+        _transformTrimScheduled = false
+        if (_transformStates.size <= _transformStateLimit)
+            return
+        _transformStates.clear()
+        ++_transformRevision
+    }
+
+    function _watchTransforms(item: Item, key, state): void {
+        if (_transformStates.get(key) !== state || state.watching)
+            return
+        state.watching = true
+        const transforms = item.transform
+        for (let i = 0; transforms && i < transforms.length; ++i) {
+            const transform = transforms[i]
+            if (transform instanceof Scale) {
+                const refresh = function() { theme._refreshTransform(item, key, state) }
+                transform.xScaleChanged.connect(refresh)
+                transform.yScaleChanged.connect(refresh)
+            } else if (transform instanceof Rotation) {
+                transform.angleChanged.connect(
+                    function() { theme._refreshTransform(item, key, state) })
+            }
+        }
+        _refreshTransform(item, key, state)
+    }
+
+    function _refreshTransform(item: Item, key, state): void {
+        if (_transformStates.get(key) !== state)
+            return
+        const active = _transformListActive(item.transform)
+        if (state.active === active)
+            return
+        state.active = active
+        ++_transformRevision
+    }
+
+    function hasActiveTransform(item: Item): bool {
+        const state = _transformState(item)
+        // Item.transform has no change signal. The revision is the bindable
+        // dependency; the transform list itself is only read outside bindings.
+        const revision = _transformRevision
+        return revision >= 0 && state.active
+    }
+
+    function textRenderType(item: Item): int {
+        const renderer = _textRendererProbe.renderType
+        if (renderer === Text.NativeRendering) {
+            for (let current = item; current; current = current.parent) {
+                if (current.scale !== 1 || current.rotation !== 0
+                        || hasActiveTransform(current))
+                    return Text.QtRendering
+            }
+        }
+        return renderer
+    }
+
     function clamp(value, minimum, maximum) {
         return Math.max(minimum, Math.min(maximum, value))
     }

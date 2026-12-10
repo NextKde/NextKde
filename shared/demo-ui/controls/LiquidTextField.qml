@@ -82,6 +82,7 @@ TextField {
         ? (darkAppearance ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0, 0, 0, 0.16))
         : Foundation.AppTheme.accent
     selectedTextColor: _liquid ? textColor : Foundation.AppTheme.accentText
+    renderType: Foundation.AppTheme.textRenderType(root)
     scale: !Foundation.AppTheme.compactDesign && _liquid && hover.hovered ? 1.01 : 1
     Behavior on scale {
         NumberAnimation { duration: root.reduceMotion ? 0 : Foundation.AppTheme.motionFast; easing.type: root.motionPolicy.enterCurve }

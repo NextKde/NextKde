@@ -66,6 +66,7 @@ Item {
             font.weight: Font.Normal
             wrapMode: root.allowStacking ? Text.Wrap : Text.NoWrap
             elide: Text.ElideRight
+            renderType: AppTheme.textRenderType(nameLabel)
             Accessible.ignored: true
         }
         Text {
@@ -77,6 +78,7 @@ Item {
             font.pixelSize: 10
             font.weight: Font.Normal
             wrapMode: Text.Wrap
+            renderType: AppTheme.textRenderType(detailLabel)
             Accessible.ignored: true
         }
     },

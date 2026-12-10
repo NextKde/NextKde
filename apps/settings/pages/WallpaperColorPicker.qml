@@ -57,12 +57,14 @@ Dialog {
                 onClicked: picker.eyedropperRequested()
             }
             Label {
+                id: titleLabel
                 text: I18n.tr("Color")
                 color: picker.colors.primaryText
                 font.pixelSize: 18
                 font.weight: Font.DemiBold
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
+                SettingsControls.SettingsTextRendering { target: titleLabel }
             }
             Demo.LiquidActionButton {
                 materialForm: true
@@ -166,9 +168,11 @@ Dialog {
                         required property string modelData
                         title: modelData
                         Text {
+                            id: channelLabel
                             text: Math.round([picker.selectedColor.r, picker.selectedColor.g, picker.selectedColor.b][index] * 255)
                             color: picker.colors.secondaryText
                             font.pixelSize: 12
+                            SettingsControls.SettingsTextRendering { target: channelLabel }
                         }
                         LiquidControls.ColorRampSlider {
                             Layout.preferredWidth: 170
@@ -246,9 +250,11 @@ Dialog {
             }
         }
         Label {
+            id: errorLabel
             Layout.fillWidth: true
             text: picker.errorMessage
             visible: text.length > 0
+            SettingsControls.SettingsTextRendering { target: errorLabel }
             wrapMode: Text.Wrap
             color: "#e66f73"
         }
