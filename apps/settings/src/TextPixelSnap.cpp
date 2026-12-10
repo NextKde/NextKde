@@ -13,6 +13,12 @@
 namespace Kos::App {
 namespace {
 
+const QString &snapObjectName()
+{
+    static const QString name = QStringLiteral("kosDevicePixelSnap");
+    return name;
+}
+
 bool isRasterText(const QQuickItem *item)
 {
     for (const QMetaObject *meta = item->metaObject(); meta; meta = meta->superClass()) {
@@ -42,16 +48,30 @@ QQmlComponent *snapComponent(QQmlEngine *engine)
     if (slot)
         return slot;
     auto *created = new QQmlComponent(engine, engine);
-    created->setData("import QtQuick\nTranslate { objectName: \"kosDevicePixelSnap\" }\n", QUrl());
+    created->setData("import QtQuick\nTranslate {}\n", QUrl());
     QObject::connect(engine, &QObject::destroyed, [engine] { components.remove(engine); });
     slot = created;
     return created;
 }
 
+QObject *snapFor(const QQuickItem *item)
+{
+    return item->findChild<QObject *>(snapObjectName(), Qt::FindDirectChildrenOnly);
+}
+
+void resetSnap(QObject *snap)
+{
+    if (!snap)
+        return;
+    if (qAbs(snap->property("x").toDouble()) > 1e-4)
+        snap->setProperty("x", 0.0);
+    if (qAbs(snap->property("y").toDouble()) > 1e-4)
+        snap->setProperty("y", 0.0);
+}
+
 QObject *ensureSnap(QQuickItem *item)
 {
-    if (auto *existing = item->findChild<QObject *>(
-            QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly))
+    if (QObject *existing = snapFor(item))
         return existing;
 
     QQmlEngine *engine = qmlEngine(item);
@@ -63,7 +83,7 @@ QObject *ensureSnap(QQuickItem *item)
     QObject *created = component->create();
     if (!created)
         return nullptr;
-    created->setObjectName(QStringLiteral("kosDevicePixelSnap"));
+    created->setObjectName(snapObjectName());
     created->setParent(item);
     QQmlListReference transforms(item, "transform");
     if (!transforms.isValid() || !transforms.append(created)) {
@@ -75,12 +95,15 @@ QObject *ensureSnap(QQuickItem *item)
 
 void snapOne(QQuickItem *item, qreal dpr)
 {
-    if (!deviceAxisAligned(item))
+    QObject *existing = snapFor(item);
+    if (!deviceAxisAligned(item)) {
+        // Scaled or rotated text does not use native glyphs, so a leftover
+        // device-grid translation would only perturb its layout.
+        resetSnap(existing);
         return;
+    }
     // mapToScene includes the correction already applied. Remove it before
     // rounding, or each later move stacks another half pixel of error.
-    QObject *existing = item->findChild<QObject *>(
-        QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly);
     const QPointF applied = existing
         ? QPointF(existing->property("x").toDouble(), existing->property("y").toDouble())
         : QPointF();
@@ -89,10 +112,7 @@ void snapOne(QQuickItem *item, qreal dpr)
         (std::round(layout.y() * dpr) / dpr) - layout.y());
     const bool aligned = qAbs(correction.x()) * dpr < 0.02 && qAbs(correction.y()) * dpr < 0.02;
     if (aligned) {
-        if (existing && (qAbs(applied.x()) > 1e-4 || qAbs(applied.y()) > 1e-4)) {
-            existing->setProperty("x", 0.0);
-            existing->setProperty("y", 0.0);
-        }
+        resetSnap(existing);
         return;
     }
     QObject *snap = existing ? existing : ensureSnap(item);
@@ -124,9 +144,10 @@ public:
         if (!window || window->property("kosTextPixelSnap").toBool())
             return;
         window->setProperty("kosTextPixelSnap", true);
-        // Before the sync, so the same frame samples the hinted bitmap on a
-        // device pixel instead of flashing one soft frame first.
-        QObject::connect(window, &QQuickWindow::beforeSynchronizing, window, [window] {
+        // GUI-thread signal after polish and before scene-graph sync, so this
+        // frame samples the corrected position instead of flashing one soft
+        // frame first.
+        QObject::connect(window, &QQuickWindow::afterAnimating, window, [window] {
             snapTextToDevicePixels(window);
         });
         snapTextToDevicePixels(window);

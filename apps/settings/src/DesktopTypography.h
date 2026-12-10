@@ -47,8 +47,11 @@ inline void applyDesktopTypography(QGuiApplication &application, QQmlEngine &eng
     application.setFont(font);
 
     initializePlasmaTheme(engine);
-    // Rasterize small Settings labels at the window's device pixel ratio
-    // with the desktop font's hinting preference.
+    // Rasterize small Settings labels natively and let TextPixelSnap place
+    // them on the device grid. At fractional ratios Qt's native glyph cache
+    // uses a scaled transform, so FreeType disables hinting; this deliberately
+    // overrides Plasma's fractional-scale QtTextRendering choice because the
+    // snap removes the fractional sampling blur. See AppearanceArchitecture.
     QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
 }
 

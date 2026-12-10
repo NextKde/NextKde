@@ -148,9 +148,21 @@ private slots:
 
         Kos::App::snapTextToDevicePixels(&window);
         QVERIFY(aligned(label));
-        QVERIFY(label->findChild<QObject *>(QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly));
+        auto *snap = label->findChild<QObject *>(
+            QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly);
+        QVERIFY(snap);
         QVERIFY(nearLayout(label->mapToScene(QPointF(0, 0)), QPointF(0.5, 0.4)));
         QVERIFY(!scaledLabel->findChild<QObject *>(QStringLiteral("kosDevicePixelSnap"), Qt::FindDirectChildrenOnly));
+
+        // Scaled or rotated text renders through Qt's distance field and must
+        // not keep an old device-grid translation.
+        label->setRotation(15);
+        Kos::App::snapTextToDevicePixels(&window);
+        QCOMPARE(snap->property("x").toDouble(), 0.0);
+        QCOMPARE(snap->property("y").toDouble(), 0.0);
+        label->setRotation(0);
+        Kos::App::snapTextToDevicePixels(&window);
+        QVERIFY(aligned(label));
 
         host->setX(2.25);
         host->setY(4.75);
@@ -216,6 +228,58 @@ private slots:
         QCOMPARE(editor->property("renderType").toInt(), transformedRenderer);
         editor->setRotation(0);
         QCOMPARE(editor->property("renderType").toInt(), renderer);
+    }
+
+    void explicitTransformsUseDistanceFieldRendering()
+    {
+        const auto originalRenderer = QQuickWindow::textRenderType();
+        const auto restore = qScopeGuard([originalRenderer] {
+            QQuickWindow::setTextRenderType(originalRenderer);
+        });
+
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import Kos.Demo as Demo
+
+            Item {
+                property Item editorItem: editor
+                property QtObject scaleTransform: scaleObject
+                property QtObject rotationTransform: rotationObject
+
+                Demo.SettingsTextField {
+                    id: editor
+                    objectName: "editor"
+                    text: "Settings"
+                    transform: [
+                        Scale { id: scaleObject; xScale: 1; yScale: 1 },
+                        Rotation { id: rotationObject; angle: 0 }
+                    ]
+                }
+            }
+        )", QUrl());
+        QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+        QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
+        QScopedPointer<QObject> fixture(component.create());
+        QVERIFY2(fixture, qPrintable(component.errorString()));
+        auto *editor = fixture->property("editorItem").value<QQuickItem *>();
+        auto *scaleTransform = fixture->property("scaleTransform").value<QObject *>();
+        auto *rotationTransform = fixture->property("rotationTransform").value<QObject *>();
+        QVERIFY(editor);
+        QVERIFY(scaleTransform);
+        QVERIFY(rotationTransform);
+        QCOMPARE(editor->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
+
+        scaleTransform->setProperty("xScale", 1.25);
+        QTRY_COMPARE(editor->property("renderType").toInt(), int(QQuickWindow::QtTextRendering));
+        scaleTransform->setProperty("xScale", 1);
+        QTRY_COMPARE(editor->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
+
+        rotationTransform->setProperty("angle", 15);
+        QTRY_COMPARE(editor->property("renderType").toInt(), int(QQuickWindow::QtTextRendering));
+        rotationTransform->setProperty("angle", 0);
+        QTRY_COMPARE(editor->property("renderType").toInt(), int(QQuickWindow::NativeTextRendering));
     }
 
     void kdeRoundTrip()
