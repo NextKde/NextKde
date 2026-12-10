@@ -160,6 +160,12 @@ host's default renderer. For a native default, it selects distance-field renderi
 while the item or a visual ancestor has a non-identity `scale` or `rotation`.
 Explicit `Scale` and `Rotation` transform objects are outside this check.
 
+Stationary native text is then shifted by less than one logical pixel so its
+scene position lands on a device pixel. A fractional translation after hinting
+samples the glyph bitmap with a linear filter and splits thin strokes. Scaled
+or rotated text is not shifted: the local correction would no longer be a
+device-pixel move.
+
 ## Verification and review
 
 Run tests only in VM/CI per [Development](Development.md). Cover migrations, snapshot/IPC values,
