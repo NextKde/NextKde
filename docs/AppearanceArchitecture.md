@@ -154,17 +154,21 @@ shaped without rasterizing text into the same offscreen texture.
 
 Settings initializes the optional Plasma QML theme before setting the Qt Quick
 process default to native rasterization. This keeps the theme's first-use
-renderer selection from overriding Settings. The desktop font's hinting
-preference is preserved. `AppTheme.textRenderType(item)` reads the
-host's default renderer. For a native default, it selects distance-field rendering
-while the item or a visual ancestor has a non-identity `scale` or `rotation`.
-Explicit `Scale` and `Rotation` transform objects are outside this check.
+renderer selection from overriding Settings. `AppTheme.textRenderType(item)`
+reads the host's default renderer. For a native default, it selects
+distance-field rendering while the item or a visual ancestor has a non-identity
+`scale` or `rotation`, or a transform list containing anything other than a
+`Translate` or an identity `Scale`/`Rotation`.
 
-Stationary native text is then shifted by less than one logical pixel so its
-scene position lands on a device pixel. A fractional translation after hinting
-samples the glyph bitmap with a linear filter and splits thin strokes. Scaled
-or rotated text is not shifted: the local correction would no longer be a
-device-pixel move.
+At fractional device pixel ratios Qt builds native glyph caches with a scaled
+transform, so FreeType disables hinting for those glyphs. Plasma therefore
+selects distance-field rendering at fractional ratios to avoid distorted native
+text (QTBUG-126577). Settings deliberately keeps native rendering and shifts
+stationary text by less than one logical pixel onto the device grid: a
+fractional translation after rasterization samples the glyph bitmap with a
+linear filter and splits thin strokes. The tradeoff is that hinted native
+glyphs are unavailable at fractional ratios. Scaled or rotated text is not
+shifted: the local correction would no longer be a device-pixel move.
 
 ## Verification and review
 
