@@ -158,6 +158,14 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/common/test_panel_placement.mjs)
         set_tests_properties(kos-shell.panel-placement PROPERTIES LABELS logic TIMEOUT 10)
+        # The compositor material probe must not repaint every surface on a
+        # transient startup reply. The suite covers confirmation, bounded
+        # retry, recovery polling, stale replies and reconnect.
+        add_test(NAME kos-shell.kwin-effects-probe
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/kwin-effects/run.mjs)
+        set_tests_properties(kos-shell.kwin-effects-probe
+            PROPERTIES LABELS logic TIMEOUT 10)
         add_test(NAME kos-shell.traffic-history
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/status-area/test_traffic_history.mjs)
         set_tests_properties(kos-shell.traffic-history PROPERTIES LABELS logic TIMEOUT 10)

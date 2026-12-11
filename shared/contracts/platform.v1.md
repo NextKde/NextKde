@@ -54,6 +54,15 @@ Current operation groups are:
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
   `file.open-with`, `file.set-default`, `file.open-kde`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
+- `kwin.effects.status` (read-only compositor-material probe; asks KWin whether
+  the `glass` effect is loaded and supported. KWin embeds its exact version in
+  the effect plugin IID, so `glassSupported:false` is the signature of plugins
+  built for another KWin release (or a build that omitted them), while
+  `glassLoaded:false` alone means the effect is disabled or otherwise not
+  active. Returns
+  `{available, glassLoaded, glassSupported}`; `available:false` means the
+  Effects interface could not answer, and callers must retain their previous
+  state. Both D-Bus calls are asynchronous and bounded.)
 - `kwin.animation.update-targets`, `kwin.animation.prepare-launch`
 - `appmenu.active`, `appmenu.layout`, `appmenu.open`, `appmenu.close`,
   `appmenu.trigger` (the focused window's `com.canonical.dbusmenu`; payload

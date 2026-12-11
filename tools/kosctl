@@ -604,6 +604,15 @@ doctor() {
             printf 'warn %-12s KWin headers are %s but kwin_wayland is %s (upgrade KWin development packages before ./tools/kosctl install)\n' \
                 kwin-sdk "$header_kwin" "$running_kwin"
         fi
+        if [[ -r "$kwin_plugin_api_stamp" ]]; then
+            local stamped_kwin
+            stamped_kwin=$(<"$kwin_plugin_api_stamp")
+            if [[ -n "$stamped_kwin" && -n "$header_kwin" \
+                    && "$stamped_kwin" != "$header_kwin" ]]; then
+                printf 'info %-12s the last effect build used KWin %s; headers are %s (the next ./tools/kosctl install or kwin-rebuild rebuilds them)\n' \
+                    kwin-stamp "$stamped_kwin" "$header_kwin"
+            fi
+        fi
         if [[ -n "$running_kwin" && -s "$kwin_manifest" ]]; then
             mismatches=$(installed_kwin_plugin_abi_mismatches "$running_kwin")
             if [[ -n "$mismatches" ]]; then
