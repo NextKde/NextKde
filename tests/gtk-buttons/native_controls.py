@@ -32,6 +32,8 @@ errors = []
 checks = []
 window = None
 focus_peer = None
+dialog = None
+main_header = None
 buttons = {}
 minimize_events_before = 0
 
@@ -67,12 +69,11 @@ def maximized():
     return window.is_maximized()
 
 
-def check_backdrop_colors():
+def render_widget(widget):
     from PIL import Image
 
-    header = window.get_titlebar()
-    paintable = Gtk.WidgetPaintable.new(header)
-    width, height = header.get_width(), header.get_height()
+    paintable = Gtk.WidgetPaintable.new(widget)
+    width, height = widget.get_width(), widget.get_height()
     snapshot = Gtk.Snapshot()
     paintable.snapshot(snapshot, width, height)
 
@@ -92,29 +93,53 @@ def check_backdrop_colors():
         function.restype = result
 
     node = gtk.gtk_snapshot_to_node(capsule_pointer(snapshot.__gpointer__, None))
-    assert node, 'Header snapshot is empty'
-    renderer = window.get_renderer()
+    assert node, 'Widget snapshot is empty'
+    renderer = widget.get_native().get_renderer()
     viewport = (ctypes.c_float * 4)(0, 0, width, height)
     texture = gtk.gsk_renderer_render_texture(
         capsule_pointer(renderer.__gpointer__, None), node, viewport)
     gtk.gsk_render_node_unref(node)
-    assert texture, 'Header texture is empty'
+    assert texture, 'Widget texture is empty'
     with tempfile.TemporaryDirectory() as directory:
-        path = Path(directory) / 'header.png'
+        path = Path(directory) / 'widget.png'
         try:
             assert gtk.gdk_texture_save_to_png(texture, bytes(path))
         finally:
             gtk.g_object_unref(texture)
         with Image.open(path) as image:
-            rendered = image.convert('RGB')
+            return image.convert('RGBA')
+
+
+def check_light(widget, label):
+    alpha = render_widget(widget).getchannel('A')
+    bounds = alpha.point([255 if value > 127 else 0 for value in range(256)]).getbbox()
+    check(bounds is not None, f'{label} light renders')
+    if bounds is None:
+        return
+    width, height = bounds[2] - bounds[0], bounds[3] - bounds[1]
+    check(abs(width - 14) <= 1 and abs(height - 14) <= 1,
+          f'{label} light is 14 px ({width}x{height})')
+
+
+def check_backdrop_colors():
     for name, button in buttons.items():
-        ok, bounds = button.get_child().compute_bounds(header)
-        assert ok, name
-        left, top = round(bounds.get_x()), round(bounds.get_y())
-        pixels = set(rendered.crop((left, top, left + 14, top + 14)).getdata())
+        pixels = set(render_widget(button).convert('RGB').getdata())
         check((154, 154, 158) in pixels, f'{name} rendered backdrop fill')
         check(any(max(abs(actual - expected) for actual, expected in zip(pixel, (130, 130, 134))) <= 3
                   for pixel in pixels), f'{name} rendered backdrop border')
+
+
+def present_sheet():
+    global dialog
+    dialog = Adw.Dialog()
+    dialog.set_title('Floating sheet controls')
+    dialog.set_content_width(360)
+    dialog.set_content_height(200)
+    toolbar = Adw.ToolbarView()
+    toolbar.add_top_bar(Adw.HeaderBar())
+    toolbar.set_content(Gtk.Label(label='Floating sheet close light'))
+    dialog.set_child(toolbar)
+    dialog.present(window)
 
 
 def step(index=0):
@@ -122,7 +147,7 @@ def step(index=0):
     try:
         # GTK 3 rebuilds title buttons after maximize/restore.
         buttons.clear()
-        for widget in descendants(window.get_titlebar()):
+        for widget in descendants(main_header):
             if isinstance(widget, Gtk.Button):
                 for kind in ('close', 'minimize', 'maximize'):
                     if widget.get_style_context().has_class(kind):
@@ -156,16 +181,13 @@ def step(index=0):
                     opacity = icon.get_style_context().get_property('opacity', Gtk.StateFlags.NORMAL)
                     check(opacity == (0 if args.glyph_mode == 'hover' else 1), f'{name} shared glyph mode')
             else:
-                # GTK 4 buttons fill the header's height; their centered image
-                # paints the 14 px circular light in the 28 px hit target, the
-                # same geometry as the GTK 3 module and the KOS decoration.
+                # GTK 4 buttons fill the header's height. The light, border and
+                # glyph are fixed on the image; the button carries the hover ring.
                 positions = {}
                 for name, button in buttons.items():
-                    light = button.get_child()
-                    width, height = light.get_allocated_width(), light.get_allocated_height()
-                    check(width == height == 14, f'{name} circular light')
                     check(button.get_allocated_width() == 28 and button.get_allocated_height() >= 28,
                           f'{name} 28 px hit target')
+                    check_light(button, name)
                     ok, bounds = button.compute_bounds(button.get_parent())
                     check(ok, f'{name} allocated')
                     if ok:
@@ -182,20 +204,34 @@ def step(index=0):
         elif index == 2:
             check(not maximized(), 'green restores')
             if args.adwaita:
+                window.present()
+                present_sheet()
+        elif index == 3:
+            if args.adwaita:
+                sheet_button = next((widget for widget in descendants(dialog)
+                                     if isinstance(widget, Gtk.Button)
+                                     and widget.get_style_context().has_class('close')), None)
+                check(sheet_button is not None, 'sheet close button')
+                if sheet_button is not None:
+                    check(sheet_button.get_allocated_width() >= 28
+                          and sheet_button.get_allocated_height() >= 28,
+                          'sheet close hit target')
+                    check_light(sheet_button, 'sheet close')
+                dialog.close()
                 focus_peer = Gtk.ApplicationWindow(application=app, title='Backdrop color probe')
                 focus_peer.set_default_size(120, 100)
                 focus_peer.present()
-        elif index == 3:
+        elif index == 4:
             if args.adwaita:
                 check(not window.is_active() and focus_peer.is_active(), 'AdwHeaderBar is in backdrop')
                 check_backdrop_colors()
                 focus_peer.destroy()
                 window.present()
-        elif index == 4:
+        elif index == 5:
             if args.kwin_log:
                 minimize_events_before = minimize_events()
             buttons['minimize'].emit('clicked')
-        elif index == 5:
+        elif index == 6:
             if args.kwin_log:
                 minimized = minimize_events() > minimize_events_before
                 check(minimized, 'yellow minimizes (compositor)')
@@ -205,13 +241,13 @@ def step(index=0):
             else:
                 print('SKIP minimize state: Wayland requires --kwin-log and minimize-probe.js', flush=True)
             window.present()
-        elif index == 6:
+        elif index == 7:
             print(json.dumps({'gtk': args.version, 'checks': checks, 'failures': errors}), flush=True)
             if args.hold:
                 return False
             buttons['close'].emit('clicked')
             return False
-        GLib.timeout_add(800, step, index + 1)
+        GLib.timeout_add(1200 if index == 2 else 800, step, index + 1)
     except Exception as error:
         errors.append(str(error))
         print(json.dumps({'failures': errors}), flush=True)
@@ -220,24 +256,41 @@ def step(index=0):
 
 
 def activate(application):
-    global window
+    global window, main_header
     settings = Gtk.Settings.get_default()
     settings.set_property('gtk-application-prefer-dark-theme', args.dark)
-    window = Gtk.ApplicationWindow(application=application, title=f'NextKde GTK {major} native controls')
-    window.set_default_size(640, 300)
+    if major == 4:
+        # Application themes such as LACT's Breeze stylesheet reset headerbar
+        # button backgrounds above the user CSS priority. The light must live
+        # on the image so that override cannot erase it.
+        provider = Gtk.CssProvider()
+        provider.load_from_data(
+            b'headerbar button:not(.suggested-action):not(.destructive-action) {'
+            b' background: transparent; box-shadow: none; color: transparent; }')
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, 900)
+    window_type = Adw.ApplicationWindow if args.adwaita else Gtk.ApplicationWindow
+    window = window_type(application=application, title=f'NextKde GTK {major} native controls')
+    window.set_default_size(640, 420)
     header = Adw.HeaderBar() if args.adwaita else Gtk.HeaderBar()
+    main_header = header
     if major == 3:
         header.set_show_close_button(True)
         header.set_title(f'GTK {major} — native traffic lights')
     elif not args.adwaita:
         header.set_show_title_buttons(True)
     header.pack_end(Gtk.Button(label='Toolbar button'))
-    window.set_titlebar(header)
     label = Gtk.Label(label='Red: close    Yellow: minimize    Green: maximize / restore\nToolbar buttons retain their original style.')
     if major == 3:
+        window.set_titlebar(header)
         window.add(label)
         window.show_all()
+    elif args.adwaita:
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(header)
+        toolbar.set_content(label)
+        window.set_content(toolbar)
     else:
+        window.set_titlebar(header)
         window.set_child(label)
     window.present()
     GLib.timeout_add(1000, step)
