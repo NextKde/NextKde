@@ -236,6 +236,26 @@ assert.match(appearanceTokensSource,
 assert.match(read("../../shell/desktop/modules/dock/DockThemeService.qml"),
     /barInk:\s*AppearanceTokens\.bar\.stripIsLight/,
     "the Bar ink resolves from the surface behind it");
+for (const name of ["clock", "music", "system", "weather"])
+    assert.match(read(`../../widgets/org.nextkde.dock.${name}/Widget.qml`),
+        /appearance\?\.transparent[\s\S]{0,120}?appearance\?\.foreground/,
+        `the official Dock ${name} card follows transparent-card ink`);
+assert.match(read("../../widgets/org.nextkde.dock.clock/Widget.qml"),
+    /style:\s*root\.outlined\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
+    "the Dock clock outlines only when its resolved ink needs an edge");
+assert.match(read("../../examples/widgets/org.nextkde.example.clock/ClockContent.qml"),
+    /textStyle:\s*monochrome\s*&&\s*Boolean\(appearance\?\.isDark\)/,
+    "the example clock outlines only dark transparent glass");
+assert.match(read("../../examples/widgets/org.nextkde.example.music/Widget.qml"),
+    /textStyle:\s*root\.appearance\.transparent[\s\S]{0,80}?Boolean\(root\.appearance\.isDark\)/,
+    "the example music card outlines only dark transparent glass");
+for (const preview of ["ClockPreview.qml", "MusicPreview.qml"]) {
+    const previewSource = read(`../../examples/widgets/${preview}`);
+    assert.match(previewSource, /style:\s*"macos"/,
+        `${preview} exposes the macOS appearance contract`);
+    assert.match(previewSource, /id:\s*glassDarkMode/,
+        `${preview} can exercise both glass luminances`);
+}
 // The white hierarchy the glass shipped with has to move as one: a role that
 // keeps its own literal reads correctly while the glass is dark and turns
 // invisible the moment a light appearance lights it.
@@ -431,6 +451,10 @@ assert.match(barAutoHide, /name:\s*s\.name\s*\|\|\s*""/,
     "Bar auto-hide identifies target screens by name as well as geometry");
 assert.match(barDateStatus, /GlassText\s*\{/,
     "top-bar labels protect their glyph edges over changing wallpaper");
+assert.equal(
+    (barDateStatus.match(/outlineEnabled:\s*AppearanceTokens\.bar\.inkOutlined/g) ?? []).length,
+    2,
+    "both top-bar labels follow the resolved Bar readability edge");
 // Control-center labels that sit on the translucent glass must carry the
 // readability outline. The session-confirmation dialog is the exception: it is
 // a KosFloatPanel with its own opaque content surface, so its labels read

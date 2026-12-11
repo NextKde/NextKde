@@ -192,7 +192,7 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 当 Material 组件声明了 `surfaceShape` 后，外框背景由宿主负责，组件内部的前景文字、图标、徽章与控件应直接从 `appearance.palette`（如 `primary`、`onSurface`、`onSurfaceVariant`）取色；对于斜椭圆、花朵、拱门等异形轮廓，注意预留适当的内边距以免内容贴边。
 
-`appearance.transparent` 为真时，宿主不再为卡片绘制底色。`appearance.foreground` 会按玻璃明暗解析出可读墨色：深色玻璃下为白色，浅色玻璃下为深色。示例时钟与音乐组件只在深色玻璃上给文字加描边（`Text.style: Text.Outline`）；浅色玻璃使用深色墨色且不加描边，避免描边把笔画撑粗。人工核对方式：`qml examples/widgets/ClockPreview.qml` 的工具栏勾选「透明模式」即可在彩色渐变背景上验证。
+`appearance.transparent` 为真时，宿主不再为卡片绘制底色。`appearance.foreground` 会按玻璃明暗解析出可读墨色：深色玻璃下为白色，浅色玻璃下为深色。示例时钟与音乐组件只在深色玻璃上给文字加描边（`Text.style: Text.Outline`）；浅色玻璃使用深色墨色且不加描边，避免描边把笔画撑粗。人工核对方式：`qml examples/widgets/ClockPreview.qml` 的工具栏勾选「透明模式」，再用「深色玻璃」开关分别检查深色白字描边与浅色深字无描边两个分支。
 
 ## 5. 人工查看示例与验证
 
@@ -301,7 +301,7 @@ qml examples/widgets/MusicPreview.qml
 
 - 切换 `1×1`、`2×1`、`2×2`，确认紧凑方卡、横向条与大卡（含歌词与完整进度条）的布局切换。
 - 切换「样例」与「实时」，确认样例模式点击控制按钮不会执行真实动作；在「实时」模式点上一首/下一首，确认背景渐变随每首模拟曲目的 `artworkColors` 平滑过渡。
-- 勾选「透明模式」，确认背景隐藏且文字出现描边。
+- 勾选「透明模式」，再切换「深色玻璃」：深色玻璃下背景隐藏且文字带描边，浅色玻璃下背景隐藏、深色文字无描边。
 
 ## 8. 发布到插件市场（`NextKde/appCatalog`）
 

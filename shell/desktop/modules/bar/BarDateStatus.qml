@@ -26,10 +26,10 @@ Item {
             id: timeText
             anchors.verticalCenter: parent.verticalCenter
             text: Qt.formatDateTime(clock.date, "h:mm")
-            // With the mac-style ground on, the clock takes the strip's own
-            // ink and the readability edge goes away with it.
+            // The Bar token owns both the strip's ink and whether it needs a
+            // readability edge; a mac-style ground or dark ink drops it.
             color: ThemeService.barInk
-            outlineEnabled: !AppearanceTokens.bar.macStyle
+            outlineEnabled: AppearanceTokens.bar.inkOutlined
             renderType: Text.NativeRendering
             font {
                 family: AppearanceTokens.typography.displayFamily
@@ -42,7 +42,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.fmt(clock.date, I18n.tr("dddd, MMMM d"))
             color: ThemeService.barInk
-            outlineEnabled: !AppearanceTokens.bar.macStyle
+            outlineEnabled: AppearanceTokens.bar.inkOutlined
             renderType: Text.NativeRendering
             font {
                 family: AppearanceTokens.typography.displayFamily
