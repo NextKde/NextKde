@@ -36,6 +36,15 @@ dialog = None
 main_header = None
 buttons = {}
 minimize_events_before = 0
+sheet_button = None
+sheet_image = None
+
+ACTIVE_LIGHTS = {
+    'close': ((255, 95, 87), (224, 68, 62)),
+    'minimize': ((254, 188, 46), (222, 161, 35)),
+    'maximize': ((40, 200, 64), (26, 171, 41)),
+}
+BACKDROP_LIGHT = ((154, 154, 158), (130, 130, 134))
 
 
 def minimize_events():
@@ -110,8 +119,20 @@ def render_widget(widget):
             return image.convert('RGBA')
 
 
-def check_light(widget, label):
-    alpha = render_widget(widget).getchannel('A')
+def settle(delay=250):
+    loop = GLib.MainLoop()
+    GLib.timeout_add(delay, loop.quit)
+    loop.run()
+
+
+def redraw(widget):
+    widget.queue_draw()
+    settle()
+
+
+def check_light(widget, label, colors):
+    image = render_widget(widget)
+    alpha = image.getchannel('A')
     bounds = alpha.point([255 if value > 127 else 0 for value in range(256)]).getbbox()
     check(bounds is not None, f'{label} light renders')
     if bounds is None:
@@ -119,14 +140,45 @@ def check_light(widget, label):
     width, height = bounds[2] - bounds[0], bounds[3] - bounds[1]
     check(abs(width - 14) <= 1 and abs(height - 14) <= 1,
           f'{label} light is 14 px ({width}x{height})')
+    pixels = image.convert('RGB').getdata()
+    fill, border = colors
+    check(sum(max(abs(actual - expected) for actual, expected in zip(pixel, fill)) <= 2
+              for pixel in pixels) >= 20, f'{label} rendered fill')
+    check(any(max(abs(actual - expected) for actual, expected in zip(pixel, border)) <= 16
+              for pixel in pixels), f'{label} rendered border')
+
+
+def check_hover_ring(button, label):
+    controls = button.get_ancestor(Gtk.WindowControls)
+    controls.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+    button.set_state_flags(Gtk.StateFlags.PRELIGHT, False)
+    try:
+        redraw(button)
+        image = render_widget(button)
+        center_x, center_y = image.width // 2, image.height // 2
+        ring_pixels = 0
+        for y in range(image.height):
+            for x in range(image.width):
+                distance_squared = (x - center_x) ** 2 + (y - center_y) ** 2
+                if 56 <= distance_squared <= 100 and image.getpixel((x, y))[3] > 24:
+                    ring_pixels += 1
+        check(ring_pixels >= 8, f'{label} hover ring renders')
+    finally:
+        button.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+        controls.unset_state_flags(Gtk.StateFlags.PRELIGHT)
+
+
+def check_pressed_opacity(button, label):
+    button.set_state_flags(Gtk.StateFlags.ACTIVE, False)
+    redraw(button)
+    alpha = render_widget(button).getchannel('A')
+    check(abs(max(alpha.getdata()) - 204) <= 5, f'{label} pressed opacity')
+    button.unset_state_flags(Gtk.StateFlags.ACTIVE)
 
 
 def check_backdrop_colors():
     for name, button in buttons.items():
-        pixels = set(render_widget(button).convert('RGB').getdata())
-        check((154, 154, 158) in pixels, f'{name} rendered backdrop fill')
-        check(any(max(abs(actual - expected) for actual, expected in zip(pixel, (130, 130, 134))) <= 3
-                  for pixel in pixels), f'{name} rendered backdrop border')
+        check_light(button, f'{name} backdrop', BACKDROP_LIGHT)
 
 
 def present_sheet():
@@ -143,7 +195,7 @@ def present_sheet():
 
 
 def step(index=0):
-    global focus_peer, minimize_events_before
+    global focus_peer, minimize_events_before, sheet_button, sheet_image
     try:
         # GTK 3 rebuilds title buttons after maximize/restore.
         buttons.clear()
@@ -182,12 +234,12 @@ def step(index=0):
                     check(opacity == (0 if args.glyph_mode == 'hover' else 1), f'{name} shared glyph mode')
             else:
                 # GTK 4 buttons fill the header's height. The light, border and
-                # glyph are fixed on the image; the button carries the hover ring.
+                # glyph are fixed on the image; the image also carries the ring.
                 positions = {}
                 for name, button in buttons.items():
                     check(button.get_allocated_width() == 28 and button.get_allocated_height() >= 28,
                           f'{name} 28 px hit target')
-                    check_light(button, name)
+                    check_light(button, name, ACTIVE_LIGHTS[name])
                     ok, bounds = button.compute_bounds(button.get_parent())
                     check(ok, f'{name} allocated')
                     if ok:
@@ -195,6 +247,8 @@ def step(index=0):
                 xs = sorted(positions.values())
                 check(len(xs) == 3 and [b - a for a, b in zip(xs, xs[1:])] == [28, 28],
                       '28 px center-to-center pitch')
+                check_hover_ring(buttons['close'], 'close')
+                check_pressed_opacity(buttons['close'], 'close')
             buttons['maximize'].emit('clicked')
         elif index == 1:
             check(maximized(), 'green maximizes')
@@ -216,22 +270,35 @@ def step(index=0):
                     check(sheet_button.get_allocated_width() >= 28
                           and sheet_button.get_allocated_height() >= 28,
                           'sheet close hit target')
-                    check_light(sheet_button, 'sheet close')
+                    check_light(sheet_button, 'sheet close', ACTIVE_LIGHTS['close'])
+                    sheet_image = next((widget for widget in descendants(sheet_button)
+                                        if isinstance(widget, Gtk.Image)), None)
+                    check(sheet_image is not None, 'sheet close image')
+                    if sheet_image is not None:
+                        sheet_image.set_size_request(42, 42)
+        elif index == 4:
+            if args.adwaita:
+                check(sheet_image is not None
+                      and sheet_image.get_allocated_width() > 28
+                      and sheet_image.get_allocated_height() > 28,
+                      'sheet close image allocation grows')
+                if sheet_image is not None:
+                    check_light(sheet_button, 'enlarged sheet close', ACTIVE_LIGHTS['close'])
                 dialog.close()
                 focus_peer = Gtk.ApplicationWindow(application=app, title='Backdrop color probe')
                 focus_peer.set_default_size(120, 100)
                 focus_peer.present()
-        elif index == 4:
+        elif index == 5:
             if args.adwaita:
                 check(not window.is_active() and focus_peer.is_active(), 'AdwHeaderBar is in backdrop')
                 check_backdrop_colors()
                 focus_peer.destroy()
                 window.present()
-        elif index == 5:
+        elif index == 6:
             if args.kwin_log:
                 minimize_events_before = minimize_events()
             buttons['minimize'].emit('clicked')
-        elif index == 6:
+        elif index == 7:
             if args.kwin_log:
                 minimized = minimize_events() > minimize_events_before
                 check(minimized, 'yellow minimizes (compositor)')
@@ -241,7 +308,7 @@ def step(index=0):
             else:
                 print('SKIP minimize state: Wayland requires --kwin-log and minimize-probe.js', flush=True)
             window.present()
-        elif index == 7:
+        elif index == 8:
             print(json.dumps({'gtk': args.version, 'checks': checks, 'failures': errors}), flush=True)
             if args.hold:
                 return False
@@ -261,11 +328,11 @@ def activate(application):
     settings.set_property('gtk-application-prefer-dark-theme', args.dark)
     if major == 4:
         # Application themes such as LACT's Breeze stylesheet reset headerbar
-        # button backgrounds above the user CSS priority. The light must live
-        # on the image so that override cannot erase it.
+        # title-button backgrounds above the user CSS priority. The light and
+        # ring must live on the image so that override cannot erase them.
         provider = Gtk.CssProvider()
         provider.load_from_data(
-            b'headerbar button:not(.suggested-action):not(.destructive-action) {'
+            b'windowcontrols button {'
             b' background: transparent; box-shadow: none; color: transparent; }')
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, 900)
     window_type = Adw.ApplicationWindow if args.adwaita else Gtk.ApplicationWindow

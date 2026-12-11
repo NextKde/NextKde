@@ -217,7 +217,7 @@ class GtkButtonsTests(unittest.TestCase):
         path = self.config / 'kos/window-buttons.json'
         before = path.read_text()
         self.assertIn('windowcontrols:not(:hover)', (self.config / 'gtk-4.0/gtk.css').read_text())
-        self.assertIn('background-image: none;', (self.config / 'gtk-4.0/gtk.css').read_text())
+        self.assertIn('background-size: 0 0, 14px 14px;', (self.config / 'gtk-4.0/gtk.css').read_text())
         module.restore_styles(self.config)
         self.assertEqual(path.read_text(), before)
         self.assertFalse((self.config / 'gtk-3.0/gtk.css').exists())
