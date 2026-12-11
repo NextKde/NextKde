@@ -539,8 +539,8 @@ if(BUILD_TESTING)
             # the plate alone still renders plausibly -- it only fails on a
             # bright wallpaper at a low tint, which is what this walks. It also
             # covers the default Bar's two sources: a bare transparent Bar on
-            # the light desktop (desktop appearance) and a grounded Bar (its
-            # glass/tonal plate), which the earlier ink rule confused.
+            # the wallpaper (sampled luminance, dark or light) and a grounded
+            # Bar (its glass/tonal plate), which earlier ink rules confused.
             add_test(NAME kos-shell.bar-mac-style
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/bar-mac-style/run.mjs

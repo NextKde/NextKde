@@ -38,9 +38,11 @@ AnimatedPopupWindow {
         Math.max(minPopupHeight, Math.min(maxPopupHeight, rawDesiredHeight)))
     readonly property int reservedHeight: maxPopupHeight
     readonly property var popupAppearance: {
-        const base = WidgetHostService.widgetAppearance
+        // The popup is another clear glass card over the wallpaper, so its
+        // content ink follows the sampled backdrop rather than the theme.
+        const base = WidgetHostService.backdropWidgetAppearance
         return Object.assign({}, base, {
-            foreground: ThemeService.foregroundColor,
+            foreground: base.foreground,
             palette: AppearanceTokens.isMaterial ? (base.palette ?? ({})) : ({})
         })
     }

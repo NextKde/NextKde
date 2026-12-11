@@ -590,7 +590,9 @@ Item {
                     surfaceOriginX: carousel.surfaceOriginX
                     surfaceOriginY: carousel.surfaceOriginY
                     widgetSize: [pkgCard.cardUnits, 1]
-                    appearance: WidgetHostService.widgetAppearance
+                    // The carousel sits on the Dock's clear glass, so the
+                    // widget's ink follows the wallpaper under it.
+                    appearance: WidgetHostService.backdropWidgetAppearance
                 }
             }
         }

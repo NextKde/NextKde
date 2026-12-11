@@ -223,16 +223,29 @@ assert.doesNotMatch(iconAppearanceSource, /resolvedAppearanceIsDark|systemIsDark
 // Widget packages receive the card ink as `appearance.foreground`, so the
 // token behind it has to resolve through the same glass rule as shell chrome.
 // A literal white here is invisible in the dark glass and paints white type on
-// the light glass the option is supposed to make readable.
+// the light glass the option is supposed to make readable. This is the ink for
+// hosts that paint their own plate; the desktop's clear glass cards use the
+// backdrop token below.
 assert.match(appearanceTokensSource,
     /widgetForeground:[\s\S]{0,240}?isDarkTheme[\s\S]{0,200}?glassContentColor\(/,
-    "desktop widget card ink follows the glass's resolved ink");
-// The Bar's ink follows the surface behind its content, which is not always
-// glass. A bare transparent Bar sits on the wallpaper and must key on the
-// resolved desktop appearance; a grounded Bar keys on its own ground.
+    "painted-plate widget ink follows the glass presentation");
+// A desktop card paints no plate: the compositor's clear lens shows the
+// wallpaper, so its ink follows the sampled backdrop instead of the theme.
 assert.match(appearanceTokensSource,
-    /stripIsLight:[\s\S]{0,200}?resolvedAppearanceIsDark/,
-    "a bare Bar follows the desktop appearance instead of the glass option");
+    /backdropWidgetForeground:[\s\S]{0,220}?glassCardGroundIsDark[\s\S]{0,220}?glassContentColor\(/,
+    "the desktop card ink follows the wallpaper ground");
+assert.match(appearanceTokensSource,
+    /glassCardGroundIsDark:[\s\S]{0,200}?backdropIsLight/,
+    "the desktop card ground reads the sampled wallpaper");
+assert.match(read("../../shell/desktop/modules/deskcenter/DeskCenterWindow.qml"),
+    /appearance:\s*WidgetHostService\.backdropWidgetAppearance/,
+    "the desktop widget host hands its cards the backdrop ink");
+// The Bar's ink follows the surface behind its content, which is not always
+// glass. A bare transparent Bar sits on the wallpaper, so the wallpaper's
+// sampled luminance decides; a grounded Bar keys on its own ground.
+assert.match(appearanceTokensSource,
+    /stripIsLight:[\s\S]{0,200}?backdropIsLight/,
+    "a bare Bar follows the wallpaper instead of the appearance mode");
 assert.match(read("../../shell/desktop/modules/dock/DockThemeService.qml"),
     /barInk:\s*AppearanceTokens\.bar\.stripIsLight/,
     "the Bar ink resolves from the surface behind it");

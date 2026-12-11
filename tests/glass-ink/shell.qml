@@ -1,5 +1,8 @@
 import QtQuick
 import Quickshell
+// qs.Kos.Ui, not Kos.Ui: the wallpaper colour source must be the singleton
+// instance AppearanceTokens reads.
+import qs.Kos.Ui
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
 
@@ -23,6 +26,13 @@ import qs.desktop.modules.dock
 // walks the states the option can be in and reads the resolved colours, so the
 // chain is exercised the way the shell evaluates it, not the way the source
 // reads.
+//
+// A desktop card is a clear glass lens: the compositor shows the wallpaper
+// through it and adds only a subtle scrim, so the wallpaper's sampled
+// luminance is the card's real ground. Its ink therefore follows the backdrop
+// even when a light theme has made the glass presentation light; the later
+// stages pin both directions. Hosts that paint their own plate (the gallery
+// and Settings previews) keep the presentation ink.
 //
 // The saved appearance is read at startup (through the platform daemon), so
 // every value that decides the outcome is set explicitly after `ready` -- the
@@ -157,13 +167,46 @@ Item {
                 root.check("desktop widget ink is white again with the option off",
                     root.isWhite(AppearanceTokens.surface.widgetForeground),
                     root.rgba(AppearanceTokens.surface.widgetForeground))
+                // A desktop card has no painted plate: its ground is the
+                // wallpaper, so probe both wallpaper directions with the option
+                // following a light theme. The presentation ink must stay dark
+                // in both, which is why the desktop token exists.
+                AppearanceConfigService.themeMode = "light"
+                AppearanceConfigService.glassFollowsAppearanceMode = true
+                WallpaperColorSource.proceduralPrimary = "#f0f0f0"
+                return
+            }
+            if (root.stage === 6) {
+                root.check("a bright wallpaper keeps the desktop card ground light",
+                    AppearanceTokens.surface.glassCardGroundIsDark === false)
+                root.check("a bright wallpaper gives the desktop card dark ink",
+                    root.isDark(AppearanceTokens.surface.backdropWidgetForeground),
+                    root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
+                root.check("the painted-plate ink agrees on a bright ground",
+                    root.isDark(AppearanceTokens.surface.widgetForeground),
+                    root.rgba(AppearanceTokens.surface.widgetForeground))
+                WallpaperColorSource.proceduralPrimary = "#04172b"
+                return
+            }
+            if (root.stage === 7) {
+                root.check("a dark wallpaper keeps the desktop card ground dark",
+                    AppearanceTokens.isDarkTheme === false
+                        && AppearanceTokens.surface.glassCardGroundIsDark === true)
+                root.check("a dark wallpaper gives the desktop card white ink",
+                    root.isWhite(AppearanceTokens.surface.backdropWidgetForeground),
+                    root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
+                root.check("the painted-plate ink stays dark on the light glass",
+                    root.isDark(AppearanceTokens.surface.widgetForeground),
+                    root.rgba(AppearanceTokens.surface.widgetForeground))
                 // Material never reads the option: its tonal form follows the
                 // appearance on its own, so a light scheme already carried dark
-                // ink before this rule existed and must not change here.
+                // ink before this rule existed and must not change here. Its
+                // card paints its own plate, so the dark wallpaper must not
+                // flip it either.
                 AppearanceConfigService.shellStyle = "material"
                 return
             }
-            if (root.stage >= 6) {
+            if (root.stage >= 8) {
                 root.check("material still follows a light appearance",
                     AppearanceTokens.isDarkTheme === false)
                 root.check("material light glass foreground is dark",
@@ -176,6 +219,12 @@ Item {
                         && AppearanceTokens.surface.widgetForeground.g < 0.5
                         && AppearanceTokens.surface.widgetForeground.b < 0.5,
                     root.rgba(AppearanceTokens.surface.widgetForeground))
+                root.check("material keeps dark ink on the dark wallpaper",
+                    AppearanceTokens.surface.glassCardGroundIsDark === false
+                        && AppearanceTokens.surface.backdropWidgetForeground.r < 0.5
+                        && AppearanceTokens.surface.backdropWidgetForeground.g < 0.5
+                        && AppearanceTokens.surface.backdropWidgetForeground.b < 0.5,
+                    root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
                 if (root.failures.length > 0)
                     console.error("GLASS_INK_FAIL: " + root.failures.join("; "))
                 else

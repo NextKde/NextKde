@@ -55,9 +55,14 @@ Use `AppearanceTokens.isDarkTheme` and semantic content tokens, especially `cont
 Do not pick foreground ink directly from the system dark-mode flag. When
 `glassFollowsAppearanceMode` is false, dark glass can remain on a light desktop and still needs
 light ink. A surface with no glass behind it is not a glass: the standalone Bar in the transparent
-layout sits directly on the wallpaper, so `AppearanceTokens.bar.stripIsLight` follows the resolved
-desktop appearance there, while a grounded Bar (mac strip, Dock integration, glass/tonal plate)
-follows that ground instead. Separate material fill opacity, scrim and background blur; zero
+layout sits directly on the wallpaper, so `AppearanceTokens.bar.stripIsLight` follows the
+wallpaper's sampled luminance there, while a grounded Bar (mac strip, Dock integration,
+glass/tonal plate) follows that ground instead. The desktop widget cards obey the same rule: their
+compositor glass is a clear lens with only a subtle scrim, so
+`surface.glassCardGroundIsDark`, `surface.backdropWidgetForeground` and the desktop's
+`backdropWidgetAppearance` follow the sampled wallpaper rather than the theme. Gallery and
+Settings previews paint their own plate and keep `surface.widgetForeground`. Separate material
+fill opacity, scrim and background blur; zero
 tint/fill opacity does not imply zero blur. Protocol material opacity fades the complete finish,
 including blur. See protocol ownership in [window appearance](WindowAppearance.md).
 

@@ -198,13 +198,17 @@ QtObject {
     // instances and gallery previews). Material widgets select an outer shape
     // via `surfaceShape` (host-owned background color, opacity and blur) and
     // read `appearance.palette` to color foreground elements consistently.
+    //
+    // The palette half is shared; the ink half has two sources because the
+    // card's ground differs by host. A preview paints its own plate, while a
+    // desktop card is a clear glass lens over the wallpaper.
 
-    readonly property var widgetAppearance: {
+    function _widgetAppearance(isDark, foreground) {
         const colorRev = AppearanceTokens.colorRevision
         const c = AppearanceTokens.colors
         return {
-            isDark: AppearanceTokens.isDarkTheme,
-            foreground: AppearanceTokens.surface.widgetForeground,
+            isDark: isDark,
+            foreground: foreground,
             transparent: AppearanceConfigService.widgetStyle === "glass"
                 && !AppearanceTokens.surface.paintInQml,
             style: AppearanceTokens.isMaterial ? "material" : "macos",
@@ -241,6 +245,18 @@ QtObject {
             }
         }
     }
+
+    // Hosts whose card paints a plate of its own: the gallery and Settings
+    // previews. Their ink follows the glass presentation.
+    readonly property var widgetAppearance:
+        _widgetAppearance(AppearanceTokens.isDarkTheme,
+            AppearanceTokens.surface.widgetForeground)
+    // Hosts whose card is a clear glass lens over the wallpaper: the desktop
+    // cards and the Dock's wallpaper-backed surfaces. Their ink follows the
+    // sampled backdrop, so a light theme over a dark wallpaper stays white.
+    readonly property var backdropWidgetAppearance:
+        _widgetAppearance(AppearanceTokens.surface.glassCardGroundIsDark,
+            AppearanceTokens.surface.backdropWidgetForeground)
 
     // ── R1: Reactive read-only data snapshots ─────────────────────────────
     // Every snapshot is a plain serializable object with an explicit `status`

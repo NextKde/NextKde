@@ -7,7 +7,11 @@ ShellText {
     // Compatibility with hosts that disable the old readability outline.
     // The switch now controls the area backdrop; no glyph outline is painted.
     property bool outlineEnabled: true
-    property bool shadowEnabled: outlineEnabled && AppearanceTokens.isDarkTheme
+    // The backdrop belongs to the ink, not the theme. White type needs the
+    // wash wherever it is painted -- including a light appearance over a dark
+    // wallpaper, where the Bar's ink stays white because the wallpaper, not
+    // the appearance, is its ground.
+    property bool shadowEnabled: outlineEnabled
         && (color.r * 0.299 + color.g * 0.587 + color.b * 0.114 > 0.5)
     property real readabilityBackdropOpacity: 0.09
     color: AppearanceTokens.isDarkTheme ? "#ffffff" : "#000000"
