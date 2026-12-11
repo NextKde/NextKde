@@ -1,9 +1,14 @@
-/* GTK 4 stretches the button's hit target over the header bar. Paint the
-   centered image node, so the light stays circular at any header bar height.
-   Match the KOS decoration and the GTK 3 module: a 14 px light centered in a
-   28 px hit target, giving the same 28 px center-to-center pitch, with the
-   same macOS-style glyph SVGs, hover ring, and pressed opacity. The stock
-   themes space the buttons apart, so take over the spacing as well. */
+/* GTK 4 stretches the button's hit target over the header bar. AdwDialog's
+   floating sheet uses libadwaita's AdwSheetControls, whose close image fills
+   the button instead of staying at icon size. Paint the control in fixed-size
+   layers on the image node: a 14 px light and glyph, plus a 28 px hover ring,
+   on a 28 px minimum canvas. The 7 px transparent border forms that canvas.
+   Application themes can reset the button background at a higher CSS priority;
+   the image keeps the light, border, glyph and ring at fixed sizes even when
+   GTK allocates a larger image. Match the KOS decoration and GTK 3 module: a
+   14 px light centered in a 28 px hit target, the same 28 px center-to-center
+   pitch, macOS-style glyphs, hover ring, and pressed opacity. The stock themes
+   space the buttons apart, so take over the spacing as well. */
 windowcontrols {
     border-spacing: 0;
 }
@@ -17,57 +22,67 @@ windowcontrols button.maximize {
     border: none;
     border-radius: 0;
     background: none;
-    background-repeat: no-repeat;
-    background-position: center;
-    background-size: 28px 28px;
     box-shadow: none;
 }
 windowcontrols button.close > image,
 windowcontrols button.minimize > image,
 windowcontrols button.maximize > image {
-    min-width: 12px;
-    min-height: 12px;
+    min-width: 14px;
+    min-height: 14px;
     padding: 0;
     margin: 0;
-    border: 1px solid alpha(black, 0.18);
+    border: 7px solid transparent;
     border-radius: 999px;
+    background-color: transparent;
     background-image: none;
     background-origin: border-box;
+    background-clip: border-box;
     background-position: center;
     background-repeat: no-repeat;
-    background-size: 14px 14px;
+    background-size: 14px 14px, 14px 14px, 28px 28px;
     box-shadow: none;
     color: transparent;
     -gtk-icon-shadow: none;
     -gtk-icon-size: 12px;
     -gtk-icon-filter: opacity(0);
 }
+/* GTK paints the first background layer on top. Keep the glyph above the
+   light, and the hover ring below both so it cannot cover the border. */
 windowcontrols button.close > image {
-    background-color: #ff5f57;
-    border-color: #e0443e;
-    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgMy45MkwxMC4wOCAxMC4wOE0xMC4wOCAzLjkyTDMuOTIgMTAuMDgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS1vcGFjaXR5PSIuNjI3IiBzdHJva2Utd2lkdGg9IjIuMjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg==");
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgMy45MkwxMC4wOCAxMC4wOE0xMC4wOCAzLjkyTDMuOTIgMTAuMDgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS1vcGFjaXR5PSIuNjI3IiBzdHJva2Utd2lkdGg9IjIuMjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjZmY1ZjU3IiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
 }
 windowcontrols button.minimize > image {
-    background-color: #febc2e;
-    border-color: #dea123;
-    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgN0gxMC4wOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLW9wYWNpdHk9Ii42MjciIHN0cm9rZS13aWR0aD0iMi4yNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+");
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgN0gxMC4wOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLW9wYWNpdHk9Ii42MjciIHN0cm9rZS13aWR0aD0iMi4yNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+"),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjZmViYzJlIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
 }
 windowcontrols button.maximize > image {
-    background-color: #28c840;
-    border-color: #1aab29;
-    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuMjIgMy4yMkg4LjY2TDMuMjIgOC42NlpNMTAuNzggMTAuNzhINS4zNEwxMC43OCA1LjM0WiIgZmlsbD0iYmxhY2siIGZpbGwtb3BhY2l0eT0iLjc1MyIvPjwvc3ZnPg==");
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuMjIgMy4yMkg4LjY2TDMuMjIgOC42NlpNMTAuNzggMTAuNzhINS4zNEwxMC43OCA1LjM0WiIgZmlsbD0iYmxhY2siIGZpbGwtb3BhY2l0eT0iLjc1MyIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjMjhjODQwIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
 }
 window.maximized windowcontrols button.maximize > image {
-    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTYuNzcgNi43N0gxLjMzTDYuNzcgMS4zM1pNNy4yMyA3LjIzSDEyLjY3TDcuMjMgMTIuNjdaIiBmaWxsPSJibGFjayIgZmlsbC1vcGFjaXR5PSIuNzUzIi8+PC9zdmc+");
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTYuNzcgNi43N0gxLjMzTDYuNzcgMS4zM1pNNy4yMyA3LjIzSDEyLjY3TDcuMjMgMTIuNjdaIiBmaWxsPSJibGFjayIgZmlsbC1vcGFjaXR5PSIuNzUzIi8+PC9zdmc+"),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjMjhjODQwIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
 }
-windowcontrols button.close:hover {
-    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+windowcontrols button.close:hover > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgMy45MkwxMC4wOCAxMC4wOE0xMC4wOCAzLjkyTDMuOTIgMTAuMDgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS1vcGFjaXR5PSIuNjI3IiBzdHJva2Utd2lkdGg9IjIuMjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjZmY1ZjU3IiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
 }
-windowcontrols button.minimize:hover {
-    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjYyNyIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjIwOSIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjIwOSIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+windowcontrols button.minimize:hover > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgN0gxMC4wOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLW9wYWNpdHk9Ii42MjciIHN0cm9rZS13aWR0aD0iMi4yNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+"),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjZmViYzJlIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjYyNyIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjIwOSIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjIwOSIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
 }
-windowcontrols button.maximize:hover {
-    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+windowcontrols button.maximize:hover > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuMjIgMy4yMkg4LjY2TDMuMjIgOC42NlpNMTAuNzggMTAuNzhINS4zNEwxMC43OCA1LjM0WiIgZmlsbD0iYmxhY2siIGZpbGwtb3BhY2l0eT0iLjc1MyIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjMjhjODQwIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+}
+window.maximized windowcontrols button.maximize:hover > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTYuNzcgNi43N0gxLjMzTDYuNzcgMS4zM1pNNy4yMyA3LjIzSDEyLjY3TDcuMjMgMTIuNjdaIiBmaWxsPSJibGFjayIgZmlsbC1vcGFjaXR5PSIuNzUzIi8+PC9zdmc+"),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjMjhjODQwIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
 }
 windowcontrols button.close:active > image,
 windowcontrols button.minimize:active > image,
@@ -82,12 +97,44 @@ headerbar:backdrop > windowhandle > box > widget > box.start > :not(windowcontro
 headerbar:backdrop > windowhandle > box > widget > box.end > :not(windowcontrols) {
     filter: opacity(0.5);
 }
-windowcontrols button.close:backdrop > image,
-windowcontrols button.minimize:backdrop > image,
+windowcontrols button.close:backdrop > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgMy45MkwxMC4wOCAxMC4wOE0xMC4wOCAzLjkyTDMuOTIgMTAuMDgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS1vcGFjaXR5PSIuNjI3IiBzdHJva2Utd2lkdGg9IjIuMjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
+}
+windowcontrols button.minimize:backdrop > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgN0gxMC4wOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLW9wYWNpdHk9Ii42MjciIHN0cm9rZS13aWR0aD0iMi4yNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+"),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
+}
 windowcontrols button.maximize:backdrop > image {
-    background-color: #9a9a9e;
-    border-color: #828286;
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuMjIgMy4yMkg4LjY2TDMuMjIgOC42NlpNMTAuNzggMTAuNzhINS4zNEwxMC43OCA1LjM0WiIgZmlsbD0iYmxhY2siIGZpbGwtb3BhY2l0eT0iLjc1MyIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
+}
+window.maximized windowcontrols button.maximize:backdrop > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTYuNzcgNi43N0gxLjMzTDYuNzcgMS4zM1pNNy4yMyA3LjIzSDEyLjY3TDcuMjMgMTIuNjdaIiBmaWxsPSJibGFjayIgZmlsbC1vcGFjaXR5PSIuNzUzIi8+PC9zdmc+"),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
+}
+windowcontrols button.close:backdrop:hover > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgMy45MkwxMC4wOCAxMC4wOE0xMC4wOCAzLjkyTDMuOTIgMTAuMDgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS1vcGFjaXR5PSIuNjI3IiBzdHJva2Utd2lkdGg9IjIuMjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+}
+windowcontrols button.minimize:backdrop:hover > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgN0gxMC4wOCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgc3Ryb2tlLW9wYWNpdHk9Ii42MjciIHN0cm9rZS13aWR0aD0iMi4yNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PC9zdmc+"),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjYyNyIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjIwOSIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiNkZWExMjMiIHN0cm9rZS1vcGFjaXR5PSIwLjIwOSIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+}
+windowcontrols button.maximize:backdrop:hover > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuMjIgMy4yMkg4LjY2TDMuMjIgOC42NlpNMTAuNzggMTAuNzhINS4zNEwxMC43OCA1LjM0WiIgZmlsbD0iYmxhY2siIGZpbGwtb3BhY2l0eT0iLjc1MyIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
+}
+window.maximized windowcontrols button.maximize:backdrop:hover > image {
+    background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTYuNzcgNi43N0gxLjMzTDYuNzcgMS4zM1pNNy4yMyA3LjIzSDEyLjY3TDcuMjMgMTIuNjdaIiBmaWxsPSJibGFjayIgZmlsbC1vcGFjaXR5PSIuNzUzIi8+PC9zdmc+"),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
+        url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
 }
 windowcontrols button.close:disabled > image,
 windowcontrols button.minimize:disabled > image,
-windowcontrols button.maximize:disabled > image { opacity: 0.45; }
+windowcontrols button.maximize:disabled > image {
+    opacity: 0.45;
+}

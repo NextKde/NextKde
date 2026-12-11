@@ -61,7 +61,11 @@ try {
     assert.ok(readFileSync(startup,'utf8').includes(installedObserver));
     assert.match(readFileSync(join(config,'kwinrc'),'utf8'),/library=kos_decoration/);
     assert.match(readFileSync(join(config,'gtk-3.0/gtk.css'),'utf8'),/kos_native_controls/);
-    assert.match(readFileSync(join(config,'gtk-4.0/gtk.css'),'utf8'),/#28c840/);
+    const gtk4Style=readFileSync(join(config,'gtk-4.0/gtk.css'),'utf8');
+    const svgLayers=[...gtk4Style.matchAll(/url\("data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)"\)/g)];
+    const hasGreenFill=svgLayers.some(([,encoded])=>
+        Buffer.from(encoded,'base64').toString('utf8').includes('fill="#28c840"'));
+    assert.ok(hasGreenFill,'installed GTK 4 stylesheet includes the green button fill');
     assert.match(readFileSync(join(firefox,'chrome/userChrome.css'),'utf8'),/NextKde Firefox buttons: begin/);
     assert.match(readFileSync(join(firefox,'user.js'),'utf8'),/legacyUserProfileCustomizations.stylesheets/);
     run('--restore-window-defaults');
