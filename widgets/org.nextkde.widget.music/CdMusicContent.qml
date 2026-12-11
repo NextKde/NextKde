@@ -25,7 +25,11 @@ Item {
     readonly property real unit: Math.max(1, Math.min(width, height))
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool outlineText: Boolean(appearance?.transparent)
-    readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
+    // The glyph outline exists to keep light ink legible on dark glass.
+    // Outlining dark ink on a light glass instead doubles every stroke and
+    // makes the type look bolder than its font weight.
+    readonly property int textStyle: outlineText && Boolean(appearance?.isDark)
+        ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
         ? Qt.rgba(0, 0, 0, 0.52) : Qt.rgba(1, 1, 1, 0.64)
 

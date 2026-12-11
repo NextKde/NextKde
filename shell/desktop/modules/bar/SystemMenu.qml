@@ -65,7 +65,7 @@ Item {
         hovered: pointer.containsMouse || pointer.activeFocus
         pressed: pointer.pressed
         selected: root.menuOpen
-        dark: AppearanceTokens.isDarkTheme
+        dark: !AppearanceTokens.bar.stripIsLight
     }
 
     Rectangle {
@@ -81,7 +81,7 @@ Item {
         name: "bar.systemMenu"
         size: root.size
         color: root.color
-        outlined: !AppearanceTokens.bar.macStyle
+        outlined: AppearanceTokens.bar.inkOutlined
         scale: pointer.pressed ? 0.90 : pointer.containsMouse ? 1.06 : 1
         Behavior on scale { NumberAnimation { duration: AppearanceTokens.motion.fastDuration; easing.type: AppearanceTokens.motion.enterCurve } }
     }

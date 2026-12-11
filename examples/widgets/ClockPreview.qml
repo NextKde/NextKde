@@ -51,9 +51,9 @@ ApplicationWindow {
         }
     }
 
-    // A busy backdrop so the transparent-mode outline (Widget.qml) has
-    // something to prove itself against -- a flat window colour behind a
-    // transparent card would make the outline look pointless.
+    // A busy backdrop so the transparent-mode text treatment has something to
+    // prove itself against -- a flat window colour behind a transparent card
+    // would hide how the widget keeps its text readable on any wallpaper.
     Rectangle {
         anchors.fill: parent
         visible: transparentMode.checked

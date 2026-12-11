@@ -54,8 +54,12 @@ Material has its own blur policy. A glass-strength reset does not reset every us
 Use `AppearanceTokens.isDarkTheme` and semantic content tokens, especially `content.glassInk`.
 Do not pick foreground ink directly from the system dark-mode flag. When
 `glassFollowsAppearanceMode` is false, dark glass can remain on a light desktop and still needs
-light ink. Separate material fill opacity, scrim and background blur; zero tint/fill opacity does not
-imply zero blur. Protocol material opacity fades the complete finish, including blur. See protocol ownership in [window appearance](WindowAppearance.md).
+light ink. A surface with no glass behind it is not a glass: the standalone Bar in the transparent
+layout sits directly on the wallpaper, so `AppearanceTokens.bar.stripIsLight` follows the resolved
+desktop appearance there, while a grounded Bar (mac strip, Dock integration, glass/tonal plate)
+follows that ground instead. Separate material fill opacity, scrim and background blur; zero
+tint/fill opacity does not imply zero blur. Protocol material opacity fades the complete finish,
+including blur. See protocol ownership in [window appearance](WindowAppearance.md).
 
 Material palettes are generated locally in `shared/qml/colorize/`: `monet` uses CAM16/HCT,
 while `chinese` and `japanese` select traditional-color data with the shared contrast policy.

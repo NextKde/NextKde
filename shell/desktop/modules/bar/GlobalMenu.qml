@@ -338,7 +338,7 @@ Item {
                     hovered: pointer.containsMouse
                     selected: menuPopup.visible && root.popupRootId === modelData.id
                     pressed: pointer.pressed
-                    dark: ThemeService.isDark
+                    dark: !AppearanceTokens.bar.stripIsLight
                     fillStrength: 0.85
                     z: -1
                 }
@@ -393,7 +393,7 @@ Item {
                 hovered: morePointer.containsMouse
                 selected: menuPopup.visible && root.popupRootId === 0
                 pressed: morePointer.pressed
-                dark: ThemeService.isDark
+                dark: !AppearanceTokens.bar.stripIsLight
                 fillStrength: 0.85
                 z: -1
             }

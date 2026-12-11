@@ -183,8 +183,8 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 | 字段 | 类型与说明 |
 | --- | --- |
-| `isDark` | `bool`，当前生效的浅色/深色主题。 |
-| `foreground` | `color`，宿主建议的前景色。 |
+| `isDark` | `bool`，当前生效外观是否为深色。玻璃模式下表示玻璃本身的明暗（由「液态玻璃跟随外观模式」决定），而不是桌面主题。 |
+| `foreground` | `color`，宿主建议的前景色：深色玻璃为白色，浅色玻璃为深色；组件应始终以此作为卡片内文字与图标的基色。 |
 | `transparent` | `bool`，当前实例是否处于透明卡片模式（macOS 玻璃模式为 `true`；Material 色调模式下恒为 `false`）。 |
 | `style` | `"material"` \| `"macos"`，当前生效的桌面风格。 |
 | `locale` | `string`，当前生效的界面语言标签（如 `"zh-CN"`、`"en"`、`"pt-BR"`），随系统设置实时更新。 |
@@ -192,7 +192,7 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 当 Material 组件声明了 `surfaceShape` 后，外框背景由宿主负责，组件内部的前景文字、图标、徽章与控件应直接从 `appearance.palette`（如 `primary`、`onSurface`、`onSurfaceVariant`）取色；对于斜椭圆、花朵、拱门等异形轮廓，注意预留适当的内边距以免内容贴边。
 
-`appearance.transparent` 为真时，宿主不再为卡片绘制底色，示例时钟与音乐组件会给文字加一层描边（`Text.style: Text.Outline`）以保证在任意壁纸上可读。人工核对方式：`qml examples/widgets/ClockPreview.qml` 的工具栏勾选「透明模式」即可在彩色渐变背景上验证描边效果。
+`appearance.transparent` 为真时，宿主不再为卡片绘制底色。`appearance.foreground` 会按玻璃明暗解析出可读墨色：深色玻璃下为白色，浅色玻璃下为深色。示例时钟与音乐组件只在深色玻璃上给文字加描边（`Text.style: Text.Outline`）；浅色玻璃使用深色墨色且不加描边，避免描边把笔画撑粗。人工核对方式：`qml examples/widgets/ClockPreview.qml` 的工具栏勾选「透明模式」即可在彩色渐变背景上验证。
 
 ## 5. 人工查看示例与验证
 

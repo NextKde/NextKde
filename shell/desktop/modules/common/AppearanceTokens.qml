@@ -326,9 +326,18 @@ QtObject {
             ? panelFill : "transparent"
         readonly property real widgetOpacity: usesTonalRoles ? panelOpacity : 0.0
         // Card ink. A tonal card is a light plate and takes the scheme's own
-        // foreground; a glass card is dark and takes white.
+        // foreground. A glass card takes whatever reads on the glass -- the
+        // fixed soft white while the glass itself is dark, and the scheme's
+        // dark ink once the glass follows a light appearance. Widget packages
+        // receive this as `appearance.foreground`, so it has to resolve through
+        // the same glass ink rule as shell chrome; a literal white here painted
+        // white type on a light glass even though everything around it had
+        // already turned dark.
         readonly property color widgetForeground: usesTonalRoles
-            ? tokens.colors.surfaceVariantForeground : Qt.rgba(1, 1, 1, 0.78)
+            ? tokens.colors.surfaceVariantForeground
+            : tokens.isDarkTheme
+                ? Qt.rgba(1, 1, 1, 0.78)
+                : IconAppearanceService.glassContentColor()
         readonly property color outline: usesTonalRoles
             ? tokens.colors.outlineVariant : "transparent"
 
@@ -515,6 +524,29 @@ QtObject {
                 + (macPlateLuminance - macBackdropLuminance) * macTint
         readonly property bool macStripIsLight:
             macStripLuminance > 0.5
+
+        // ── Bar ink ────────────────────────────────────────────────────────
+        // The ink has to follow what is actually behind the Bar's content.
+        // A standalone Bar in the transparent layout paints no ground at all,
+        // so its type sits on the wallpaper and the desktop appearance decides
+        // -- keying that on the glass option put white type on a light desktop
+        // whenever 液态玻璃跟随外观模式 was off. A Bar that does own a ground
+        // (the mac strip, the Dock's glass it is integrated into, or a
+        // glass/tonal plate) follows that ground's own lightness instead.
+        readonly property bool hasGround:
+            unifiedWithDock || macStyle
+            || (AppearanceConfigService.barLayoutMode !== "transparent"
+                && (tokens.isMaterial
+                    || AppearanceConfigService.effectiveBarBlur > 0.005
+                    || AppearanceConfigService.effectiveBarLiquid > 0.005))
+        readonly property bool stripIsLight:
+            macStyle ? macStripIsLight
+            : hasGround ? !tokens.isDarkTheme
+            : !tokens.resolvedAppearanceIsDark
+        readonly property bool inkIsLight: !stripIsLight
+        // The readability edge white ink needs over a bare Bar. The mac strip
+        // and dark ink need none.
+        readonly property bool inkOutlined: inkIsLight && !macStyle
     }
 
     readonly property QtObject widget: QtObject {

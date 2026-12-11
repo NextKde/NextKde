@@ -43,6 +43,8 @@ Settings 调用 `appearance-settings` 快照/更新并取得完整快照。新�
 
 用 `AppearanceTokens.isDarkTheme` 和语义内容 Token，特别是 `content.glassInk`，不直接用系统明暗标志选文字色。
 `glassFollowsAppearanceMode` 为 false 时浅色桌面仍可能有深色玻璃，需要浅色文字。
+没有玻璃背板的表面不属于玻璃：透明布局下的独立顶栏直接落在壁纸上，`AppearanceTokens.bar.stripIsLight`
+此时跟随桌面明暗；有背板的顶栏（mac 条、集成进 Dock、玻璃/色调底板）则跟随背板本身。
 材质填充透明度、scrim、背景模糊分开处理；染色/填充透明不意味着关闭模糊；协议材质透明度则衰减包括模糊在内的完整效果，协议见[窗口外观](WindowAppearance.zh-CN.md)。
 
 `shared/qml/colorize/` 本地生成 Material 配色：`monet` 用 CAM16/HCT，`chinese`、`japanese` 用传统色数据和共用对比策略。

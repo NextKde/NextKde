@@ -102,6 +102,9 @@ Item {
                 root.check("the dock's ink role is white on the dark glass",
                     root.isWhite(ThemeService.foregroundColor),
                     root.rgba(ThemeService.foregroundColor))
+                root.check("desktop widget ink is white on the dark glass",
+                    root.isWhite(AppearanceTokens.surface.widgetForeground),
+                    root.rgba(AppearanceTokens.surface.widgetForeground))
                 // Light glass: the same light desktop, now following it.
                 AppearanceConfigService.glassFollowsAppearanceMode = true
                 return
@@ -122,6 +125,9 @@ Item {
                 root.check("the dock's ink role turns dark with the glass",
                     root.isDark(ThemeService.foregroundColor),
                     root.rgba(ThemeService.foregroundColor))
+                root.check("desktop widget ink turns dark with the glass",
+                    root.isDark(AppearanceTokens.surface.widgetForeground),
+                    root.rgba(AppearanceTokens.surface.widgetForeground))
                 AppearanceConfigService.themeMode = "dark"
                 return
             }
@@ -133,6 +139,9 @@ Item {
                     root.rgba(panel.foregroundColor))
                 root.check("dark glass text is white again",
                     root.isWhite(label.color), root.rgba(label.color))
+                root.check("desktop widget ink is white again",
+                    root.isWhite(AppearanceTokens.surface.widgetForeground),
+                    root.rgba(AppearanceTokens.surface.widgetForeground))
                 // Round trip: the option, not the desktop, is what moved the
                 // ink, so putting it back has to put the white ink back.
                 AppearanceConfigService.themeMode = "light"
@@ -145,6 +154,9 @@ Item {
                     root.rgba(panel.foregroundColor))
                 root.check("opted-out light glass text is white again",
                     root.isWhite(label.color), root.rgba(label.color))
+                root.check("desktop widget ink is white again with the option off",
+                    root.isWhite(AppearanceTokens.surface.widgetForeground),
+                    root.rgba(AppearanceTokens.surface.widgetForeground))
                 // Material never reads the option: its tonal form follows the
                 // appearance on its own, so a light scheme already carried dark
                 // ink before this rule existed and must not change here.
@@ -159,6 +171,11 @@ Item {
                     root.rgba(panel.foregroundColor))
                 root.check("material light glass text is dark",
                     root.isDark(label.color), root.rgba(label.color))
+                root.check("material light widget ink is dark",
+                    AppearanceTokens.surface.widgetForeground.r < 0.5
+                        && AppearanceTokens.surface.widgetForeground.g < 0.5
+                        && AppearanceTokens.surface.widgetForeground.b < 0.5,
+                    root.rgba(AppearanceTokens.surface.widgetForeground))
                 if (root.failures.length > 0)
                     console.error("GLASS_INK_FAIL: " + root.failures.join("; "))
                 else

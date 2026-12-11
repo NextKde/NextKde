@@ -220,6 +220,22 @@ assert.match(iconAppearanceSource,
     "glass ink stays white only while the glass itself is dark");
 assert.doesNotMatch(iconAppearanceSource, /resolvedAppearanceIsDark|systemIsDark/,
     "glass ink never takes the desktop's theme for the glass's own ink");
+// Widget packages receive the card ink as `appearance.foreground`, so the
+// token behind it has to resolve through the same glass rule as shell chrome.
+// A literal white here is invisible in the dark glass and paints white type on
+// the light glass the option is supposed to make readable.
+assert.match(appearanceTokensSource,
+    /widgetForeground:[\s\S]{0,240}?isDarkTheme[\s\S]{0,200}?glassContentColor\(/,
+    "desktop widget card ink follows the glass's resolved ink");
+// The Bar's ink follows the surface behind its content, which is not always
+// glass. A bare transparent Bar sits on the wallpaper and must key on the
+// resolved desktop appearance; a grounded Bar keys on its own ground.
+assert.match(appearanceTokensSource,
+    /stripIsLight:[\s\S]{0,200}?resolvedAppearanceIsDark/,
+    "a bare Bar follows the desktop appearance instead of the glass option");
+assert.match(read("../../shell/desktop/modules/dock/DockThemeService.qml"),
+    /barInk:\s*AppearanceTokens\.bar\.stripIsLight/,
+    "the Bar ink resolves from the surface behind it");
 // The white hierarchy the glass shipped with has to move as one: a role that
 // keeps its own literal reads correctly while the glass is dark and turns
 // invisible the moment a light appearance lights it.
