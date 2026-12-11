@@ -155,6 +155,24 @@ def main():
                             response.get("result", {}).get("timeZone"), str):
                         fail("system.timezone omitted its zone ID: " + str(response), output)
 
+        # This probe answers asynchronously, so give it its own exchange: in
+        # the ordered batch above a late reply would overtake the next request.
+        # The private test bus has no KWin, so the probe must say "unknown"
+        # instead of claiming the effect is missing; otherwise the Shell would
+        # show a false rebuild prompt.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as effects:
+            effects.settimeout(5)
+            effects.connect(sock_path)
+            effects.sendall(b'{"version":1,"requestId":"effects-status",'
+                            b'"operation":"kwin.effects.status","payload":{}}\n')
+            with effects.makefile("rb") as stream:
+                response = json.loads(stream.readline())
+        if (response.get("requestId") != "effects-status"
+                or response.get("ok") is not True
+                or response.get("result", {}).get("available") is not False):
+            fail("kwin.effects.status did not report an unknown compositor: "
+                 + str(response), output)
+
         # Malformed replies must obey the same write cap as events and normal
         # replies. Keep each input batch small and never drain this peer's
         # output: the total input stays below the separate 1 MiB read cap.

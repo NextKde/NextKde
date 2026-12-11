@@ -10,6 +10,7 @@
 #include <QJsonValue>
 #include <QUuid>
 #include <cmath>
+#include <memory>
 
 namespace KosPlatform {
 using namespace Detail;
@@ -92,6 +93,65 @@ bool PlatformServer::handleKWin(QLocalSocket *socket, const QJsonObject &request
             return true;
         }
         respond(socket, request, true);
+        return true;
+    }
+    if (op == QStringLiteral("kwin.effects.status")) {
+        // KWin embeds its exact version in the effect plugin IID, so a system
+        // upgrade makes every previously built KOS effect unsupported until it
+        // is rebuilt. The Shell uses this probe to keep its surfaces readable
+        // when glass cannot load. Asking for both flags separates "the plugin
+        // cannot load" (supported=false, the rebuild case) from "the user
+        // disabled the effect" (supported=true, loaded=false). Both calls are
+        // asynchronous and bounded; a compositor that does not answer reports
+        // available=false and callers keep their previous state.
+        struct EffectStatus {
+            bool loaded = false;
+            bool loadedKnown = false;
+            bool supported = false;
+            bool supportedKnown = false;
+            int replies = 0;
+        };
+        auto status = std::make_shared<EffectStatus>();
+        const QPointer<QLocalSocket> guardedSocket(socket);
+        auto finish = [this, guardedSocket, request, status] {
+            if (++status->replies < 2)
+                return;
+            if (!status->loadedKnown || !status->supportedKnown) {
+                respond(guardedSocket.data(), request, true,
+                        QJsonObject{{QStringLiteral("available"), false}});
+                return;
+            }
+            respond(guardedSocket.data(), request, true, QJsonObject{
+                {QStringLiteral("available"), true},
+                {QStringLiteral("glassLoaded"), status->loaded},
+                {QStringLiteral("glassSupported"), status->supported},
+            });
+        };
+        auto query = [this, status, finish](const QString &method,
+                                            bool EffectStatus::*known,
+                                            bool EffectStatus::*value) {
+            QDBusMessage call = QDBusMessage::createMethodCall(
+                QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+                QStringLiteral("org.kde.kwin.Effects"), method);
+            call << QStringLiteral("glass");
+            auto *watcher = new QDBusPendingCallWatcher(
+                QDBusConnection::sessionBus().asyncCall(call, kDbusCallTimeoutMs), this);
+            connect(watcher, &QDBusPendingCallWatcher::finished, this,
+                    [watcher, status, known, value, finish] {
+                const QDBusMessage reply = watcher->reply();
+                watcher->deleteLater();
+                if (reply.type() == QDBusMessage::ReplyMessage
+                    && !reply.arguments().isEmpty()) {
+                    status.get()->*known = true;
+                    status.get()->*value = reply.arguments().constFirst().toBool();
+                }
+                finish();
+            });
+        };
+        query(QStringLiteral("isEffectLoaded"),
+              &EffectStatus::loadedKnown, &EffectStatus::loaded);
+        query(QStringLiteral("isEffectSupported"),
+              &EffectStatus::supportedKnown, &EffectStatus::supported);
         return true;
     }
     if (op == QStringLiteral("kwin.animation.update-targets")

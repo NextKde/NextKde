@@ -22,6 +22,35 @@ Rectangle {
     // readability intent, never a fixed light/dark paint colour.
     property string material: "regular" // "clear", "regular", "thick"
     property real surfaceOpacity: 1.0
+    // A host sets this when its compositor material is missing and the body is
+    // the last readable paint layer. The liquid preset's blur strength is zero,
+    // so without a floor the body is multiplied to complete transparency --
+    // exactly the "transparent but no error" state after a rejected effect
+    // plugin. Zero disables the floor for every existing caller.
+    property real fallbackPlateOpacity: 0.0
+    // RGB for the plate when the floor above is what keeps it visible. A host
+    // that never expected to paint in this theme leaves baseColor at its faint
+    // default, which in a light theme is still black; the host passes a
+    // theme-aware tonal colour here instead.
+    property color fallbackPlateColor: "transparent"
+    readonly property real _bodyOpacity: {
+        const scaled = Math.min(1.0, baseColor.a * root.materialOpacityScale)
+            * root.normalizedBlurStrength
+        const floor = root.fallbackPlateOpacity > 0 ? root.fallbackPlateOpacity : 0.0
+        return Math.max(scaled, floor)
+    }
+    readonly property bool _fallbackPlateActive: root.fallbackPlateOpacity > 0
+        && root._bodyOpacity > Math.min(1.0,
+            baseColor.a * root.materialOpacityScale) * root.normalizedBlurStrength
+    readonly property color _plateColor: {
+        const source = root._fallbackPlateActive && root.fallbackPlateColor.a > 0
+            ? root.fallbackPlateColor : root.baseColor
+        return Qt.rgba(
+            source.r * (1.0 - ambientBaseMix) + _displayAmbientPrimary.r * ambientBaseMix,
+            source.g * (1.0 - ambientBaseMix) + _displayAmbientPrimary.g * ambientBaseMix,
+            source.b * (1.0 - ambientBaseMix) + _displayAmbientPrimary.b * ambientBaseMix,
+            1.0)
+    }
     // Per-surface override of the tonal plate's alpha; -1 keeps the shared
     // token. It exists because `surfaceOpacity` above never reaches the plate:
     // the tonal branch is self-painted and reads panelOpacity directly, so
@@ -242,13 +271,8 @@ Rectangle {
     color: sceneSampling ? "transparent" : usesMaterialSurface
         ? Qt.rgba(materialSurfaceColor.r, materialSurfaceColor.g,
             materialSurfaceColor.b, tonalPlateOpacity)
-        : Qt.rgba(
-            baseColor.r * (1.0 - ambientBaseMix) + _displayAmbientPrimary.r * ambientBaseMix,
-            baseColor.g * (1.0 - ambientBaseMix) + _displayAmbientPrimary.g * ambientBaseMix,
-            baseColor.b * (1.0 - ambientBaseMix) + _displayAmbientPrimary.b * ambientBaseMix,
-            Math.min(1.0, baseColor.a * root.materialOpacityScale)
-                * surfaceOpacity * root.normalizedBlurStrength
-        )
+        : Qt.rgba(root._plateColor.r, root._plateColor.g, root._plateColor.b,
+            Math.min(1.0, root._bodyOpacity * surfaceOpacity))
 
     // In-scene capture. hideSource keeps the host's sample copy out of the
     // normal scene; the texture is still rendered for every glass surface.

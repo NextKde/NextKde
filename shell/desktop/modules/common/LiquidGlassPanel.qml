@@ -64,13 +64,18 @@ Item {
 
     // Legacy transport only. v8 derives capture from this panel's declaration;
     // older compositors still need a window-owned BackgroundEffect region.
-    readonly property var blurRegion: root.useKwinEffect && !continuousBlurSupported ? surfaceRegion : null
+    readonly property var blurRegion: root.compositorGlassActive
+        && !continuousBlurSupported ? surfaceRegion : null
 
     // Diagnostics read the declaration directly; blurRegion is legacy transport.
     function inspectGlass() {
         const shape = surfaceRegion.surfaceShape;
         return {
             continuousBlurSupported: root.continuousBlurSupported,
+            compositorGlassActive: root.compositorGlassActive,
+            kwinGlassFallback: root.kwinGlassFallback,
+            glassLoaded: KWinEffectsService.glassLoaded,
+            glassSupported: KWinEffectsService.glassSupported,
             shapeActive: shape ? shape.active : false,
             shapeEnabled: shape ? shape.enabled : false,
             materialOpacity: shape ? shape.materialOpacity : null,
@@ -146,6 +151,19 @@ Item {
     // surface. In every glass form this panel paints no material at all: KWin is
     // the sole owner of blur, refraction and highlights.
     property bool fallbackEnabled: AppearanceTokens.surface.paintInQml
+
+    // The compositor is only the owner of the finish while its effect plugin
+    // is loaded. After a KWin upgrade the old plugin is rejected (its IID is
+    // version-locked), so a panel that kept handing the material to KWin would
+    // paint nothing at all. The probe is optimistic until it answers, which
+    // leaves a healthy session unchanged.
+    readonly property bool compositorGlassActive: root.useKwinEffect
+        && !KWinEffectsService.glassFallbackActive
+    // True only for a glass-form panel whose compositor material is gone. The
+    // tonal form already paints its own readable plate, so it must not gain
+    // the QML finish on top of it.
+    readonly property bool kwinGlassFallback: root.useKwinEffect && !root.tonal
+        && KWinEffectsService.glassFallbackActive
 
     // ---- material -------------------------------------------------------
 
@@ -248,7 +266,10 @@ Item {
     // Geometry, continuous filtering, tint and effect fade are resolved here.
     KosRoundedBlurRegion {
         id: surfaceRegion
-        protocolEnabled: root.useKwinEffect
+        // A declaration has no consumer while the effect is missing; releasing
+        // it also lets the QML fallback own the shape without two competing
+        // outlines.
+        protocolEnabled: root.compositorGlassActive
         item: root.captureAnchor && fixedCaptureSupported && !root.tonal ? root.captureAnchor : root.blurAnchor
         shapeItem: root.blurAnchor
         radius: root.captureAnchor && fixedCaptureSupported && !root.tonal ? 0 : root.radius * root.backdropScale
@@ -264,14 +285,14 @@ Item {
             ? root._effectiveScrimCap * root.scrimOpacity : root.tintOpacity
         materialOpacity: root.effectOpacity
         pointerEffects: root.pointerEffects
-        revealEnabled: root.compositorRevealEnabled && root.useKwinEffect && !root.tonal
+        revealEnabled: root.compositorRevealEnabled && root.compositorGlassActive && !root.tonal
         revealOpened: root.compositorRevealOpened
         revealDuration: root.compositorRevealDuration
         onRevealFinished: function(opened) { root.compositorRevealFinished(opened) }
         exponent: root.cornerExponent
         // v8 declares Frosted explicitly. Older servers retain the legacy
         // region-only tonal/frost contract through the internal adapter.
-        shapeEnabled: root.visible && root.useKwinEffect
+        shapeEnabled: root.visible && root.compositorGlassActive
             && (continuousBlurSupported || (!root.tonal && !root.frostOnly))
         scrimEnabled: (root.readability !== "inherit" ? root.readability !== "none" : root.scrimEnabled)
             && (!continuousBlurSupported || (!root.scrimFixed && !root.scrimGraphite && !root.scrimPearl))
@@ -284,7 +305,7 @@ Item {
             )
         // Per-surface blur strength (protocol v4 set_blur). Silent unless the host
         // opts in, which is why every existing caller renders unchanged.
-        blurEnabled: (root.blurOverrideEnabled || root.blurSigma >= 0) && root.useKwinEffect
+        blurEnabled: (root.blurOverrideEnabled || root.blurSigma >= 0) && root.compositorGlassActive
         blurLevel: AppearanceConfigService.compositorBlurLevel(root.blurSigma >= 0 ? root.effectiveBlurSigma / 32 : root.blurStrength)
     }
 
@@ -292,10 +313,11 @@ Item {
         id: bodySurface
         anchors.fill: parent
 
-        // The QML liquid fallback paints always when the host opts out of KWin
-        // Glass; otherwise the body is the tonal-theme fallback only (KWin owns
-        // the finish in every glass theme).
-        visible: !root.useKwinEffect || root.fallbackEnabled
+        // The QML liquid fallback paints when the host opts out of KWin Glass
+        // or the compositor effect is missing; otherwise the body is the
+        // tonal-theme fallback only (KWin owns the finish in every glass
+        // theme).
+        visible: !root.compositorGlassActive || root.fallbackEnabled
 
         // Square whenever the mask is on. The mask rounds the whole panel, and
         // rounding the fill as well would round it twice -- near the corner the
@@ -316,7 +338,10 @@ Item {
         border.width: 0
         border.color: "transparent"
 
-        backdropItem: root.backdropItem
+        // A missing compositor effect must take the rectangular readable
+        // plate, not the in-scene sampling path, whose transparent fill would
+        // bypass fallbackPlateOpacity.
+        backdropItem: root.kwinGlassFallback ? null : root.backdropItem
         baseColor: root.baseColor
         ambientPrimary: root.ambientPrimary
         ambientSecondary: root.ambientSecondary
@@ -324,7 +349,18 @@ Item {
         ambientTransitionDuration: root.ambientTransitionDuration
         material: root.material
         materialDepth: root.materialDepth
-        surfaceOpacity: root.surfaceOpacity
+        // The compositor applies effectOpacity itself as it fades the material.
+        // A QML fallback has to fade the plate the same way, or a page crossfade
+        // would leave the replacement plate visible after the content left.
+        surfaceOpacity: root.kwinGlassFallback
+            ? root.surfaceOpacity * root.effectOpacity : root.surfaceOpacity
+        // The fallback cannot sample a backdrop and the active preset may set
+        // blur strength to zero (liquid), which would multiply the plate to
+        // fully transparent. Keep a readable floor while the material is gone;
+        // the tonal layer makes the plate follow the light/dark scheme rather
+        // than the host's faint default base colour.
+        fallbackPlateOpacity: root.kwinGlassFallback ? 0.72 : 0.0
+        fallbackPlateColor: AppearanceTokens.surface.panelFill
         tonalOpacity: root.tonalOpacity
         tonalColorOverride: root.tonalColorOverride
         adaptiveDarkScrim: root.adaptiveDarkScrim
@@ -339,11 +375,12 @@ Item {
         bottomShadeVisible: root.bottomShadeVisible
 
         // KWin owns the finish: the body is a flat tonal fallback only. When
-        // KWin is opted out, the body becomes the real QML liquid finish.
-        liquidStrength: root.useKwinEffect
-            ? 0.0 : AppearanceTokens.glass.liquidStrength
-        blurStrength: root.useKwinEffect
-            ? 1.0 : AppearanceTokens.glass.blurStrength
+        // KWin is opted out -- or its effect is missing -- the body becomes the
+        // real QML liquid finish.
+        liquidStrength: root.kwinGlassFallback || !root.useKwinEffect
+            ? AppearanceTokens.glass.liquidStrength : 0.0
+        blurStrength: root.kwinGlassFallback || !root.useKwinEffect
+            ? AppearanceTokens.glass.blurStrength : 1.0
     }
 
     Item {

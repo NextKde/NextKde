@@ -114,7 +114,8 @@ cd NextKde
 ./tools/kosctl start
 ```
 
-安装后注销并重新登录，使 KWin 加载新的特效和窗口装饰。若此前 Shell 一直在崩溃重启，先执行
+安装后注销并重新登录，使 KWin 加载新的特效和窗口装饰。源码/原生安装下，系统升级 KWin 后同样需要重跑
+`./tools/kosctl kwin-rebuild`（见下文“系统升级 KWin 后重建插件”）。若此前 Shell 一直在崩溃重启，先执行
 `systemctl --user reset-failed kos-shell` 清除失败状态再 `start`。
 
 以上安装与首次启动已在 Fedora 45（KDE Plasma Desktop）、Plasma 6.8.3、KWin 6.8.3、Qt 6.11.2
@@ -271,7 +272,7 @@ Settings → 关于 会原地更新源码 checkout：进度和完整日志写在
 
 ### 系统升级 KWin 后重建插件
 
-KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<version>`）。系统升级更换 KWin 版本后（例如 `6.7.5` → `6.8.3`），KWin 会拒绝加载旧版本编译的 `glass`、`kos_bridge`、`kos_context_menu_input`、`kos_dock_window_animation` 与 `stageanim13`，导致液态玻璃与窗口圆角失效。
+KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<version>`）。系统升级更换 KWin 版本后（例如 `6.7.5` → `6.8.3`），KWin 会拒绝加载旧版本编译的 `glass`、`kos_bridge`、`kos_context_menu_input`、`kos_dock_window_animation` 与 `stageanim13`，导致液态玻璃与窗口圆角失效；此时 KWin 同时报告 `glassLoaded=false` 与 `glassSupported=false`。插件缺失期间，Shell 会以主题表面色、72% 特效不透明度绘制 QML 底板保持 glass 形态面板可读，并在每个 Shell 会话内输出一条警告、发送一条带重建命令的通知。若只是用户关闭了特效（`glassLoaded=false`、`glassSupported=true`），Shell 不绘制兜底也不通知。Shell 会先确认“不支持”的答复再重绘，对 daemon 无响应做有限次重试，并在降级期间每 30 秒复探；重新启用特效后无需重启 Shell 即可恢复材质。合成器材质本身仍要在重新编译插件并重新登录后才会恢复。
 
 `./tools/kosctl doctor`、`./tools/kosctl start` 以及 **设置 → 集成状态** 会检测已安装插件与当前系统 KWin 版本的 ABI 差异。确保 KWin 开发包已同步升级后，重新编译并安装：
 
@@ -281,4 +282,12 @@ KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<versi
 
 `kwin-rebuild` 是针对性修复：只为当前 KWin ABI 编译特效插件与玻璃效果并安装（会提示管理员权限），不重建或重部署 KOS 的其他组件。在开发会话中，**设置 → 集成状态 → 立即重建** 会代为执行同一命令并流式显示进度；手动执行完整的 `./tools/kosctl install` 也可以，但会额外重建并重部署 KOS 其余部分。
 
+NixOS 的 KWin 插件由系统 profile 声明式管理，`kosctl kwin-rebuild` 在该环境只提示声明式路径。请更新 flake 输入并重建系统：
+
+```sh
+sudo nixos-rebuild switch --flake .#your-host
+```
+
 完成后注销并重新登录（或重启），使 KWin 加载新编译的插件。
+
+SDDM 登录 greeter 先于 Shell 运行，没有上述 QML 兜底；在插件重建并重新开始会话前，它仍会缺少玻璃效果。本恢复路径只覆盖 Shell 表面。

@@ -121,6 +121,35 @@ def test_application_launch_uses_kde_launcher_without_arbitrary_commands() -> No
     assert "PlatformServer::~PlatformServer()" in (DAEMON / "PlatformServer.cpp").read_text()
 
 
+def test_kwin_effects_status_distinguishes_rebuild_from_disabled() -> None:
+    """The Shell fallback needs both the loaded and supported flags.
+
+    A plugin built for another KWin release is reported as unsupported, while
+    an effect the user disabled stays supported but not loaded. Without that
+    distinction the Shell would either paint a fallback for a deliberate
+    choice or stay transparent after an ABI mismatch.
+    """
+    source = (DAEMON / "PlatformServerWindows.cpp").read_text()
+    handler = source[source.index('if (op == QStringLiteral("kwin.effects.status"))'):]
+    handler = handler[:handler.index('if (op == QStringLiteral("kwin.animation.update-targets")')]
+    assert 'QStringLiteral("isEffectLoaded")' in handler
+    assert 'QStringLiteral("isEffectSupported")' in handler
+    assert 'QStringLiteral("glassLoaded")' in handler
+    assert 'QStringLiteral("glassSupported")' in handler
+    assert 'QStringLiteral("available")' in handler
+    contract = (ROOT / "shared/contracts/platform.v1.md").read_text()
+    assert "kwin.effects.status" in contract
+    assert "glassSupported" in contract
+
+    service = (ROOT / "shell/desktop/modules/common/KWinEffectsService.qml").read_text()
+    assert 'PlatformClient.request("kwin.effects.status"' in service
+    assert "I18n.tr(" in service
+    panel = (ROOT / "shell/desktop/modules/common/LiquidGlassPanel.qml").read_text()
+    assert "KWinEffectsService.glassFallbackActive" in panel
+    assert "fallbackPlateOpacity" in panel
+    assert "backdropItem: root.kwinGlassFallback ? null : root.backdropItem" in panel
+
+
 def test_theme_toggle_uses_the_safe_palette_path() -> None:
     source = (DAEMON / "PlatformServerTheme.cpp").read_text()
     toggle = source[source.index('if (op == QStringLiteral("theme.toggle"))'):]
