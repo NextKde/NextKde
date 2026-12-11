@@ -189,7 +189,9 @@ cd NextKde
 ./tools/kosctl start
 ```
 
-Log out and back in after installation so KWin loads the new effects and decoration.
+Log out and back in after installation so KWin loads the new effects and decoration. A later KWin
+package upgrade also needs the effect plugins rebuilt; see
+[Rebuilding KWin plugins after a system KWin upgrade](#rebuilding-kwin-plugins-after-a-system-kwin-upgrade).
 
 ### Optional integrations and spatial wallpaper
 
@@ -326,7 +328,15 @@ are separate. NixOS uses [declarative flake installation](nixos-quickstart.md), 
 KWin effect plugins embed the exact KWin ABI version (`EffectPluginFactory<version>`). After a
 distribution upgrade changes KWin (for example `6.7.5` → `6.8.3`), KWin refuses previously built
 `glass`, `kos_bridge`, `kos_context_menu_input`, `kos_dock_window_animation`, and `stageanim13`
-plugins, leaving rounded corners and liquid glass disabled until rebuilt.
+plugins, leaving rounded corners and liquid glass disabled until rebuilt. KWin reports both
+`glassLoaded=false` and `glassSupported=false` in that state. While the plugin is missing, the
+Shell keeps glass-form surfaces readable by painting a QML plate in the theme surface colour at
+72% of the effect opacity, and shows one warning plus one notification per Shell session with the
+rebuild command. When glass is merely disabled (`glassLoaded=false`, `glassSupported=true`), the
+Shell neither paints the fallback nor notifies. It confirms an unsupported answer before
+repainting, retries an unavailable daemon a bounded number of times, and re-probes every 30 seconds
+while degraded, so re-enabling the effect can restore the material without restarting the Shell.
+The compositor material itself only returns after the plugins are rebuilt and the session restarts.
 
 `./tools/kosctl doctor`, `./tools/kosctl start`, and **Settings → Integration Status** report the
 mismatch between installed plugin ABI and the system KWin version. To recover, make sure KWin
@@ -342,4 +352,15 @@ rebuilding or redeploying any other KOS component. From a development session, *
 Integration Status → Rebuild Now** runs the same command for you and streams its progress; the
 manual `./tools/kosctl install` also works and additionally rebuilds and redeploys the rest of KOS.
 
+NixOS manages KWin plugins in the system profile; `kosctl kwin-rebuild` only reports the
+declarative path there. Update the flake input and rebuild the system instead:
+
+```sh
+sudo nixos-rebuild switch --flake .#your-host
+```
+
 Log out and log back in (or reboot) so KWin loads the rebuilt plugins.
+
+The SDDM greeter runs before the Shell and does not get this QML fallback. It remains without glass
+until the plugins are rebuilt and the session is restarted; this recovery covers Shell surfaces
+only.
