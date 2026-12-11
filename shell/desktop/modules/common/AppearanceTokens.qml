@@ -39,10 +39,13 @@ QtObject {
     // plate of its own sits on it: the bare transparent Bar, and a desktop
     // glass card or Dock surface, whose compositor glass is a clear lens with
     // only a subtle readability scrim. `ready` is false for the first frames
-    // and on a session without an image wallpaper; the window colour stands in.
+    // and on a session without an image wallpaper; the window colour stands in
+    // when following the system, while an explicit light/dark choice keeps its
+    // matching semantic background even if SystemPalette has not caught up.
     readonly property color backdropColor:
         WallpaperColorSource.ready ? WallpaperColorSource.primary
-            : systemPalette.window
+        : AppearanceConfigService.themeMode === "system" ? systemPalette.window
+        : ColorScheme.color("background", tokens.resolvedAppearanceIsDark)
     readonly property real backdropLuminance: tokens._luminance(backdropColor)
     readonly property bool backdropIsLight: backdropLuminance > 0.5
 
