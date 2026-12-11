@@ -1339,9 +1339,11 @@ PanelWindow {
                     hasSettings: Boolean(card.modelData.hasSettings)
                     hostActive: root.visible && ScreenLifecycle.outputAvailable && !ScreenLifecycle.sessionLocked
                     widgetSize: [card.displayColumns, card.displayRows]
-                    // The card is clear glass over the wallpaper; the widget's
-                    // ink follows that ground, not the presentation alone.
-                    appearance: WidgetHostService.backdropWidgetAppearance
+                    // Clear glass cards follow the wallpaper; a colour card
+                    // paints its own plate and keeps the presentation ink.
+                    appearance: card.usesColorArtwork
+                        ? WidgetHostService.widgetAppearance
+                        : WidgetHostService.backdropWidgetAppearance
                 }
             }
 

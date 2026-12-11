@@ -47,12 +47,14 @@ Settings 调用 `appearance-settings` 快照/更新并取得完整快照。新�
 此时跟随壁纸采样亮度，而不是桌面主题；有背板的顶栏（mac 条、集成进 Dock、玻璃/色调底板）则跟随背板本身。
 桌面小组件卡片同理：合成器的玻璃是只带轻微 scrim 的透明透镜，`surface.glassCardGroundIsDark`、
 `surface.backdropWidgetForeground` 与桌面宿主的 `backdropWidgetAppearance` 按壁纸取样取墨；画廊和设置预览
-自带底板，继续使用 `surface.widgetForeground`。
+自带底板，继续使用 `surface.widgetForeground`。外观模式不会覆盖透明玻璃卡片的壁纸底色；只有 Material
+色调底板跟随配色方案。
 材质填充透明度、scrim、背景模糊分开处理；染色/填充透明不意味着关闭模糊；协议材质透明度则衰减包括模糊在内的完整效果，协议见[窗口外观](WindowAppearance.zh-CN.md)。
 
 `shared/qml/colorize/` 本地生成 Material 配色：`monet` 用 CAM16/HCT，`chinese`、`japanese` 用传统色数据和共用对比策略。
 保持 sRGB 字节舍入、HCT 色域和对比度回归，不换成外部 `matugen` 或近似 Lab。
-从原壁纸取色，不采 Plasma 黑白占位图；通过 `plasmashellrc` 当前 ShellPackage 定位配置，不硬编码旧 appletsrc。
+从原壁纸取色，不采 Plasma 黑白占位图；黑白/灰阶壁纸仍可作为底色采样，而组件封面继续优先取彩色强调色。
+通过 `plasmashellrc` 当前 ShellPackage 定位配置，不硬编码旧 appletsrc。
 
 源码 colorize 目录不是编译后的 `Kos.Ui` 模块。Shell/Settings 两种运行方式均需正确别名、`qmldir`、资源部署、相对导入。
 共享/应用代码不导入 Quickshell 专属适配器。Material 卡片表面/花瓣模糊走公共组件，不把样式分支散落各控件。

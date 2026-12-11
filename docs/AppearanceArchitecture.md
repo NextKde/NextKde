@@ -61,7 +61,9 @@ glass/tonal plate) follows that ground instead. The desktop widget cards obey th
 compositor glass is a clear lens with only a subtle scrim, so
 `surface.glassCardGroundIsDark`, `surface.backdropWidgetForeground` and the desktop's
 `backdropWidgetAppearance` follow the sampled wallpaper rather than the theme. Gallery and
-Settings previews paint their own plate and keep `surface.widgetForeground`. Separate material
+Settings previews paint their own plate and keep `surface.widgetForeground`. The appearance mode
+does not override a clear glass card's wallpaper ground; only Material's tonal plate follows the
+scheme. Separate material
 fill opacity, scrim and background blur; zero
 tint/fill opacity does not imply zero blur. Protocol material opacity fades the complete finish,
 including blur. See protocol ownership in [window appearance](WindowAppearance.md).
@@ -70,7 +72,8 @@ Material palettes are generated locally in `shared/qml/colorize/`: `monet` uses 
 while `chinese` and `japanese` select traditional-color data with the shared contrast policy.
 Keep sRGB byte rounding, HCT gamut handling and contrast regression tests together; do not replace
 the algorithm with external `matugen` processes or approximate Lab conversion. Extract wallpaper
-colors from the original image, not Plasma's black/white placeholder. Resolve Plasma's wallpaper
+colors from the original image, not Plasma's black/white placeholder, and keep monochrome
+wallpapers eligible as a ground while artwork retains its chromatic-accent preference. Resolve Plasma's wallpaper
 configuration through the current `plasmashellrc` ShellPackage, not a hardcoded old appletsrc.
 
 The source colorize directory is not a compiled `Kos.Ui` module. Keep source aliases, `qmldir`,

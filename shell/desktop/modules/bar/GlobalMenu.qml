@@ -351,10 +351,11 @@ Item {
                             ThemeService.barInk.g, ThemeService.barInk.b, 0.16) : "transparent"
                     z: -1
                 }
-                Text {
+                GlassText {
                     anchors.centerIn: parent
                     text: modelData.label || ""
                     color: ThemeService.barInk
+                    outlineEnabled: AppearanceTokens.bar.inkOutlined
                     font: labelMetrics.font
                     renderType: Text.NativeRendering
                     elide: Text.ElideRight

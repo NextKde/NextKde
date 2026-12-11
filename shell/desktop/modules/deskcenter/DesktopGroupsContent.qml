@@ -252,7 +252,7 @@ Item {
         }
         height: 44
 
-        Text {
+        GlassText {
             id: headerTitle
             anchors {
                 left: parent.left
@@ -636,7 +636,7 @@ Item {
                             leftMargin: 5
                             rightMargin: 5
                         }
-                        color: AppearanceTokens.surface.backdropWidgetForeground
+                        color: AppearanceTokens.surface.widgetForeground
                         selectionColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primaryContainer,
                             Qt.rgba(1, 1, 1, 0.22))
@@ -782,7 +782,7 @@ Item {
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
                 verticalAlignment: TextInput.AlignVCenter
-                color: AppearanceTokens.surface.backdropWidgetForeground
+                color: AppearanceTokens.surface.widgetForeground
                 selectionColor: AppearanceTokens.surface.pick(
                     AppearanceTokens.colors.primaryContainer,
                     Qt.rgba(1, 1, 1, 0.22))
@@ -805,7 +805,7 @@ Item {
                 }
                 visible: searchField.text.length === 0
                 text: I18n.tr("Search this type")
-                color: AppearanceTokens.surface.backdropWidgetForeground
+                color: AppearanceTokens.surface.widgetForeground
                 opacity: 0.45
                 elide: Text.ElideRight
                 font: searchField.font

@@ -8,6 +8,9 @@ Item {
     id: root
 
     property url source: ""
+    // Wallpaper sampling has to resolve a ground even for a black-and-white
+    // image; artwork still prefers a chromatic accent when one exists.
+    property bool allowGrayscale: false
     readonly property color fallbackPrimary: Qt.rgba(0.16, 0.20, 0.28, 1)
     readonly property color fallbackSecondary: Qt.rgba(0.30, 0.16, 0.30, 1)
     property color primary: fallbackPrimary
@@ -38,11 +41,22 @@ Item {
     }
 
     function _apply(colors) {
-        const usable = colors.filter(color => {
+        let usable = colors.filter(color => {
             const brightest = Math.max(color.r, color.g, color.b)
             const darkest = Math.min(color.r, color.g, color.b)
             return brightest > 0.16 && darkest < 0.90 && brightest - darkest > 0.10
         })
+        // Rejecting every grey used to leave a monochrome wallpaper on the
+        // fallback palette, so the shell chose ink for a blue-grey image that
+        // was not on screen. Try the usual chromatic selection first so a
+        // coloured subject still wins over a black or white background, then
+        // accept ordinary opaque greys when the image has no accent at all.
+        if (usable.length === 0 && root.allowGrayscale) {
+            usable = colors.filter(color => {
+                const alpha = color.a === undefined ? 1 : color.a
+                return alpha > 0.01
+            })
+        }
         if (usable.length === 0) {
             primary = fallbackPrimary
             secondary = fallbackSecondary

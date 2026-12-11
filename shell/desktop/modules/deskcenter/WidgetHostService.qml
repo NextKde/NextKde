@@ -253,7 +253,8 @@ QtObject {
             AppearanceTokens.surface.widgetForeground)
     // Hosts whose card is a clear glass lens over the wallpaper: the desktop
     // cards and the Dock's wallpaper-backed surfaces. Their ink follows the
-    // sampled backdrop, so a light theme over a dark wallpaper stays white.
+    // sampled backdrop, so a light theme over a dark wallpaper stays white and
+    // a dark theme over a bright wallpaper stays dark.
     readonly property var backdropWidgetAppearance:
         _widgetAppearance(AppearanceTokens.surface.glassCardGroundIsDark,
             AppearanceTokens.surface.backdropWidgetForeground)

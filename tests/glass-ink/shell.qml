@@ -185,28 +185,39 @@ Item {
                 root.check("the painted-plate ink agrees on a bright ground",
                     root.isDark(AppearanceTokens.surface.widgetForeground),
                     root.rgba(AppearanceTokens.surface.widgetForeground))
-                WallpaperColorSource.proceduralPrimary = "#04172b"
+                // The appearance must not override the wallpaper: a dark
+                // theme over a bright image still leaves a clear card on a
+                // bright ground.
+                AppearanceConfigService.themeMode = "dark"
                 return
             }
             if (root.stage === 7) {
+                root.check("a bright wallpaper survives a dark appearance",
+                    AppearanceTokens.isDarkTheme === true
+                        && AppearanceTokens.surface.glassCardGroundIsDark === false)
+                root.check("a dark appearance keeps dark ink on that bright ground",
+                    root.isDark(AppearanceTokens.surface.backdropWidgetForeground),
+                    root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
+                WallpaperColorSource.proceduralPrimary = "#04172b"
+                return
+            }
+            if (root.stage === 8) {
                 root.check("a dark wallpaper keeps the desktop card ground dark",
-                    AppearanceTokens.isDarkTheme === false
+                    AppearanceTokens.isDarkTheme === true
                         && AppearanceTokens.surface.glassCardGroundIsDark === true)
                 root.check("a dark wallpaper gives the desktop card white ink",
                     root.isWhite(AppearanceTokens.surface.backdropWidgetForeground),
                     root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
-                root.check("the painted-plate ink stays dark on the light glass",
-                    root.isDark(AppearanceTokens.surface.widgetForeground),
-                    root.rgba(AppearanceTokens.surface.widgetForeground))
                 // Material never reads the option: its tonal form follows the
                 // appearance on its own, so a light scheme already carried dark
                 // ink before this rule existed and must not change here. Its
                 // card paints its own plate, so the dark wallpaper must not
                 // flip it either.
                 AppearanceConfigService.shellStyle = "material"
+                AppearanceConfigService.themeMode = "light"
                 return
             }
-            if (root.stage >= 8) {
+            if (root.stage >= 9) {
                 root.check("material still follows a light appearance",
                     AppearanceTokens.isDarkTheme === false)
                 root.check("material light glass foreground is dark",

@@ -108,8 +108,9 @@ assert.match(glassTextSource, /style:\s*Text\.Normal/,
     "glass text retains clean glyphs");
 assert.doesNotMatch(glassTextSource, /Text\.(?:Outline|Raised|Sunken)/,
     "readability must not add a glyph outline or embossing");
-assert.match(glassTextSource, /property bool shadowEnabled:[^\n]*AppearanceTokens\.isDarkTheme/,
-    "only light ink on dark glass requests the area backdrop");
+assert.match(glassTextSource,
+    /property bool shadowEnabled:\s*outlineEnabled[\s\S]{0,160}?color\.r\s*\*\s*0\.299/,
+    "light ink requests the area backdrop regardless of the theme");
 assert.match(glassTextSource, /sourceComponent:\s*Canvas\s*\{[\s\S]*opacity:\s*strength/,
     "the area backdrop applies its faint strength during composition");
 assert.match(glassTextSource, /textWidth \+ padX \* 2[\s\S]*textHeight \+ padY \* 2/,
@@ -232,14 +233,34 @@ assert.match(appearanceTokensSource,
 // A desktop card paints no plate: the compositor's clear lens shows the
 // wallpaper, so its ink follows the sampled backdrop instead of the theme.
 assert.match(appearanceTokensSource,
-    /backdropWidgetForeground:[\s\S]{0,220}?glassCardGroundIsDark[\s\S]{0,220}?glassContentColor\(/,
-    "the desktop card ink follows the wallpaper ground");
+    /backdropWidgetForeground:[\s\S]{0,220}?glassCardGroundIsDark[\s\S]{0,220}?ColorScheme\.color\("on_surface",\s*false\)/,
+    "the desktop card ink follows the wallpaper ground without the presentation");
 assert.match(appearanceTokensSource,
-    /glassCardGroundIsDark:[\s\S]{0,200}?backdropIsLight/,
-    "the desktop card ground reads the sampled wallpaper");
+    /glassCardGroundIsDark:\s*usesTonalRoles\s*\?\s*tokens\.isDarkTheme\s*:\s*!tokens\.backdropIsLight/,
+    "the desktop card ground reads only the sampled wallpaper");
 assert.match(read("../../shell/desktop/modules/deskcenter/DeskCenterWindow.qml"),
-    /appearance:\s*WidgetHostService\.backdropWidgetAppearance/,
-    "the desktop widget host hands its cards the backdrop ink");
+    /appearance:\s*card\.usesColorArtwork\s*\?\s*WidgetHostService\.widgetAppearance\s*:\s*WidgetHostService\.backdropWidgetAppearance/,
+    "the desktop host routes clear and painted cards to their own ink");
+for (const [path, surfaceId] of [
+    ["../../shell/desktop/modules/dock/DockInfoCarousel.qml", "cardSurface"],
+    ["../../shell/desktop/modules/dock/DockSideInfoCarousel.qml", "sideCardSurface"],
+]) {
+    assert.match(read(path),
+        new RegExp(`appearance:\\s*${surfaceId}\\.paintGradient\\s*\\?\\s*WidgetHostService\\.widgetAppearance\\s*:\\s*WidgetHostService\\.backdropWidgetAppearance`),
+        `the Dock slot routes ${surfaceId} to the ink of the plate it paints`);
+}
+assert.match(read("../../shell/desktop/modules/dock/DockWidgetPopup.qml"),
+    /const base = WidgetHostService\.widgetAppearance/,
+    "the painted Dock popup keeps the presentation ink");
+assert.match(read("./colorize/ArtworkColorSource.qml"),
+    /property bool allowGrayscale: false/,
+    "artwork keeps its chromatic-accent filter by default");
+assert.match(read("./colorize/ArtworkColorSource.qml"),
+    /usable\.length === 0 && root\.allowGrayscale/,
+    "wallpaper sampling can fall back to opaque greys");
+assert.match(read("./colorize/WallpaperColorSource.qml"),
+    /allowGrayscale:\s*true/,
+    "the wallpaper colour source accepts a monochrome ground");
 // The Bar's ink follows the surface behind its content, which is not always
 // glass. A bare transparent Bar sits on the wallpaper, so the wallpaper's
 // sampled luminance decides; a grounded Bar keys on its own ground.
@@ -249,6 +270,12 @@ assert.match(appearanceTokensSource,
 assert.match(read("../../shell/desktop/modules/dock/DockThemeService.qml"),
     /barInk:\s*AppearanceTokens\.bar\.stripIsLight/,
     "the Bar ink resolves from the surface behind it");
+assert.match(read("../../shell/desktop/modules/bar/GlobalMenu.qml"),
+    /GlassText\s*\{[\s\S]{0,240}?color:\s*ThemeService\.barInk[\s\S]{0,120}?outlineEnabled:\s*AppearanceTokens\.bar\.inkOutlined/,
+    "the Bar menu label carries the sampled-ink readability wash");
+assert.match(read("../../shell/desktop/modules/deskcenter/DesktopGroupsContent.qml"),
+    /GlassText\s*\{[\s\S]{0,120}?id:\s*headerTitle[\s\S]{0,400}?color:\s*AppearanceTokens\.surface\.backdropWidgetForeground/,
+    "the desktop group title keeps a readability wash over the glass");
 for (const name of ["clock", "music", "system", "weather"])
     assert.match(read(`../../widgets/org.nextkde.dock.${name}/Widget.qml`),
         /appearance\?\.transparent[\s\S]{0,120}?appearance\?\.foreground/,

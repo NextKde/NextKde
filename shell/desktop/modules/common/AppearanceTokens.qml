@@ -43,9 +43,7 @@ QtObject {
     readonly property color backdropColor:
         WallpaperColorSource.ready ? WallpaperColorSource.primary
             : systemPalette.window
-    readonly property real backdropLuminance:
-        backdropColor.r * 0.2126 + backdropColor.g * 0.7152
-            + backdropColor.b * 0.0722
+    readonly property real backdropLuminance: tokens._luminance(backdropColor)
     readonly property bool backdropIsLight: backdropLuminance > 0.5
 
     // ────────────────────────────────────────────────────────────────
@@ -358,12 +356,16 @@ QtObject {
         // and keeps the scheme's foreground.
         readonly property bool glassCardGroundIsDark: usesTonalRoles
             ? tokens.isDarkTheme
-            : tokens.isDarkTheme || !tokens.backdropIsLight
+            : !tokens.backdropIsLight
+        // The wallpaper, not the presentation, decides this ink. A dark
+        // appearance over a bright image still needs the light scheme's
+        // on-surface colour; glassContentColor() would stay white because its
+        // glass is dark.
         readonly property color backdropWidgetForeground: usesTonalRoles
             ? tokens.colors.surfaceVariantForeground
             : glassCardGroundIsDark
                 ? Qt.rgba(1, 1, 1, 0.78)
-                : IconAppearanceService.glassContentColor()
+                : ColorScheme.color("on_surface", false)
         readonly property color outline: usesTonalRoles
             ? tokens.colors.outlineVariant : "transparent"
 
@@ -518,7 +520,6 @@ QtObject {
         // source samples the dominant colour the context menus also tint their
         // glass with; `backdropLuminance` is that estimate, with the window
         // colour standing in until a wallpaper has been sampled.
-        readonly property color macBackdrop: tokens.backdropColor
         readonly property real macBackdropLuminance: tokens.backdropLuminance
         // The plate opposes the backdrop: a bright wallpaper takes the dark
         // grey so the strip separates from it, a dark wallpaper the light
