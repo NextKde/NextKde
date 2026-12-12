@@ -12,7 +12,7 @@ ShellText {
     // wallpaper, where the Bar's ink stays white because the wallpaper, not
     // the appearance, is its ground.
     property bool shadowEnabled: outlineEnabled
-        && (color.r * 0.299 + color.g * 0.587 + color.b * 0.114 > 0.5)
+        && AppearanceTokens.content.inkIsLight(color)
     property real readabilityBackdropOpacity: 0.09
     color: AppearanceTokens.isDarkTheme ? "#ffffff" : "#000000"
     style: Text.Normal

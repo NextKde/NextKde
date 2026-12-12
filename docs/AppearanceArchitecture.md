@@ -68,6 +68,11 @@ fill opacity, scrim and background blur; zero
 tint/fill opacity does not imply zero blur. Protocol material opacity fades the complete finish,
 including blur. See protocol ownership in [window appearance](WindowAppearance.md).
 
+Readability edges are an ink decision, not a theme decision: labels pass the colour they actually
+paint to `content.outlineStyle()`, including warning colours, and `GlassText` uses
+`content.inkIsLight()` for its soft backdrop. A sheet that paints a fixed dark plate resolves its
+own light ink instead of borrowing the Dock's.
+
 Material palettes are generated locally in `shared/qml/colorize/`: `monet` uses CAM16/HCT,
 while `chinese` and `japanese` select traditional-color data with the shared contrast policy.
 Keep sRGB byte rounding, HCT gamut handling and contrast regression tests together; do not replace

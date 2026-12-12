@@ -405,6 +405,19 @@ QtObject {
             return IconAppearanceService.glassContentColor(alpha)
         }
 
+        // Readability follows the ink that is actually painted, not the
+        // appearance flag. A caller may draw a dark secondary colour or a red
+        // warning on a light glass; only light ink wants a glyph edge or the
+        // soft GlassText backdrop. Callers pass their resolved colour here
+        // instead of duplicating a luminance branch or testing the theme.
+        function inkIsLight(ink) {
+            return ink.r * 0.299 + ink.g * 0.587 + ink.b * 0.114 > 0.5
+        }
+
+        function outlineStyle(ink) {
+            return inkIsLight(ink) ? Text.Outline : Text.Normal
+        }
+
         // Ink over the backdrop, or the caller's own colour when the card is its
         // own artwork. `alpha` is optional and applies only to the ink.
         function ink(ownColor, alpha) {

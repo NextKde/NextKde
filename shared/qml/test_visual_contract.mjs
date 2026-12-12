@@ -7,6 +7,14 @@ function read(relativePath) {
     return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), "utf8");
 }
 
+function sourceBlock(source, startMarker, endMarker) {
+    const start = source.indexOf(startMarker);
+    assert.notEqual(start, -1, `${startMarker} is present`);
+    const end = source.indexOf(endMarker, start + startMarker.length);
+    assert.ok(end > start, `${endMarker} follows ${startMarker}`);
+    return source.slice(start, end);
+}
+
 function rgb(hex) {
     return [1, 3, 5].map(offset => Number.parseInt(
         hex.slice(offset, offset + 2), 16) / 255);
@@ -94,9 +102,9 @@ for (const mode of ["dark", "light"]) {
 }
 const glassTextSource = read("../../shell/desktop/modules/common/GlassText.qml");
 // GlassText inherits Text through ShellText so every Text property passes through
-// natively. Readability is now a two-way contract driven by the appearance
-// token: dark appearance keeps white type over a soft area backdrop; light
-// appearance uses clean dark type. Neither branch adds a glyph outline.
+// natively. Its default ink follows the appearance token, but readability follows
+// the ink actually painted: light type gets a soft area backdrop and dark type
+// stays clean. Neither branch adds a glyph outline.
 assert.match(glassTextSource, /^ShellText \{/m,
     "glass text shares Shell text rendering while retaining Text properties");
 assert.match(read("../../shell/desktop/modules/common/ShellText.qml"), /^Text \{/m,
@@ -109,7 +117,7 @@ assert.match(glassTextSource, /style:\s*Text\.Normal/,
 assert.doesNotMatch(glassTextSource, /Text\.(?:Outline|Raised|Sunken)/,
     "readability must not add a glyph outline or embossing");
 assert.match(glassTextSource,
-    /property bool shadowEnabled:\s*outlineEnabled[\s\S]{0,160}?color\.r\s*\*\s*0\.299/,
+    /property bool shadowEnabled:\s*outlineEnabled[\s\S]{0,160}?AppearanceTokens\.content\.inkIsLight\(color\)/,
     "light ink requests the area backdrop regardless of the theme");
 assert.match(glassTextSource, /sourceComponent:\s*Canvas\s*\{[\s\S]*opacity:\s*strength/,
     "the area backdrop applies its faint strength during composition");
@@ -214,6 +222,12 @@ const appearanceTokensSource = read("../../shell/desktop/modules/common/Appearan
 assert.match(appearanceTokensSource,
     /function glassInk\(alpha\)[\s\S]{0,160}?glassContentColor\(alpha\)/,
     "shell chrome asks one glass ink resolver instead of testing the style itself");
+assert.match(appearanceTokensSource,
+    /function inkIsLight\(ink\)\s*\{[\s\S]{0,160}?ink\.r \* 0\.299 \+ ink\.g \* 0\.587 \+ ink\.b \* 0\.114 > 0\.5/,
+    "content tokens derive readability from the ink's luminance");
+assert.match(appearanceTokensSource,
+    /function outlineStyle\(ink\)\s*\{[\s\S]{0,120}?inkIsLight\(ink\)\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
+    "outline style is selected from the ink, not the appearance");
 const glassInkSurface = read("../../shell/desktop/modules/common/LiquidGlassSurface.qml");
 const iconAppearanceSource = read("../../shell/desktop/modules/common/IconAppearanceService.qml");
 assert.match(iconAppearanceSource,
@@ -283,19 +297,81 @@ for (const name of ["clock", "music", "system", "weather"])
 assert.match(read("../../widgets/org.nextkde.dock.clock/Widget.qml"),
     /style:\s*root\.outlined\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
     "the Dock clock outlines only when its resolved ink needs an edge");
-// A glass surface that follows a light appearance paints dark ink. The
-// readability outline is only for white ink; keeping it under dark ink doubles
-// every stroke and makes the label look bolder than its font weight.
-assert.match(read("../../shell/desktop/modules/dock/DockWindowPreview.qml"),
-    /style:\s*ThemeService\.isDark\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
-    "the dock window preview outlines only white ink");
-for (const panel of ["NetworkPanel.qml", "BluetoothPanel.qml"])
-    assert.match(read(`../../shell/desktop/modules/bar/${panel}`),
-        /style:\s*ThemeService\.isDark\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
-        `${panel} outlines only white ink`);
-assert.match(read("../../shell/desktop/modules/applauncher/AppLauncherWindow.qml"),
-    /style:\s*AppearanceTokens\.isDarkTheme\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
-    "the launcher outlines only white ink");
+// Readability is a property of the ink actually painted, not the appearance
+// mode. Each consumer passes the same colour it assigns to `color`; a theme
+// branch would still outline red battery text in dark mode and dark ink on a
+// light glass.
+const dockPreviewSource = read("../../shell/desktop/modules/dock/DockWindowPreview.qml");
+assert.equal((dockPreviewSource.match(
+    /style:\s*AppearanceTokens\.content\.outlineStyle\(\s*ThemeService\.foregroundColor\)/g)
+    || []).length, 2,
+    "both dock window preview labels outline the ink they paint");
+assert.doesNotMatch(dockPreviewSource,
+    /style:\s*(?:Text\.Outline|ThemeService\.isDark\s*\?)/,
+    "the dock window preview no longer selects an edge from the theme");
+
+const networkPanelSource = read("../../shell/desktop/modules/bar/NetworkPanel.qml");
+assert.equal((networkPanelSource.match(
+    /style:\s*AppearanceTokens\.content\.outlineStyle\(\s*panelSurface\.foregroundColor\)/g)
+    || []).length, 3,
+    "the network SSID, nearby heading and settings label outline their surface ink");
+assert.doesNotMatch(networkPanelSource,
+    /style:\s*(?:Text\.Outline|ThemeService\.isDark\s*\?)/,
+    "the network panel no longer selects an edge from the theme");
+
+const bluetoothPanelSource = read("../../shell/desktop/modules/bar/BluetoothPanel.qml");
+assert.equal((bluetoothPanelSource.match(
+    /style:\s*AppearanceTokens\.content\.outlineStyle\(\s*surface\.foregroundColor\)/g)
+    || []).length, 2,
+    "the Bluetooth device and settings labels outline their surface ink");
+assert.equal((bluetoothPanelSource.match(
+    /style:\s*AppearanceTokens\.content\.outlineStyle\(\s*panelBatteryArea\.levelColor\)/g)
+    || []).length, 1,
+    "the Bluetooth battery percentage derives its edge from its level colour");
+assert.match(bluetoothPanelSource,
+    /text:\s*panelBatteryArea\.percent\s*\+\s*"%"\s*\n\s*color:\s*panelBatteryArea\.levelColor\s*\n\s*style:\s*AppearanceTokens\.content\.outlineStyle\([\s\S]{0,80}?panelBatteryArea\.levelColor\)/,
+    "the battery percentage outlines the red level ink, not the surface ink");
+assert.doesNotMatch(bluetoothPanelSource,
+    /style:\s*(?:Text\.Outline|ThemeService\.isDark\s*\?)/,
+    "the Bluetooth panel no longer selects an edge from the theme");
+
+const launcherSource = read("../../shell/desktop/modules/applauncher/AppLauncherWindow.qml");
+assert.equal((launcherSource.match(
+    /style:\s*AppearanceTokens\.content\.outlineStyle\(\s*AppLauncherService\.dockForegroundColor\)/g)
+    || []).length, 2,
+    "the folder title and Done action outline the Dock ink they paint");
+assert.equal((launcherSource.match(
+    /style:\s*AppearanceTokens\.content\.outlineStyle\(\s*root\.dialogInk\)/g)
+    || []).length, 2,
+    "both fixed dark launcher dialogs outline their own light ink");
+assert.doesNotMatch(launcherSource,
+    /style:\s*(?:Text\.Outline|AppearanceTokens\.isDarkTheme\s*\?)/,
+    "the launcher no longer selects an edge from the theme");
+assert.match(launcherSource,
+    /readonly property color dialogInk: Qt\.rgba\(0\.985, 0\.990, 1\.000, 1\.0\)/,
+    "the fixed dark launcher dialogs have their own light ink");
+
+const hiddenAppsDialogSource = sourceBlock(launcherSource,
+    "id: hiddenAppsDialog", "id: appEditorOverlay");
+assert.match(hiddenAppsDialogSource,
+    /color:\s*Qt\.rgba\(0\.08, 0\.09, 0\.12, 0\.82\)/,
+    "the hidden-apps sheet keeps its intentional dark plate");
+assert.doesNotMatch(hiddenAppsDialogSource,
+    /AppLauncherService\.dockForegroundColor/,
+    "the hidden-apps sheet does not borrow the Dock ink");
+assert.match(hiddenAppsDialogSource, /color:\s*root\.dialogInk/,
+    "the hidden-apps sheet paints its own light ink");
+
+const appEditorDialogSource = sourceBlock(launcherSource,
+    "id: appEditorDialog", "// Keep the wheel catcher behind grid controls");
+assert.match(appEditorDialogSource,
+    /color:\s*Qt\.rgba\(0\.08, 0\.09, 0\.12, 0\.82\)/,
+    "the app editor keeps its intentional dark plate");
+assert.doesNotMatch(appEditorDialogSource,
+    /AppLauncherService\.dockForegroundColor/,
+    "the app editor does not borrow the Dock ink");
+assert.match(appEditorDialogSource, /color:\s*root\.dialogInk/,
+    "the app editor paints its own light ink");
 assert.match(read("../../examples/widgets/org.nextkde.example.clock/ClockContent.qml"),
     /textStyle:\s*monochrome\s*&&\s*Boolean\(appearance\?\.isDark\)/,
     "the example clock outlines only dark transparent glass");

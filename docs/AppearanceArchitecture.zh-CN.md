@@ -51,6 +51,9 @@ Settings 调用 `appearance-settings` 快照/更新并取得完整快照。新�
 色调底板跟随配色方案。
 材质填充透明度、scrim、背景模糊分开处理；染色/填充透明不意味着关闭模糊；协议材质透明度则衰减包括模糊在内的完整效果，协议见[窗口外观](WindowAppearance.zh-CN.md)。
 
+可读性描边是墨色判断而非主题判断：标签把实际绘制的颜色（包括警告色）传给 `content.outlineStyle()`，
+`GlassText` 用 `content.inkIsLight()` 决定柔和背衬；固定暗色底板的弹窗解析自己的浅色墨，不借用 Dock 墨色。
+
 `shared/qml/colorize/` 本地生成 Material 配色：`monet` 用 CAM16/HCT，`chinese`、`japanese` 用传统色数据和共用对比策略。
 保持 sRGB 字节舍入、HCT 色域和对比度回归，不换成外部 `matugen` 或近似 Lab。
 从原壁纸取色，不采 Plasma 黑白占位图；黑白/灰阶壁纸仍可作为底色采样，而组件封面继续优先取彩色强调色。
