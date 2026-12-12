@@ -47,6 +47,30 @@ class PanelInstallTests(unittest.TestCase):
             self.assertEqual(config.read_text(), 'previous-config')
             self.assertFalse((root / 'prefix').exists())
 
+    def test_remove_is_idempotent_and_preserves_unrelated_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / 'prefix'
+            addon_dir = root / 'data/fcitx5/addon'
+            library = prefix / 'lib/fcitx5/libnextkde-inputpanel.so'
+            config = addon_dir / 'nextkde-inputpanel.conf'
+            library.parent.mkdir(parents=True)
+            addon_dir.mkdir(parents=True)
+            library.write_bytes(b'library')
+            config.write_text('config')
+            unrelated_library = library.with_name('other-addon.so')
+            unrelated_config = addon_dir / 'other-addon.conf'
+            unrelated_library.write_bytes(b'other-library')
+            unrelated_config.write_text('other-config')
+
+            deploy.remove(prefix, addon_dir)
+            deploy.remove(prefix, addon_dir)
+
+            self.assertFalse(library.exists())
+            self.assertFalse(config.exists())
+            self.assertEqual(unrelated_library.read_bytes(), b'other-library')
+            self.assertEqual(unrelated_config.read_text(), 'other-config')
+
 
 if __name__ == '__main__':
     unittest.main()
