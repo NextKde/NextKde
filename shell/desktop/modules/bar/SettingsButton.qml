@@ -25,7 +25,7 @@ Item {
         enabled: AppearanceTokens.surface.selectionHighlightStyle === "glass"
         hovered: pointer.containsMouse || pointer.activeFocus
         pressed: pointer.pressed
-        dark: AppearanceTokens.isDarkTheme
+        dark: !AppearanceTokens.bar.stripIsLight
         fillStrength: 0.85
     }
 
@@ -34,14 +34,15 @@ Item {
         radius: 8
         visible: AppearanceTokens.surface.selectionHighlightStyle !== "glass"
             && pointer.containsMouse
-        color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.08)
+        color: AppearanceTokens.bar.stripIsLight
+            ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.16)
     }
 
     // Shell status glyphs use the same opaque ink as temperature/rate labels.
     // Dock and launcher artwork styling must not tint or dim these controls.
     BundledIcon {
         // Same readability edge the bar text carries (Text.Outline).
-        outlined: AppearanceTokens.isDarkTheme && !AppearanceTokens.bar.macStyle
+        outlined: AppearanceTokens.bar.inkOutlined
         outlineColor: Qt.rgba(0, 0, 0, 0.40)
         anchors.centerIn: parent
         width: root.iconSize

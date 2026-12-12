@@ -38,10 +38,9 @@ Item {
             && NetworkService.connectivity === "none")
     readonly property bool connected: NetworkService.deviceState === "connected"
     readonly property color statusIconColor: ThemeService.barInk
-    // The readability edge both glyphs carry is dropped while the mac-style
-    // ground paints a plate under them.
-    readonly property bool outlined: AppearanceTokens.isDarkTheme
-        && !AppearanceTokens.bar.macStyle
+    // The readability edge both glyphs carry follows the Bar's ink: white ink
+    // needs it, dark ink does not, and the mac-style ground drops it.
+    readonly property bool outlined: AppearanceTokens.bar.inkOutlined
 
     SelectionHighlight {
         objectName: "network-status-selection-highlight"
@@ -51,7 +50,7 @@ Item {
         hovered: hoverArea.containsMouse || hoverArea.activeFocus
         pressed: hoverArea.pressed
         selected: root.panelOpen
-        dark: AppearanceTokens.isDarkTheme
+        dark: !AppearanceTokens.bar.stripIsLight
     }
 
     BundledIcon {

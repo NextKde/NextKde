@@ -96,7 +96,7 @@ Item {
 
 - **生命周期保证（`host` 早于 `Component.onCompleted`）**：`WidgetPackageHost` 与 `WidgetPreviewHost` 在实例化 `Widget.qml` 时直接传入 `host`、`snapshot`、`widgetSize` 与 `appearance`，因此组件在 `Component.onCompleted` 内即可直接读取 `host.isPreview`、`host.settings`、`host.clock` 或 `host.apiRevision`，不会拿到 `null`（仅脱离 Shell 的独立预览器中 `host` 保持默认 `null`）。
 - **图库预览与独立预览器**：在图库预览中，`WidgetPreviewHost` 会调用 `Snapshot.qml.getSnapshot(size)` 并把返回值传进 `snapshot`，同时传入 `host.isPreview === true`（各数据快照字段为 `null`）；在仓库里的独立预览器（`qml examples/widgets/ClockPreview.qml` 等）中，`host` 保持默认 `null`。因此组件用 `readonly property bool liveMode: Boolean(host && !host.isPreview)` 即可自然区分真实桌面与预览，同一份 `Widget.qml` 既能脱离 Shell 单独预览，也能落到桌面直接绑定实时数据。
-- **图库与桌面同壳同视图（仅数据不同）**：图库预览与桌面落位不仅加载同一份 `Widget.qml`，外层卡片也共用同一份 `DeskWidgetCard.qml`（图库侧启用 `preview: true`，按桌面逻辑网格尺寸——2× 缩略图尺寸，例如 2×1 为 `316×152` px——渲染后再等比 `scale: 0.5` 缩放进缩略图框），确保超椭圆圆角、渐变与 Material/玻璃外罩规则完全一致。开发者只需按正常桌面尺寸与像素字号编写一份 `Widget.qml`，无需为图库缩略图单独适配一套外观或迷你字号。
+- **图库与桌面同壳同视图（数据与墨色来源不同）**：图库预览与桌面落位不仅加载同一份 `Widget.qml`，外层卡片也共用同一份 `DeskWidgetCard.qml`（图库侧启用 `preview: true`，按桌面逻辑网格尺寸——2× 缩略图尺寸，例如 2×1 为 `316×152` px——渲染后再等比 `scale: 0.5` 缩放进缩略图框），确保超椭圆圆角、渐变与 Material/玻璃外罩规则完全一致。两者的 `appearance` 字段结构相同，但图库预览自带底板，墨色取当前玻璃外观；桌面透明卡片是壁纸上的清晰透镜，墨色按壁纸采样结果解析。开发者只需按正常桌面尺寸与像素字号编写一份 `Widget.qml`，无需为图库缩略图单独适配一套外观或迷你字号。
 - **热刷新与错误提示**：每次进入编辑模式 / 打开图库都会立即刷新包索引，平台索引会为每个包计算内容修订号 `revision` 并附带在 QML URL 查询参数（`?rev=...`）上绕过 `QQmlEngine` 编译缓存，改完 `Widget.qml` / `Snapshot.qml` / `Settings.qml` 保存后重新打开图库即可看到最新结果。若 QML 存在编译或运行期错误，桌面卡片与图库预览都会直接展示具体错误原因与行列号，不再静默空白。
 - **桌面正式实例**：`WidgetPackageHost` 会把同一个只读 `host` 对象注入 `Widget.qml`，组件直接绑定 `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` 与 `host.settings` 即可，不需要再写一份 per-package 的 `*WidgetDataService.qml`。
 - **响应式尺寸 `widgetSize`**：`widgetSize` 在组件的生命周期里会变化，不是只在创建时赋值一次。用户把已落位的组件拖拽调整尺寸后，宿主只按 `metadata.json` 的 `sizes` 离散吸附，并用新的 `[列, 行]` 更新同一个 `Widget.qml` 实例的 `widgetSize`，组件应响应式重新布局。
@@ -183,8 +183,8 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 | 字段 | 类型与说明 |
 | --- | --- |
-| `isDark` | `bool`，当前生效的浅色/深色主题。 |
-| `foreground` | `color`，宿主建议的前景色。 |
+| `isDark` | `bool`，卡片实际背景是否为深色。桌面卡片是透明液态玻璃，宿主按壁纸采样结果解析（浅色主题配深壁纸时仍为深色）；Material 色调卡片按当前外观。不要用桌面主题自行推断。 |
+| `foreground` | `color`，宿主建议的前景色：深色背景为白色，浅色背景为深色；组件应始终以此作为卡片内文字与图标的基色。 |
 | `transparent` | `bool`，当前实例是否处于透明卡片模式（macOS 玻璃模式为 `true`；Material 色调模式下恒为 `false`）。 |
 | `style` | `"material"` \| `"macos"`，当前生效的桌面风格。 |
 | `locale` | `string`，当前生效的界面语言标签（如 `"zh-CN"`、`"en"`、`"pt-BR"`），随系统设置实时更新。 |
@@ -192,7 +192,7 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 当 Material 组件声明了 `surfaceShape` 后，外框背景由宿主负责，组件内部的前景文字、图标、徽章与控件应直接从 `appearance.palette`（如 `primary`、`onSurface`、`onSurfaceVariant`）取色；对于斜椭圆、花朵、拱门等异形轮廓，注意预留适当的内边距以免内容贴边。
 
-`appearance.transparent` 为真时，宿主不再为卡片绘制底色，示例时钟与音乐组件会给文字加一层描边（`Text.style: Text.Outline`）以保证在任意壁纸上可读。人工核对方式：`qml examples/widgets/ClockPreview.qml` 的工具栏勾选「透明模式」即可在彩色渐变背景上验证描边效果。
+`appearance.transparent` 为真时，宿主不再为卡片绘制底色。`appearance.foreground` 会按卡片实际背景解析出可读墨色：深色玻璃或深色壁纸下为白色，浅色背景下为深色。示例时钟与音乐组件只在深色背景上给文字加描边（`Text.style: Text.Outline`）；浅色背景使用深色墨色且不加描边，避免描边把笔画撑粗。人工核对方式：`qml examples/widgets/ClockPreview.qml` 的工具栏勾选「透明模式」，再用「深色玻璃」开关分别检查深色白字描边与浅色深字无描边两个分支。
 
 ## 5. 人工查看示例与验证
 
@@ -301,7 +301,7 @@ qml examples/widgets/MusicPreview.qml
 
 - 切换 `1×1`、`2×1`、`2×2`，确认紧凑方卡、横向条与大卡（含歌词与完整进度条）的布局切换。
 - 切换「样例」与「实时」，确认样例模式点击控制按钮不会执行真实动作；在「实时」模式点上一首/下一首，确认背景渐变随每首模拟曲目的 `artworkColors` 平滑过渡。
-- 勾选「透明模式」，确认背景隐藏且文字出现描边。
+- 勾选「透明模式」，再切换「深色玻璃」：仅深色玻璃分支隐藏背景、使用白色文字并加描边；浅色玻璃分支隐藏背景、使用深色文字且不加描边。
 
 ## 8. 发布到插件市场（`NextKde/appCatalog`）
 

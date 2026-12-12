@@ -131,7 +131,8 @@ Item {
     readonly property color pillBg: root.appearance.transparent
         ? Qt.rgba(fg.r, fg.g, fg.b, 0.16)
         : (root.appearance.isDark ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.08))
-    readonly property int textStyle: root.appearance.transparent ? Text.Outline : Text.Normal
+    readonly property int textStyle: root.appearance.transparent
+        && Boolean(root.appearance.isDark) ? Text.Outline : Text.Normal
     readonly property color textStyleColor: root.appearance.isDark
         ? Qt.rgba(0, 0, 0, 0.55) : Qt.rgba(1, 1, 1, 0.65)
 

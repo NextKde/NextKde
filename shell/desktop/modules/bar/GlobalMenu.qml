@@ -338,7 +338,7 @@ Item {
                     hovered: pointer.containsMouse
                     selected: menuPopup.visible && root.popupRootId === modelData.id
                     pressed: pointer.pressed
-                    dark: ThemeService.isDark
+                    dark: !AppearanceTokens.bar.stripIsLight
                     fillStrength: 0.85
                     z: -1
                 }
@@ -351,10 +351,11 @@ Item {
                             ThemeService.barInk.g, ThemeService.barInk.b, 0.16) : "transparent"
                     z: -1
                 }
-                Text {
+                GlassText {
                     anchors.centerIn: parent
                     text: modelData.label || ""
                     color: ThemeService.barInk
+                    outlineEnabled: AppearanceTokens.bar.inkOutlined
                     font: labelMetrics.font
                     renderType: Text.NativeRendering
                     elide: Text.ElideRight
@@ -393,7 +394,7 @@ Item {
                 hovered: morePointer.containsMouse
                 selected: menuPopup.visible && root.popupRootId === 0
                 pressed: morePointer.pressed
-                dark: ThemeService.isDark
+                dark: !AppearanceTokens.bar.stripIsLight
                 fillStrength: 0.85
                 z: -1
             }

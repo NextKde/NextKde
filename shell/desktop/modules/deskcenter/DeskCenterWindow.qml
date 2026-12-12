@@ -862,6 +862,12 @@ PanelWindow {
             readonly property int maxDropColumns: modelData.id === "groups"
                 ? root.columns : root.maximumWidgetColumns
             allowColorArtwork: modelData.id !== "groups"
+            // A desktop card is clear glass over the wallpaper, so its own
+            // title ink follows the sampled backdrop. A colour-artwork card
+            // paints its own gradient and keeps the presentation ink.
+            foreground: card.usesColorArtwork
+                ? AppearanceTokens.surface.widgetForeground
+                : AppearanceTokens.surface.backdropWidgetForeground
             readonly property var dropPosition: WidgetLayout.snappedPosition(
                 x - root.leftInset, y - root.topInset,
                 displayColumns, displayRows, root.cellSize, root.gap,
@@ -1333,7 +1339,11 @@ PanelWindow {
                     hasSettings: Boolean(card.modelData.hasSettings)
                     hostActive: root.visible && ScreenLifecycle.outputAvailable && !ScreenLifecycle.sessionLocked
                     widgetSize: [card.displayColumns, card.displayRows]
-                    appearance: WidgetHostService.widgetAppearance
+                    // Clear glass cards follow the wallpaper; a colour card
+                    // paints its own plate and keeps the presentation ink.
+                    appearance: card.usesColorArtwork
+                        ? WidgetHostService.widgetAppearance
+                        : WidgetHostService.backdropWidgetAppearance
                 }
             }
 

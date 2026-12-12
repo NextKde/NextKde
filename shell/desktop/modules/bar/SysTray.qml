@@ -556,7 +556,7 @@ Item {
                     hovered: trayMouse.containsMouse
                     selected: trayMenu.visible && trayMenu.anchorItem === trayItem
                     pressed: trayMouse.pressed
-                    dark: ThemeService.isDark
+                    dark: !AppearanceTokens.bar.stripIsLight
                     fillStrength: 0.75
                     z: -1
                 }
@@ -566,7 +566,8 @@ Item {
                     radius: 5
                     visible: AppearanceTokens.surface.selectionHighlightStyle !== "glass"
                         && (trayMouse.containsMouse || (trayMenu.visible && trayMenu.anchorItem === trayItem))
-                    color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.08)
+                    color: AppearanceTokens.bar.stripIsLight
+                        ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.14)
                     z: -1
                 }
 

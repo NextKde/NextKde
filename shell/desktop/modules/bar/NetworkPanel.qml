@@ -294,8 +294,8 @@ AnimatedPopupWindow {
             visible: false
             anchors { left: parent.left; top: parent.top; leftMargin: 13; topMargin: 10 }
             text: NetworkService.wifiEnabled ? I18n.tr("Nearby Wi‑Fi") : I18n.tr("Wi‑Fi is off")
-            color: ThemeService.foregroundColor
-            style: Text.Outline
+            color: panelSurface.foregroundColor
+            style: AppearanceTokens.content.outlineStyle(panelSurface.foregroundColor)
             styleColor: Qt.rgba(0, 0, 0, 0.50)
             opacity: 0.78
             font { pixelSize: 11; weight: Font.DemiBold }
@@ -382,7 +382,7 @@ AnimatedPopupWindow {
                     }
                     text: modelData.ssid
                     color: panelSurface.foregroundColor
-                    style: Text.Outline
+                    style: AppearanceTokens.content.outlineStyle(panelSurface.foregroundColor)
                     styleColor: Qt.rgba(0, 0, 0, 0.50)
                     elide: Text.ElideRight
                     font { pixelSize: 12; weight: Font.DemiBold }
@@ -461,7 +461,7 @@ AnimatedPopupWindow {
                     anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                     text: I18n.tr("WLAN settings…")
                     color: panelSurface.foregroundColor
-                    style: Text.Outline
+                    style: AppearanceTokens.content.outlineStyle(panelSurface.foregroundColor)
                     styleColor: Qt.rgba(0, 0, 0, 0.50)
                     font { pixelSize: 13; weight: Font.DemiBold }
                 }

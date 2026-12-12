@@ -115,7 +115,7 @@ Item {
         hovered: hoverArea.containsMouse || hoverArea.activeFocus
         pressed: hoverArea.pressed
         selected: root.menuOpen
-        dark: AppearanceTokens.isDarkTheme
+        dark: !AppearanceTokens.bar.stripIsLight
         fillStrength: 0.85
     }
 
@@ -124,7 +124,8 @@ Item {
         radius: 8
         visible: AppearanceTokens.surface.selectionHighlightStyle !== "glass"
             && (hoverArea.containsMouse || root.menuOpen)
-        color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.08)
+        color: AppearanceTokens.bar.stripIsLight
+            ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.16)
     }
 
     // Status glyph / Chinese-English badge
@@ -141,7 +142,7 @@ Item {
             font.bold: true
             font.family: "Noto Sans CJK SC, sans-serif"
             color: ThemeService.barInk
-            style: (AppearanceTokens.isDarkTheme && !AppearanceTokens.bar.macStyle)
+            style: AppearanceTokens.bar.inkOutlined
                 ? Text.Outline : Text.Normal
             styleColor: Qt.rgba(0, 0, 0, 0.40)
             scale: hoverArea.pressed ? 0.90 : hoverArea.containsMouse ? 1.05 : 1

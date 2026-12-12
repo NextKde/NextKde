@@ -252,7 +252,7 @@ Item {
         }
         height: 44
 
-        Text {
+        GlassText {
             id: headerTitle
             anchors {
                 left: parent.left
@@ -260,7 +260,7 @@ Item {
                 verticalCenter: parent.verticalCenter
             }
             text: I18n.tr("Grouped View")
-            color: AppearanceTokens.surface.widgetForeground
+            color: AppearanceTokens.surface.backdropWidgetForeground
             font {
                 family: AppearanceTokens.typography.textFamily
                 pixelSize: 14
@@ -275,7 +275,7 @@ Item {
                 verticalCenter: parent.verticalCenter
             }
             text: root.totalCount
-            color: AppearanceTokens.surface.widgetForeground
+            color: AppearanceTokens.surface.backdropWidgetForeground
             opacity: 0.6
             font {
                 family: AppearanceTokens.typography.textFamily
@@ -313,7 +313,7 @@ Item {
                 anchors.centerIn: parent
                 name: "search.query"
                 size: 16
-                color: AppearanceTokens.surface.widgetForeground
+                color: AppearanceTokens.surface.backdropWidgetForeground
             }
 
             HoverHandler {
@@ -410,7 +410,7 @@ Item {
                                 ? AppearanceTokens.surface.pick(
                                     AppearanceTokens.colors.primaryContainerForeground,
                                     "white")
-                                : AppearanceTokens.surface.widgetForeground
+                                : AppearanceTokens.surface.backdropWidgetForeground
                         }
 
                         Text {
@@ -427,7 +427,7 @@ Item {
                                 ? AppearanceTokens.surface.pick(
                                     AppearanceTokens.colors.primaryContainerForeground,
                                     "white")
-                                : AppearanceTokens.surface.widgetForeground
+                                : AppearanceTokens.surface.backdropWidgetForeground
                             elide: Text.ElideRight
                             font {
                                 family: AppearanceTokens.typography.textFamily
@@ -448,7 +448,7 @@ Item {
                                 ? AppearanceTokens.surface.pick(
                                     AppearanceTokens.colors.primaryContainerForeground,
                                     "white")
-                                : AppearanceTokens.surface.widgetForeground
+                                : AppearanceTokens.surface.backdropWidgetForeground
                             opacity: 0.65
                             font {
                                 family: AppearanceTokens.typography.textFamily
@@ -580,7 +580,7 @@ Item {
                         + root.displayName(tile.entry)
                     color: tile.custom && tile.custom.color
                         ? tile.custom.color
-                        : AppearanceTokens.surface.widgetForeground
+                        : AppearanceTokens.surface.backdropWidgetForeground
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     maximumLineCount: 2
@@ -704,7 +704,7 @@ Item {
             anchors.centerIn: parent
             visible: contentModel.count === 0 && root.searchQuery.length > 0
             text: I18n.tr("No results")
-            color: AppearanceTokens.surface.widgetForeground
+            color: AppearanceTokens.surface.backdropWidgetForeground
             opacity: 0.6
             font {
                 family: AppearanceTokens.typography.textFamily

@@ -23,10 +23,13 @@ import qs.desktop.modules.dock
 // The chain is a row of bindings -- AppearanceConfigService.barMacTint ->
 // AppearanceTokens.bar.* -> ThemeService.barInk -> the Bar's labels and glyphs
 // -- and every link renders something plausible while broken, so only the
-// resolved colours catch a break. Inputs (wallpaper colour, tint, integration,
-// theme) are set explicitly after `ready`, so a developer's own state file
-// cannot decide what this measures. It never calls an update* function, so no
-// state file is written.
+// resolved colours catch a break. The default Bar is covered too, because the
+// ink's source changes with the surface: a bare transparent Bar has no ground
+// and follows the wallpaper's sampled luminance, while a grounded Bar follows
+// its glass or tonal plate. Inputs (wallpaper colour, tint, layout, glass strengths,
+// integration, theme) are set explicitly after `ready`, so a developer's own
+// state file cannot decide what this measures. It never calls an update*
+// function, so no state file is written.
 Item {
     id: root
 
@@ -38,7 +41,7 @@ Item {
         id: label
         text: "ink"
         color: ThemeService.barInk
-        outlineEnabled: !AppearanceTokens.bar.macStyle
+        outlineEnabled: AppearanceTokens.bar.inkOutlined
     }
 
     property var failures: []
@@ -101,6 +104,13 @@ Item {
                 AppearanceConfigService.barIntegratedWithDock = false
                 AppearanceConfigService.barMacStyle = false
                 AppearanceConfigService.barMacTint = 0.30
+                // A bare Bar has no ground, a grounded Bar has a glass plate;
+                // set both inputs explicitly so the developer's state file
+                // cannot decide which branch this measures.
+                AppearanceConfigService.barLayoutMode = "transparent"
+                AppearanceConfigService.globalBlurStrength = 0.4
+                AppearanceConfigService.globalLiquidStrength = 0
+                AppearanceConfigService.glassFollowsAppearanceMode = false
                 WallpaperColorSource.proceduralPrimary = "#0f212f"
                 return
             }
@@ -113,6 +123,8 @@ Item {
                     root.sameColor(ThemeService.barInk,
                         root.appearanceInk),
                     root.rgba(ThemeService.barInk))
+                root.check("the default style keeps the resolved readability edge",
+                    AppearanceTokens.bar.inkOutlined === true)
                 root.check("the default style keeps the readability backdrop",
                     label.style === Text.Normal && label.shadowEnabled, label.style)
                 // The selector turns the style on; the remembered tint comes
@@ -123,6 +135,8 @@ Item {
             if (root.stage === 3) {
                 root.check("the selector turns the mac ground on",
                     AppearanceTokens.bar.macStyle === true)
+                root.check("mac style drops the resolved readability edge",
+                    AppearanceTokens.bar.inkOutlined === false)
                 root.check("the tint reaches the tokens",
                     Math.abs(AppearanceTokens.bar.macTint - 0.30) < 0.001,
                     AppearanceTokens.bar.macTint)
@@ -194,6 +208,8 @@ Item {
                     root.sameColor(ThemeService.barInk,
                         root.appearanceInk),
                     root.rgba(ThemeService.barInk))
+                root.check("an integrated Bar keeps the resolved readability edge",
+                    AppearanceTokens.bar.inkOutlined === true)
                 root.check("an integrated Bar keeps its readability backdrop",
                     label.style === Text.Normal && label.shadowEnabled, label.style)
                 // Back to a standalone Bar. The style is a switch and the
@@ -205,6 +221,8 @@ Item {
             if (root.stage === 8) {
                 root.check("a standalone Bar shows the mac ground again",
                     AppearanceTokens.bar.macStyle === true)
+                root.check("a standalone mac strip drops the resolved readability edge",
+                    AppearanceTokens.bar.inkOutlined === false)
                 root.check("the tint survived the integration round trip",
                     Math.abs(AppearanceTokens.bar.macTint - 0.85) < 0.001,
                     AppearanceTokens.bar.macTint)
@@ -214,13 +232,86 @@ Item {
                 AppearanceConfigService.barMacStyle = false
                 return
             }
-            if (root.stage >= 9) {
+            if (root.stage === 9) {
                 root.check("turning the style off restores the default Bar",
                     AppearanceTokens.bar.macStyle === false)
-                root.check("turning the style off restores the theme ink",
-                    root.sameColor(ThemeService.barInk,
-                        root.appearanceInk),
+                // The bare Bar has no ground: the bright wallpaper behind it,
+                // not the still-dark theme, decides the ink.
+                root.check("the bare Bar reads the bright wallpaper, not the theme",
+                    AppearanceTokens.bar.stripIsLight === true
+                        && AppearanceTokens.isDarkTheme === true)
+                root.check("the bare Bar takes dark ink on a bright wallpaper",
+                    root.isBlack(ThemeService.barInk),
                     root.rgba(ThemeService.barInk))
+                root.check("dark ink drops the resolved readability edge",
+                    AppearanceTokens.bar.inkOutlined === false)
+                root.check("dark ink needs no readability backdrop",
+                    label.style === Text.Normal && !label.shadowEnabled,
+                    label.style)
+                // The desktop appearance must not move it: the ground is what
+                // the Bar reads.
+                AppearanceConfigService.themeMode = "light"
+                return
+            }
+            if (root.stage === 10) {
+                root.check("a light theme alone does not move the bare Bar",
+                    AppearanceTokens.bar.stripIsLight === true
+                        && root.isBlack(ThemeService.barInk),
+                    root.rgba(ThemeService.barInk))
+                // The reported case: a light theme over a dark wallpaper, with
+                // the glass following the appearance. Neither change paints a
+                // light plate under the bare Bar, so its ink must stay white.
+                AppearanceConfigService.barLayoutMode = "transparent"
+                AppearanceConfigService.glassFollowsAppearanceMode = true
+                WallpaperColorSource.proceduralPrimary = "#04172b"
+                return
+            }
+            if (root.stage === 11) {
+                root.check("a dark wallpaper under a light theme is still dark",
+                    AppearanceTokens.isDarkTheme === false
+                        && AppearanceTokens.bar.stripIsLight === false)
+                root.check("the bare Bar takes white ink on the dark wallpaper",
+                    root.isWhite(ThemeService.barInk),
+                    root.rgba(ThemeService.barInk))
+                root.check("white ink keeps the resolved readability edge",
+                    AppearanceTokens.bar.inkOutlined === true)
+                root.check("white ink keeps its readability backdrop",
+                    label.style === Text.Normal && label.shadowEnabled,
+                    label.style)
+                // A ground changes the source: the Bar now follows its own
+                // glass instead of the wallpaper, and that glass is dark while
+                // the option is off.
+                AppearanceConfigService.glassFollowsAppearanceMode = false
+                AppearanceConfigService.barLayoutMode = "full"
+                return
+            }
+            if (root.stage === 12) {
+                root.check("a grounded Bar follows its ground, not the wallpaper",
+                    AppearanceTokens.bar.stripIsLight === false)
+                root.check("a dark glass ground keeps white ink",
+                    root.isWhite(ThemeService.barInk),
+                    root.rgba(ThemeService.barInk))
+                root.check("a dark glass ground keeps the resolved readability edge",
+                    AppearanceTokens.bar.inkOutlined === true)
+                root.check("white ink keeps its readability backdrop",
+                    label.style === Text.Normal && label.shadowEnabled,
+                    label.style)
+                // Let the glass follow the light desktop: the same ground is
+                // now light, so the ink flips with it.
+                AppearanceConfigService.glassFollowsAppearanceMode = true
+                return
+            }
+            if (root.stage >= 13) {
+                root.check("the grounded Bar follows a light glass",
+                    AppearanceTokens.isDarkTheme === false
+                        && AppearanceTokens.bar.stripIsLight === true)
+                root.check("light glass takes dark ink",
+                    root.isBlack(ThemeService.barInk),
+                    root.rgba(ThemeService.barInk))
+                root.check("light glass drops the resolved readability edge",
+                    AppearanceTokens.bar.inkOutlined === false)
+                root.check("dark ink drops the readability backdrop",
+                    !label.shadowEnabled, label.style)
                 if (root.failures.length > 0)
                     console.error("BAR_MAC_STYLE_FAIL: " + root.failures.join("; "))
                 else

@@ -147,7 +147,8 @@ AnimatedPopupWindow {
                     text: modelData.name
                     elide: Text.ElideRight
                     color: surface.foregroundColor
-                    style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                    style: AppearanceTokens.content.outlineStyle(surface.foregroundColor)
+                    styleColor: Qt.rgba(0, 0, 0, 0.50)
                     font { pixelSize: 12; weight: Font.DemiBold }
                 }
                 Item {
@@ -177,7 +178,9 @@ AnimatedPopupWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             text: panelBatteryArea.percent + "%"
                             color: panelBatteryArea.levelColor
-                            style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                            style: AppearanceTokens.content.outlineStyle(
+                                panelBatteryArea.levelColor)
+                            styleColor: Qt.rgba(0, 0, 0, 0.50)
                             font { pixelSize: 11; weight: Font.Medium }
                         }
                     }
@@ -232,7 +235,7 @@ AnimatedPopupWindow {
                 anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
                 text: I18n.tr("Bluetooth settings…")
                 color: surface.foregroundColor
-                style: Text.Outline
+                style: AppearanceTokens.content.outlineStyle(surface.foregroundColor)
                 styleColor: Qt.rgba(0, 0, 0, 0.50)
                 font { pixelSize: 14; weight: Font.DemiBold }
             }

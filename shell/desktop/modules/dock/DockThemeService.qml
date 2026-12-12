@@ -57,9 +57,13 @@ QtObject {
     // Status labels and glyphs share opaque black/white ink. The regular bar
     // follows its resolved appearance; the mac-style plate instead chooses
     // against its wallpaper/plate blend so every tint remains readable.
-    readonly property color barInk: AppearanceTokens.bar.macStyle
-        ? (AppearanceTokens.bar.macStripIsLight ? "#000000" : "#ffffff")
-        : (isDark ? "#ffffff" : "#000000")
+    // The Bar resolves its own ink from the surface behind its content: a
+    // bare transparent Bar follows the desktop appearance, while a grounded
+    // Bar (mac strip, Dock integration, glass/tonal plate) follows that
+    // ground. Keying it on `isDark` here ignored the bare Bar's wallpaper and
+    // left white type on a light desktop whenever the glass option was off.
+    readonly property color barInk: AppearanceTokens.bar.stripIsLight
+        ? "#000000" : "#ffffff"
     readonly property color secondaryForegroundColor: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceVariantForeground, (isDark ? darkSecondaryFg : lightSecondaryFg))
     readonly property color tertiaryForegroundColor: AppearanceTokens.surface.pick(Qt.rgba(AppearanceTokens.colors.surfaceVariantForeground.r,
             AppearanceTokens.colors.surfaceVariantForeground.g,

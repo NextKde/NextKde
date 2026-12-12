@@ -54,14 +54,31 @@ Material has its own blur policy. A glass-strength reset does not reset every us
 Use `AppearanceTokens.isDarkTheme` and semantic content tokens, especially `content.glassInk`.
 Do not pick foreground ink directly from the system dark-mode flag. When
 `glassFollowsAppearanceMode` is false, dark glass can remain on a light desktop and still needs
-light ink. Separate material fill opacity, scrim and background blur; zero tint/fill opacity does not
-imply zero blur. Protocol material opacity fades the complete finish, including blur. See protocol ownership in [window appearance](WindowAppearance.md).
+light ink. A surface with no glass behind it is not a glass: the standalone Bar in the transparent
+layout sits directly on the wallpaper, so `AppearanceTokens.bar.stripIsLight` follows the
+wallpaper's sampled luminance there, while a grounded Bar (mac strip, Dock integration,
+glass/tonal plate) follows that ground instead. The desktop widget cards obey the same rule: their
+compositor glass is a clear lens with only a subtle scrim, so
+`surface.glassCardGroundIsDark`, `surface.backdropWidgetForeground` and the desktop's
+`backdropWidgetAppearance` follow the sampled wallpaper rather than the theme. Gallery and
+Settings previews paint their own plate and keep `surface.widgetForeground`. The appearance mode
+does not override a clear glass card's wallpaper ground; only Material's tonal plate follows the
+scheme. Separate material
+fill opacity, scrim and background blur; zero
+tint/fill opacity does not imply zero blur. Protocol material opacity fades the complete finish,
+including blur. See protocol ownership in [window appearance](WindowAppearance.md).
+
+Readability edges are an ink decision, not a theme decision: labels pass the colour they actually
+paint to `content.outlineStyle()`, including warning colours, and `GlassText` uses
+`content.inkIsLight()` for its soft backdrop. A sheet that paints a fixed dark plate resolves its
+own light ink instead of borrowing the Dock's.
 
 Material palettes are generated locally in `shared/qml/colorize/`: `monet` uses CAM16/HCT,
 while `chinese` and `japanese` select traditional-color data with the shared contrast policy.
 Keep sRGB byte rounding, HCT gamut handling and contrast regression tests together; do not replace
 the algorithm with external `matugen` processes or approximate Lab conversion. Extract wallpaper
-colors from the original image, not Plasma's black/white placeholder. Resolve Plasma's wallpaper
+colors from the original image, not Plasma's black/white placeholder, and keep monochrome
+wallpapers eligible as a ground while artwork retains its chromatic-accent preference. Resolve Plasma's wallpaper
 configuration through the current `plasmashellrc` ShellPackage, not a hardcoded old appletsrc.
 
 The source colorize directory is not a compiled `Kos.Ui` module. Keep source aliases, `qmldir`,

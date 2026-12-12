@@ -17,7 +17,11 @@ Item {
     readonly property var sys: liveMode ? (host.system ?? snapshot) : snapshot
     readonly property bool material: appearance?.style === "material"
     readonly property var pal: appearance?.palette ?? ({})
-    readonly property color ink: material ? (pal.onSurface ?? "#1e293b") : "white"
+    readonly property color ink: material
+        ? (pal.onSurface ?? "#1e293b")
+        : (appearance?.transparent
+            ? (appearance?.foreground ?? "white")
+            : "white")
 
     readonly property real tempC: Number(sys?.temperatureMilliC ?? -1) >= 0
         ? Math.round(Number(sys.temperatureMilliC) / 1000) : -1

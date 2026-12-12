@@ -187,7 +187,7 @@ Item {
 Dock 里的音乐、天气、时钟、系统四张卡片不再是 Shell 里写死的内置页面，而是随 Shell 发布的四个官方包（`widgets/org.nextkde.dock.music`、`.weather`、`.clock`、`.system`），与第三方组件使用完全相同的目录结构与接口，可直接作为开发参考：
 
 - 每个包用 `widgets` 数组导出 `macos` 与 `material` 两个子项，共用同一份 `Widget.qml` / `Popup.qml` / `Snapshot.qml`，并通过相同的 `dockCardId` 保持排序位置；
-- `Widget.qml` 通过 `appearance.style` 区分前景色（macOS 在渐变底色上用白色文字，Material 用 `appearance.palette.onSurface`），macOS 渐变底色通过 `backgroundSpec` 提供；
+- `Widget.qml` 通过 `appearance.style` 区分前景色：macOS 非透明渐变底色由宿主按自绘底板提供墨色上下文，官方卡片使用白色文字；透明模式下宿主隐藏 `backgroundSpec`，卡片改用 `appearance.foreground`，其明暗按卡片背后的壁纸采样结果解析（深色壁纸为白字并可按需描边，浅色壁纸为深色字）；Material 使用 `appearance.palette.onSurface`。macOS 渐变底色通过 `backgroundSpec` 提供；
 - 悬停详情由各包自己的 `Popup.qml` 提供，宿主统一绘制外壳；
 - 旧版本保存的 Dock 排序里的 `music` / `weather` / `clock` / `metrics`（及更早的 `temperature`）会在读取配置时自动迁移为对应的官方包 ID。
 

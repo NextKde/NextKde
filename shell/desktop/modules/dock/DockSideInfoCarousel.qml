@@ -353,6 +353,7 @@ Item {
                     rotation: -90
 
                     Rectangle {
+                        id: sideCardSurface
                         anchors.fill: parent
                         visible: sideSlot.packageEntry !== null
                         radius: carousel.cardRadius
@@ -412,7 +413,9 @@ Item {
                             surfaceOriginX: carousel.surfaceOriginX
                             surfaceOriginY: carousel.surfaceOriginY
                             widgetSize: [1, 2]
-                            appearance: WidgetHostService.widgetAppearance
+                            appearance: sideCardSurface.paintGradient
+                                ? WidgetHostService.widgetAppearance
+                                : WidgetHostService.backdropWidgetAppearance
                         }
                     }
                 }

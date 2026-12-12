@@ -35,6 +35,20 @@ QtObject {
         tokens.isMaterial || AppearanceConfigService.glassFollowsAppearanceMode
             ? resolvedAppearanceIsDark : true
 
+    // The wallpaper's sampled dominant colour. Every surface that paints no
+    // plate of its own sits on it: the bare transparent Bar, and a desktop
+    // glass card or Dock surface, whose compositor glass is a clear lens with
+    // only a subtle readability scrim. `ready` is false for the first frames
+    // and on a session without an image wallpaper; the window colour stands in
+    // when following the system, while an explicit light/dark choice keeps its
+    // matching semantic background even if SystemPalette has not caught up.
+    readonly property color backdropColor:
+        WallpaperColorSource.ready ? WallpaperColorSource.primary
+        : AppearanceConfigService.themeMode === "system" ? systemPalette.window
+        : ColorScheme.color("background", tokens.resolvedAppearanceIsDark)
+    readonly property real backdropLuminance: tokens._luminance(backdropColor)
+    readonly property bool backdropIsLight: backdropLuminance > 0.5
+
     // ────────────────────────────────────────────────────────────────
     // Wallpaper colour bridge
     // ────────────────────────────────────────────────────────────────
@@ -325,10 +339,36 @@ QtObject {
         readonly property color widgetFill: usesTonalRoles
             ? panelFill : "transparent"
         readonly property real widgetOpacity: usesTonalRoles ? panelOpacity : 0.0
-        // Card ink. A tonal card is a light plate and takes the scheme's own
-        // foreground; a glass card is dark and takes white.
+        // Card ink for a host that paints the card's plate itself -- the
+        // gallery and Settings previews put the card on their own light panel.
+        // A tonal card takes the scheme's own foreground; a glass preview
+        // takes the glass presentation's ink: the fixed soft white while that
+        // presentation is dark, and the scheme's dark ink once the glass
+        // follows a light appearance. The desktop's clear glass cards have no
+        // painted plate and resolve `backdropWidgetForeground` below instead.
         readonly property color widgetForeground: usesTonalRoles
-            ? tokens.colors.surfaceVariantForeground : Qt.rgba(1, 1, 1, 0.78)
+            ? tokens.colors.surfaceVariantForeground
+            : tokens.isDarkTheme
+                ? Qt.rgba(1, 1, 1, 0.78)
+                : IconAppearanceService.glassContentColor()
+        // A desktop glass card is a clear lens: the compositor draws the
+        // wallpaper through it and adds only a subtle readability scrim, so
+        // the card's real ground is the sampled wallpaper. Keying this ink on
+        // the appearance alone painted dark type on a dark wallpaper whenever
+        // a light theme followed the glass. A tonal card paints its own plate
+        // and keeps the scheme's foreground.
+        readonly property bool glassCardGroundIsDark: usesTonalRoles
+            ? tokens.isDarkTheme
+            : !tokens.backdropIsLight
+        // The wallpaper, not the presentation, decides this ink. A dark
+        // appearance over a bright image still needs the light scheme's
+        // on-surface colour; glassContentColor() would stay white because its
+        // glass is dark.
+        readonly property color backdropWidgetForeground: usesTonalRoles
+            ? tokens.colors.surfaceVariantForeground
+            : glassCardGroundIsDark
+                ? Qt.rgba(1, 1, 1, 0.78)
+                : ColorScheme.color("on_surface", false)
         readonly property color outline: usesTonalRoles
             ? tokens.colors.outlineVariant : "transparent"
 
@@ -363,6 +403,19 @@ QtObject {
         // a card's own text can never disagree. `alpha` is optional.
         function glassInk(alpha) {
             return IconAppearanceService.glassContentColor(alpha)
+        }
+
+        // Readability follows the ink that is actually painted, not the
+        // appearance flag. A caller may draw a dark secondary colour or a red
+        // warning on a light glass; only light ink wants a glyph edge or the
+        // soft GlassText backdrop. Callers pass their resolved colour here
+        // instead of duplicating a luminance branch or testing the theme.
+        function inkIsLight(ink) {
+            return ink.r * 0.299 + ink.g * 0.587 + ink.b * 0.114 > 0.5
+        }
+
+        function outlineStyle(ink) {
+            return inkIsLight(ink) ? Text.Outline : Text.Normal
         }
 
         // Ink over the backdrop, or the caller's own colour when the card is its
@@ -479,17 +532,11 @@ QtObject {
         // settings slider produces 5%..85% and the shell clamps 0..1.
         readonly property real macTint:
             AppearanceConfigService.barMacTint
-        // How bright the thing behind the Bar is. The shell already samples the
-        // wallpaper -- the dominant colour the context menus tint their glass
-        // with -- so its luminance is the estimate; until one has been sampled
-        // the system window colour stands in, which is what the display-mode
-        // branch effectively measured before this.
-        readonly property color macBackdrop:
-            WallpaperColorSource.ready
-                ? WallpaperColorSource.primary : tokens.systemPalette.window
-        readonly property real macBackdropLuminance:
-            macBackdrop.r * 0.2126 + macBackdrop.g * 0.7152
-                + macBackdrop.b * 0.0722
+        // How bright the thing behind the Bar is. The shared wallpaper colour
+        // source samples the dominant colour the context menus also tint their
+        // glass with; `backdropLuminance` is that estimate, with the window
+        // colour standing in until a wallpaper has been sampled.
+        readonly property real macBackdropLuminance: tokens.backdropLuminance
         // The plate opposes the backdrop: a bright wallpaper takes the dark
         // grey so the strip separates from it, a dark wallpaper the light
         // grey. Both greys are the macOS vibrancy neutrals, deliberately
@@ -515,6 +562,30 @@ QtObject {
                 + (macPlateLuminance - macBackdropLuminance) * macTint
         readonly property bool macStripIsLight:
             macStripLuminance > 0.5
+
+        // ── Bar ink ────────────────────────────────────────────────────────
+        // The ink has to follow what is actually behind the Bar's content.
+        // A standalone Bar in the transparent layout paints no ground at all,
+        // so its type sits on the wallpaper and the wallpaper's sampled
+        // luminance decides. Keying that on the appearance -- the glass option
+        // first, then the desktop theme -- put white type on a light wallpaper
+        // and dark type on a dark one. A Bar that does own a ground (the mac
+        // strip, the Dock's glass it is integrated into, or a glass/tonal
+        // plate) follows that ground's own lightness instead.
+        readonly property bool hasGround:
+            unifiedWithDock || macStyle
+            || (AppearanceConfigService.barLayoutMode !== "transparent"
+                && (tokens.isMaterial
+                    || AppearanceConfigService.effectiveBarBlur > 0.005
+                    || AppearanceConfigService.effectiveBarLiquid > 0.005))
+        readonly property bool stripIsLight:
+            macStyle ? macStripIsLight
+            : hasGround ? !tokens.isDarkTheme
+            : tokens.backdropIsLight
+        readonly property bool inkIsLight: !stripIsLight
+        // The readability edge white ink needs over a bare Bar. The mac strip
+        // and dark ink need none.
+        readonly property bool inkOutlined: inkIsLight && !macStyle
     }
 
     readonly property QtObject widget: QtObject {
