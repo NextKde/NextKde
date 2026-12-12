@@ -11,6 +11,9 @@
 选源码需要 Git、Python 3.9+，核心构建需要 CMake、Ninja、C++20、Go、Qt/KF6、Wayland、KWin 开发依赖。
 `doctor` 报告缺项，Arch/Debian 系与 Fedora 上 `install` 可装构建包。
 Quickshell 0.3.x 从合适发行源或[上游说明](https://quickshell.org/docs/)安装，包可用性随发行版变化。
+Fcitx5 是可选集成：仅当 Fcitx5 开发头文件可用时才构建并部署候选面板。开发包选择、
+后装 Fcitx5 后启用面板以及清理旧扩展的方法见
+[输入法集成](InputMethodIntegration.zh-CN.md#扩展安装)。
 
 ### Arch Linux
 
@@ -96,11 +99,11 @@ qs --version                          # 应显示 0.3.x
 `dnf install quickshell` 只会提示“已安装”并保留 0.2.1，需用 `dnf upgrade` 选择 COPR 版本；
 需要开发版时可改装 `quickshell-git`（`sudo dnf install -y --allowerasing quickshell-git`）。
 
-上文 Fedora 44 的包清单同样适用，但 Fedora 45 全新 KDE 版还需 `fontconfig-devel` 与
-`fcitx5-devel`，缺失时 `kosctl doctor` 会报告：
+上文 Fedora 44 的包清单同样适用，但 Fedora 45 全新 KDE 版还需 `fontconfig-devel`，
+缺失时 `kosctl doctor` 会报告：
 
 ```sh
-sudo dnf install fontconfig-devel fcitx5-devel
+sudo dnf install fontconfig-devel
 ```
 
 随后安装桌面：
@@ -135,7 +138,7 @@ sudo zypper install \
   quickshell \
   git python313 cmake ninja gcc-c++ go curl patchelf \
   pkgconf-pkg-config gettext-tools \
-  flatpak-devel libostree-devel fcitx5-devel libarchive-devel \
+  flatpak-devel libostree-devel libarchive-devel \
   qt6-base-common-devel qt6-declarative-devel qt6-declarative-imports \
   qt6-tools-devel qt6-linguist-devel qt6-translations \
   qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats \
