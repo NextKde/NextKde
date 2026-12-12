@@ -283,6 +283,19 @@ for (const name of ["clock", "music", "system", "weather"])
 assert.match(read("../../widgets/org.nextkde.dock.clock/Widget.qml"),
     /style:\s*root\.outlined\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
     "the Dock clock outlines only when its resolved ink needs an edge");
+// A glass surface that follows a light appearance paints dark ink. The
+// readability outline is only for white ink; keeping it under dark ink doubles
+// every stroke and makes the label look bolder than its font weight.
+assert.match(read("../../shell/desktop/modules/dock/DockWindowPreview.qml"),
+    /style:\s*ThemeService\.isDark\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
+    "the dock window preview outlines only white ink");
+for (const panel of ["NetworkPanel.qml", "BluetoothPanel.qml"])
+    assert.match(read(`../../shell/desktop/modules/bar/${panel}`),
+        /style:\s*ThemeService\.isDark\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
+        `${panel} outlines only white ink`);
+assert.match(read("../../shell/desktop/modules/applauncher/AppLauncherWindow.qml"),
+    /style:\s*AppearanceTokens\.isDarkTheme\s*\?\s*Text\.Outline\s*:\s*Text\.Normal/,
+    "the launcher outlines only white ink");
 assert.match(read("../../examples/widgets/org.nextkde.example.clock/ClockContent.qml"),
     /textStyle:\s*monochrome\s*&&\s*Boolean\(appearance\?\.isDark\)/,
     "the example clock outlines only dark transparent glass");

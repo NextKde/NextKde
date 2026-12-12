@@ -2473,7 +2473,9 @@ PanelWindow {
                                     visible: !root.folderRenameActive
                                     text: root.displayedFolder ? root.displayedFolder.name : I18n.tr("Folder")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    // The edge is for white ink; dark ink on the
+                                    // light glass drops it instead of doubling.
+                                    style: AppearanceTokens.isDarkTheme ? Text.Outline : Text.Normal
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 16
@@ -2554,7 +2556,7 @@ PanelWindow {
                                     }
                                     text: I18n.tr("Done")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    style: AppearanceTokens.isDarkTheme ? Text.Outline : Text.Normal
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 13
@@ -2920,7 +2922,7 @@ PanelWindow {
                                     }
                                     text: I18n.tr("Hidden apps")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    style: AppearanceTokens.isDarkTheme ? Text.Outline : Text.Normal
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 17
@@ -3095,7 +3097,7 @@ PanelWindow {
                                         }
                                         text: I18n.tr("Edit app")
                                         color: AppLauncherService.dockForegroundColor
-                                        style: Text.Outline
+                                        style: AppearanceTokens.isDarkTheme ? Text.Outline : Text.Normal
                                         styleColor: Qt.rgba(0, 0, 0, 0.38)
                                         font {
                                             pixelSize: 17

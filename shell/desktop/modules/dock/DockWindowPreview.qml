@@ -485,7 +485,10 @@ PopupWindow {
                                         text: cardDelegate.thumbUrl
                                             ? I18n.tr("Refreshing…") : I18n.tr("Loading preview…")
                                         color: ThemeService.foregroundColor
-                                        style: Text.Outline
+                                        // The edge keeps white type legible over
+                                        // a thumbnail; dark ink already reads and
+                                        // an outline only doubles its strokes.
+                                        style: ThemeService.isDark ? Text.Outline : Text.Normal
                                         styleColor: Qt.rgba(0, 0, 0, 0.40)
                                         opacity: 0.72
                                         font {
@@ -510,7 +513,9 @@ PopupWindow {
                                 text: cardDelegate.winTitle || preview.appName
                                     || I18n.tr("Window")
                                 color: ThemeService.foregroundColor
-                                style: Text.Outline
+                                // White ink takes the readability edge; dark ink
+                                // drops it so the label keeps its font weight.
+                                style: ThemeService.isDark ? Text.Outline : Text.Normal
                                 styleColor: Qt.rgba(0, 0, 0, 0.45)
                                 font {
                                     pixelSize: 11
