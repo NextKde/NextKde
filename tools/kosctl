@@ -101,10 +101,13 @@ kos_sudo() {
 # Arch package names are kept in one place so `doctor`, automatic dependency
 # installation, and the README describe the same default build. The KWin list
 # is needed only while compositor plugins are enabled.
+# Arch's fcitx5 package ships both the daemon and the headers used by the
+# optional candidate panel, so it is not a build dependency. CMake builds the
+# panel when the package is already installed and skips it otherwise.
 arch_core_build_packages=(
     git python quickshell cmake ninja gcc qt6-base qt6-declarative qt6-tools qt6-translations qt6-quick3d qt6-svg qt6-imageformats qt6-5compat qt6-wayland go curl
     extra-cmake-modules wayland gtk3 gtk4 pkgconf flatpak ostree gnupg libarchive
-    kwindowsystem kiconthemes kglobalaccel kio kcmutils patchelf fcitx5 libxcb
+    kwindowsystem kiconthemes kglobalaccel kio kcmutils patchelf libxcb
 )
 arch_kwin_build_packages=(
     kwin kconfig ki18n kguiaddons
@@ -133,7 +136,13 @@ debian_core_build_packages=(
     qml6-module-qt5compat-graphicaleffects
     libkf6windowsystem-dev libkf6iconthemes-dev libkf6globalaccel-dev
     libkf6kio-dev libkf6kcmutils-dev libkf6calendarcore-dev
-    libfcitx5core-dev fcitx5-modules-dev libxcb1-dev
+    libxcb1-dev
+)
+# The Fcitx5 candidate panel is optional, so its split development headers are
+# installed only when the user already runs Fcitx5. Systems without an input
+# method never build or deploy the adapter.
+debian_fcitx_build_packages=(
+    libfcitx5core-dev fcitx5-modules-dev
 )
 debian_kwin_build_packages=(
     kwin-dev libdrm-dev libgbm-dev libepoxy-dev
@@ -175,7 +184,11 @@ fedora_core_build_packages=(
     qt6-qtimageformats qt6-qt5compat-devel
     kf6-kwindowsystem-devel kf6-kiconthemes-devel kf6-kglobalaccel-devel
     kf6-kio-devel kf6-kcmutils-devel kf6-kcalendarcore-devel
-    fcitx5-devel libxcb-devel
+    libxcb-devel
+)
+# Optional Fcitx5 panel headers; see debian_fcitx_build_packages.
+fedora_fcitx_build_packages=(
+    fcitx5-devel
 )
 fedora_kwin_build_packages=(
     kwin-devel libdrm-devel mesa-libgbm-devel libepoxy-devel
@@ -189,14 +202,14 @@ fedora_optional_runtime_packages=(
 )
 
 # OpenSUSE Tumbleweed package names for the same default build. The KWin list
-# stays separate because compositor plugins are optional. Flatpak/OSTree and
-# Fcitx5 development files are core requirements so Settings always receives its
-# app worker and panel.
+# stays separate because compositor plugins are optional. Flatpak/OSTree are
+# core requirements so Settings always receives its app worker; Fcitx5
+# development files follow the user's input method choice instead.
 opensuse_core_build_packages=(
     git python313 cmake ninja gcc-c++ go curl patchelf
     pkgconf-pkg-config gettext-tools
     quickshell
-    flatpak-devel libostree-devel fcitx5-devel libarchive-devel
+    flatpak-devel libostree-devel libarchive-devel
     qt6-base-common-devel qt6-declarative-devel qt6-declarative-imports
     qt6-tools-devel qt6-linguist-devel qt6-translations
     qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats
@@ -211,6 +224,10 @@ opensuse_core_build_packages=(
     kf6-kio-devel kf6-kcalendarcore-devel kf6-kcmutils-devel
     libxcb-devel
 )
+# Optional Fcitx5 panel headers; see debian_fcitx_build_packages.
+opensuse_fcitx_build_packages=(
+    fcitx5-devel
+)
 opensuse_kwin_build_packages=(
     kf6-kconfig-devel kf6-ki18n-devel kf6-kguiaddons-devel
     kf6-kcoreaddons-devel kwin6-devel kdecoration6-devel libplasma6-devel
@@ -224,6 +241,26 @@ opensuse_optional_runtime_packages=(
 
 fedora_package_installed() {
     rpm -q --whatprovides "$1" >/dev/null 2>&1
+}
+
+# The Fcitx5 candidate panel is an optional integration: the Shell only renders
+# it when the user already runs Fcitx5, and the deployed addon is inert
+# otherwise. Non-IME systems therefore never need Fcitx5 or its headers, and
+# `doctor`/`install` only pull the split development packages when the daemon
+# is present. Arch bundles headers into `fcitx5`, so it needs no extra package.
+fcitx_runtime_installed() {
+    command -v fcitx5 >/dev/null 2>&1
+}
+
+fcitx_panel_build_available() {
+    command -v pkg-config >/dev/null 2>&1 || return 1
+    pkg-config --atleast-version=5.0.24 Fcitx5Core >/dev/null 2>&1 || return 1
+    # Fcitx5ModuleDBus has no pkg-config file; probe the same CMake package
+    # directories the build consumes, relative to Fcitx5Core's libdir.
+    local cmake_dir
+    cmake_dir=$(pkg-config --variable=libdir Fcitx5Core 2>/dev/null || true)
+    [[ -n "$cmake_dir" && -d "$cmake_dir/cmake/Fcitx5Core" \
+        && -d "$cmake_dir/cmake/Fcitx5ModuleDBus" ]]
 }
 
 # Prints the first name apt actually knows about. Pass the array element
@@ -583,6 +620,19 @@ doctor() {
     else
         printf 'info %-12s library/package checks are currently available on Arch, Debian, Fedora, OpenSUSE and NixOS only\n' packages
     fi
+    if ! is_nixos; then
+        if fcitx_panel_build_available; then
+            if fcitx_runtime_installed; then
+                printf 'ok   %-12s input method panel available\n' fcitx
+            else
+                printf 'info %-12s panel headers found; Fcitx5 runtime is not installed\n' fcitx
+            fi
+        elif fcitx_runtime_installed; then
+            printf 'warn %-12s input method panel unavailable (Fcitx5 development headers missing)\n' fcitx
+        else
+            printf 'info %-12s Fcitx5 not installed; optional input method panel skipped\n' fcitx
+        fi
+    fi
     if [[ -n "${WAYLAND_DISPLAY:-}" || -n "${DISPLAY:-}" ]]; then
         printf 'ok   %-12s graphical session detected\n' session
     else
@@ -683,6 +733,28 @@ configure_build() {
     local build_type=${KOS_BUILD_TYPE:-Release}
     local plugins=${KOS_BUILD_KWIN_PLUGINS:-ON}
     prepare_cmake_build_dir "$build_dir" "$project_dir"
+    # Fcitx5 is optional and find_package caches its probe. If the user installs
+    # Fcitx after a build, the unchanged configure stamp would otherwise keep the
+    # new headers invisible; record the probe state and force one reconfigure
+    # when it flips.
+    local fcitx_state=disabled
+    if fcitx_panel_build_available; then
+        fcitx_state=enabled
+    fi
+    local fcitx_stamp="$build_dir/kos-fcitx-panel"
+    local previous_fcitx_state=unknown
+    if [[ -f "$fcitx_stamp" ]]; then
+        case "$(<"$fcitx_stamp")" in
+            enabled|on) previous_fcitx_state=enabled ;;
+            disabled|off) previous_fcitx_state=disabled ;;
+        esac
+    fi
+    if [[ "$previous_fcitx_state" != "$fcitx_state" ]]; then
+        rm -f -- "$build_dir/kos-configure-inputs"
+    fi
+    if [[ "$fcitx_state" == disabled ]]; then
+        rm -rf -- "$build_dir/platform/fcitx-panel"
+    fi
     # include(CTest) turns BUILD_TESTING on unless it is told otherwise, and a
     # bare `cmake --build` then compiles every registered test before deploying
     # any of them -- `kosctl` never runs ctest from this directory, so that was
@@ -704,11 +776,13 @@ configure_build() {
     configure_if_needed "$project_dir" "$build_dir" \
         -U KOS_BUILD_CALENDAR -U KOS_BUILD_TODO -U KOS_BUILD_WEATHER \
         -U KOS_BUILD_LISTENFREE -U KOS_BUILD_CALCULATOR \
+        -U Fcitx5Core_DIR -U Fcitx5ModuleDBus_DIR \
         -DCMAKE_BUILD_TYPE="$build_type" \
         -DCMAKE_INSTALL_PREFIX="$kwin_system_prefix" \
         -DKOS_BUILD_KWIN_PLUGINS="$plugins" \
         -DKOS_BUILD_SPATIAL=OFF \
         -DBUILD_TESTING=OFF
+    printf '%s\n' "$fcitx_state" > "$fcitx_stamp"
 }
 
 prepare_cmake_build_dir() {
@@ -783,6 +857,9 @@ ensure_build_dependencies() {
         if kwin_plugins_enabled; then
             required_packages+=("${debian_kwin_build_packages[@]}")
         fi
+        if fcitx_runtime_installed; then
+            required_packages+=("${debian_fcitx_build_packages[@]}")
+        fi
         if ! debian_apt_lists_ready; then
             printf 'The apt package lists are empty, so build dependencies cannot be resolved.\n'
             printf 'Run: sudo apt-get update, then re-run ./tools/kosctl install\n'
@@ -819,6 +896,9 @@ ensure_build_dependencies() {
         if kwin_plugins_enabled; then
             required_packages+=("${opensuse_kwin_build_packages[@]}")
         fi
+        if fcitx_runtime_installed; then
+            required_packages+=("${opensuse_fcitx_build_packages[@]}")
+        fi
         for package in "${required_packages[@]}"; do
             if ! rpm -q "$package" >/dev/null 2>&1; then
                 missing_packages+=("$package")
@@ -835,6 +915,9 @@ ensure_build_dependencies() {
         local -a required_packages=("${fedora_core_build_packages[@]}")
         if kwin_plugins_enabled; then
             required_packages+=("${fedora_kwin_build_packages[@]}")
+        fi
+        if fcitx_runtime_installed; then
+            required_packages+=("${fedora_fcitx_build_packages[@]}")
         fi
         for package in "${required_packages[@]}"; do
             if ! fedora_package_installed "$package"; then
@@ -940,6 +1023,64 @@ stale_kos_units() {
     done
 }
 
+fcitx_addon_dir() {
+    printf '%s\n' "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon"
+}
+
+fcitx_panel_artifact_state() {
+    local artifact_root=$1
+    local state_file="$artifact_root/kos-fcitx-panel"
+    [[ -f "$state_file" ]] || {
+        printf 'disabled\n'
+        return
+    }
+    case "$(<"$state_file")" in
+        enabled|on) printf 'enabled\n' ;;
+        *) printf 'disabled\n' ;;
+    esac
+}
+
+# Validate optional panel artifacts before deploy-runtime.py replaces the
+# installed runtime. Nix packages always include the adapter; non-Nix builds
+# require it only when configure_build recorded that the headers were present.
+validate_fcitx_panel_artifact() {
+    local artifact_root=$1
+    local nix_artifact=$2
+    local panel_library=""
+    if [[ "$nix_artifact" == true ]]; then
+        panel_library="$artifact_root/lib/fcitx5/libnextkde-inputpanel.so"
+    elif [[ "$(fcitx_panel_artifact_state "$artifact_root")" == enabled ]]; then
+        panel_library="$artifact_root/platform/fcitx-panel/libnextkde-inputpanel.so"
+    else
+        return 0
+    fi
+    if [[ ! -f "$panel_library" ]]; then
+        printf 'Missing build artifact: %s\n' "$panel_library" >&2
+        return 1
+    fi
+}
+
+deploy_fcitx_panel_artifact() {
+    local artifact_root=$1
+    local nix_artifact=$2
+    local installed_prefix=$3
+    local addon_dir
+    addon_dir=$(fcitx_addon_dir)
+    local panel_library="$artifact_root/platform/fcitx-panel/libnextkde-inputpanel.so"
+    if [[ "$nix_artifact" == true || "$(fcitx_panel_artifact_state "$artifact_root")" == enabled ]]; then
+        [[ "$nix_artifact" == true ]] \
+            && panel_library="$artifact_root/lib/fcitx5/libnextkde-inputpanel.so"
+        python3 "$project_dir/tools/deploy/deploy-fcitx-panel.py" \
+            --library "$panel_library" --prefix "$installed_prefix" \
+            --template "$project_dir/platform/fcitx-panel/nextkde-inputpanel.conf" \
+            --addon-dir "$addon_dir"
+    else
+        python3 "$project_dir/tools/deploy/deploy-fcitx-panel.py" \
+            --remove --prefix "$installed_prefix" --addon-dir "$addon_dir"
+        printf 'Input method panel disabled; removed any previous Fcitx5 addon\n'
+    fi
+}
+
 # deploy_artifacts — deploy from a build output root to ~/.local.
 #   $1: artifact root directory (e.g. "$build_dir" or "$project_dir/result")
 #
@@ -958,9 +1099,9 @@ deploy_artifacts() {
     local required
     local -a required_files
     if [[ "$nix_artifact" == true ]]; then
-        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
+        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so)
     else
-        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
+        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so)
     fi
     for required in "${required_files[@]}"; do
         [[ -x "$artifact_root/$required" ]] || {
@@ -968,6 +1109,7 @@ deploy_artifacts() {
             return 1
         }
     done
+    validate_fcitx_panel_artifact "$artifact_root" "$nix_artifact" || return 1
 
     # Validate canonical content before backing up/removing a working runtime.
     # Checkout aliases may have become empty directories or link-text files.
@@ -1003,12 +1145,7 @@ deploy_artifacts() {
         install -m 0755 "$artifact_root/apps/settings/gtk4-observer/libkos-gtk4-window-controls.so" "$prefix/lib/.libkos-gtk4-window-controls.so.new"
         mv -f "$prefix/lib/.libkos-gtk4-window-controls.so.new" "$prefix/lib/libkos-gtk4-window-controls.so"
     fi
-    local panel_library="$artifact_root/platform/fcitx-panel/libnextkde-inputpanel.so"
-    [[ "$nix_artifact" == true ]] && panel_library="$artifact_root/lib/fcitx5/libnextkde-inputpanel.so"
-    python3 "$project_dir/tools/deploy/deploy-fcitx-panel.py" \
-        --library "$panel_library" --prefix "$prefix" \
-        --template "$project_dir/platform/fcitx-panel/nextkde-inputpanel.conf" \
-        --addon-dir "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon"
+    deploy_fcitx_panel_artifact "$artifact_root" "$nix_artifact" "$prefix"
     # --- Binaries ---
     # Preserve Settings-managed AI binaries once installed.json exists;
     # otherwise clean up legacy kosctl-deployed AI binaries once.
