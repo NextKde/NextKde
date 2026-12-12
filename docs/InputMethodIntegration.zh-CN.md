@@ -25,9 +25,16 @@ NextKde 为桌面环境提供基于 Fcitx5 与 Kimpanel 协议的原生液态玻
 
 ## 扩展安装
 
-常规 `kosctl install` 包含 Fcitx5 开发依赖，自动将动态库安装到
-`$KOS_PREFIX/lib/fcitx5`（默认 `~/.local/lib/fcitx5`），并将带绝对库路径的扩展描述
-写入 `$FCITX_DATA_HOME/addon` 或 `$XDG_DATA_HOME/fcitx5/addon`。不改全局模块变量，
+扩展是可选的，仅在 Fcitx5Core 5.0.24+ 与 Fcitx5ModuleDBus 开发头文件及 CMake 包可用时构建。
+Debian 系、Fedora 与 openSUSE 上，`kosctl install` 仅在 `fcitx5` 命令已存在时补装拆分
+开发包；Arch 的 `fcitx5` 包已包含这些文件，Nix 则始终构建并注册扩展。构建后若再安装
+Fcitx5，请重新运行 `kosctl install`：已记录的头文件探测状态会强制重新配置一次，从而
+构建并部署扩展。若之后头文件消失，下次部署会清理旧面板构建目录、移除此前部署的用户
+扩展，桌面其他功能不受影响。
+
+扩展构建后，`kosctl install` 将动态库安装到 `$KOS_PREFIX/lib/fcitx5`
+（默认 `~/.local/lib/fcitx5`），同时将带绝对库路径的扩展描述写入
+`$FCITX_DATA_HOME/addon` 或 `$XDG_DATA_HOME/fcitx5/addon`。不改全局模块变量，
 不改变输入方案、词库或快捷键。CMake 系统安装使用标准 `lib/fcitx5` 和
 `share/fcitx5/addon`；NixOS 模块将扩展加入 Fcitx5 addons。
 
@@ -63,7 +70,7 @@ NextKde 为桌面环境提供基于 Fcitx5 与 Kimpanel 协议的原生液态玻
 - **机制与注意**：
   - GTK 3/4 使用 Wayland `text-input-v3`；Qt 使用其运行时和 KWin 共同支持的 Wayland 文本输入协议，不能一概称为 `text-input-v3`。
   - 保留现有可用的 `GTK_IM_MODULE`、`QT_IM_MODULE` 和 `XMODIFIERS` 设置。扩展通过 Fcitx5 的自定义面板接口绕过客户端候选面板渲染，预编辑文字仍发送给应用。
-  - 安装 NextKde 后，在设置中开启一次即可。`kosctl install` 自动构建并部署扩展；扩展只在 NextKde 持有租约且 Kimpanel 可用时接管，平时保持不活动。
+  - 安装 NextKde 后，在设置中开启一次即可。扩展构建后，`kosctl install` 会自动部署；扩展只在 NextKde 持有租约且 Kimpanel 可用时接管，平时保持不活动。
   - 开关会确认扩展的版本、进程归属与实际接管状态。扩展未安装、被禁用或加载失败时自动回退并显示错误，保留原有输入配置。
   - 虚拟机已实测 Kate 的 Fcitx/Wayland 路径、GTK 3 的 Fcitx Wayland/X11 路径与 GTK 4 的 Fcitx Wayland 路径。未经过 Fcitx5 的应用仍须先接通输入法，扩展无法为其凭空增加输入支持。
 

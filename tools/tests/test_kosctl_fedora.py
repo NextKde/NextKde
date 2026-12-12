@@ -15,18 +15,18 @@ def function(name):
     return re.search(r'^' + name + r'\(\) \{.*?^\}', SOURCE, re.M | re.S).group()
 
 class FedoraSelection(unittest.TestCase):
-    def run_selection(self, missing='', plugins='ON', failure=False):
+    def run_selection(self, missing='', plugins='ON', failure=False, fcitx=False):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / 'sudo.log'
             script = '\n'.join(ARRAYS + [function(name) for name in (
                 'kos_sudo', 'fedora_package_installed', 'kwin_plugins_enabled',
-                'ensure_build_dependencies')])
+                'fcitx_runtime_installed', 'ensure_build_dependencies')])
             # Only intercept package-manager discovery. No host package mutation.
             script += r'''
 is_nixos() { return 1; }
 command() {
     if [[ "$1" == -v ]]; then
-        [[ "$2" == dnf ]]
+        [[ "$2" == dnf || ( "$2" == fcitx5 && "$FCITX" == 1 ) ]]
     else
         builtin command "$@"
     fi
@@ -44,7 +44,8 @@ ensure_build_dependencies
             result = subprocess.run(['bash', '-euc', script], text=True, capture_output=True,
                 env={**os.environ, 'MISSING': missing, 'LOG': str(log),
                      'INSTALL_FAILURE': '1' if failure else '0',
-                     'KOS_BUILD_KWIN_PLUGINS': plugins})
+                     'KOS_BUILD_KWIN_PLUGINS': plugins,
+                     'FCITX': '1' if fcitx else '0'})
             return result.returncode, log.read_text().splitlines() if log.exists() else []
 
     def test_installed_virtual_provider_does_not_reinstall(self):
@@ -57,6 +58,13 @@ ensure_build_dependencies
     def test_disabled_features_and_optional_runtime_are_not_installed(self):
         self.assertEqual(self.run_selection('kwin-devel opencv-devel cliphist', 'OFF'),
                          (0, []))
+
+    def test_fcitx_panel_headers_follow_the_runtime(self):
+        self.assertEqual(self.run_selection('fcitx5-devel'), (0, []))
+        self.assertEqual(
+            self.run_selection('fcitx5-devel', fcitx=True),
+            (0, ['dnf', 'install', '-y', 'fcitx5-devel']),
+        )
 
     def test_install_failure_stops_execution(self):
         code, args = self.run_selection('cmake', failure=True)

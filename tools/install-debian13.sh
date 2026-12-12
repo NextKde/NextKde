@@ -583,6 +583,13 @@ debian_runtime_packages=(
 
 debian_spatial_build_packages=( libopencv-dev )
 
+# Optional Fcitx5 candidate-panel development headers. Mirrors
+# debian_fcitx_build_packages in tools/kosctl and is installed only when the
+# user already runs Fcitx5.
+debian_fcitx_build_packages=(
+    libfcitx5core-dev fcitx5-modules-dev
+)
+
 # 多个候选名取仓库中真实存在的那个（t64 改名、包更名都靠它兜底）。
 resolve_pkg() {
     local -a candidates=()
@@ -614,6 +621,9 @@ install_dependencies() {
         auto) want+=("${debian_spatial_build_packages[@]}") ;;
         off) ;;
     esac
+    if command -v fcitx5 >/dev/null 2>&1; then
+        want+=("${debian_fcitx_build_packages[@]}")
+    fi
 
     local pkg resolved
     local -a resolved_all=() unavailable=()

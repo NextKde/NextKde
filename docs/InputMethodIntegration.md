@@ -25,13 +25,23 @@ NextKde provides a native liquid glass input method popup (including candidate t
 
 ## Extension installation
 
-Normal `kosctl install` provisions Fcitx5 development dependencies and installs
-the library under `$KOS_PREFIX/lib/fcitx5` (default `~/.local/lib/fcitx5`). Its
-addon description uses an absolute library path and is installed in
-`$FCITX_DATA_HOME/addon` or `$XDG_DATA_HOME/fcitx5/addon`. No global input-module
-environment, engines, dictionaries or shortcuts are changed. CMake system
-installation uses `lib/fcitx5` and `share/fcitx5/addon`; the NixOS module adds
-the extension to Fcitx5 addons.
+The adapter is optional and is built when the Fcitx5Core 5.0.24+ and
+Fcitx5ModuleDBus development headers and CMake packages are available. `kosctl install` adds the
+split development packages on Debian-family, Fedora and openSUSE systems only
+when the `fcitx5` command is already present; Arch's `fcitx5` package already
+contains them, and Nix always builds and registers the adapter. If Fcitx5 is
+installed after a build, re-run `kosctl install`: the recorded probe state
+forces one CMake reconfigure so the adapter is built and deployed. If the
+headers later disappear, the next deploy clears the stale panel build, removes
+the previous user adapter, and leaves the rest of the desktop unaffected.
+
+When the adapter is built, `kosctl install` installs the library under
+`$KOS_PREFIX/lib/fcitx5` (default `~/.local/lib/fcitx5`). The addon description
+uses an absolute library path and is installed in `$FCITX_DATA_HOME/addon` or
+`$XDG_DATA_HOME/fcitx5/addon`. No global input-module environment, engines,
+dictionaries or shortcuts are changed. CMake system installation uses
+`lib/fcitx5` and `share/fcitx5/addon`; the NixOS module adds the extension to
+Fcitx5 addons.
 
 After installing or updating the extension, log out and back in so Fcitx loads
 the new library. Subsequent feature switches only acquire or release the panel
@@ -77,7 +87,7 @@ restore behavior described above.
 - **Mechanisms & Notes**:
   - GTK 3/4 use Wayland `text-input-v3`. Qt uses the Wayland text-input protocol supported by its runtime and KWin; it should not universally be described as `text-input-v3`.
   - Keep working `GTK_IM_MODULE`, `QT_IM_MODULE` and `XMODIFIERS` settings. The extension uses Fcitx5's custom panel API to override client-side candidate rendering while client preedit still reaches the application.
-  - Install NextKde and enable its popup switch once. `kosctl install` builds and deploys the extension automatically. The extension is inactive unless NextKde holds its lease and Kimpanel is available.
+  - Install NextKde and enable its popup switch once. When the adapter is built, `kosctl install` deploys it automatically. The extension is inactive unless NextKde holds its lease and Kimpanel is available.
   - Activation checks the extension version, process owner and active state. A missing, disabled or unloadable extension triggers rollback with a visible error while preserving the original input configuration.
   - VM acceptance covers Kate with Fcitx/Wayland input, GTK 3 with Fcitx on Wayland/X11, and GTK 4 with Fcitx on Wayland. Applications that do not connect to Fcitx5 still need a working input path first.
 
