@@ -151,11 +151,11 @@ PanelWindow {
     }
     readonly property var results: mode === "app" ? appResults : (mode === "clipboard" ? clipboardResults : windowResults)
     readonly property int resultCount: results.length
-    readonly property int visibleResultCount: Math.min(6, resultCount)
     readonly property bool clipboardPreviewActive: root.mode === "clipboard"
         && ClipboardService.previewPaneEnabled
         && root.resultCount > 0
         && root.placementBounds.width >= 700
+    readonly property int visibleResultCount: Math.min(clipboardPreviewActive ? 7 : 6, resultCount)
     readonly property var selectedResult: (root.selectedIndex >= 0 && root.selectedIndex < root.resultCount)
         ? root.results[root.selectedIndex] : null
     readonly property var selectedClipboardPreview: {
@@ -392,7 +392,7 @@ PanelWindow {
         id: dialog
         objectName: "quicksearch-dialog"
         readonly property int listPaneWidth: root.clipboardPreviewActive
-            ? Math.round(width * 0.50) : width
+            ? Math.round(width * 0.42) : width
         readonly property int baseListHeight: root.mode === "clipboard"
             ? Math.min(root.visibleResultCount * 52, Math.max(0, root.placementBounds.height - 90))
             : root.visibleResultCount * 52
@@ -402,10 +402,10 @@ PanelWindow {
         readonly property int baseContentHeight: root.viewMode === "grid"
             ? baseGridHeight : baseListHeight
         readonly property int bodyHeight: root.clipboardPreviewActive
-            ? Math.min(Math.max(baseContentHeight, 288), Math.max(0, root.placementBounds.height - 90))
+            ? Math.min(Math.max(baseContentHeight, 328), Math.max(0, root.placementBounds.height - 90))
             : baseContentHeight
         width: root.mode === "clipboard"
-            ? Math.min(root.clipboardPreviewActive ? 860 : 580, Math.max(1, root.placementBounds.width - 24))
+            ? Math.min(root.clipboardPreviewActive ? 920 : 580, Math.max(1, root.placementBounds.width - 24))
             : 580
         height: root.resultCount > 0
             ? (searchHeader.height + 6 + 6 + bodyHeight + 10)
@@ -1713,12 +1713,12 @@ PanelWindow {
                     left: parent.left
                     right: parent.right
                     bottom: previewMetaBar.top
-                    topMargin: 4
-                    leftMargin: 10
-                    rightMargin: 10
-                    bottomMargin: 8
+                    topMargin: 2
+                    leftMargin: 6
+                    rightMargin: 8
+                    bottomMargin: 6
                 }
-                radius: 14
+                radius: 12
                 clip: true
                 color: previewPane.isImage
                     ? Qt.rgba(0.5, 0.5, 0.5, ThemeService.isDark ? 0.16 : 0.12)
@@ -1733,10 +1733,11 @@ PanelWindow {
                     id: previewImage
                     objectName: "quicksearch-clipboard-preview-image"
                     visible: previewPane.isImage && previewPane.imageSource !== ""
-                    anchors {
-                        fill: parent
-                        margins: 8
-                    }
+                    readonly property bool tinyAsset: implicitWidth > 0 && implicitHeight > 0
+                        && implicitWidth < 120 && implicitHeight < 120
+                    anchors.centerIn: parent
+                    width: tinyAsset ? Math.min(parent.width - 4, implicitWidth * 2) : Math.max(0, parent.width - 4)
+                    height: tinyAsset ? Math.min(parent.height - 4, implicitHeight * 2) : Math.max(0, parent.height - 4)
                     source: previewPane.imageSource
                     fillMode: Image.PreserveAspectFit
                     asynchronous: true

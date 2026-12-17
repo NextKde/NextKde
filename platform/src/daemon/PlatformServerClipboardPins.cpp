@@ -227,7 +227,7 @@ void PlatformServer::runClipboardPinnedPreview(QLocalSocket *socket,
 
     QImage image;
     if (image.loadFromData(content)) {
-        if (clipboardWriteScaledImage(image, previewPath, kClipboardPreviewMaxDimension).isEmpty()) {
+        if (clipboardWritePreview(image, previewPath).isEmpty()) {
             respond(socket, request, false, {}, QStringLiteral("clipboard-preview-failed"),
                     QStringLiteral("无法生成图片预览"), true);
             return;

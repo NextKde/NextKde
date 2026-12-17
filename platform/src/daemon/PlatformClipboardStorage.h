@@ -24,6 +24,7 @@ QString clipboardWriteScaledImage(const QImage &image, const QString &path,
                                   int maxDimension);
 QString clipboardWriteThumb(const QByteArray &content, const QString &path);
 QString clipboardWriteThumb(const QImage &image, const QString &path);
+QString clipboardWritePreview(const QImage &image, const QString &path);
 QJsonObject clipboardTextPreviewPayload(const QByteArray &content);
 
 } // namespace KosPlatform::Detail

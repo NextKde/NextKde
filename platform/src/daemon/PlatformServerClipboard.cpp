@@ -176,6 +176,63 @@ QString clipboardWriteThumb(const QImage &image, const QString &path)
     return clipboardWriteScaledImage(image, path, kClipboardThumbMaxDimension);
 }
 
+// Window captures (e.g. Spectacle / KWin) include wide transparent drop-shadow
+// margins around the window body. Trim mostly-transparent outer margins for
+// preview display only so the actual content fills the preview stage; the
+// stored clipboard payload is never altered.
+QImage clipboardTrimPreviewMargin(const QImage &image)
+{
+    if (image.isNull() || !image.hasAlphaChannel())
+        return image;
+    const QImage argb = (image.format() == QImage::Format_ARGB32
+                         || image.format() == QImage::Format_ARGB32_Premultiplied)
+        ? image
+        : image.convertToFormat(QImage::Format_ARGB32);
+    const int width = argb.width();
+    const int height = argb.height();
+    if (width < 32 || height < 32)
+        return image;
+
+    constexpr int kCoreAlphaThreshold = 160;
+    int minX = width;
+    int minY = height;
+    int maxX = -1;
+    int maxY = -1;
+    for (int y = 0; y < height; ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
+        for (int x = 0; x < width; ++x) {
+            if (qAlpha(row[x]) >= kCoreAlphaThreshold) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+    if (maxX < minX || maxY < minY)
+        return image;
+
+    const int coreW = maxX - minX + 1;
+    const int coreH = maxY - minY + 1;
+    if (coreW < 16 || coreH < 16)
+        return image;
+    if (width - coreW < width / 20 && height - coreH < height / 20)
+        return image;
+
+    const int pad = std::min(6, std::max(2, std::min(coreW, coreH) / 120));
+    const int left = std::max(0, minX - pad);
+    const int top = std::max(0, minY - pad);
+    const int right = std::min(width - 1, maxX + pad);
+    const int bottom = std::min(height - 1, maxY + pad);
+    return image.copy(left, top, right - left + 1, bottom - top + 1);
+}
+
+QString clipboardWritePreview(const QImage &image, const QString &path)
+{
+    return clipboardWriteScaledImage(clipboardTrimPreviewMargin(image), path,
+                                     kClipboardPreviewMaxDimension);
+}
+
 QJsonObject clipboardTextPreviewPayload(const QByteArray &content)
 {
     const qsizetype probeLen = std::min<qsizetype>(content.size(), 1024);
@@ -507,7 +564,7 @@ void PlatformServer::runClipboardPreview(QLocalSocket *socket,
         QImage image;
         if (image.loadFromData(content)) {
             if (!QDir().mkpath(clipboardPreviewsDir())
-                || clipboardWriteScaledImage(image, path, kClipboardPreviewMaxDimension).isEmpty()) {
+                || clipboardWritePreview(image, path).isEmpty()) {
                 respond(guardedSocket.data(), request, false, {},
                         QStringLiteral("clipboard-preview-failed"),
                         QStringLiteral("无法生成图片预览"), true);
