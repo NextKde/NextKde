@@ -177,10 +177,14 @@ export function advance(ax, dt, range, config = CONFIG) {
     return true;
 }
 
-// Kirigami prefers angle deltas when available on Wayland: the pixel channel
-// can be much slower. Preserve KOS's 72px/notch convention for that channel.
+// Like Kirigami on Wayland, angle deltas take priority when both channels
+// exist so touchpad speed matches KDE's ScrollFactor and QtWayland scaling;
+// pixel-only input retains its exact distance.
 export function continuousStep(angleDelta, pixelDelta, config = CONFIG) {
-    return angleDelta !== 0 ? angleDelta * config.angleStep : pixelDelta;
+    const angle = angleDelta || 0;
+    if (angle !== 0)
+        return angle * config.angleStep;
+    return pixelDelta || 0;
 }
 
 // Like Kirigami's OutCubic scroll animation: duration scales with remaining
