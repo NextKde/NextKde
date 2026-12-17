@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"github.com/fsnotify/fsnotify"
+	"mime"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -99,13 +100,25 @@ func readDesktop(directory string) (Desktop, error) {
 			// next complete snapshot can associate the new name with it.
 			return desktop, err
 		}
+		path := filepath.Join(directory, entry.Name())
 		kind := desktopKind(entry)
-		title, icon := "", ""
+		title, icon, mimeType := "", "", ""
+		// Follow links only for presentation. Keep the link's identity and
+		// never turn it into a directory drop target, even for names like a.png.
+		if info.Mode()&os.ModeSymlink != 0 {
+			if target, err := os.Stat(path); err == nil && target.IsDir() {
+				kind, mimeType = "file", "inode/directory"
+			}
+		}
 		if kind == "launcher" {
-			title, icon = desktopLauncherPresentation(filepath.Join(directory, entry.Name()))
+			title, icon = desktopLauncherPresentation(path)
+		} else if kind == "file" && mimeType == "" {
+			// Use the system extension database without reading desktop files.
+			value := mime.TypeByExtension(strings.ToLower(filepath.Ext(entry.Name())))
+			mimeType, _, _ = strings.Cut(value, ";")
 		}
 		desktop.Entries = append(desktop.Entries, DesktopEntry{
-			Name: entry.Name(), Path: filepath.Join(directory, entry.Name()),
+			Name: entry.Name(), Path: path, MimeType: mimeType,
 			Title: title, Kind: kind, Icon: icon, ModifiedAt: info.ModTime().UnixMilli(),
 			fileID: desktopFileID(info),
 		})
