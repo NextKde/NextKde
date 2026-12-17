@@ -21,6 +21,17 @@ trashing continue to use the existing desktop file operations; rename, move and
 trash act on the shortcut link itself and never modify the installed `.desktop`
 file it points at.
 
+## File icons
+
+For files without a dedicated desktop category, the grid and grouped view
+look up a theme icon using the MIME type associated with the filename extension.
+For example, a ZIP archive can use `application-zip`. If the system has no
+mapping or the theme lacks a suitable icon, the generic file icon remains.
+
+A symbolic link to a directory uses the folder icon. It stays in the Files
+group and does not become a folder drop target. Renaming or trashing the
+link still acts on the link itself.
+
 ## Spacing
 
 Right-click the desktop background and choose icon spacing: loose, compact or tighter.
