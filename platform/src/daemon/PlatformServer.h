@@ -207,6 +207,10 @@ private:
     void runWlCopy(const QByteArray &payload, std::function<void(bool)> done);
     void runClipboardThumb(QLocalSocket *socket, const QJsonObject &request,
                            const QString &record);
+    void runClipboardPreview(QLocalSocket *socket, const QJsonObject &request,
+                             const QString &record, const QString &pinId);
+    void runClipboardPinnedPreview(QLocalSocket *socket, const QJsonObject &request,
+                                   const QString &pinId);
     void runClipboardPinnedList(QLocalSocket *socket, const QJsonObject &request);
     void runClipboardPinnedAdd(QLocalSocket *socket, const QJsonObject &request,
                                const QString &record, const QString &preview);

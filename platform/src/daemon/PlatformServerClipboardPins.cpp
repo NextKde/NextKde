@@ -157,7 +157,7 @@ void PlatformServer::runClipboardPinnedRemove(QLocalSocket *socket,
     const QString pinnedDir = clipboardPinnedDir();
     bool removed = false;
     const QStringList suffixes{QStringLiteral(".data"), QStringLiteral(".json"),
-                               QStringLiteral(".png")};
+                               QStringLiteral(".png"), QStringLiteral(".preview.png")};
     for (const QString &suffix : suffixes) {
         removed = QFile::remove(pinnedDir + QLatin1Char('/') + pinId + suffix)
             || removed;
@@ -195,6 +195,53 @@ void PlatformServer::runClipboardPinnedCopy(QLocalSocket *socket,
                     QStringLiteral("无法写入剪贴板"), true);
         }
     });
+}
+
+void PlatformServer::runClipboardPinnedPreview(QLocalSocket *socket,
+                                               const QJsonObject &request,
+                                               const QString &pinId)
+{
+    if (!isClipboardPinId(pinId)) {
+        respond(socket, request, false, {}, QStringLiteral("invalid-clipboard-pin"),
+                QStringLiteral("固定条目标识无效"), false);
+        return;
+    }
+    const QString pinnedDir = clipboardPinnedDir();
+    const QString previewPath = pinnedDir + QLatin1Char('/') + pinId
+        + QStringLiteral(".preview.png");
+    if (QFileInfo::exists(previewPath)) {
+        respond(socket, request, true, QJsonObject{
+            {QStringLiteral("kind"), QStringLiteral("image")},
+            {QStringLiteral("path"), previewPath},
+        });
+        return;
+    }
+    QFile file(pinnedDir + QLatin1Char('/') + pinId + QStringLiteral(".data"));
+    if (!file.open(QIODevice::ReadOnly)) {
+        respond(socket, request, false, {}, QStringLiteral("clipboard-pin-missing"),
+                QStringLiteral("固定条目不存在"), false);
+        return;
+    }
+    const QByteArray content = file.readAll();
+    file.close();
+
+    QImage image;
+    if (image.loadFromData(content)) {
+        if (clipboardWriteScaledImage(image, previewPath, kClipboardPreviewMaxDimension).isEmpty()) {
+            respond(socket, request, false, {}, QStringLiteral("clipboard-preview-failed"),
+                    QStringLiteral("无法生成图片预览"), true);
+            return;
+        }
+        respond(socket, request, true, QJsonObject{
+            {QStringLiteral("kind"), QStringLiteral("image")},
+            {QStringLiteral("path"), previewPath},
+            {QStringLiteral("width"), image.width()},
+            {QStringLiteral("height"), image.height()},
+            {QStringLiteral("bytes"), static_cast<qint64>(content.size())},
+        });
+        return;
+    }
+    respond(socket, request, true, clipboardTextPreviewPayload(content));
 }
 
 } // namespace KosPlatform

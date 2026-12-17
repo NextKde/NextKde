@@ -44,8 +44,9 @@ Current operation groups are:
   injects Ctrl+V only if that window still owns keyboard focus. Missing targets,
   changed focus and an older effect without the guarded method fail without
   injection. This is a desktop action, never a clipboard data operation.)
-- `clipboard.thumb`, `clipboard.pinned.list`, `clipboard.pinned.add`,
-  `clipboard.pinned.remove`, `clipboard.pinned.copy` (entry previews and a pin
+- `clipboard.thumb`, `clipboard.preview`, `clipboard.pinned.list`,
+  `clipboard.pinned.add`, `clipboard.pinned.remove`, `clipboard.pinned.copy`
+  (entry thumbnails, on-demand high-resolution/text previews, and a pin
   store under `$XDG_STATE_HOME/quickshell/<shell id>/clipboard`; every file is
   content-addressed and removed together with the entry that owns it, so
   deleting never leaves state behind)
