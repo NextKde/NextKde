@@ -14,9 +14,9 @@ QtObject {
     readonly property MotionTokens motion: MotionTokens {}
 }
 `);
-    for (const name of ["AppIcon", "BundledIcon", "ShellText", "GlassText", "BundledIcons", "AppPresentationService", "SystemIconResolver", "IconThemeReloadService"]) {
+    for (const name of ["AppIcon", "LayeredAppIcon", "BundledIcon", "ShellText", "GlassText", "BundledIcons", "AppPresentationService", "LayeredIconThemeService", "SystemIconResolver", "IconThemeReloadService"]) {
         copyFileSync(new URL(`../../shell/desktop/modules/common/${name}.qml`, import.meta.url), join(common, `${name}.qml`));
-        declarations.push(`${["AppIcon", "BundledIcon", "ShellText", "GlassText"].includes(name) ? "" : "singleton "}${name} 1.0 ${name}.qml`);
+        declarations.push(`${["AppIcon", "LayeredAppIcon", "BundledIcon", "ShellText", "GlassText"].includes(name) ? "" : "singleton "}${name} 1.0 ${name}.qml`);
     }
     writeFileSync(join(common, "qmldir"), `module qs.desktop.modules.common\n${declarations.join("\n")}\n`);
     const notifications = join(directory, "desktop/modules/notifications");

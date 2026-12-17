@@ -442,8 +442,11 @@ QtObject {
         return {
             id: id,
             name: name,
+            // Probe resolution exactly like the icon provider
+            // (QIcon::fromTheme). hasThemeIcon rejects theme fallback names
+            // such as helium-browser -> helium that the provider renders.
             icon: ActivityAppRows.usableIconSource(icon,
-                themeName => Quickshell.hasThemeIcon(themeName)),
+                themeName => SystemIconResolver.canResolveThemeIcon(themeName)),
             seconds: Number(item?.seconds ?? 0)
         }
     }

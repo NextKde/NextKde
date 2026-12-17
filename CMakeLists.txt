@@ -103,6 +103,13 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/icons/roles.test.mjs)
         set_tests_properties(kos-icons.roles PROPERTIES LABELS logic TIMEOUT 10)
+        # System-theme lookups must share one provider-equivalent boundary;
+        # hasThemeIcon and direct Quickshell.iconPath calls drift from the
+        # QIcon::fromTheme resolution used by image://icon.
+        add_test(NAME kos-icons.resolver-boundary
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/icons/resolver-boundary.test.mjs)
+        set_tests_properties(kos-icons.resolver-boundary PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: the DeskCenter weather card overlapped its hero/symbol/
         # condition text on short cards; the size formulas must keep their
         # availability terms above the weekly forecast.
@@ -399,6 +406,12 @@ if(BUILD_TESTING)
                     ${KOS_QUICKSHELL_EXECUTABLE})
             set_tests_properties(kos-shell.window-family-runtime PROPERTIES
                 LABELS "ui;headless" TIMEOUT 15)
+            add_test(NAME kos-icons.runtime-render
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/icons/runtime-render/run.mjs
+                    ${KOS_QUICKSHELL_EXECUTABLE})
+            set_tests_properties(kos-icons.runtime-render
+                PROPERTIES LABELS "ui;headless" TIMEOUT 20)
             add_test(NAME kos-shell.dock-surface
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs surface
@@ -466,7 +479,9 @@ if(BUILD_TESTING)
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-visual.mjs
                     ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-shell.notification-history-visual PROPERTIES LABELS ui TIMEOUT 15)
+            set_tests_properties(kos-shell.notification-history-visual PROPERTIES
+                LABELS ui TIMEOUT 15
+                ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml")
             add_test(NAME kos-shell.notification-pane
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-pane.mjs
@@ -478,7 +493,9 @@ if(BUILD_TESTING)
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-icons.mjs
                     ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-shell.notification-source-icons PROPERTIES LABELS ui TIMEOUT 15)
+            set_tests_properties(kos-shell.notification-source-icons PROPERTIES
+                LABELS ui TIMEOUT 15
+                ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml")
             find_program(KOS_DBUS_RUN_SESSION_EXECUTABLE NAMES dbus-run-session)
             find_program(KOS_GDBUS_EXECUTABLE NAMES gdbus)
             if(KOS_DBUS_RUN_SESSION_EXECUTABLE AND KOS_GDBUS_EXECUTABLE)

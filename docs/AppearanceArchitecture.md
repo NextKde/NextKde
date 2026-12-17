@@ -12,7 +12,7 @@ This is the current design, not a runtime acceptance report.
 | --- | --- |
 | `shell/desktop/modules/common/AppearanceConfigService.qml` | Validated Shell appearance settings, migrations and snapshots |
 | `AppearanceTokens.qml` in the same directory | Derived visual tokens, version 10; consumers use tokens rather than duplicate style branches |
-| `IconAppearanceService.qml`, `BundledIcons.qml`, `BundledIcon.qml`, `SystemIconResolver.qml` | Icon mode/persistence, named bundled assets and centralized system-theme fallback |
+| `IconAppearanceService.qml`, `BundledIcons.qml`, `BundledIcon.qml`, `SystemIconResolver.qml` | Icon mode/persistence, named bundled assets and the single provider-equivalent system-theme resolution boundary |
 | `shell/desktop/DesktopEnvironment.qml` | `appearance-settings` IPC endpoint |
 | `apps/settings/` | Separate process; edits through IPC, never imports Shell internals |
 | `shared/qml/colorize/` | Pure-JS palette/HCT algorithms plus Shell-only Quickshell samplers |
@@ -75,6 +75,43 @@ Register Shell-owned imagery by stable name in `BundledIcons`; render through `B
 its registry source. Do not depend on workstation absolute paths or font glyphs. Application
 icons, media art and file thumbnails follow their own contracts. System-theme exceptions such as
 the Dock trash icon resolve through `SystemIconResolver`, with centralized candidates and bundled fallback.
+
+`SystemIconResolver.qml` is the only production QML boundary that calls Quickshell's icon-provider
+lookups. It probes with `Quickshell.iconPath(name, true)` and returns that provider URL. This uses
+the same `QIcon::fromTheme()` resolution as `image://icon`, including the current theme, its
+`Inherits` chain and Qt's system fallback paths. Do not use `Quickshell.hasThemeIcon()` to decide
+whether an icon can render. Its exact-name check can reject a name that the provider resolves.
+`tests/icons/resolver-boundary.test.mjs` rejects `hasThemeIcon` anywhere in production QML and
+rejects direct `iconPath` calls outside `SystemIconResolver.qml`.
+
+Application icon selection is layered. A user override wins first. Declared bundled application
+artwork and layered-theme mappings come next. Otherwise `AppPresentationService` asks
+`SystemIconResolver` for the theme candidate, then uses the generic application icon and finally
+the caller's placeholder. An unresolved bare theme name returns an empty source. Do not hand it to
+`image://icon`, because that provider draws its missing-icon checkerboard instead of reporting
+`Image.Error`.
+
+Activity rows use the same resolution contract. `ActivityAppRows.usableIconSource()` accepts an
+ordinary theme name only when the shared resolver can render it. A provider-wrapped absolute path
+is kept only when its probe succeeds. Explicit URLs and Qt resource or data sources remain direct
+sources. The only query parameter accepted on an `image://icon` URL is one non-empty `fallback`
+whose primary or fallback name resolves. `path`, `size`, unknown or repeated parameters, empty
+queries, malformed percent encoding and encoded scheme or path delimiters are rejected. A failed
+bare absolute path becomes a `file://` source so `Image` can report a decode error. A failed
+`image://icon` absolute-path wrapper becomes an empty source. This keeps both cases away from the
+provider's missing-icon checkerboard.
+
+`IconThemeReloadService` publishes a revision after the KDE icon theme changes.
+`AppPresentationService` invalidates its resolved-source cache and `AppIcon` disables Qt Quick's
+decoded-pixmap cache for the rest of the Shell session. Stable `image://icon` URL strings must not
+reuse pixels from the old theme. A fresh Shell starts with that cache enabled.
+
+The offscreen runtime fixture in `tests/icons/runtime-render/` covers current-theme lookup,
+inherited themes, the `hicolor` fallback, absolute and explicit sources, missing and invalid
+sources, and a production theme reload with exact PNG pixel checks. It proves provider behavior
+and rendered output in an isolated Qt Quick process. It does not replace a real Plasma Wayland
+session for installed Shell loading, live KDE theme notifications, GPU rendering or multi-display
+behavior.
 
 The login splash is the documented exception to the registry and token rules above: it runs before
 the desktop tree and does not load `BundledIcons` or `AppearanceTokens`. It loads

@@ -11,7 +11,7 @@
 | --- | --- |
 | `shell/desktop/modules/common/AppearanceConfigService.qml` | Shell 外观校验、迁移、快照 |
 | 同目录 `AppearanceTokens.qml` | 派生视觉 Token，版本 10；消费者用 Token，不重复样式分支 |
-| `IconAppearanceService.qml`、`BundledIcons.qml`、`BundledIcon.qml`、`SystemIconResolver.qml` | 图标持久化、命名资源、系统主题集中回退 |
+| `IconAppearanceService.qml`、`BundledIcons.qml`、`BundledIcon.qml`、`SystemIconResolver.qml` | 图标持久化、命名资源及唯一与 provider 一致的系统主题解析边界 |
 | `shell/desktop/DesktopEnvironment.qml` | `appearance-settings` IPC |
 | `apps/settings/` | 独立进程，经 IPC 编辑，不导入 Shell 内部 |
 | `shared/qml/colorize/` | 纯 JS 调色/HCT 算法与 Shell 专用 Quickshell 采样器 |
@@ -56,6 +56,34 @@ Settings 调用 `appearance-settings` 快照/更新并取得完整快照。新�
 
 Shell 图案在 `BundledIcons` 用稳定名称登记，通过 `BundledIcon` 或注册表来源绘制，不依赖本机绝对路径或字体字形。
 应用图标、媒体封面、文件缩略图各有契约。Dock 回收站等系统主题例外经 `SystemIconResolver` 集中候选和内置回退。
+
+`SystemIconResolver.qml` 是生产 QML 中唯一调用 Quickshell 图标 provider 查询的边界。它使用
+`Quickshell.iconPath(name, true)` 探测并返回 provider URL。该路径与 `image://icon` 共用
+`QIcon::fromTheme()` 解析，包括当前主题、`Inherits` 继承链和 Qt 系统回退目录。不要用
+`Quickshell.hasThemeIcon()` 判断图标能否渲染。它只检查完全同名的主题图标，可能拒绝 provider
+实际能解析的名称。`tests/icons/resolver-boundary.test.mjs` 会拒绝生产 QML 中的
+`hasThemeIcon`，也会拒绝 `SystemIconResolver.qml` 之外的直接 `iconPath` 调用。
+
+应用图标按层选择。用户覆盖图标优先，其次是已声明的应用内置图片和分层主题映射。其余情况由
+`AppPresentationService` 通过 `SystemIconResolver` 查询主题候选，再回退通用应用图标，最后由调用方
+绘制占位图。未解析的裸主题名返回空来源，不能直接交给 `image://icon`，否则 provider 会绘制缺失图标
+棋盘格，而不会让 `Image` 进入 `Image.Error`。
+
+Activity 行使用同一解析契约。`ActivityAppRows.usableIconSource()` 只在共享解析器确认可渲染时保留
+普通主题名。provider 包装的绝对路径仅在探测成功时保留。显式 URL 以及 Qt 资源或 data 来源直接保留。
+`image://icon` 地址只接受一个非空 `fallback` 查询参数，且主名称或 fallback 至少有一个能解析。
+`path`、`size`、未知或重复参数、空查询、错误百分号编码以及编码后的 scheme 或路径分隔符均会被拒绝。
+裸绝对路径探测失败时转为 `file://`，让 `Image` 报告解码错误。`image://icon` 包装的绝对路径探测失败时
+返回空来源。两种情况都不会落入 provider 的缺失图标棋盘格。
+
+`IconThemeReloadService` 在 KDE 图标主题变化后递增 revision。`AppPresentationService` 清空已解析来源缓存，
+`AppIcon` 在本次 Shell 会话余下时间内关闭 Qt Quick 的解码 pixmap 缓存。主题切换前后文本相同的
+`image://icon` URL 不能继续复用旧主题像素。新启动的 Shell 会重新启用该缓存。
+
+`tests/icons/runtime-render/` 的 offscreen 运行时夹具覆盖当前主题、继承主题、`hicolor` 回退、绝对路径和显式
+来源、缺失与非法来源，以及通过生产主题刷新路径完成切换后的逐像素 PNG 校验。它只能证明隔离 Qt Quick
+进程中的 provider 行为和渲染结果。已安装 Shell 加载、KDE 实时主题通知、GPU 渲染及多屏行为仍须在真实
+Plasma Wayland 会话中验证。
 
 登录启动画面是上述图标注册与 token 规则的明确例外：它先于桌面树运行，不加载 `BundledIcons` 或 `AppearanceTokens`，
 而是直接加载 `shell/splash/nextkde-logo.svg` / `nextkde-logo-dark.svg`，并使用 `shell/splash/shell.qml` 中固定的明暗墨色。
