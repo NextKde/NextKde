@@ -21,8 +21,11 @@ From the repository root in the VM:
 KWin binaries require logout/login or reboot. Do not hot-reload plugins.
 `dev` runs source Shell QML using installed platform/data services; it does not rebuild those
 daemons. Reinstall and restart after native/service changes. `run` previews the source UI.
-For Settings development use `./tools/kosctl dev settings`; verify the printed executable, QML,
-Shell and module paths. A desktop-menu Settings launch normally serves the installed session.
+`run installed` uses the deployed configuration. The [launcher](../tools/lib/runtime/launch.sh)
+checks both service sockets before replacing a development Shell.
+For Settings development use `./tools/kosctl dev settings`. It needs the platform socket and the
+Settings executable under `${KOS_BUILD_DIR:-.build/kosctl}/apps/settings/`. Verify the printed
+executable, QML, Shell and module paths. A desktop-menu Settings launch normally serves the installed session.
 Do not combine mutually exclusive Quickshell `-c` and `-p` arguments.
 Both `QML_IMPORT_PATH` and `QML2_IMPORT_PATH` must select the matching native modules when
 launching manually. Never report a source Shell with stale native services as final acceptance.

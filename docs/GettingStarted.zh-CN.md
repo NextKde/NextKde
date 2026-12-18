@@ -2,18 +2,33 @@
 
 [English](GettingStarted.md)
 
-使用 KDE Plasma 6 **Wayland**、KWin 6.6+、Quickshell 0.3.x、Qt 6.6+，开发包需匹配 KF6/KWin，原生插件匹配合成器 ABI。
-[发布说明](releases/v0.1.1.zh-CN.md)列出实际实测环境；以下包配方不代表所有系统端到端通过。
-贡献者验证只在 VM/CI。以已登录桌面用户操作，不 `sudo ./tools/kosctl`；命令位于仓库根目录。
+先核对下方依赖。实测范围见[发行版兼容性政策](DistributionCompatibilityPolicy.zh-CN.md)。
+没有专用指南时，请看[其他 Linux 发行版](#其他-linux-发行版)。NixOS 请用[声明式安装指南](nixos-quickstart.zh-CN.md)。
+贡献者只在 VM 或托管 CI 中验证。以已登录桌面用户身份在仓库根目录操作，切勿运行 `sudo ./tools/kosctl`。
 
 ## 1. 安装依赖
 
-选源码需要 Git、Python 3.9+，核心构建需要 CMake、Ninja、C++20、Go、Qt/KF6、Wayland、KWin 开发依赖。
-`doctor` 报告缺项，Arch/Debian 系与 Fedora 上 `install` 可装构建包。
-Quickshell 0.3.x 从合适发行源或[上游说明](https://quickshell.org/docs/)安装，包可用性随发行版变化。
-Fcitx5 是可选集成：仅当 Fcitx5 开发头文件可用时才构建并部署候选面板。开发包选择、
-后装 Fcitx5 后启用面板以及清理旧扩展的方法见
-[输入法集成](InputMethodIntegration.zh-CN.md#扩展安装)。
+以下清单适用于默认源码构建。各仓库的包名和开发文件拆分方式不同，请按所选源码版本核对。
+
+| 阶段 | 需要核对的组件 |
+| --- | --- |
+| 源码与工具 | Git、Python 3.9+、CMake 3.21+、Ninja、C 和 C++20 编译器、满足 [go.mod](../services/data-service/go.mod) 的 Go、ECM、`pkg-config`、`wayland-scanner` |
+| 核心构建 | Qt 6.6+ 开发文件，包括 QML、Quick、Quick Controls、Wayland 及匹配的 GUI 私有头文件。KF6 的 Config、CoreAddons、IconThemes、GlobalAccel、KIO、KCMUtils 和 Service 等模块。Wayland、GTK 3/4、Fontconfig 和 libarchive 开发文件 |
+| 原生插件 | 与本机匹配的 KWin 和 KDecoration3 开发文件、Wayland 服务端头文件、OpenGL、libepoxy。CMake 同时检查 KWin SDK 导出的目标和依赖。有限开发构建可用 `KOS_BUILD_KWIN_PLUGINS=OFF` 跳过特效与装饰器 |
+| 桌面运行 | Plasma 6 **Wayland**、KWin 6.6+、Qt 6.6+ 及其 QML 模块（含 Qt5Compat.GraphicalEffects）、与 Qt 匹配的 [Quickshell 0.3.x](https://quickshell.org/docs/)、会话 D-Bus 和可用的 `systemd --user` 服务 |
+| 部署 | 默认系统插件部署需要 `sudo` 和 `kwriteconfig6` |
+| 可选构建功能 | Fcitx5Core 5.0.24+ 与 ModuleDBus 启用 Fcitx5 面板。Flatpak 1.12+ 和 OSTree 2021.4+ 开发文件启用默认构建中的可选 Flatpak 后端。另见[可选集成](#可选集成与空间壁纸) |
+
+`./tools/kosctl doctor` 检查工具，并在临时目录运行与 `kosctl build` 相同的 CMake 配置。
+它检查核心项目，启用 KWin 插件时也检查独立的 Glass 项目。探测遵循环境中的查找路径，例如
+`CMAKE_PREFIX_PATH` 和 `PKG_CONFIG_PATH`。按首条 CMake 错误修复缺失或不兼容的接口后重试。
+配置通过代表 CMake 依赖检查通过。完整编译和 Go 工具链解析用 `kosctl build` 验证，KWin 插件加载在登录后确认。
+
+桌面运行检查会报告 Plasma、Quickshell、Qt、下次登录要用的 KWin、会话 D-Bus 和 systemd 用户管理器。
+当前 Wayland 会话无法检查时会标为未检查。源码核心安装和 `start` 需要能连接用户管理器和会话总线。
+连接失败时，请从已登录的桌面用户会话重试。独立运行 `build` 无需图形会话或用户管理器。
+
+Fcitx5 开发包选择、后装 Fcitx5 后启用面板及清理旧扩展，见[输入法集成](InputMethodIntegration.zh-CN.md#扩展安装)。
 
 ### Arch Linux
 
@@ -37,12 +52,20 @@ bash tools/install-debian13.sh --version v0.1.0 --start
 
 示例为已存在历史 Tag，实际选最新正式版。省略 `--version` 为 Latest，开发才用 `--version main`。
 Ubuntu 跑通包装脚本不代表 Debian 原生验收，发行版 SDK 不足仍可能构建失败。包装脚本以桌面用户运行，前缀位于 HOME。
+
+安装脚本先准备 Git 和 Python 3，选择源码版本后处理 Quickshell 和 backports。新版脚本通过
+`kosctl install --deps=auto` 使用[共享 APT 适配器](../tools/lib/dependencies/debian.sh)，并额外准备蓝牙、剪贴板等桌面集成。
+直接运行 `kosctl install` 保留原有按需装包行为。旧版优先复用安装脚本随附的适配器，缺少时使用旧版自己的安装流程。
+
+如果已备齐依赖，使用 `--no-deps` 跳过 APT 和 backports 配置。需要已有 Git、Python 3、Quickshell 及支持
+`--deps=manual` 的目标版本。旧版不支持手动模式时脚本会停止。系统插件写入仍需授权。
+
 Debian 系手工依赖参考：
 
 ```sh
 sudo apt install \
   git cmake ninja-build g++ golang-go curl patchelf \
-  pkg-config extra-cmake-modules libwayland-dev wayland-protocols libxkbcommon-dev qt6-base-dev qt6-declarative-dev \
+  pkg-config extra-cmake-modules libwayland-dev wayland-protocols libxkbcommon-dev libgtk-3-dev libgtk-4-dev qt6-base-dev qt6-declarative-dev \
   qt6-tools-dev qt6-l10n-tools qt6-translations-l10n qt6-quick3d-dev qt6-svg-dev qt6-wayland-dev qt6-image-formats-plugins \
   qt6-5compat-dev libqt6svg6 qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-window \
   qml6-module-qtquick-effects qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qt5compat-graphicaleffects libkf6windowsystem-dev libkf6iconthemes-dev libkf6globalaccel-dev \
@@ -60,7 +83,7 @@ sudo apt install \
 
 ### Fedora 44（社区提供）
 
-`kosctl doctor` 检查依赖，`install` 通过 dnf 安装缺失的构建包；下列清单适用于手工安装核心及 KWin 依赖。此社区配方不代表官方 Fedora 运行验收：
+`kosctl doctor` 检查开发接口，`install` 通过 DNF 安装缺失的软件包。以下社区清单供手动准备核心及 KWin 依赖，实测范围见上方兼容性政策。
 
 ```sh
 sudo dnf install \
@@ -99,8 +122,8 @@ qs --version                          # 应显示 0.3.x
 `dnf install quickshell` 只会提示“已安装”并保留 0.2.1，需用 `dnf upgrade` 选择 COPR 版本；
 需要开发版时可改装 `quickshell-git`（`sudo dnf install -y --allowerasing quickshell-git`）。
 
-上文 Fedora 44 的包清单同样适用，但 Fedora 45 全新 KDE 版还需 `fontconfig-devel`，
-缺失时 `kosctl doctor` 会报告：
+上文 Fedora 44 的包清单同样适用。Fedora 45 全新 KDE 版还需 Fontconfig 开发文件，
+启用 Fcitx5 面板时也需要 Fcitx5 开发文件。
 
 ```sh
 sudo dnf install fontconfig-devel
@@ -172,7 +195,34 @@ cd NextKde
 
 安装后注销并重新登录，使 KWin 加载新的特效和窗口装饰。
 
-## 可选集成与空间壁纸
+### 其他 Linux 发行版
+
+NextKDE 仅为 Arch Linux、Debian、Ubuntu、Fedora、openSUSE Tumbleweed 和 NixOS 维护专用安装路径。其余发行版及衍生版统一归入“其他 Linux 发行版”，使用通用手动依赖流程。
+
+1. 阅读[构建与运行依赖清单](#1-安装依赖)，准备接管桌面前先确认会话和用户服务可用。
+2. 用自己的包管理器或其他合适方式安装等价依赖。除运行库外，还要查找头文件、CMake 模块和 `pkg-config` 文件。
+3. 按[第 2 节](#2-选择版本并安装)克隆仓库，单独执行 `./tools/kosctl update`，暂不执行后面的连串命令。
+   运行 `./tools/kosctl doctor --deps=manual`，核对组件版本，确认 KWin SDK 与本机合成器匹配。
+   运行 `./tools/kosctl build` 验证构建，此步骤不会装包或部署桌面。
+   若缺少依赖，先解决首个缺项再重试。
+4. 在同一修订上执行 `./tools/kosctl install --deps=manual`，再运行 `./tools/kosctl start`。
+   注销重登或重启后验证插件。使用帮助中已列出此选项的源码版本。如果最新正式版尚无此选项，可选 `main` 体验开发版。
+
+### 依赖安装模式
+
+- **自动模式**是新安装的默认选项。安装器识别 Arch Linux、Debian 13、Ubuntu 26.04 和 26.10、
+  Fedora 44 和 45、openSUSE Tumbleweed，并检查对应的装包工具。安装前先用已有开发文件运行 CMake 配置。
+  配置失败时可按匹配的清单安装缺失的软件包，再用更新后的依赖构建。Quickshell 缺失时也可按清单安装。
+- **手动模式**使用自行准备的依赖。诊断、核心安装和重建 KWin 插件均可加 `--deps=manual`。
+  系统或版本未匹配、对应包管理工具不可用时会自动进入手动模式。共用包管理器的衍生版可以走通用构建流程。
+  写入系统 KWin 插件时仍需要原有授权。
+
+`doctor` 显示选用的模式与原因，检查实际依赖，跳过装包适配器和包数据库查询。核心安装成功后保存所选模式，后续命令和
+Settings 更新会沿用它。自动回退只对当次调用生效。要在后续升级中保持手动模式，请显式运行 `install --deps=manual`。
+要切回自动模式，可运行 `install --deps=auto`。Settings 更新会向目标版本传递手动选项，
+因此切换到不识别该选项的旧版时会停在安装阶段。NixOS 继续使用 [flake](nixos-quickstart.zh-CN.md)。
+
+### 可选集成与空间壁纸
 
 NetworkManager、WirePlumber/PipeWire、BlueZ、brightnessctl、wl-clipboard/cliphist、xdg-utils、Spectacle 提供各功能接入，包名依系统而异。
 `KOS_BUILD_KWIN_PLUGINS=OFF` 供有限开发构建跳过特效/装饰器。
@@ -197,8 +247,8 @@ KWin 插件及桌面接管需注销登录/重启。浅版本切换不下载旧�
 用 `kosctl install` 安装的源码 checkout 也可以在 Settings → 关于 中检查更新，并提供两个通道：
 **Stable** 跟随 GitHub 最新正式 Release tag，**Canary** 跟随 `origin/main`。选择按安装保存
 （`~/.config/kos/update-channel`）。正式 Release 安装默认 Stable，开发分支安装默认 Canary。
-它会先检查网络连通性，再拒绝脏工作区或未完成的 Git 操作，增量编译，并在修改
-KWin 插件前请求管理员授权。构建和用户文件始终属于当前用户，只有原有的系统插件拷贝使用 sudo。
+它会先检查网络连通性，再拒绝脏工作区或未完成的 Git 操作，并执行增量编译。
+自动装包和写入系统 KWin 插件需要管理员授权。构建和用户文件始终属于当前用户。
 升级到带此功能的版本后，需要先在 checkout 里运行一次 `./tools/kosctl install`，让版本记录写入
 源码路径。切换通道会 checkout 对应版本（detached），本地提交仍保留在原分支。Stable 需要
 GitHub `origin` 上存在正式 Release。KWin 插件更新仍需注销登录或重启合成器。
@@ -244,7 +294,9 @@ Settings → 应用与服务可以管理第三方目录来源、手动检查、�
 ./tools/kosctl uninstall lockscreen
 ```
 
-锁屏可选且与核心分开，核心卸载也会清 KOS skin。SDDM 主题暂无支持的安装入口；旧系统主题残留按打印恢复说明手工处理。
+锁屏可选。已安装核心时，`uninstall lockscreen` 只移除锁屏皮肤，保留当前桌面包。
+如果只安装了锁屏，卸载会恢复原先选择的 Plasma 桌面。卸载核心也会移除 KOS 锁屏皮肤。
+SDDM 主题暂无支持的安装入口；旧系统主题残留按打印恢复说明手工处理。
 重启显示管理器会终止会话，操作前考虑当前会话。
 
 ## 日常使用
@@ -265,23 +317,38 @@ Settings → 关于 会原地更新源码 checkout：进度和完整日志写在
 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/update/`，关闭设置窗口后仍会继续；在点“重启 KOS”
 之前不会动正在运行的 Shell。如果授权或构建失败，源码可能已经更新；请查看日志并重试，确认前不要注销。
 
+如果拒绝安装 KWin 插件的授权，用户文件和服务定义可能已经更新。安装会在接管桌面和写入成功记录之前停止。
+原有的 `release.json` 会留在安装备份中。解决报错后，请在注销前回到同一源码目录执行提示中的重试命令。
+该命令会带上原先选择的依赖模式。
+
 ```sh
 ./tools/kosctl uninstall
 ```
 
-核心卸载停止/删除管理文件和 unit、恢复旧 ShellPackage，保留个人状态，注销登录或重启恢复会话。
-独立应用另管。NixOS 用[声明式 flake](nixos-quickstart.zh-CN.md)，不在 store 切源码。
+卸载核心时会先停止服务。若当前仍选用 KOS，则恢复原先的 Plasma 桌面。
+无法确认恢复成功时，会保留桌面包和原选择。请检查 `plasmashellrc` 的写入权限后重试。
+如果移除系统插件时授权失败，插件清单和保存的 KWin 设置仍会保留。重新执行 `./tools/kosctl uninstall` 即可继续清理。
+
+个人状态和独立应用会保留。卸载成功后注销并重新登录或重启。NixOS 请参阅[声明式 flake 指南](nixos-quickstart.zh-CN.md)。
 
 ### 系统升级 KWin 后重建插件
 
 KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<version>`）。系统升级更换 KWin 版本后（例如 `6.7.5` → `6.8.3`），KWin 会拒绝加载旧版本编译的 `glass`、`kos_bridge`、`kos_context_menu_input`、`kos_dock_window_animation` 与 `stageanim13`，导致液态玻璃与窗口圆角失效。
 
-`./tools/kosctl doctor`、`./tools/kosctl start` 以及 **设置 → 集成状态** 会检测已安装插件与当前系统 KWin 版本的 ABI 差异。确保 KWin 开发包已同步升级后，重新编译并安装：
+`./tools/kosctl doctor` 会显示 CMake 选中的 SDK 头文件和下次登录要运行的 `kwin_wayland` 版本。
+它分别检查磁盘上的特效 ABI，并通过 KWin D-Bus 查询正在运行的合成器版本和特效加载状态。
+读不到 ABI 或无法连接合成器时会标为未检查。注销重登或重启之前，正在运行的特效可能仍是上次安装的版本。
+
+SDK 或待部署的特效 ABI 与目标 KWin 冲突时，核心安装和 `kwin-rebuild` 会在写入系统插件前停止。
+旧特效需要重建时，先安装与目标 KWin 匹配的开发包，再执行以下命令。
 
 ```sh
-./tools/kosctl kwin-rebuild    # 只重建 KWin 特效，再安装到 /usr
+./tools/kosctl kwin-rebuild
 ```
 
-`kwin-rebuild` 是针对性修复：只为当前 KWin ABI 编译特效插件与玻璃效果并安装（会提示管理员权限），不重建或重部署 KOS 的其他组件。在开发会话中，**设置 → 集成状态 → 立即重建** 会代为执行同一命令并流式显示进度；手动执行完整的 `./tools/kosctl install` 也可以，但会额外重建并重部署 KOS 其余部分。
+`kwin-rebuild` 为已安装的 KWin ABI 构建特效、装饰器及配套插件文件，授权后写入 `/usr`。
+它保留窗口偏好、用户服务和 Plasma 桌面选择。在开发会话中，**设置 → 集成状态 → 立即重建** 会执行同一命令。
+需要重新部署整个桌面时，请执行 `./tools/kosctl install`。
 
-完成后注销并重新登录（或重启），使 KWin 加载新编译的插件。
+安装或重建后请注销并重新登录，或重启系统。`kosctl start` 会重启用户服务，KWin 在下次会话中加载新插件。
+届时可用 `./tools/kosctl doctor` 核对加载状态。
