@@ -713,6 +713,23 @@ if(BUILD_TESTING)
         add_test(NAME kos-tools.kwin-abi-and-qdbus
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/test_kosctl_kwin_abi.py)
         set_tests_properties(kos-tools.kwin-abi-and-qdbus PROPERTIES LABELS logic TIMEOUT 15)
+        add_test(NAME kos-tools.dependency-modes
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/test_kosctl_dependency_modes.py)
+        set_tests_properties(kos-tools.dependency-modes PROPERTIES LABELS logic TIMEOUT 30)
+        add_test(NAME kos-tools.user-deployment
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/test_kosctl_user_deployment.py)
+        set_tests_properties(kos-tools.user-deployment PROPERTIES LABELS logic TIMEOUT 90)
+        add_test(NAME kos-tools.system-deployment
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/test_kosctl_system_deployment.py)
+        set_tests_properties(kos-tools.system-deployment PROPERTIES LABELS logic TIMEOUT 90)
+        add_test(NAME kos-tools.runtime
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/test_kosctl_runtime.py)
+        set_tests_properties(kos-tools.runtime PROPERTIES LABELS logic TIMEOUT 30)
+        if(KOS_BUILD_PLATFORM)
+            add_test(NAME kos-tools.build-dependencies
+                COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/test_kosctl_build_dependencies.py)
+            set_tests_properties(kos-tools.build-dependencies PROPERTIES LABELS logic TIMEOUT 180)
+        endif()
         add_test(NAME kos-app.dependency-migration
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/app-install/test_dependencies.py)
         set_tests_properties(kos-app.dependency-migration PROPERTIES LABELS data TIMEOUT 10)
@@ -986,6 +1003,8 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 if(KOS_BUILD_PLATFORM)
     add_subdirectory(platform)
     add_subdirectory(apps/settings)
+    file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/kos-optional-artifacts"
+        CONTENT "flatpak=$<IF:$<TARGET_EXISTS:kos-flatpak-worker>,ON,OFF>\nfcitx=$<IF:$<TARGET_EXISTS:nextkde-inputpanel>,ON,OFF>\n")
 endif()
 
 # Shared telemetry/weather is a core service, independent of optional apps.

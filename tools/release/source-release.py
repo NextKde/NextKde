@@ -189,6 +189,7 @@ def main():
     stamp.add_argument("destination", type=Path)
     stamp.add_argument("--from-file", type=Path)
     stamp.add_argument("--source-root", type=Path)
+    stamp.add_argument("--dependency-mode", choices=("auto", "manual"))
     release_check = commands.add_parser("check-release")
     release_check.add_argument("tag")
     args = parser.parse_args()
@@ -203,6 +204,8 @@ def main():
         # reach a released release.json.
         if args.source_root:
             data["sourceRoot"] = str(args.source_root.resolve())
+        if args.dependency_mode:
+            data["dependencyMode"] = args.dependency_mode
         write_identity(args.destination, data)
     elif args.command == "check-release":
         data = identity(root)

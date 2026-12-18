@@ -16,14 +16,18 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('deploy_shell', ROOT / 'tools/deploy/deploy-shell-qml.py')
 DEPLOY = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DEPLOY)
-KOSCTL = (ROOT / 'tools/kosctl').read_text()
+
+
+def modules(*paths):
+    return ''.join(f'source {shlex.quote(str(ROOT / "tools/lib" / path))}\n' for path in paths)
+
+
+CMAKE = modules('build/cmake.sh')
+FCITX = CMAKE + modules('deployment/fcitx.sh')
+DEPLOYMENT = FCITX + modules('common.sh', 'deployment/qml.sh', 'deployment/core.sh', 'runtime/services.sh')
 ALIASES = [Path('shared/qml') / n for n in ('controls', 'foundation', 'i18n')]
 ALIASES += [Path('Kos/Ui') / n for n in DEPLOY.MODULES]
 ALIASES += [Path('shared/Icons'), Path('Kos/Icons')]
-
-
-def function(name):
-    return re.search(r'^' + name + r'\(\) \{.*?^\}', KOSCTL, re.M | re.S).group()
 
 
 def service_section(unit):
@@ -152,14 +156,6 @@ wait "$child"
                 pass
             helper.wait(timeout=2)
 
-    def test_start_does_not_prestart_units_before_restart(self):
-        start_all = function('start_all')
-        self.assertNotIn('systemctl --user enable --now', start_all)
-        enable = 'systemctl --user enable "${kos_units[@]}"'
-        restart = 'systemctl --user restart "${kos_units[@]}"'
-        self.assertLess(start_all.index(enable), start_all.index(restart))
-        self.assertNotRegex(start_all, r'systemctl --user start(?:\s|$)')
-
     def test_readonly_packaged_input(self):
         for path in [self.shell, *self.shell.rglob('*')]:
             if not path.is_symlink():
@@ -232,12 +228,6 @@ wait "$child"
         (build / 'share/kos/settings').mkdir(parents=True)
         return build
 
-    def deployment_script(self):
-        names = ('fcitx_addon_dir', 'fcitx_panel_artifact_state',
-                 'validate_fcitx_panel_artifact', 'deploy_fcitx_panel_artifact',
-                 'deploy_artifacts')
-        return '\n'.join(function(name) for name in names) + '\n'
-
     def run_configure_build(self, fcitx_available, configure_failure=False):
         build = self.root / 'build'
         build.mkdir()
@@ -247,7 +237,7 @@ wait "$child"
         panel.mkdir(parents=True)
         (panel / 'stale-output').write_text('stale')
         args_file = self.root / 'configure-args'
-        script = function('configure_build') + r'''
+        script = CMAKE + r'''
 prepare_cmake_build_dir() { :; }
 configure_if_needed() {
     printf '%s\n' "$@" > "$ARGS_FILE"
@@ -303,7 +293,7 @@ esac
         lib_dir = self.root / 'lib'
         for package in ('Fcitx5Core', 'Fcitx5ModuleDBus'):
             (lib_dir / 'cmake' / package).mkdir(parents=True)
-        script = function('fcitx_panel_build_available') + '''
+        script = CMAKE + '''
 if fcitx_panel_build_available; then
     printf 'available\\n'
 else
@@ -347,10 +337,13 @@ fi
         tools = self.project / 'tools/deploy'
         tools.mkdir(parents=True)
         shutil.copy2(ROOT / 'tools/deploy/deploy-shell-qml.py', tools)
-        build = self.write_artifact_tree()
+        build = self.write_artifact_tree(include_panel=False)
+        (build / 'apps/settings/kos-flatpak-worker').unlink()
+        (build / 'kos-fcitx-panel').write_text('enabled\n')
+        (build / 'kos-optional-artifacts').write_text('flatpak=OFF\nfcitx=OFF\n')
         (self.shared / 'i18n/I18n.qml').unlink()
-        script = self.deployment_script() + 'spatial_built() { return 1; }\n'
-        script += 'project_dir="$1"; prefix="$2"; config_dir="$3"; deploy_artifacts "$4"\n'
+        script = DEPLOYMENT
+        script += 'project_dir="$1"; prefix="$2"; config_dir="$3"; deploy_artifacts "$4" source qs\n'
         result = subprocess.run(['bash', '-euc', script, 'fixture', str(self.project),
                                  str(self.root / 'prefix'), str(self.root / 'config'), str(build)],
                                 capture_output=True, text=True)
@@ -368,8 +361,8 @@ fi
         prefix = self.root / 'prefix'
         prefix.mkdir()
         (prefix / 'old-runtime').write_text('preserve')
-        script = self.deployment_script() + 'spatial_built() { return 1; }\n'
-        script += 'project_dir="$1"; prefix="$2"; config_dir="$3"; deploy_artifacts "$4"\n'
+        script = DEPLOYMENT
+        script += 'project_dir="$1"; prefix="$2"; config_dir="$3"; deploy_artifacts "$4" source qs\n'
         result = subprocess.run(['bash', '-euc', script, 'fixture', str(self.project),
                                  str(prefix), str(self.root / 'config'), str(build)],
                                 capture_output=True, text=True)
@@ -386,8 +379,8 @@ fi
         prefix = self.root / 'prefix'
         prefix.mkdir()
         (prefix / 'old-runtime').write_text('preserve')
-        script = self.deployment_script() + 'spatial_built() { return 1; }\n'
-        script += 'project_dir="$1"; prefix="$2"; config_dir="$3"; deploy_artifacts "$4"\n'
+        script = DEPLOYMENT
+        script += 'project_dir="$1"; prefix="$2"; config_dir="$3"; deploy_artifacts "$4" nix\n'
         result = subprocess.run(['bash', '-euc', script, 'fixture', str(self.project),
                                  str(prefix), str(self.root / 'config'), str(build)],
                                 capture_output=True, text=True)
@@ -404,10 +397,7 @@ fi
         library = prefix / 'lib/fcitx5/libnextkde-inputpanel.so'
         config = addon_dir / 'nextkde-inputpanel.conf'
         unrelated = addon_dir / 'other-addon.conf'
-        script = '\n'.join(function(name) for name in (
-            'fcitx_addon_dir', 'fcitx_panel_artifact_state',
-            'validate_fcitx_panel_artifact', 'deploy_fcitx_panel_artifact'))
-        script += '\nproject_dir="$1"; deploy_fcitx_panel_artifact "$2" false "$3"\n'
+        script = FCITX + 'project_dir="$1"; deploy_fcitx_panel_artifact "$2" false "$3"\n'
         for state in (None, 'disabled\n', 'off\n'):
             with self.subTest(state=state):
                 library.parent.mkdir(parents=True, exist_ok=True)
@@ -423,30 +413,12 @@ fi
                 result = subprocess.run(
                     ['bash', '-euc', script, 'fixture', str(ROOT), str(build), str(prefix)],
                     capture_output=True, text=True,
-                    env={**os.environ, 'XDG_DATA_HOME': str(data_home)},
+                    env={**os.environ, 'XDG_DATA_HOME': str(data_home), 'FCITX_DATA_HOME': ''},
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse(library.exists())
                 self.assertFalse(config.exists())
                 self.assertEqual(unrelated.read_text(), 'keep')
-
-    def test_failed_deployment_never_takes_over_desktop(self):
-        script = function('install_all') + '''
-is_nixos() { return 1; }
-ensure_build_dependencies() { :; }
-build() { :; }
-deploy_artifacts() { return 1; }
-install_kwin_plugins() { echo unexpected; }
-take_over_plasma_desktop() { echo unexpected; }
-warn_notification_claimers() { echo unexpected; }
-print_install_summary() { echo unexpected; }
-build_dir=fixture
-install_all
-echo unexpected
-'''
-        result = subprocess.run(['bash', '-euc', script], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(result.stdout, '')
 
     def test_existing_spatial3d_plugin_is_preserved_across_qml_deploy(self):
         spatial_dir = self.output / 'Kos/Spatial3D'

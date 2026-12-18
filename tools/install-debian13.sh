@@ -6,9 +6,9 @@
 #   1. 环境预检（发行版 / 架构 / 磁盘 / apt 源）
 #   2. 准备 sudo（KDE 下走 askpass，全程不再弹密码框）
 #   3. 探测本地代理（国内网络下 clone 与 Go 模块拉取需要）
-#   4. 安装构建依赖 + 运行时集成（含 Quickshell 0.3.x）
+#   4. 准备获取源码所需的 Git 和 Python 3
 #   5. clone 仓库（已存在则原地更新）
-#   6. 构建并安装：./tools/kosctl install
+#   6. 准备 Quickshell，由 kosctl 安装依赖、构建并部署：./tools/kosctl install
 #   7. 校验产物并打印后续步骤
 #
 # 用法：
@@ -114,8 +114,8 @@ usage() {
     cat <<'EOF'
 Usage: bash install-debian13.sh [选项]
 
-KOS (NextKde) 在 Debian 13 (trixie) 上的零交互安装脚本：预检 → 装依赖 →
-clone → 构建 → 安装 → 校验。
+KOS (NextKde) 在 Debian 13 (trixie) 上的零交互安装脚本：预检 → 获取源码 →
+装依赖 → 构建 → 安装 → 校验。
 
 克隆与安装位置
   --dir <路径>         clone 到哪里（默认 $HOME/NextKde）
@@ -330,15 +330,16 @@ preflight() {
         ok "Debian 13 (trixie) 已确认"
     fi
 
-    local arch; arch=$(dpkg --print-architecture 2>/dev/null || uname -m)
+    local arch; arch=$(uname -m)
     case "$arch" in
-        amd64|arm64) ok "架构：$arch" ;;
+        amd64|arm64|x86_64|aarch64) ok "架构：$arch" ;;
         *) warn "架构 $arch 未经测试（KOS 主要在 amd64 上验证）" ;;
     esac
 
-    command -v apt-get >/dev/null 2>&1 || die "找不到 apt-get，这不是 Debian 系系统"
-
-    scan_apt_suites
+    if (( ! SKIP_DEPS )); then
+        command -v apt-get >/dev/null 2>&1 || die "找不到 apt-get，这不是 Debian 系系统"
+        scan_apt_suites
+    fi
 
     # 磁盘：构建 + 部署大约需要 3~5 GB，留出余量
     local target="$CLONE_DIR"
@@ -544,128 +545,35 @@ ensure_quickshell() {
     ok "Quickshell 就绪：$qs_bin（$version）"
 }
 
-# 与 tools/kosctl 的 Debian 分支保持一致。这里刻意在脚本内自带一份：
-# upstream main 的 kosctl 还没有 apt 分支，而本脚本要求“从零可用”。
-debian_core_build_packages=(
-    git python3 cmake ninja-build g++ golang-go curl patchelf pkg-config libflatpak-dev libostree-dev flatpak gpgv
-    extra-cmake-modules libwayland-dev wayland-protocols libxkbcommon-dev
-    qt6-base-dev qt6-base-private-dev libfontconfig-dev libarchive-dev
-    qt6-declarative-dev qt6-tools-dev qt6-l10n-tools qt6-translations-l10n qt6-quick3d-dev qt6-svg-dev qt6-wayland-dev
-    qt6-image-formats-plugins qt6-5compat-dev libqt6svg6
-    qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts
-    qml6-module-qtquick-dialogs qml6-module-qtquick-window qml6-module-qtquick-effects
-    qml6-module-qtqml-models qml6-module-qtqml-workerscript
-    qml6-module-qt5compat-graphicaleffects
-    libkf6windowsystem-dev libkf6iconthemes-dev libkf6globalaccel-dev
-    libkf6kio-dev libkf6calendarcore-dev libxcb1-dev
-)
-
-debian_kwin_build_packages=(
-    kwin-dev libdrm-dev libgbm-dev libepoxy-dev
-    libxkbcommon-x11-dev
-    libkf6config-dev libkf6i18n-dev libkf6guiaddons-dev libkf6kcmutils-dev
-    libkf6coreaddons-dev libkdecorations3-dev libplasma-dev
-    gettext libvulkan-dev zlib1g-dev
-    libxcb-composite0-dev libxcb-randr0-dev libxcb-res0-dev
-    libxcb-shm0-dev libxcb-sync-dev libxcb-xfixes0-dev libxcb-damage0-dev
-    libxcb-render0-dev libxcb-shape0-dev libxcb-cursor-dev libxcb-keysyms1-dev
-    libxcb-icccm4-dev libxcb-image0-dev libxcb-util-dev
-)
-
-# 运行时集成。缺了 KOS 仍能启动，但网络/音量/蓝牙/剪贴板/截图会残废，
-# 既然目标是“完整”，就一起装上。
-debian_runtime_packages=(
-    network-manager wireplumber bluez brightnessctl
-    wl-clipboard cliphist xdg-utils kde-spectacle
-    libqt6sql6-sqlite qml6-module-qtquick-dialogs
-    "libglib2.0-0t64 libglib2.0-0"
-)
-
-debian_spatial_build_packages=( libopencv-dev )
-
-# Optional Fcitx5 candidate-panel development headers. Mirrors
-# debian_fcitx_build_packages in tools/kosctl and is installed only when the
-# user already runs Fcitx5.
-debian_fcitx_build_packages=(
-    libfcitx5core-dev fcitx5-modules-dev
-)
-
-# 多个候选名取仓库中真实存在的那个（t64 改名、包更名都靠它兜底）。
-resolve_pkg() {
-    local -a candidates=()
-    local candidate
-    read -ra candidates <<<"$1"
-    for candidate in "${candidates[@]}"; do
-        if apt-cache show "$candidate" >/dev/null 2>&1; then
-            printf '%s' "$candidate"
-            return 0
-        fi
+# A standalone copy may run before any repository files are available.
+bootstrap_checkout() {
+    local -a missing=()
+    local tool
+    for tool in git python3; do
+        command -v "$tool" >/dev/null || missing+=("$tool")
     done
-    printf '%s' "${candidates[0]:-}"
-    return 1
-}
-
-install_dependencies() {
-    step "安装构建与运行时依赖"
-
-    if ! compgen -G '/var/lib/apt/lists/*_Packages*' >/dev/null 2>&1; then
-        info "apt 包列表为空，先刷新"
-        apt_update || die "apt-get update 失败，请检查软件源与网络"
-    fi
-
-    local -a want=("${debian_core_build_packages[@]}")
-    want+=("${debian_kwin_build_packages[@]}")
-    want+=("${debian_runtime_packages[@]}")
-    case "$KOS_SPATIAL" in
-        on)  want+=("${debian_spatial_build_packages[@]}") ;;
-        auto) want+=("${debian_spatial_build_packages[@]}") ;;
-        off) ;;
-    esac
-    if command -v fcitx5 >/dev/null 2>&1; then
-        want+=("${debian_fcitx_build_packages[@]}")
-    fi
-
-    local pkg resolved
-    local -a resolved_all=() unavailable=()
-    for pkg in "${want[@]}"; do
-        if resolved=$(resolve_pkg "$pkg"); then
-            resolved_all+=("$resolved")
-        else
-            unavailable+=("$pkg")
-        fi
-    done
-    if (( ${#unavailable[@]} > 0 )); then
-        warn "以下包在当前 apt 源中不可用，已跳过：${unavailable[*]}"
-    fi
-
-    # 去重后只装缺的
-    local -a unique=() missing=()
-    while IFS= read -r pkg; do
-        [[ -n "$pkg" ]] && unique+=("$pkg")
-    done < <(printf '%s\n' "${resolved_all[@]}" | awk 'NF && !seen[$0]++')
-
-    for pkg in "${unique[@]}"; do
-        dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
-    done
-
-    if (( ${#missing[@]} == 0 )); then
-        ok "依赖已齐备（共检查 ${#unique[@]} 个包）"
+    if (( SKIP_DEPS )); then
+        (( ${#missing[@]} == 0 )) || die "--no-deps 需要预先安装：${missing[*]}"
         return 0
     fi
-    info "需要安装 ${#missing[@]} / ${#unique[@]} 个包"
-    if ! run sudo "${APT_ENV[@]}" apt-get install -y "${missing[@]}"; then
-        if [[ -n "$PROXY_URL" ]]; then
-            warn "apt 直连安装失败，改用代理重试一次"
-            run sudo "${APT_ENV[@]}" apt-get \
-                -o "Acquire::http::Proxy=$PROXY_URL" \
-                -o "Acquire::https::Proxy=$PROXY_URL" \
-                install -y "${missing[@]}" \
-                || die "依赖安装失败，详见日志：$LOG_FILE"
-        else
-            die "依赖安装失败，详见日志：$LOG_FILE"
+    if ! compgen -G '/var/lib/apt/lists/*_Packages*' >/dev/null; then
+        apt_update || die "apt-get update 失败，请检查软件源与网络"
+    fi
+    if (( ${#missing[@]} )); then
+        if ! run sudo "${APT_ENV[@]}" apt-get install -y "${missing[@]}"; then
+            [[ -n "$PROXY_URL" ]] || die "无法安装源码获取工具"
+            run sudo "${APT_ENV[@]}" apt-get -o "Acquire::http::Proxy=$PROXY_URL" \
+                -o "Acquire::https::Proxy=$PROXY_URL" install -y "${missing[@]}" || die "无法安装源码获取工具"
         fi
     fi
-    ok "依赖安装完成"
+}
+
+# Older releases cannot request the full desktop profile. Use the shared
+# recipe shipped with the installer when available, keeping sudo in run().
+prepare_legacy_dependencies() {
+    source "/dev/fd/$recipe_fd"
+    kos_sudo() { run sudo "$@"; }
+    debian_install_legacy_dependencies "$KOS_SPATIAL" "$PROXY_URL" || die "依赖安装失败"
 }
 
 # ── clone / 更新仓库 ────────────────────────────────────────────────────────
@@ -689,6 +597,15 @@ clone_repo() {
                 || die "镜像克隆失败"
             run git -C "$CLONE_DIR" remote set-url origin "$REPO_URL"
 
+        fi
+    fi
+    # Keep the installer recipe available if selecting a historical tag
+    # removes the module from this checkout.
+    if (( ! SKIP_DEPS )); then
+        if [[ -f "$INSTALLER_DIR/lib/dependencies/debian.sh" ]]; then
+            exec {recipe_fd}<"$INSTALLER_DIR/lib/dependencies/debian.sh"
+        elif [[ -f "$CLONE_DIR/tools/lib/dependencies/debian.sh" ]]; then
+            exec {recipe_fd}<"$CLONE_DIR/tools/lib/dependencies/debian.sh"
         fi
     fi
     local selector="$INSTALLER_DIR/release/source-release.py"
@@ -741,10 +658,31 @@ build_and_install() {
     fi
     info "首次构建通常需要几分钟，输出同时写入日志"
 
-    kosctl_run doctor || warn "doctor 报告了缺失项（不致命，继续安装）"
+    local -a mode=()
+    local KOS_DEBIAN13_SETUP=0 KOS_DEBIAN13_APT_PROXY=""
+    if (( SKIP_DEPS )); then
+        grep -q -- '--deps=manual' "$CLONE_DIR/tools/kosctl" ||
+            die "此版本不支持 --deps=manual，无法保证 --no-deps。请选择支持手动模式的版本。"
+        mode=(--deps=manual)
+    else
+        ensure_quickshell
+        if [[ "$OS_ID" == debian && "$OS_VERSION_ID" == 13 ]] &&
+           grep -qs KOS_DEBIAN13_SETUP "$CLONE_DIR/tools/lib/dependencies/manager.sh"; then
+            mode=(--deps=auto)
+        elif [[ -n "$recipe_fd" ]]; then
+            prepare_legacy_dependencies
+        else
+            warn "旧版本没有共享适配器，由该版本的 kosctl 自行处理依赖。"
+        fi
+    fi
+    kosctl_run doctor "${mode[@]}" || warn "doctor 报告了缺失项（不致命，继续安装）"
 
-    kosctl_run install || die "kosctl install 失败。构建输出已完整写入：$LOG_FILE"
+    if [[ "${mode[0]:-}" == --deps=auto ]]; then
+        export KOS_DEBIAN13_SETUP=1 KOS_DEBIAN13_APT_PROXY="$PROXY_URL"
+    fi
+    kosctl_run install "${mode[@]}" || die "kosctl install 失败。构建输出已完整写入：$LOG_FILE"
 
+    KOS_DEBIAN13_SETUP=0 KOS_DEBIAN13_APT_PROXY=""
     if (( INSTALL_ALL )); then
         info "额外安装：锁屏"
         kosctl_run install lockscreen || warn "锁屏安装失败（核心桌面不受影响）"
@@ -801,6 +739,7 @@ print_summary() {
 }
 
 main() {
+    local recipe_fd=""
     parse_args "$@"
     log_init
 
@@ -824,15 +763,7 @@ main() {
     fi
 
     setup_sudo
-    ensure_quickshell
-
-    if (( SKIP_DEPS )); then
-        step "依赖"
-        info "--no-deps：跳过 apt 依赖安装"
-    else
-        install_dependencies
-    fi
-
+    bootstrap_checkout
     clone_repo
     build_and_install
 

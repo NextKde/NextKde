@@ -1,35 +1,30 @@
 """Exercise the OpenSUSE dependency selector with command stubs."""
 from pathlib import Path
 import os
-import re
 import subprocess
 import sys
 import tempfile
 import unittest
 
-SOURCE = (Path(__file__).resolve().parents[1] / 'kosctl').read_text()
-ROOT = Path(__file__).resolve().parents[2]
-ARRAYS = re.findall(r'^opensuse_\w+_packages=\(.*?^\)', SOURCE, re.M | re.S)
-
-
-def function(name):
-    return re.search(r'^' + name + r'\(\) \{.*?^\}', SOURCE, re.M | re.S).group()
+if __package__:
+    from .kosctl_fixture import ROOT, adapter_packages, adapter_script, print_adapter_packages
+else:
+    from kosctl_fixture import ROOT, adapter_packages, adapter_script, print_adapter_packages
 
 
 class OpenSuseSelection(unittest.TestCase):
     def run_selection(self, missing='', plugins='ON', failure=False, fcitx=False):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / 'sudo.log'
-            script = '\n'.join(ARRAYS + [function(name) for name in (
-                'kwin_plugins_enabled',
-                'fcitx_runtime_installed',
-                'ensure_build_dependencies')])
+            script = adapter_script('opensuse')
             # Only intercept package-manager discovery. No host package mutation.
             script += r'''
 is_nixos() { return 1; }
 command() {
-    if [[ "$1" == -v ]]; then
-        [[ "$2" == zypper || ( "$2" == fcitx5 && "$FCITX" == 1 ) ]]
+    if [[ "$1" == -v && "$2" == qs ]]; then
+        printf '/usr/bin/qs\n'
+    elif [[ "$1" == -v ]]; then
+        [[ "$2" == python3 || ( "$2" == fcitx5 && "$FCITX" == 1 ) ]]
     else
         builtin command "$@"
     fi
@@ -42,7 +37,10 @@ sudo() {
     printf '%s\n' "$@" >> "$LOG"
     return "$INSTALL_FAILURE"
 }
-ensure_build_dependencies
+build_dir=${LOG%/*}
+glass_build_dir="$build_dir/glass"
+check_build_configuration() { return 1; }
+ensure_build_dependencies install deps
 '''
             result = subprocess.run(
                 ['bash', '-euc', script],
@@ -60,31 +58,18 @@ ensure_build_dependencies
             return result.returncode, log.read_text().splitlines() if log.exists() else []
 
     def test_default_dependency_groups_are_explicit(self):
-        groups = {
-            re.search(r'^opensuse_(\w+)_packages=', array, re.M).group(1):
-            set(array.split('(', 1)[1].rsplit(')', 1)[0].split())
-            for array in ARRAYS
-        }
-        self.assertEqual(
-            set(groups),
-            {'core_build', 'kwin_build', 'fcitx_build', 'optional_runtime'},
-        )
+        groups = adapter_packages('opensuse')
         self.assertTrue(
             {'flatpak-devel', 'libostree-devel', 'gtk3-devel', 'gtk4-devel'}
-            <= groups['core_build']
+            <= set(groups['core'])
         )
-        self.assertNotIn('fcitx5-devel', groups['core_build'])
-        self.assertIn('fcitx5-devel', groups['fcitx_build'])
-        self.assertIn('kwin6-devel', groups['kwin_build'])
+        self.assertNotIn('fcitx5-devel', groups['core'])
+        self.assertIn('fcitx5-devel', groups['fcitx'])
+        self.assertIn('kwin6-devel', groups['kwin'])
 
     def test_documentation_lists_the_complete_default_build(self):
-        expected = {
-            word
-            for array in ARRAYS
-            if not array.startswith(('opensuse_optional_runtime_packages=',
-                                     'opensuse_fcitx_build_packages='))
-            for word in array.split('(', 1)[1].rsplit(')', 1)[0].split()
-        }
+        groups = adapter_packages('opensuse')
+        expected = set(groups['core'] + groups['kwin'])
         for name in ('GettingStarted.md', 'GettingStarted.zh-CN.md'):
             document = (ROOT / 'docs' / name).read_text()
             start = document.index('sudo zypper install \\\n')
@@ -120,10 +105,7 @@ ensure_build_dependencies
             build = Path(directory)
             configure_stamp = build / 'kos-configure-inputs'
             configure_stamp.write_text('old configure inputs\n')
-            script = '\n'.join(ARRAYS + [function(name) for name in (
-                'kwin_plugins_enabled',
-                'opensuse_build_dependency_signature',
-                'refresh_opensuse_cmake_configuration')])
+            script = adapter_script('opensuse')
             script += r'''
 build_dir=$BUILD_DIR
 rpm() { printf '%s=1\n' "${@: -1}"; }
@@ -134,10 +116,10 @@ command() {
         builtin command "$@"
     fi
 }
-refresh_opensuse_cmake_configuration
+refresh_build_dependency_signature "$build_dir/opensuse-build-dependencies" "$(opensuse_build_dependency_signature)"
 [[ ! -f "$build_dir/kos-configure-inputs" ]]
 touch "$build_dir/kos-configure-inputs"
-refresh_opensuse_cmake_configuration
+refresh_build_dependency_signature "$build_dir/opensuse-build-dependencies" "$(opensuse_build_dependency_signature)"
 [[ -f "$build_dir/kos-configure-inputs" ]]
 wc -l < "$build_dir/opensuse-build-dependencies"
 '''
@@ -152,12 +134,8 @@ wc -l < "$build_dir/opensuse-build-dependencies"
                 },
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            expected = sum(
-                len(array.split('(', 1)[1].rsplit(')', 1)[0].split())
-                for array in ARRAYS
-                if not array.startswith(('opensuse_optional_runtime_packages=',
-                                         'opensuse_fcitx_build_packages='))
-            )
+            groups = adapter_packages('opensuse')
+            expected = len(groups['core']) + len(groups['kwin'])
             self.assertEqual(int(result.stdout.strip()), expected)
 
     def test_fcitx_panel_headers_follow_the_runtime(self):
@@ -178,10 +156,6 @@ wc -l < "$build_dir/opensuse-build-dependencies"
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--packages']:
-        print('\n'.join(dict.fromkeys(
-            word
-            for array in ARRAYS
-            for word in array.split('(', 1)[1].rsplit(')', 1)[0].split()
-        )))
+        print_adapter_packages('opensuse')
     else:
         unittest.main()

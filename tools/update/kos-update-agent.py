@@ -422,13 +422,18 @@ class Agent:
 
     def install(self):
         self.log("--- kosctl install ---")
+        args = [str(self.kosctl), "install"]
+        if read_json(self.record_path).get("dependencyMode") == "manual":
+            # An explicit option also prevents an older checkout from silently
+            # running its automatic installer for a manual installation.
+            args.append("--deps=manual")
         code = None
         try:
             fd = os.open(str(self.log_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
             os.fchmod(fd, 0o600)
             with os.fdopen(fd, "ab") as stream:
                 process = subprocess.Popen(
-                    [str(self.kosctl), "install"],
+                    args,
                     cwd=str(self.root),
                     env={**os.environ, "KOS_SUDO_ASKPASS": "1"},
                     stdin=subprocess.DEVNULL,

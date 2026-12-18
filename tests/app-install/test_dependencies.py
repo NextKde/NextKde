@@ -12,12 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class DependencyMigrationTests(unittest.TestCase):
     def test_core_upgrade_configure_clears_retired_app_cache_and_invalidates_stamp(self):
-        source = (ROOT / "tools/kosctl").read_text()
-        functions = []
-        for name in ("configure_if_needed", "configure_build"):
-            match = re.search(r"^" + name + r"\(\) \{.*?^\}", source, re.M | re.S)
-            self.assertIsNotNone(match)
-            functions.append(match.group())
         temporary_root = ROOT / "tmp" / "app-cache-migration"
         temporary_root.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=temporary_root) as directory:
@@ -25,10 +19,12 @@ class DependencyMigrationTests(unittest.TestCase):
             (build / "CMakeCache.txt").write_text("# Existing core cache\n")
             stamp = build / "kos-configure-inputs"
             stamp.write_text("old configure inputs without app migration\n")
-            script = "\n".join(functions) + r'''
+            script = r'''
+source "$PROJECT/tools/lib/build/cmake.sh"
 project_dir="$PROJECT"
 build_dir="$BUILD"
 kwin_system_prefix=/usr
+fcitx_panel_build_available() { return 1; }
 spatial_forced() { return 1; }
 spatial_requested() { return 1; }
 prepare_cmake_build_dir() { :; }
