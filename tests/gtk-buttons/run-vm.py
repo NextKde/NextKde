@@ -64,6 +64,7 @@ def main():
     # Separate persistent keyfile settings from the desktop user's dconf database.
     env = dict(os.environ, XDG_CONFIG_HOME=str(config), GSETTINGS_BACKEND='keyfile',
                XDG_DATA_HOME=str(output / 'data'), QT_PLUGIN_PATH=str(plugins),
+               QT_FORCE_STDERR_LOGGING='1',
                QT_LOGGING_RULES='kwin_scripting.debug=true', QT_DEBUG_PLUGINS='1')
     # Setup requires no D-Bus session: avoid reconfiguring the outer compositor.
     setup_env = dict(env, DBUS_SESSION_BUS_ADDRESS='unix:path=/nonexistent/gtk201')
