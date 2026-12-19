@@ -352,16 +352,12 @@ void ButtonConfig::setOnDecorationChanged(std::function<void()> callback)
 
 const ButtonConfig::AppEntry *ButtonConfig::findApp(const QString &windowClass) const
 {
-    const auto exact = m_apps.constFind(windowClass);
-    if (exact != m_apps.constEnd()) {
-        return &exact.value();
-    }
-    const QStringList tokens =
-        windowClass.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    for (const QString &token : tokens) {
-        const auto token_it = m_apps.constFind(token);
-        if (token_it != m_apps.constEnd()) {
-            return &token_it.value();
+    // Match a whole multi-word class before a shared instance token, without
+    // changing the legacy order for single-word classes.
+    for (const QString &candidate : windowClassCandidates(windowClass)) {
+        const auto app = m_apps.constFind(candidate);
+        if (app != m_apps.constEnd()) {
+            return &app.value();
         }
     }
     return nullptr;

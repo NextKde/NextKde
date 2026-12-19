@@ -29,11 +29,18 @@ struct WindowQuery {
     int type = 0;
 };
 
+// Keys for KWin's combined window class: the whole string first, a multi-word
+// class part next, then each space-separated token in its original order.
+// KWin joins the instance and class with one space; for a single-word class,
+// the token scan preserves the legacy instance-before-class order.
+QStringList windowClassCandidates(const QString &windowClass);
+
 // One rule's matchers. An unset field constrains nothing.
 struct WindowMatcher {
-    // Matches the whole window class, or any whitespace-separated token of it
-    // (WM_CLASS arrives as "instance class", and a key of "code" has always
-    // matched "code code").
+    // Matches the whole window class, its class part, or any whitespace-
+    // separated token of it (WM_CLASS arrives as "instance class", and a key of
+    // "code" has always matched "code code"). A multi-word class part is what
+    // KWin reports as resourceClass and what Settings writes for a running app.
     QString className;
     QString title;
     QString titleRegex;

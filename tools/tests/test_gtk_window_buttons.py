@@ -13,6 +13,12 @@ module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
 
+generator_spec = importlib.util.spec_from_file_location(
+    'generate_gtk4_window_buttons', Path(__file__).parents[1] / 'assets/generate_gtk4_window_buttons.py')
+generator = importlib.util.module_from_spec(generator_spec)
+generator_spec.loader.exec_module(generator)
+
+
 class GtkButtonsTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -24,6 +30,11 @@ class GtkButtonsTests(unittest.TestCase):
         self.reload = patch.object(module, 'reload_bridge')
         self.reload.start()
         self.addCleanup(self.reload.stop)
+
+    def test_gtk4_layer_asset_matches_generator(self):
+        source = generator.STYLESHEET.read_text(encoding='utf-8')
+        self.assertEqual(generator.refresh_stylesheet(source), source,
+                         'run python3 tools/assets/generate_gtk4_window_buttons.py')
 
     def test_module_install_upgrade_and_restore(self):
         binary = self.config / 'libkos-gtk-window-controls.so'
@@ -217,7 +228,7 @@ class GtkButtonsTests(unittest.TestCase):
         path = self.config / 'kos/window-buttons.json'
         before = path.read_text()
         self.assertIn('windowcontrols:not(:hover)', (self.config / 'gtk-4.0/gtk.css').read_text())
-        self.assertIn('background-image: none;', (self.config / 'gtk-4.0/gtk.css').read_text())
+        self.assertIn('background-size: 0 0, 14px 14px;', (self.config / 'gtk-4.0/gtk.css').read_text())
         module.restore_styles(self.config)
         self.assertEqual(path.read_text(), before)
         self.assertFalse((self.config / 'gtk-3.0/gtk.css').exists())

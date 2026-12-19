@@ -228,7 +228,7 @@ ColumnLayout {
             objectName: "kwinAbiRebuildStep"
             visible: integrationPage.snapshot.kwinAbiMismatch === true && integrationPage.kwinAbiExpanded
             title: "↳ " + I18n.tr("Manual rebuild")
-            description: I18n.tr("From a terminal, run ./tools/kosctl kwin-rebuild in your NextKde checkout (ensure KWin development packages match the new KWin version), then log out and log back in.")
+            description: I18n.tr("From a terminal, rebuild the KWin plugins, then log out and log back in. Source/native: ./tools/kosctl kwin-rebuild. NixOS: sudo nixos-rebuild switch --flake .#your-host.")
         }
 
         Demo.SettingsItem {

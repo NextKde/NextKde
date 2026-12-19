@@ -41,39 +41,98 @@ test("activity rows survive only while their desktop entry resolves", () => {
     assert.equal(shouldKeepRow(false, false), true);
 });
 
-test("icon validation preserves every provider source that can render", () => {
-    const hasThemeIcon = name => name === "org.example.App"
-        || name === "org.example.Fallback";
+test("icon validation preserves only renderable provider sources", () => {
+    const resolvesIcon = name => name === "org.example.App"
+        || name === "org.example.Fallback"
+        || name === "helium-browser";
 
-    assert.equal(usableIconSource("image://icon/org.example.App", hasThemeIcon),
+    assert.equal(usableIconSource("image://icon/org.example.App", resolvesIcon),
         "image://icon/org.example.App");
-    // Quickshell would render its missing-image checkerboard for this one.
-    assert.equal(usableIconSource("image://icon/org.example.Gone", hasThemeIcon), "");
-    // A valid fallback can render when the requested theme name is gone.
+    assert.equal(usableIconSource("image://icon/org.example.Gone", resolvesIcon), "");
     assert.equal(usableIconSource(
-        "image://icon/org.example.Gone?fallback=org.example.Fallback", hasThemeIcon),
+        "image://icon/org.example.Gone?fallback=org.example.Fallback", resolvesIcon),
     "image://icon/org.example.Gone?fallback=org.example.Fallback");
     assert.equal(usableIconSource(
-        "image://icon/org.example.Gone?size=32&fallback=org.example.Fallback", hasThemeIcon),
-    "image://icon/org.example.Gone?size=32&fallback=org.example.Fallback");
+        "image://icon/org.example.App?fallback=org.example.Missing", resolvesIcon),
+    "image://icon/org.example.App?fallback=org.example.Missing");
     assert.equal(usableIconSource(
-        "image://icon/org.example.Gone?fallback=org.example.Missing", hasThemeIcon), "");
-    // A path query is resolved by the provider rather than the theme.
-    assert.equal(usableIconSource(
-        "image://icon/org.example.Gone?path=/tmp/custom-icon.png", hasThemeIcon),
-    "image://icon/org.example.Gone?path=/tmp/custom-icon.png");
-    // Custom artwork may be wrapped in the provider as an absolute path.
-    assert.equal(usableIconSource(
-        "image://icon//usr/share/icons/custom/app.svg", hasThemeIcon),
+        "image://icon/org.example.Gone?fallback=org.example.Missing", resolvesIcon), "");
+
+    // The provider accepts a single fallback query only. It does not own path,
+    // size selection or arbitrary query parameters.
+    for (const invalid of [
+        "image://icon/org.example.App?path=/tmp/custom-icon.png",
+        "image://icon/org.example.App?size=32",
+        "image://icon/org.example.App?unknown=value",
+        "image://icon/org.example.App?fallback=org.example.Fallback&size=32",
+        "image://icon/org.example.App?size=32&fallback=org.example.Fallback",
+        "image://icon/org.example.App?",
+        "image://icon/org.example.App?fallback",
+        "image://icon/org.example.App?fallback=",
+        "image://icon/org.example.App?fallback=org.example.Fallback&",
+        "image://icon/?fallback=org.example.Fallback",
+        "image://icon/org.example.App%ZZ",
+        "image://icon/org.example.App?fallback=%ZZ",
+    ])
+        assert.equal(usableIconSource(invalid, resolvesIcon), "", invalid);
+
+    // A provider wrapper carries a theme name, not an arbitrary scheme or
+    // path. Percent-encoded delimiters must not bypass that rule.
+    const resolvesEverything = () => true;
+    for (const invalid of [
+        "image://icon/file:/tmp/icon.png",
+        "image://icon/file%3A/tmp/icon.png",
+        "image://icon/http%3A%2F%2Fexample.test/icon.png",
+        "image://icon/qrc:/icons/app.svg",
+        "image://icon/:/icons/app.svg",
+        "image://icon/org.example/App",
+        "image://icon/org.example%2FApp",
+        "image://icon/org.example%3AApp",
+        "image://icon/org.example.App?fallback=/tmp/fallback.png",
+        "image://icon/org.example.App?fallback=file%3A/tmp/fallback.png",
+        "image://icon/org.example.App?fallback=org.example%2FFallback",
+    ])
+        assert.equal(usableIconSource(invalid, resolvesEverything), "", invalid);
+
+    // Absolute artwork is safe on the provider only when its probe succeeds.
+    // Otherwise it remains a file URL so a decode failure cannot become the
+    // provider's missing-image checkerboard.
+    const absolute = " /usr/share/icons/custom/app.svg ";
+    assert.equal(usableIconSource(absolute, resolvesIcon),
+        "file:///usr/share/icons/custom/app.svg");
+    assert.equal(usableIconSource(absolute, name => name === "/usr/share/icons/custom/app.svg"),
+        "image://icon//usr/share/icons/custom/app.svg");
+    assert.equal(usableIconSource("image://icon//usr/share/icons/custom/app.svg",
+        name => name === "/usr/share/icons/custom/app.svg"),
     "image://icon//usr/share/icons/custom/app.svg");
-    // Non-theme sources (custom artwork, bundled icons, absolute files) pass
-    // through untouched.
-    assert.equal(usableIconSource("file:///home/u/.local/share/icons/app.png", hasThemeIcon),
-        "file:///home/u/.local/share/icons/app.png");
-    assert.equal(usableIconSource("qrc:/icons/app.svg", hasThemeIcon),
-        "qrc:/icons/app.svg");
-    assert.equal(usableIconSource("", hasThemeIcon), "");
-    assert.equal(usableIconSource(null, hasThemeIcon), "");
+    assert.equal(usableIconSource("image://icon//usr/share/icons/custom/missing.svg",
+        resolvesIcon), "");
+
+    // Explicit URLs remain independent of theme lookup. Bare names are kept
+    // only after resolution and are made into provider URLs.
+    for (const explicit of [
+        "file:///home/u/.local/share/icons/app.png",
+        "qrc:/icons/app.svg",
+        ":/icons/app.svg",
+        "data:image/svg+xml,%3Csvg/%3E",
+        "https://example.test/icon.png",
+    ])
+        assert.equal(usableIconSource(` ${explicit} `, resolvesEverything), explicit);
+    assert.equal(usableIconSource(" org.example.App ", resolvesIcon),
+        "image://icon/org.example.App");
+    assert.equal(usableIconSource("org.example.Gone", resolvesIcon), "");
+    assert.equal(usableIconSource("", resolvesIcon), "");
+    assert.equal(usableIconSource(null, resolvesIcon), "");
+});
+
+test("icons resolved through Qt theme fallbacks stay renderable", () => {
+    // QIcon::hasThemeIcon("helium-browser") is false when the active theme
+    // only carries helium.svg, but QIcon::fromTheme (used by Quickshell's
+    // provider) resolves the fallback and renders it. The widget must keep
+    // the source instead of falling back to its letter badge.
+    const resolvesIcon = name => name === "helium-browser";
+    assert.equal(usableIconSource("image://icon/helium-browser", resolvesIcon),
+        "image://icon/helium-browser");
 });
 
 const content = readFileSync(
@@ -96,6 +155,17 @@ function intConstant(source, name) {
     assert.ok(match, `missing constant ${name}; update this test`);
     return Number(match[1]);
 }
+
+test("activity host probes icons the same way as the provider", () => {
+    assert.match(hostService,
+        /ActivityAppRows\.usableIconSource\(icon,\s*themeName\s*=>\s*SystemIconResolver\.canResolveThemeIcon\(themeName\)/,
+        "the host must validate through the shared provider-equivalent resolver");
+    assert.doesNotMatch(hostService, /Quickshell\.(?:hasThemeIcon|iconPath)/,
+        "the host must not reach around SystemIconResolver");
+    assert.doesNotMatch(hostService,
+        /themeName\s*=>\s*Quickshell\.(?:hasThemeIcon|iconPath)/,
+        "hasThemeIcon rejects fallback names the icon provider renders; see helium-browser");
+});
 
 test("catalogue readiness never depends on the number of installed entries", () => {
     assert.match(hostService,

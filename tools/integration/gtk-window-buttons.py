@@ -104,8 +104,9 @@ def glyph_css(version, mode):
                 + ',\n'.join(s + ':hover image' for s in selectors) + ' { opacity: 1; }\n')
     selectors = [f'windowcontrols:not(:hover) button.{kind} > image' for kind in ('close', 'minimize', 'maximize')]
     selectors.append('window.maximized windowcontrols:not(:hover) button.maximize > image')
-    # Hide only the SVG glyph background when not hovering the control group.
-    return '\n' + ',\n'.join(selectors) + ' { background-image: none; }\n'
+    # The glyph is the first background layer. Collapse only that layer so the
+    # fixed-size light, border and backdrop variants remain visible.
+    return '\n' + ',\n'.join(selectors) + ' { background-size: 0 0, 14px 14px; }\n'
 
 
 def layout_for_install(config, state):
