@@ -48,6 +48,7 @@ windowcontrols button.maximize > image {
 }
 /* GTK paints the first background layer on top. Keep the glyph above the
    light, and the hover ring below both so it cannot cover the border. */
+/* BEGIN GENERATED GTK 4 foreground layers */
 windowcontrols button.close > image {
     background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgMy45MkwxMC4wOCAxMC4wOE0xMC4wOCAzLjkyTDMuOTIgMTAuMDgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS1vcGFjaXR5PSIuNjI3IiBzdHJva2Utd2lkdGg9IjIuMjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg=="),
         url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjZmY1ZjU3IiBzdHJva2U9IiNlMDQ0M2UiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
@@ -84,6 +85,7 @@ window.maximized windowcontrols button.maximize:hover > image {
         url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjMjhjODQwIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
         url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
 }
+/* END GENERATED GTK 4 foreground layers */
 windowcontrols button.close:active > image,
 windowcontrols button.minimize:active > image,
 windowcontrols button.maximize:active > image {
@@ -97,6 +99,7 @@ headerbar:backdrop > windowhandle > box > widget > box.start > :not(windowcontro
 headerbar:backdrop > windowhandle > box > widget > box.end > :not(windowcontrols) {
     filter: opacity(0.5);
 }
+/* BEGIN GENERATED GTK 4 backdrop layers */
 windowcontrols button.close:backdrop > image {
     background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PHBhdGggZD0iTTMuOTIgMy45MkwxMC4wOCAxMC4wOE0xMC4wOCAzLjkyTDMuOTIgMTAuMDgiIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIHN0cm9rZS1vcGFjaXR5PSIuNjI3IiBzdHJva2Utd2lkdGg9IjIuMjQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvc3ZnPg=="),
         url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg==");
@@ -133,6 +136,7 @@ window.maximized windowcontrols button.maximize:backdrop:hover > image {
         url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNCIgaGVpZ2h0PSIxNCI+PGNpcmNsZSBjeD0iNyIgY3k9IjciIHI9IjYuNjI1IiBmaWxsPSIjOWE5YTllIiBzdHJva2U9IiM4MjgyODYiIHN0cm9rZS13aWR0aD0iMC43NSIvPjwvc3ZnPg=="),
         url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIyOCIgaGVpZ2h0PSIyOCI+PGNpcmNsZSBjeD0iMTQiIGN5PSIxNCIgcj0iOC41IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjU2NSIgc3Ryb2tlLXdpZHRoPSIxLjIiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4Ljg1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48Y2lyY2xlIGN4PSIxNCIgY3k9IjE0IiByPSI4LjE1IiBmaWxsPSJub25lIiBzdHJva2U9IiMxYWFiMjkiIHN0cm9rZS1vcGFjaXR5PSIwLjE4OCIgc3Ryb2tlLXdpZHRoPSIwLjYiLz48L3N2Zz4=");
 }
+/* END GENERATED GTK 4 backdrop layers */
 windowcontrols button.close:disabled > image,
 windowcontrols button.minimize:disabled > image,
 windowcontrols button.maximize:disabled > image {
