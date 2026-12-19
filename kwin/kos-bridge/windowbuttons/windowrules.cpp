@@ -201,7 +201,12 @@ QStringList windowClassCandidates(const QString &windowClass)
     QStringList candidates{windowClass};
     const qsizetype separator = windowClass.indexOf(QLatin1Char(' '));
     if (separator >= 0) {
-        candidates.append(windowClass.mid(separator + 1));
+        const QString classPart = windowClass.mid(separator + 1);
+        // Promote a multi-word class that the token scan cannot match, but
+        // keep the legacy instance-before-class order for a single token.
+        if (classPart.contains(QLatin1Char(' '))) {
+            candidates.append(classPart);
+        }
     }
     const QStringList tokens =
         windowClass.split(QLatin1Char(' '), Qt::SkipEmptyParts);

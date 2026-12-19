@@ -277,7 +277,9 @@ class as `instance class`, and the class part may contain spaces: Firefox-family
 browsers report `"Navigator Mullvad Browser"`, which a key of
 `"Mullvad Browser"` — the class part Settings stores for a running app, usually
 matching the desktop entry's `StartupWMClass` — matches whole. For `apps` keys,
-the class part wins over a shared instance token such as `"Navigator"`.
+an exact combined key wins first. A multi-word class part wins over a shared
+instance token such as `"Navigator"`. With a single-word class the tokens are
+tried in their original order, so the instance still wins if both are configured.
 
 Qualified Forma/Mayonnaise CSD apps retain their own OpenGL controls, without
 overlay painting, input interception or tint sampling. Saved overlay geometry
@@ -300,7 +302,7 @@ always come from what you wrote, and an adjustment can never be undone by a
 `offset` you left behind in step 1 or 2. Within a list, a rule that names more
 things about a window wins over one that names fewer; ties keep the order the
 file is written in, and the machine-written file is written newest first. The
-class-part preference for `apps` keys does not apply inside `rules`: a
+multi-word class preference for `apps` keys does not apply inside `rules`: a
 `"Mullvad Browser"` rule and a shared `"Navigator"` rule both name one field, so
 when both match, the one written first wins. Put the more specific rule first.
 

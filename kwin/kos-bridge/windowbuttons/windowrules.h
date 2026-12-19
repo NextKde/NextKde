@@ -29,11 +29,10 @@ struct WindowQuery {
     int type = 0;
 };
 
-// Keys that identify a window's combined KWin class string, most specific
-// first: the whole string, the class part, then each whitespace-separated token.
-// KWin joins the instance and class with one space, and the class part may
-// itself contain spaces -- Firefox reports "Navigator Mullvad Browser" -- so it
-// is also matched whole. Duplicates are removed.
+// Keys for KWin's combined window class: the whole string first, a multi-word
+// class part next, then each space-separated token in its original order.
+// KWin joins the instance and class with one space; for a single-word class,
+// the token scan preserves the legacy instance-before-class order.
 QStringList windowClassCandidates(const QString &windowClass);
 
 // One rule's matchers. An unset field constrains nothing.
