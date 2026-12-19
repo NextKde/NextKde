@@ -265,6 +265,11 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_status_collection.mjs
         )
         set_tests_properties(kos-shell.status-collection PROPERTIES TIMEOUT 10 LABELS logic)
+        add_test(NAME kos-shell.bar-layout
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_bar_layout.mjs
+        )
+        set_tests_properties(kos-shell.bar-layout PROPERTIES TIMEOUT 10 LABELS logic)
         add_test(NAME kos-shell.network-traffic-width
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_network_traffic_width.mjs

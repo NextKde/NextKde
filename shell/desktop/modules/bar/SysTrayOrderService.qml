@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.desktop.modules.platform
+import "BarLayout.mjs" as BarLayout
 import "StatusCollection.mjs" as StatusCollection
 
 // Persists the user's Alt+drag reordering of the tray row — native
@@ -19,7 +20,17 @@ QtObject {
 
     property var order: []
     property var collectedKeys: []
+    // The standalone Bar's clock is outside both reorderable sections.
+    property real clockPosition: 0
     property bool ready: false
+
+    function setClockPosition(position) {
+        const next = BarLayout.clockPosition(position)
+        if (!svc.ready || svc.clockPosition === next)
+            return
+        svc.clockPosition = next
+        scheduleSave()
+    }
 
     // A native StatusNotifierItem slot, as opposed to one of the shell's own
     // trailing cells (see the key scheme in SysTray.qml).
@@ -165,7 +176,8 @@ QtObject {
     function scheduleSave() { _saveTimer.restart() }
 
     function _doSave() {
-        const json = JSON.stringify({ version: 2, order: svc.order, collectedKeys: svc.collectedKeys }, null, 2)
+        const json = JSON.stringify({ version: 2, order: svc.order,
+            collectedKeys: svc.collectedKeys, clockPosition: svc.clockPosition }, null, 2)
         JsonConfigStore.writePath(svc.configPath, json)
     }
 
@@ -174,6 +186,7 @@ QtObject {
             if (exists && data) {
                 try {
                     const obj = JSON.parse(data)
+                    svc.clockPosition = BarLayout.clockPosition(obj.clockPosition)
                     if (Array.isArray(obj.collectedKeys))
                         svc.collectedKeys = [...new Set(obj.collectedKeys.filter(key =>
                             typeof key === "string" && !svc.isPlaceholderKey(key)

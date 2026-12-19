@@ -1946,6 +1946,7 @@ export const catalog = {
     "Firefly Forest": "萤火森林",
     "Moonlit mist, layered trees and foreground fireflies": "月光薄雾、层叠树影与近景萤火",
     "Drag icons here to collect": "将图标拖到这里收纳",
+    "Alt-drag to move the clock": "按住 Alt 拖动可移动日期和时间",
     "Alt-drag to reorder, collect or keep visible": "Alt＋拖动可排序、收纳或设为常驻",
     "Click to open collection · Alt-drag to reorder": "点击打开收纳 · Alt＋拖动可排序",
     "Alt-drag to the bar to keep visible": "Alt＋拖回状态栏以常驻",

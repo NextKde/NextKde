@@ -29,6 +29,7 @@
     "kos-shell.inputmethod-placement",
     "kos-shell.inputmethod-status",
     "kos-shell.appmenu-refresh",
+    "kos-shell.bar-layout",
     "kos-window.gtk-buttons-install",
     "kos-window.gtk4-wayland-lifecycle",
     "kos-window.firefox-buttons-install",

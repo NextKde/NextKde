@@ -1685,6 +1685,7 @@ export const catalog = {
     "Firefly Forest": "Floresta de Vaga-lumes",
     "Moonlit mist, layered trees and foreground fireflies": "Névoa ao luar, árvores em camadas e vaga-lumes em primeiro plano",
     "Drag icons here to collect": "Arraste ícones para cá para agrupá-los",
+    "Alt-drag to move the clock": "Segure Alt e arraste para mover o relógio",
     "Alt-drag to reorder, collect or keep visible": "Alt+arrastar para reordenar, agrupar ou manter visível",
     "Click to open collection · Alt-drag to reorder": "Clique para abrir o grupo · Alt+arrastar para reordenar",
     "Alt-drag to the bar to keep visible": "Alt+arrastar para a barra para manter visível",

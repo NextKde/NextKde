@@ -1,5 +1,6 @@
 import QtQuick
 import "AppMenuIdentity.mjs" as MenuIdentity
+import "BarLayout.mjs" as BarLayout
 import Quickshell
 import qs.desktop
 import qs.desktop.modules.common
@@ -44,9 +45,9 @@ Item {
     property bool _pressCloses: false
     implicitHeight: 28
     implicitWidth: available && items.length > 0
-        ? Math.min(maximumWidth, menuRow.implicitWidth + (overflowItems.length > 0 ? 34 : 0)) : 0
+        ? Math.min(maximumWidth, menuRow.implicitWidth + (overflowItems.length > 0 ? BarLayout.overflowWidth : 0)) : 0
     width: implicitWidth
-    visible: true
+    visible: maximumWidth >= BarLayout.overflowWidth
 
     FontMetrics {
         id: labelMetrics
@@ -62,7 +63,7 @@ Item {
     function updateVisibleCount() {
         let used = 0
         let count = 0
-        const reserve = items.length > 0 ? 34 : 0
+        const reserve = items.length > 0 ? BarLayout.overflowWidth : 0
         for (let i = 0; i < items.length; ++i) {
             const next = itemWidth(items[i]) + (count > 0 ? 1 : 0)
             if (used + next + reserve > maximumWidth)
@@ -383,7 +384,7 @@ Item {
         Item {
             id: overflowButton
             visible: root.overflowItems.length > 0
-            width: visible ? 33 : 0
+            width: visible ? BarLayout.overflowWidth - menuRow.spacing : 0
             height: 28
             SelectionHighlight {
                 objectName: "global-menu-overflow-highlight"
