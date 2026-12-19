@@ -12,6 +12,7 @@ The root README introduces the desktop in [English](../README.md), [简体中文
 | --- | --- |
 | Signed catalogs, third-party sources, update notifications and app submissions | [Applications and services](app-store/SignedCatalog.md), [appCatalog / Qt runtime](https://github.com/NextKde/appCatalog) |
 | Dependencies, install, update, uninstall | [Getting started](GettingStarted.md) |
+| Distribution compatibility and testing status | [Compatibility policy](DistributionCompatibilityPolicy.md), [compatibility reports](DistributionCompatibilityReport.md), [other Linux distributions](GettingStarted.md#other-linux-distributions) |
 | NixOS declarative installation | [NixOS](nixos-quickstart.md) |
 | Window animation choices, native Genie and fallback | [Window animations](WindowAnimations.md) |
 | Native GTK traffic lights and overlay fallback | [GTK window buttons](GtkWindowButtons.md); GTK 4 ownership details are in the [design contract](Gtk4NativeControlsPlan.md) |
@@ -31,6 +32,8 @@ ownership; they are not chronological work logs or proof that a feature passed r
 | Owner/topic | Reference |
 | --- | --- |
 | Runtime products and service boundaries | [Project architecture](ProjectArchitecture.md) |
+| Dependency checks, installation and compatibility evidence across distributions | [Requirements](DistributionSupportRequirements.md), [development plan](DistributionSupportPlan.md), [compatibility policy](DistributionCompatibilityPolicy.md), [compatibility reports](DistributionCompatibilityReport.md) |
+| kosctl modularization | [Requirements](KosctlModularizationRequirements.md), [development plan](KosctlModularizationPlan.md) |
 | Platform adapters and IPC | [Platform architecture](PlatformArchitecture.md), [wire contract](../shared/contracts/platform.v1.md) |
 | Durable data, sockets and concurrency | [Data service](DataServiceArchitecture.md) |
 | Appearance, tokens and icons | [Appearance](AppearanceArchitecture.md), [desktop icons](DesktopIcons.md) |
@@ -54,6 +57,11 @@ are not automatically synchronized here.
 Update the canonical page with code changes, including its maintained translation. Link instead
 of duplicating implementation detail. Contracts and source are authoritative when prose conflicts;
 fix the prose in the same PR. Keep known limits distinct from plans and measured results.
+
+The distribution support documents have separate roles. Requirements define the requested
+behavior and acceptance criteria. The development plan records implementation phases and open
+work. The compatibility policy defines status meanings and the evidence format. Compatibility
+reports preserve the environment, commands, results and limits for a specific verification run.
 
 Do not commit session diaries, process screenshots, captured logs or temporary review reports to
 `docs/`. Keep scratch material in ignored `tmp/`; durable release evidence belongs in CI/Release

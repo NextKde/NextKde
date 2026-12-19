@@ -55,15 +55,6 @@ QString parseKWinVersionOutput(const QString& output)
     return match.hasMatch() ? match.captured(1) : QString();
 }
 
-QString parseKWinConfigHeader(const QString& headerText)
-{
-    static const QRegularExpression pattern(
-        QStringLiteral(R"re(^#define\s+KWIN_PLUGIN_VERSION_STRING\s+"([^"]+)")re"),
-        QRegularExpression::MultilineOption);
-    const QRegularExpressionMatch match = pattern.match(headerText);
-    return match.hasMatch() ? match.captured(1) : QString();
-}
-
 QString parseEffectPluginIid(const QString& iid)
 {
     if (!iid.startsWith(kEffectIidPrefix))
@@ -155,7 +146,7 @@ QStringList discoverInstalledKWinEffectPlugins(
     return paths;
 }
 
-QString detectSystemKWinVersion(const QString& configHeaderPath)
+QString detectSystemKWinVersion()
 {
     const QString kwinExecutable = QStandardPaths::findExecutable(QStringLiteral("kwin_wayland"));
     if (!kwinExecutable.isEmpty()) {
@@ -175,14 +166,6 @@ QString detectSystemKWinVersion(const QString& configHeaderPath)
         }
     }
 
-    if (!configHeaderPath.isEmpty()) {
-        QFile header(configHeaderPath);
-        if (header.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            const QString version = parseKWinConfigHeader(QString::fromUtf8(header.readAll()));
-            if (!version.isEmpty())
-                return version;
-        }
-    }
     return {};
 }
 

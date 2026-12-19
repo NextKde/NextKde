@@ -1,32 +1,31 @@
 """Exercise the actual dependency selector with command stubs; run only in CI/VM."""
 from pathlib import Path
 import os
-import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
-SOURCE = (Path(__file__).resolve().parents[1] / 'kosctl').read_text()
-ARRAYS = re.findall(r'^fedora_\w+_packages=\(.*?^\)', SOURCE, re.M | re.S)
+if __package__:
+    from .kosctl_fixture import adapter_script, print_adapter_packages
+else:
+    from kosctl_fixture import adapter_script, print_adapter_packages
 
-def function(name):
-    return re.search(r'^' + name + r'\(\) \{.*?^\}', SOURCE, re.M | re.S).group()
 
 class FedoraSelection(unittest.TestCase):
-    def run_selection(self, missing='', plugins='ON', failure=False):
+    def run_selection(self, missing='', plugins='ON', failure=False, fcitx=False):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / 'sudo.log'
-            script = '\n'.join(ARRAYS + [function(name) for name in (
-                'kos_sudo', 'fedora_package_installed', 'kwin_plugins_enabled',
-                'ensure_build_dependencies')])
+            script = adapter_script('fedora')
             # Only intercept package-manager discovery. No host package mutation.
             script += r'''
 is_nixos() { return 1; }
 command() {
-    if [[ "$1" == -v ]]; then
-        [[ "$2" == dnf ]]
+    if [[ "$1" == -v && "$2" == qs ]]; then
+        printf '/usr/bin/qs\n'
+    elif [[ "$1" == -v ]]; then
+        [[ "$2" == python3 || ( "$2" == fcitx5 && "$FCITX" == 1 ) ]]
     else
         builtin command "$@"
     fi
@@ -39,12 +38,16 @@ sudo() {
     printf '%s\n' "$@" >> "$LOG"
     return "$INSTALL_FAILURE"
 }
-ensure_build_dependencies
+build_dir=${LOG%/*}
+glass_build_dir="$build_dir/glass"
+check_build_configuration() { return 1; }
+ensure_build_dependencies install deps
 '''
             result = subprocess.run(['bash', '-euc', script], text=True, capture_output=True,
                 env={**os.environ, 'MISSING': missing, 'LOG': str(log),
                      'INSTALL_FAILURE': '1' if failure else '0',
-                     'KOS_BUILD_KWIN_PLUGINS': plugins})
+                     'KOS_BUILD_KWIN_PLUGINS': plugins,
+                     'FCITX': '1' if fcitx else '0'})
             return result.returncode, log.read_text().splitlines() if log.exists() else []
 
     def test_installed_virtual_provider_does_not_reinstall(self):
@@ -57,6 +60,13 @@ ensure_build_dependencies
     def test_disabled_features_and_optional_runtime_are_not_installed(self):
         self.assertEqual(self.run_selection('kwin-devel opencv-devel cliphist', 'OFF'),
                          (0, []))
+
+    def test_fcitx_panel_headers_follow_the_runtime(self):
+        self.assertEqual(self.run_selection('fcitx5-devel'), (0, []))
+        self.assertEqual(
+            self.run_selection('fcitx5-devel', fcitx=True),
+            (0, ['dnf', 'install', '-y', 'fcitx5-devel']),
+        )
 
     def test_install_failure_stops_execution(self):
         code, args = self.run_selection('cmake', failure=True)
@@ -75,7 +85,7 @@ ensure_build_dependencies
             qdbus_qt6.write_text('#!/bin/sh\nexit 0\n')
             qdbus_qt6.chmod(0o755)
             bash = shutil.which('bash') or '/bin/bash'
-            script = function('resolve_qdbus_bin') + '\nresolve_qdbus_bin\n'
+            script = adapter_script('fedora') + '\nresolve_qdbus_bin\n'
             result = subprocess.run([bash, '-euc', script], text=True, capture_output=True,
                 env={'PATH': str(bin_dir)})
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -83,7 +93,6 @@ ensure_build_dependencies
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['--packages']:
-        print('\n'.join(dict.fromkeys(word for array in ARRAYS
-            for word in array.split('(', 1)[1].rsplit(')', 1)[0].split())))
+        print_adapter_packages('fedora')
     else:
         unittest.main()

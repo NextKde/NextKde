@@ -1,17 +1,20 @@
 """Exercise kosctl qdbus resolution and KWin plugin ABI mismatch checks."""
 from pathlib import Path
 import os
-import re
+import shlex
 import shutil
 import subprocess
 import tempfile
 import unittest
 
-SOURCE = (Path(__file__).resolve().parents[1] / 'kosctl').read_text()
+if __package__:
+    from .kosctl_fixture import KosctlCliFixture
+else:
+    from kosctl_fixture import KosctlCliFixture
 
-
-def function(name):
-    return re.search(r'^' + name + r'\(\) \{.*?^\}', SOURCE, re.M | re.S).group()
+TOOLS = Path(__file__).resolve().parents[1]
+PROBES = ''.join(f'source {shlex.quote(str(TOOLS / "lib" / path))}\n'
+                 for path in ('common.sh', 'diagnostics/kwin.sh', 'deployment/kwin-files.sh'))
 
 
 class KosctlQdbusAndKWinAbiTests(unittest.TestCase):
@@ -24,7 +27,7 @@ class KosctlQdbusAndKWinAbiTests(unittest.TestCase):
             qdbus_qt6.chmod(0o755)
 
             bash = shutil.which('bash') or '/bin/bash'
-            script = function('resolve_qdbus_bin') + '\nresolve_qdbus_bin\n'
+            script = PROBES + '\nresolve_qdbus_bin\n'
             fedora_res = subprocess.run(
                 [bash, '-euc', script], text=True, capture_output=True,
                 env={'PATH': str(bin_dir)})
@@ -40,7 +43,7 @@ class KosctlQdbusAndKWinAbiTests(unittest.TestCase):
             self.assertEqual(arch_res.returncode, 0, arch_res.stderr)
             self.assertEqual(arch_res.stdout.strip(), str(qdbus6))
 
-    def test_detect_running_kwin_version_and_header_fallback(self):
+    def test_target_version_does_not_fall_back_to_sdk_header(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fake_kwin = root / 'kwin_wayland'
@@ -48,71 +51,86 @@ class KosctlQdbusAndKWinAbiTests(unittest.TestCase):
             fake_kwin.chmod(0o755)
             header = root / 'config-kwin.h'
             header.write_text('#define KWIN_PLUGIN_VERSION_STRING "6.7.5"\n')
+            script = PROBES + 'detect_kwin_target_version'
+            env = {**os.environ, 'KOS_KWIN_CONFIG_HEADER': str(header)}
+            for target, expected in ((fake_kwin, '6.8.3'), (root / 'missing', '')):
+                with self.subTest(target=target):
+                    result = subprocess.run(
+                        ['bash', '-euc', script], text=True, capture_output=True,
+                        env={**env, 'KOS_KWIN_WAYLAND_BIN': str(target)})
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), expected)
 
-            script = '\n'.join([
-                function('detect_kwin_header_version'),
-                function('detect_running_kwin_version'),
-                'detect_running_kwin_version',
-            ])
-            res = subprocess.run(
-                ['bash', '-euc', script], text=True, capture_output=True,
-                env={**os.environ, 'KOS_KWIN_WAYLAND_BIN': str(fake_kwin),
-                     'KOS_KWIN_CONFIG_HEADER': str(header)})
-            self.assertEqual(res.returncode, 0, res.stderr)
-            self.assertEqual(res.stdout.strip(), '6.8.3')
-
-            fallback_res = subprocess.run(
-                ['bash', '-euc', script], text=True, capture_output=True,
-                env={**os.environ, 'KOS_KWIN_WAYLAND_BIN': str(root / 'missing'),
-                     'KOS_KWIN_CONFIG_HEADER': str(header)})
-            self.assertEqual(fallback_res.returncode, 0, fallback_res.stderr)
-            self.assertEqual(fallback_res.stdout.strip(), '6.7.5')
-
-    def test_installed_kwin_plugin_abi_mismatches_detects_stale_and_clean(self):
+    def test_sdk_mismatch_stops_staging(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            plugins_dir = root / 'usr/lib64/qt6/plugins/kwin/effects/plugins'
-            plugins_dir.mkdir(parents=True)
-            glass = plugins_dir / 'glass.so'
-            bridge = plugins_dir / 'kos_bridge.so'
+            sdk = root / 'config-kwin.h'
+            sdk.write_text('#define KWIN_PLUGIN_VERSION_STRING "6.7.5"\n')
+            (root / 'kos-kwin-sdk-header').write_text(f'{sdk}\n')
+            script = PROBES
+            script += """
+build_dir=$BUILD
+glass_build_dir=$BUILD/glass
+detect_kwin_target_version() { echo 6.8.3; }
+cmake() { echo unexpected; }
+stage_kwin_plugins
+"""
+            result = subprocess.run(['bash', '-euc', script], text=True, capture_output=True,
+                env={**os.environ, 'BUILD': str(root), 'KOS_KWIN_CONFIG_HEADER': '',
+                     'KOS_BUILD_KWIN_PLUGINS': 'ON'})
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('6.7.5', result.stderr)
+            self.assertIn('6.8.3', result.stderr)
+            self.assertFalse((root / 'system-install-stage').exists())
+            self.assertNotIn('unexpected', result.stdout)
+
+    def test_staged_effects_reject_conflicts_and_report_unknown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plugin_dir = root / 'kwin/effects/plugins'
+            plugin_dir.mkdir(parents=True)
+            glass = plugin_dir / 'glass.so'
             glass.write_bytes(b'\x7fELF\x00org.kde.kwin.EffectPluginFactory6.7.5\x00')
-            bridge.write_bytes(b'\x7fELF\x00org.kde.kwin.EffectPluginFactory6.7.5\x00')
-            manifest = root / 'kwin-system-files.manifest'
-            manifest.write_text(f'{glass}\n{bridge}\n/usr/share/locale/pt_BR/LC_MESSAGES/kwin_effects_glass.mo\n')
+            (plugin_dir / 'kos_bridge.so').write_bytes(b'\x7fELF\x00')
+            script = PROBES + 'check_staged_kwin_effects "$STAGE" "$TARGET_KWIN"'
+            for target, code in (('6.8.3', 1), ('6.7.5', 0), ('', 0)):
+                with self.subTest(target=target):
+                    result = subprocess.run(['bash', '-euc', script], text=True, capture_output=True,
+                        env={**os.environ, 'STAGE': str(root), 'TARGET_KWIN': target})
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertIn('kos_bridge.so: staged ABI comparison unchecked', result.stdout)
 
-            script = '\n'.join([
-                f'kwin_manifest="{manifest}"',
-                function('read_kwin_effect_plugin_abi'),
-                function('installed_kwin_plugin_abi_mismatches'),
-                'installed_kwin_plugin_abi_mismatches "$TARGET_KWIN"',
-            ])
-            mismatch = subprocess.run(
-                ['bash', '-euc', script], text=True, capture_output=True,
-                env={**os.environ, 'TARGET_KWIN': '6.8.3'})
-            self.assertEqual(mismatch.returncode, 0, mismatch.stderr)
-            self.assertEqual(mismatch.stdout.splitlines(), ['glass:6.7.5', 'kos_bridge:6.7.5'])
+    def test_installed_abi_and_current_loading_are_reported_separately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            plugins = root / 'kwin/effects/plugins'
+            plugins.mkdir(parents=True)
+            effect = plugins / 'glass.so'
+            effect.write_bytes(b'\x7fELF\x00org.kde.kwin.EffectPluginFactory6.7.5\x00')
+            manifest = root / 'manifest'
+            manifest.write_text(f'{effect}\n{plugins / "kos_bridge.so"}\n')
+            script = PROBES + """
+kwin_manifest=$MANIFEST
+detect_kwin_target_version() { echo 6.8.3; }
+kwin_session_info() { echo 'KWin version: 6.7.5'; }
+kwin_session_dbus() { echo glass; }
+report_kwin_effects
+"""
+            result = subprocess.run(['bash', '-euc', script], text=True, capture_output=True,
+                env={**os.environ, 'MANIFEST': str(manifest), 'KOS_BUILD_KWIN_PLUGINS': 'ON'})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('glass: installed ABI 6.7.5, target 6.8.3', result.stdout)
+            self.assertIn('glass: loaded in current session', result.stdout)
+            self.assertIn('kos_bridge: file missing', result.stdout)
+            self.assertIn('kos_bridge: not loaded in current session', result.stdout)
 
-            clean = subprocess.run(
-                ['bash', '-euc', script], text=True, capture_output=True,
-                env={**os.environ, 'TARGET_KWIN': '6.7.5'})
-            self.assertEqual(clean.returncode, 0, clean.stderr)
-            self.assertEqual(clean.stdout.strip(), '')
 
+class KWinRebuild(KosctlCliFixture):
     def test_kwin_rebuild_requires_plugins_enabled(self):
-        # The rebuild subcommand must refuse to run when KWin plugin building is
-        # disabled rather than silently configuring a tree without the effect
-        # components (which `cmake --install --component kwin_plugins` would
-        # then find empty).
-        script = '\n'.join([
-            function('kwin_plugins_enabled'),
-            function('kwin_rebuild'),
-            'kwin_rebuild',
-        ])
-        res = subprocess.run(
-            ['bash', '-euc', script], text=True, capture_output=True,
-            env={**os.environ, 'KOS_BUILD_KWIN_PLUGINS': 'OFF'})
+        res, calls = self.run_cli("kwin-rebuild", "--deps=manual", KOS_BUILD_KWIN_PLUGINS="OFF")
         self.assertEqual(res.returncode, 1)
         self.assertIn('KWin plugin building is disabled', res.stderr)
+        self.assertEqual(calls, [])
 
 
 if __name__ == '__main__':

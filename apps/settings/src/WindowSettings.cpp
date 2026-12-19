@@ -531,7 +531,9 @@ bool WindowSettings::removeWindowButtonRule(const QString &ruleId) {
     });
 }
 bool WindowSettings::installDefaults() {
-    if (!KOS::WindowAnimation::migrate(m_error)) return false;
+    // PlatformServer reconciles Genie at startup. Installation may have just
+    // replaced the effect binaries and must leave the current KWin alone.
+    m_error.clear();
     QString error;
     const auto integration = read(path(QStringLiteral("window-integration.json")), &error);
     if (!error.isEmpty()) { m_error = error; return false; }
@@ -547,9 +549,17 @@ bool WindowSettings::installDefaults() {
     return setTakeover(state().value("enabled").toBool());
 }
 bool WindowSettings::restoreAnimationDefaults() {
+    m_error.clear();
+    QLockFile lock(KOS::WindowAnimation::lockPath());
+    if (!lock.tryLock(3000)) {
+        m_error = QStringLiteral("The configuration is being updated; please retry");
+        return false;
+    }
     const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
     config->reparseConfiguration();
     const KConfigGroup animation(config, QStringLiteral("Effect-kos_dock_window_animation"));
     if (!animation.readEntry("NativeEffectsManaged", false)) return true;
-    return KOS::WindowAnimation::apply(QStringLiteral("none"), m_error);
+    if (KOS::WindowAnimation::configure(config, QStringLiteral("none"))) return true;
+    m_error = QStringLiteral("Could not restore the animation configuration");
+    return false;
 }

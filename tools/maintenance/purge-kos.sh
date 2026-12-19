@@ -6,7 +6,7 @@
 #   1. Print the full deletion list (core + leftovers) and wait for confirm.
 #   2. Stop KOS services and detached processes; remove registered shortcuts.
 #      Call `./tools/kosctl uninstall` for the KWin/plugin/service layer --
-#      it runs unloadEffect + blur restore BEFORE deleting the /usr .so files,
+#      it restores the next session's settings before deleting /usr .so files,
 #      using the state it saved at install time. This step will ask for sudo to
 #      remove /usr/lib/qt6/plugins/...
 #   3. Sweep core leftovers: empty share dirs, stray core systemd wants links,
@@ -235,7 +235,7 @@ fi
 # --- report ---
 echo "=== KOS purge — the following will be deleted ==="
 echo
-echo "[1] Core (removed by 'kosctl uninstall'; includes KWin unloadEffect + blur restore"
+echo "[1] Core (removed by 'kosctl uninstall'; includes next-session blur restoration"
 echo "    and the /usr .so files, which needs sudo):"
 if (( ${#present_core[@]} == 0 )); then
     echo "    (nothing — core already removed)"
@@ -359,23 +359,15 @@ fi
 echo
 echo "=== Sweeping leftovers ==="
 # Do not delete a Plasma package still selected after restoration failed.
-if command -v kreadconfig6 >/dev/null 2>&1 &&
-    [[ "$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage 2>/dev/null)" == org.kos.desktop ]]; then
+if ! selected=$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage) ||
+    [[ "$selected" == org.kos.desktop ]]; then
     echo "Plasma shell restoration failed; leaving its package and saved state intact." >&2
     exit 1
 fi
-# Legacy plugin installs can predate the manifest. Unload them as well before
-# the fixed-path fallback sweep; do not touch unrelated KWin effects.
-qdbus_bin=$(resolve_qdbus_bin)
-if [[ -n "$qdbus_bin" ]]; then
-    for effect in glass kos_bridge kos_context_menu_input kos_dock_window_animation quickshell_context_menu_input; do
-        "$qdbus_bin" org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "$effect" >/dev/null 2>&1 || true
-    done
-fi
-# Keep any legacy files inactive if the following administrator cleanup fails.
+# Disable legacy files for the next login if administrator cleanup fails.
 if command -v kwriteconfig6 >/dev/null 2>&1; then
     for effect in glass kos_bridge kos_context_menu_input kos_dock_window_animation quickshell_context_menu_input; do
-        kwriteconfig6 --file kwinrc --group Plugins --key "${effect}Enabled" false --type bool --notify || exit 1
+        kwriteconfig6 --file kwinrc --group Plugins --key "${effect}Enabled" false --type bool || exit 1
     done
 fi
 system_targets=()
@@ -439,8 +431,8 @@ fi
 # names a package that is no longer there, and a swept install leaves exactly
 # that if `kosctl uninstall` could not write the key back. Surface it loudly:
 # it is the difference between a working login and no wallpaper or panel.
-if command -v kreadconfig6 >/dev/null 2>&1 &&
-    [[ "$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage 2>/dev/null)" == org.kos.desktop ]]; then
+if ! selected=$(kreadconfig6 --file plasmashellrc --group Shell --key ShellPackage) ||
+    [[ "$selected" == org.kos.desktop ]]; then
     echo
     echo "  WARNING: plasmashellrc still names org.kos.desktop, which was just deleted."
     echo "  plasmashell will not start until it is reverted — run:"

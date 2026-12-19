@@ -331,10 +331,29 @@ jobs:
 
       - name: Test release selection without installing the desktop
         run: python3 -m unittest discover -s tools/tests -p 'test_*release*.py'
+      - name: Check kosctl in the checkout and exported source
+        run: |
+          bash -n tools/kosctl
+          bash -n tools/maintenance/purge-kos.sh
+          find tools/lib -type f -name '*.sh' -print0 | xargs -0 -n 1 bash -n
+          package="$RUNNER_TEMP/NextKDE source"
+          mkdir -p "$package"
+          git archive HEAD VERSION tools/kosctl tools/lib tools/release/source-release.py | tar -xf - -C "$package"
+          diff -r tools/lib "$package/tools/lib"
+          cd "$RUNNER_TEMP"
+          for tree in "$GITHUB_WORKSPACE" "$package"; do
+            "$tree/tools/kosctl" version
+            "$tree/tools/kosctl" nix-status
+            test ! -e "$tree/.build/kosctl"
+          done
+      - name: Check source updates from Settings
+        run: python3 tools/tests/test_update_agent.py
       - name: Test Shell QML deployment with damaged source aliases
         run: python3 tools/tests/test_shell_qml_deploy.py
       - name: Test userspace Fcitx panel installation
         run: python3 tools/tests/test_fcitx_panel_install.py
+      - name: Test Debian Fcitx dependency selection
+        run: python3 tools/tests/test_kosctl_debian.py
       - name: Test OpenSUSE required dependency selection
         run: python3 tools/tests/test_kosctl_opensuse.py
       - name: Check KMusic catalogue preparation
@@ -360,10 +379,8 @@ jobs:
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 2G
 
-    # Arch, not Ubuntu: `tools/kosctl` provisions `arch_core_build_packages`
-    # from `pacman`, and this image gives those packages the same names and the
-    # current Qt SDK. Ubuntu's names differ and
-    # mapping them would be a second, drifting source of truth.
+    # The Arch image uses the same package names as tools/lib/dependencies/arch.sh
+    # and supplies the current Qt SDK.
     container:
       image: archlinux:base-devel
       # KWin 6.8 software rendering requires access to this kernel device.

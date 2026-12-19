@@ -41,6 +41,23 @@ systemctl --user status kos-shell-init kos-platform kos-data kos-shell
 `/run/current-system/sw/share/kos/release.json` 的实际核心部署记录，`KOS_RELEASE_RECORD` 可另选真实部署。
 不在只读 store 运行源码 `update`；开发输入可显式 `ref=main`，但不是稳定版。
 
+## 从源码目录开发
+
+这条路径用于单独的开发环境。[Flake 命令](../tools/lib/nix/flake.sh)使用 `tools/kosctl` 所在的源码目录。
+请保留同一修订的 `tools/lib/`。
+
+| 命令 | 作用 |
+| --- | --- |
+| `./tools/kosctl nix build` | 构建 x86_64 Linux 桌面包，更新源码目录的 `result` 链接。 |
+| `./tools/kosctl nix install` | 构建后从该产物部署用户文件和服务单元。在 NixOS 上，直接运行 `install` 也走这条路径。 |
+| `./tools/kosctl nix start` | 检查会话后重启已安装的用户服务。 |
+| `./tools/kosctl nix shell` | 在当前源码目录上调用 `nix develop`。 |
+| `./tools/kosctl nix-status` | 报告 Nix 可用性、本地构建结果和用户服务文件，不创建构建目录。 |
+
+状态命令检查本地文件。查看运行中的服务请用 `systemctl --user status`。
+如果让 `result` 指向其他产物，请在垃圾回收前确保已部署的 store 产物仍有引用。
+在 NixOS 上更新 KWin 插件请重建系统配置。`kwin-rebuild` 会在写入插件前退出。
+
 ## 所有权与排查
 
 `flake.nix` 管包、KWin 集成和用户服务，`kos-shell-init` 在启动 Shell 前复制选定包的 QML/模块。

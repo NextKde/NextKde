@@ -44,6 +44,23 @@ reads the installed core record under `/run/current-system/sw/share/kos/release.
 `KOS_RELEASE_RECORD` explicitly selects a different deployment. Do not run source `update` inside
 read-only Nix store. Development inputs may explicitly use `ref=main`; they are not stable releases.
 
+## Working from a source checkout
+
+Use this path only for a separate development setup. The [flake commands](../tools/lib/nix/flake.sh)
+operate on the checkout that contains `tools/kosctl`. Keep `tools/lib/` from the same revision.
+
+| Command | Effect |
+| --- | --- |
+| `./tools/kosctl nix build` | Build the x86_64 Linux desktop package and update the checkout's `result` link. |
+| `./tools/kosctl nix install` | Build and deploy user files and units from that output. On NixOS, plain `install` follows this path as well. |
+| `./tools/kosctl nix start` | Restart the installed user services after checking the session. |
+| `./tools/kosctl nix shell` | Run `nix develop` for this checkout. |
+| `./tools/kosctl nix-status` | Report Nix availability, the local result and user unit files without creating build directories. |
+
+The status command checks local files. Use `systemctl --user status` for the running services.
+Keep the deployed store output reachable if you repoint `result` before garbage collection.
+On NixOS, rebuild the system configuration to update KWin plugins. `kwin-rebuild` exits before writing them.
+
 ## Runtime ownership and troubleshooting
 
 `flake.nix` owns packages, KWin integrations and user units. `kos-shell-init` copies the selected

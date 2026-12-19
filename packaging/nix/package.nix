@@ -111,10 +111,10 @@ stdenv.mkDerivation {
     cp shell/shell.qml $out/share/kos-desktop/shell.qml
     cp -r shell/desktop $out/share/kos-desktop/desktop
 
-    # --- Settings QML (for reference; kos-settings binary embeds path) ---
-    mkdir -p $out/share/kos/settings
-    cp apps/settings/*.qml $out/share/kos/settings/
-    cp -r apps/settings/icons $out/share/kos/settings/
+    # kosctl nix install also deploys these files. Reuse the Settings install
+    # rules so pages, components and the app catalogue travel with main.qml.
+    mkdir -p $out/share/kos
+    cp -r ${kos-settings}/share/kos/settings $out/share/kos/
 
     # --- Official default widget packages ---
     if [ -d widgets ]; then

@@ -25,6 +25,12 @@
     "kos-app.dependency-migration"
   ],
   "logic": [
+    "kos-tools.build-dependencies",
+    "kos-tools.kwin-abi-and-qdbus",
+    "kos-tools.dependency-modes",
+    "kos-tools.user-deployment",
+    "kos-tools.system-deployment",
+    "kos-tools.runtime",
     "kos-ui.system-font-policy",
     "kos-shell.inputmethod-placement",
     "kos-shell.inputmethod-status",

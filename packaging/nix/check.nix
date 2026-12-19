@@ -28,6 +28,7 @@ let
   findPackage = name: lib.findFirst (pkg: lib.getName pkg == name)
     (throw "NixOS module did not install ${name}") host.config.environment.systemPackages;
   kos = findPackage "kos-desktop";
+  cli = findPackage "kosctl";
   control = findPackage "kos-ctl";
   sync = host.config.systemd.user.services.kos-shell-init.serviceConfig.ExecStart;
   plugins = with kos.passthru; [
@@ -40,12 +41,38 @@ assert builtins.any (input: input.nextkdeHostPackage or false)
   kos.passthru.kwin-dock-window-animation.buildInputs;
 host.pkgs.runCommand "nextkde-nixos-packaging-check" {} ''
   test -x ${kos}/bin/kos-settings
+  test -f ${kos}/share/kos/settings/main.qml
+  test -f ${kos}/share/kos/settings/pages/FontSettingsPage.qml
+  test -f ${kos}/share/kos/settings/components/SettingsSwitch.qml
+  test -f ${kos}/share/kos/settings/app-store/ai-services.json
   test -f ${kos}/lib/gtk-3.0/modules/libkos-gtk-window-controls.so
   test -f ${kos}/lib/libkos-gtk4-window-controls.so
   test -x ${kos}/libexec/kos-platform
   test -x ${kos}/libexec/kos-ai-worker
   test -x ${kos}/libexec/kos-data-service
   test -x ${control}/bin/kos-ctl
+  # The wrapped CLI runs from its immutable output. Exercise a command that
+  # loads the modules as well as the early handlers that bypass them.
+  diff -r ${flake}/tools/lib ${cli}/tools/lib
+  export HOME="$TMPDIR/home"
+  export XDG_CONFIG_HOME="$HOME/.config"
+  mkdir -p "$XDG_CONFIG_HOME"
+  ${cli}/bin/kosctl nix-status
+  KOS_RELEASE_RECORD=${kos}/share/kos/release.json ${cli}/bin/kosctl version > version.log
+  grep -F 'Installed: ${kos.version} (' version.log
+  ${cli}/bin/kosctl gtk-buttons --help >/dev/null
+  ${cli}/bin/kosctl firefox-buttons --help >/dev/null
+  ${cli}/bin/kosctl install apps --help >/dev/null
+  ${cli}/bin/kosctl install lockscreen
+  desktop="$HOME/.local/share/plasma/shells/org.kos.desktop"
+  test -w "$desktop/contents/lockscreen/LockFeed.qml"
+  ${cli}/bin/kosctl uninstall lockscreen
+  test ! -e "$desktop"
+  if ${cli}/bin/kosctl update main >update.log 2>&1; then
+    echo "Store update unexpectedly succeeded" >&2
+    exit 1
+  fi
+  grep -F 'Nix store sources are immutable' update.log
   ${lib.concatMapStringsSep "\n" (plugin: ''
     test -n "$(find ${plugin}/lib -name '*.so' -print -quit)"
   '') plugins}

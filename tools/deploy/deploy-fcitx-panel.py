@@ -38,9 +38,22 @@ def install(library, template, prefix, addon_dir):
         Path(pending).unlink(missing_ok=True)
 
 
+def remove(prefix, addon_dir):
+    (prefix.absolute() / 'lib/fcitx5/libnextkde-inputpanel.so').unlink(missing_ok=True)
+    (addon_dir / 'nextkde-inputpanel.conf').unlink(missing_ok=True)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('library', 'template', 'prefix', 'addon-dir'):
-        parser.add_argument('--' + name, type=Path, required=True)
+    parser.add_argument('--library', type=Path)
+    parser.add_argument('--template', type=Path)
+    parser.add_argument('--prefix', type=Path, required=True)
+    parser.add_argument('--addon-dir', type=Path, required=True)
+    parser.add_argument('--remove', action='store_true')
     args = parser.parse_args()
-    install(args.library, args.template, args.prefix, args.addon_dir)
+    if args.remove:
+        remove(args.prefix, args.addon_dir)
+    else:
+        if args.library is None or args.template is None:
+            parser.error('--library and --template are required unless --remove is used')
+        install(args.library, args.template, args.prefix, args.addon_dir)
