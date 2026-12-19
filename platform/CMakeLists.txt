@@ -6,8 +6,11 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-# Optional for builders without Fcitx. kosctl installs these dependencies for
-# normal desktop builds; the runtime switch reports a missing adapter clearly.
+# Optional for builders without the Fcitx5 development headers. kosctl install
+# adds the split development packages when the fcitx5 command is already
+# present, and deploy requires the adapter only when this probe succeeds. A
+# build without it is a supported configuration; the runtime switch reports a
+# missing adapter clearly.
 find_package(Fcitx5Core 5.0.24 QUIET)
 find_package(Fcitx5ModuleDBus QUIET)
 if(Fcitx5Core_FOUND AND Fcitx5ModuleDBus_FOUND)
