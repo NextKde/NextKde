@@ -271,8 +271,13 @@ one has to fit whatever width an application's own controls turn out to have.
 depends on the application's own title bar. Rather than editing it, adjust the
 panel on the window: see **Adjusting a panel** below.
 
-App keys match the window class exactly, or its first whitespace-separated token
-(`"code code"` matches `"code"`).
+App keys match the window class exactly, its class part, or any
+whitespace-separated token (`"code code"` matches `"code"`). KWin reports the
+class as `instance class`, and the class part may contain spaces: Firefox-family
+browsers report `"Navigator Mullvad Browser"`, which a key of
+`"Mullvad Browser"` — the class part Settings stores for a running app, usually
+matching the desktop entry's `StartupWMClass` — matches whole. For `apps` keys,
+the class part wins over a shared instance token such as `"Navigator"`.
 
 Qualified Forma/Mayonnaise CSD apps retain their own OpenGL controls, without
 overlay painting, input interception or tint sampling. Saved overlay geometry
@@ -294,7 +299,10 @@ So `showButtons`, `background`, `interceptMargin` and `drawOnDecoratedWindows`
 always come from what you wrote, and an adjustment can never be undone by a
 `offset` you left behind in step 1 or 2. Within a list, a rule that names more
 things about a window wins over one that names fewer; ties keep the order the
-file is written in, and the machine-written file is written newest first.
+file is written in, and the machine-written file is written newest first. The
+class-part preference for `apps` keys does not apply inside `rules`: a
+`"Mullvad Browser"` rule and a shared `"Navigator"` rule both name one field, so
+when both match, the one written first wins. Put the more specific rule first.
 
 A machine rule stores the whole geometry, not a patch: once a window has been
 adjusted, the hand-written geometry no longer reaches it. Deleting its entry —
@@ -307,7 +315,7 @@ hold:
 
 | Matcher | Matches |
 | --- | --- |
-| `"class"` | The window class exactly, or any whitespace-separated token of it |
+| `"class"` | The window class exactly, its class part (which may contain spaces, e.g. `"Mullvad Browser"` for `"Navigator Mullvad Browser"`), or any whitespace-separated token of it |
 | `"title"` | The caption exactly |
 | `"titleRegex"` | The caption, as a `QRegularExpression`. A key of its own, so a title containing a bracket cannot silently become a broken pattern |
 | `"role"` | The window role. **Empty on Wayland**, where KWin has no role to report: a rule that sets one never matches there. Kept for X11 |

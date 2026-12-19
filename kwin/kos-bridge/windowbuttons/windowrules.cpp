@@ -196,6 +196,23 @@ bool matchesNoSibling(const QRegularExpression &re, const QStringList &siblingCa
 
 } // namespace
 
+QStringList windowClassCandidates(const QString &windowClass)
+{
+    QStringList candidates{windowClass};
+    const qsizetype separator = windowClass.indexOf(QLatin1Char(' '));
+    if (separator >= 0) {
+        candidates.append(windowClass.mid(separator + 1));
+    }
+    const QStringList tokens =
+        windowClass.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    for (const QString &token : tokens) {
+        if (!candidates.contains(token)) {
+            candidates.append(token);
+        }
+    }
+    return candidates;
+}
+
 bool WindowMatcher::matches(const WindowQuery &query) const
 {
     // A matcher with nothing in it is not a rule that applies to everything: it
@@ -204,10 +221,9 @@ bool WindowMatcher::matches(const WindowQuery &query) const
         return false;
     }
 
-    if (!className.isEmpty() && query.windowClass != className) {
-        const QStringList tokens =
-            query.windowClass.split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        if (!tokens.contains(className)) {
+    if (!className.isEmpty()) {
+        const QStringList candidates = windowClassCandidates(query.windowClass);
+        if (!candidates.contains(className)) {
             return false;
         }
     }
