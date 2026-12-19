@@ -17,19 +17,12 @@ QtObject {
     }
 
     function canResolveThemeIcon(name) {
-        const value = String(name || "").trim()
-        if (!value)
-            return false
-        try {
-            return String(Quickshell.iconPath(value, true) || "").length > 0
-        } catch (error) {
-            return false
-        }
+        return themeIconSource(name).length > 0
     }
 
     function themeIconSource(value) {
         const name = String(value || "").trim()
-        if (!canResolveThemeIcon(name))
+        if (!name)
             return ""
         try {
             return String(Quickshell.iconPath(name, true) || "")
@@ -38,22 +31,27 @@ QtObject {
         }
     }
 
-    function nameFromCandidates(candidateNames, fallbackName) {
+    function resolveFromCandidates(candidateNames, fallbackName) {
         const values = typeof candidateNames === "string"
             ? [candidateNames] : (candidateNames || [])
         for (let index = 0; index < values.length; ++index) {
             const name = String(values[index] || "").trim()
-            if (name && canResolveThemeIcon(name))
-                return name
+            const source = themeIconSource(name)
+            if (source)
+                return { name: name, source: source }
         }
         const fallback = String(
             fallbackName === undefined ? "image-missing" : fallbackName).trim()
-        return fallback && canResolveThemeIcon(fallback) ? fallback : ""
+        const source = themeIconSource(fallback)
+        return source ? { name: fallback, source: source } : null
+    }
+
+    function nameFromCandidates(candidateNames, fallbackName) {
+        return resolveFromCandidates(candidateNames, fallbackName)?.name || ""
     }
 
     function sourceFromCandidates(candidateNames, fallbackName) {
-        const name = nameFromCandidates(candidateNames, fallbackName)
-        return name ? themeIconSource(name) : ""
+        return resolveFromCandidates(candidateNames, fallbackName)?.source || ""
     }
 
     function source(role, state) {

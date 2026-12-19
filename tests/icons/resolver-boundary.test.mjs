@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
 const allowedResolver = "shell/desktop/modules/common/SystemIconResolver.qml";
@@ -303,6 +304,46 @@ test("SystemIconResolver exposes the provider-equivalent contract", () => {
         assert.match(source, new RegExp(`function\\s+${name}\\s*\\(`),
             `${name} is part of the shared icon-resolution contract`);
     assert.doesNotMatch(source, /Quickshell\.hasThemeIcon/);
+});
+
+test("resolver uses each provider result directly and sees theme changes", () => {
+    const source = readFileSync(join(repo, allowedResolver), "utf8");
+    // The singleton methods are plain JavaScript. Stub only the provider to
+    // count calls without altering the actual QML resolver or caching.
+    const methods = /^    function [\s\S]+(?=\n}\s*$)/m.exec(source)?.[0];
+    assert.ok(methods, "extract JavaScript methods from SystemIconResolver");
+    const calls = [];
+    let theme = "theme-a";
+    const resolver = runInNewContext(methods + `
+        ;({ canResolveThemeIcon, themeIconSource, nameFromCandidates, sourceFromCandidates })
+    `, {
+        Quickshell: {
+            iconPath(name, check) {
+                calls.push([name, check]);
+                if (name === "broken")
+                    throw new Error("provider unavailable for this name");
+                if (name === "ready" || name === "image-missing")
+                    return `image://icon/${name}?fallback=${theme}`;
+                return "";
+            },
+        },
+    });
+    assert.equal(resolver.themeIconSource(" ready "), "image://icon/ready?fallback=theme-a");
+    assert.deepEqual(calls.splice(0), [["ready", true]]);
+
+    theme = "theme-b";
+    assert.equal(resolver.sourceFromCandidates(["broken", " ready ", "later"]),
+        "image://icon/ready?fallback=theme-b");
+    assert.deepEqual(calls.splice(0), [["broken", true], ["ready", true]]);
+
+    assert.equal(resolver.sourceFromCandidates("unknown"), "image://icon/image-missing?fallback=theme-b");
+    assert.deepEqual(calls.splice(0), [["unknown", true], ["image-missing", true]]);
+    assert.equal(resolver.nameFromCandidates(["", " ready "], ""), "ready");
+    assert.deepEqual(calls.splice(0), [["ready", true]]);
+    assert.equal(resolver.sourceFromCandidates(["unknown"], ""), "");
+    assert.deepEqual(calls.splice(0), [["unknown", true]]);
+    assert.equal(resolver.canResolveThemeIcon(""), false);
+    assert.deepEqual(calls, []);
 });
 
 test("shared icon resolution call sites use SystemIconResolver", () => {
