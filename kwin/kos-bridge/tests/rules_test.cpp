@@ -903,7 +903,9 @@ void testMultiWordAppClass()
         "apps": {
             "Mullvad Browser": { "showButtons": false },
             "Tor Browser": { "showButtons": false },
-            "Navigator": { "glyphMode": "hover" }
+            "Navigator": { "glyphMode": "hover" },
+            "firefox": { "showButtons": false },
+            "Navigator chromium": { "showButtons": false }
         }
     })");
 
@@ -919,11 +921,17 @@ void testMultiWordAppClass()
     // The class part is more specific than the shared instance name, so the
     // family-wide entry does not override the browser's own entry.
     CHECK(mullvad.glyphMode == GlyphMode::Always);
-    // A window of the same family with another class part is unaffected.
+    // For a single-word class both keys match, but the legacy instance key
+    // still wins.
     const AppConfig firefox =
         config.getAppConfig(query(QStringLiteral("Navigator firefox")));
     CHECK(firefox.showButtons);
     CHECK(firefox.glyphMode == GlyphMode::Hover);
+    // An exact combined key still wins over the shared instance key.
+    const AppConfig chromium =
+        config.getAppConfig(query(QStringLiteral("Navigator chromium")));
+    CHECK(!chromium.showButtons);
+    CHECK(chromium.glyphMode == GlyphMode::Always);
 
     // Hand-written rules match the class part the same way.
     writeUserConfig(R"({

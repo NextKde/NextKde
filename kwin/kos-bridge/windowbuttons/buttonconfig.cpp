@@ -352,8 +352,8 @@ void ButtonConfig::setOnDecorationChanged(std::function<void()> callback)
 
 const ButtonConfig::AppEntry *ButtonConfig::findApp(const QString &windowClass) const
 {
-    // The class part Settings stores for a running app comes before the shared
-    // instance token ("Navigator"), so a browser key wins over a family-wide one.
+    // Match a whole multi-word class before a shared instance token, without
+    // changing the legacy order for single-word classes.
     for (const QString &candidate : windowClassCandidates(windowClass)) {
         const auto app = m_apps.constFind(candidate);
         if (app != m_apps.constEnd()) {
