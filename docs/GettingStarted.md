@@ -189,7 +189,9 @@ cd NextKde
 ./tools/kosctl start
 ```
 
-Log out and back in after installation so KWin loads the new effects and decoration.
+Log out and back in after installation so KWin loads the new effects and decoration. A later KWin
+package upgrade also needs the effect plugins rebuilt; see
+[Rebuilding KWin plugins after a system KWin upgrade](#rebuilding-kwin-plugins-after-a-system-kwin-upgrade).
 
 ### Optional integrations and spatial wallpaper
 
@@ -326,7 +328,12 @@ are separate. NixOS uses [declarative flake installation](nixos-quickstart.md), 
 KWin effect plugins embed the exact KWin ABI version (`EffectPluginFactory<version>`). After a
 distribution upgrade changes KWin (for example `6.7.5` → `6.8.3`), KWin refuses previously built
 `glass`, `kos_bridge`, `kos_context_menu_input`, `kos_dock_window_animation`, and `stageanim13`
-plugins, leaving rounded corners and liquid glass disabled until rebuilt.
+plugins, leaving rounded corners and liquid glass disabled until rebuilt. The glass effect
+can also be unavailable if the plugin is missing or unsupported by the current environment.
+After two inactive and unsupported replies, the Shell paints a readable QML plate and emits
+one warning and one notification pointing to **Settings → Integration Status**. A supported
+but inactive effect does not trigger the fallback. The probe retries untrustworthy replies and
+checks for recovery every 30 seconds while degraded.
 
 `./tools/kosctl doctor`, `./tools/kosctl start`, and **Settings → Integration Status** report the
 mismatch between installed plugin ABI and the system KWin version. To recover, make sure KWin
@@ -342,4 +349,15 @@ rebuilding or redeploying any other KOS component. From a development session, *
 Integration Status → Rebuild Now** runs the same command for you and streams its progress; the
 manual `./tools/kosctl install` also works and additionally rebuilds and redeploys the rest of KOS.
 
+NixOS manages KWin plugins in the system profile; `kosctl kwin-rebuild` only reports the
+declarative path there. Update the flake input and rebuild the system instead:
+
+```sh
+sudo nixos-rebuild switch --flake .#your-host
+```
+
 Log out and log back in (or reboot) so KWin loads the rebuilt plugins.
+
+The SDDM greeter runs before the Shell and does not get this QML fallback. It remains without glass
+until the plugins are rebuilt and the session is restarted; this recovery covers Shell surfaces
+only.

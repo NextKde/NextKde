@@ -13,6 +13,7 @@ This is the current design, not a runtime acceptance report.
 | `shell/desktop/modules/common/AppearanceConfigService.qml` | Validated Shell appearance settings, migrations and snapshots |
 | `AppearanceTokens.qml` in the same directory | Derived visual tokens, version 10; consumers use tokens rather than duplicate style branches |
 | `IconAppearanceService.qml`, `BundledIcons.qml`, `BundledIcon.qml`, `SystemIconResolver.qml` | Icon mode/persistence, named bundled assets and the single provider-equivalent system-theme resolution boundary |
+| `shell/desktop/modules/common/KWinEffectsService.qml`, `KWinEffectsProbe.mjs` | Shell-side material probing, fallback state and warning/notification policy; the pure-JS state machine is covered by `tests/kwin-effects/run.mjs` |
 | `shell/desktop/DesktopEnvironment.qml` | `appearance-settings` IPC endpoint |
 | `apps/settings/` | Separate process; edits through IPC, never imports Shell internals |
 | `shared/qml/colorize/` | Pure-JS palette/HCT algorithms plus Shell-only Quickshell samplers |
@@ -131,6 +132,23 @@ hover magnification must not move a minimize target. Keep desktop file spacing i
 [DesktopIcons](DesktopIcons.md). Material surfaces and continuous compositor corners have different
 rendering owners; a visual style change must not duplicate clipping or shadows.
 
+## Compositor glass fallback
+
+`KWinEffectsService.qml` probes `kwin.effects.status` through `PlatformClient`. Only a
+confirmed `glassLoaded=false` and `glassSupported=false` makes glass-form surfaces paint
+a readable QML plate in `surface.panelFill` (an opacity floor of 72%, before the panel fade).
+These flags cannot tell a missing plugin from an incompatible or otherwise unsupported one.
+A supported but inactive effect keeps the configured appearance without a notification.
+
+The probe confirms an unsupported reply, retries missing or malformed replies a bounded
+number of times, and re-probes every 30 seconds while degraded. A later loaded or supported
+status clears the fallback. The pure-JS state machine lives in `KWinEffectsProbe.mjs`;
+`KWinEffectsService.qml` supplies the QML adapters. Each Shell session emits at most one
+warning and submits at most one notification accepted by the daemon, pointing to
+**Settings → Integration Status**.
+Rebuild only for a verified ABI mismatch; the [recovery guide](GettingStarted.md#rebuilding-kwin-plugins-after-a-system-kwin-upgrade)
+describes that case. The SDDM greeter runs before the Shell and does not get this fallback.
+
 ## Launcher motion and folder focus
 
 `AppLauncherConfigService.qml` owns launcher-only animation settings in its version-6
@@ -218,6 +236,12 @@ For text changes, compare Chinese/Latin labels and inputs at 100%, 125%, 150%
 and 200% output scales, including moving between outputs. Exercise menu reveal,
 submenus/scrolling, launcher search/folders/edit/drag and open/close reversal;
 check both settled text and moving text in glass and Material themes.
+
+For the compositor glass fallback, run `node tests/kwin-effects/run.mjs` (registered as
+`kos-shell.kwin-effects-probe`). In the VM, make the installed `glass.so` ABI unsupported, then
+log in and confirm the readable plate, one warning and one notification. Rebuild/restore the
+plugin, log back in and confirm glass returns. Also check that `glassEnabled=false` with a
+supported plugin paints no fallback and raises no notification. The greeter is outside this check.
 
 ## System fonts
 
