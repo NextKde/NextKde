@@ -3,6 +3,19 @@ import { readFileSync } from 'node:fs';
 import { CATEGORY_ORDER, buildGroups, categoryOf, iconName, labelKey }
     from './DesktopGroups.mjs';
 
+import { themeCandidates } from '../common/ShellIconMap.mjs';
+
+// Both the desktop grid and group tiles use the same theme lookup.
+const fileIcons = mime => themeCandidates('desktop.file.file', mime);
+assert.deepEqual(fileIcons('application/wps-office.pptx'),
+    ['application-wps-office.pptx', 'x-office-presentation']);
+assert.deepEqual(fileIcons('application/zip'), ['application-zip']);
+assert.deepEqual(fileIcons('video/mp4'), ['video-mp4', 'video-x-generic']);
+assert.deepEqual(fileIcons('inode/directory'), ['folder']);
+assert.deepEqual(fileIcons(undefined), []);
+assert.deepEqual(fileIcons('../bad/path'), []);
+assert.deepEqual(themeCandidates('desktop.file.pdf'), ['application-pdf']);
+
 // The four preset categories and their fixed display order.
 assert.deepEqual(CATEGORY_ORDER, ['shortcuts', 'pictures', 'folders', 'files']);
 

@@ -38,7 +38,7 @@ Item {
 
     readonly property string themeSource: isLauncher || isImage
         ? "" : SystemIconResolver.sourceFromCandidates(
-            SystemIconResolver.candidates("desktop.file." + kind),
+            SystemIconResolver.candidates("desktop.file." + kind, entry?.mimeType),
             "text-x-generic")
 
     readonly property string fallbackName: {

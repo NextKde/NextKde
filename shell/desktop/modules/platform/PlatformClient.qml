@@ -74,6 +74,7 @@ JsonlClient {
         "power.battery": true,
         "nightlight.get": true,
         "keepawake.get": true,
+        "kwin.effects.status": true,
         "platform.ping": true,
         "state.read": true,
         "system.timezone": true,

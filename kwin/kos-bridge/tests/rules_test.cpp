@@ -172,6 +172,22 @@ void testMatchers()
     CHECK(!code.matches(query(QStringLiteral(""))));
     CHECK(code.specificity() == 1);
 
+    // The class part itself may contain spaces, which is what Firefox-family
+    // browsers report. It is matched whole, not split into words.
+    const WindowMatcher mullvad = classMatcher(QStringLiteral("Mullvad Browser"));
+    CHECK(mullvad.matches(query(QStringLiteral("Navigator Mullvad Browser"))));
+    CHECK(!mullvad.matches(query(QStringLiteral("Navigator firefox"))));
+    CHECK(!mullvad.matches(query(QStringLiteral("Navigator Tor Browser"))));
+    const WindowMatcher tor = classMatcher(QStringLiteral("Tor Browser"));
+    CHECK(tor.matches(query(QStringLiteral("Navigator Tor Browser"))));
+    CHECK(!tor.matches(query(QStringLiteral("Navigator Mullvad Browser"))));
+    // The exact combined string still works, and a bare instance token still
+    // matches every window of the family.
+    CHECK(classMatcher(QStringLiteral("Navigator Mullvad Browser"))
+              .matches(query(QStringLiteral("Navigator Mullvad Browser"))));
+    CHECK(classMatcher(QStringLiteral("Navigator"))
+              .matches(query(QStringLiteral("Navigator Mullvad Browser"))));
+
     WindowMatcher titled = code;
     titled.title = QStringLiteral("Untitled — 1");
     CHECK(titled.matches(query(QStringLiteral("code"), QStringLiteral("Untitled — 1"))));
@@ -876,6 +892,88 @@ void testFormaControls()
                              "google-chrome", "qq QQ"}) {
         CHECK(!config.getAppConfig(query(QString::fromLatin1(other))).usesClientControls(false));
     }
+    removeRulesFile();
+}
+
+void testMultiWordAppClass()
+{
+    removeRulesFile();
+    writeKwinrc("kos_decoration");
+    writeUserConfig(R"({
+        "apps": {
+            "Mullvad Browser": { "showButtons": false },
+            "Tor Browser": { "showButtons": false },
+            "Navigator": { "glyphMode": "hover" },
+            "firefox": { "showButtons": false },
+            "Navigator chromium": { "showButtons": false }
+        }
+    })");
+
+    ButtonConfig config;
+    // Firefox-family windows report the class part with spaces, and Settings
+    // writes that part for a running app.
+    const AppConfig mullvad =
+        config.getAppConfig(query(QStringLiteral("Navigator Mullvad Browser")));
+    CHECK(!mullvad.showButtons);
+    const AppConfig tor =
+        config.getAppConfig(query(QStringLiteral("Navigator Tor Browser")));
+    CHECK(!tor.showButtons);
+    // The class part is more specific than the shared instance name, so the
+    // family-wide entry does not override the browser's own entry.
+    CHECK(mullvad.glyphMode == GlyphMode::Always);
+    // For a single-word class both keys match, but the legacy instance key
+    // still wins.
+    const AppConfig firefox =
+        config.getAppConfig(query(QStringLiteral("Navigator firefox")));
+    CHECK(firefox.showButtons);
+    CHECK(firefox.glyphMode == GlyphMode::Hover);
+    // An exact combined key still wins over the shared instance key.
+    const AppConfig chromium =
+        config.getAppConfig(query(QStringLiteral("Navigator chromium")));
+    CHECK(!chromium.showButtons);
+    CHECK(chromium.glyphMode == GlyphMode::Always);
+
+    // Hand-written rules match the class part the same way.
+    writeUserConfig(R"({
+        "rules": [
+            { "match": { "class": "Tor Browser", "type": "normal" },
+              "showButtons": false }
+        ]
+    })");
+    ButtonConfig ruled;
+    CHECK(!ruled.getAppConfig(query(QStringLiteral("Navigator Tor Browser")))
+               .showButtons);
+    CHECK(ruled.getAppConfig(query(QStringLiteral("Navigator firefox")))
+              .showButtons);
+
+    // A class part has no extra precedence among hand-written rules. Both
+    // matchers name one field, so the first matching rule in the file wins.
+    writeUserConfig(R"({
+        "rules": [
+            { "match": { "class": "Navigator" }, "glyphMode": "hover" },
+            { "match": { "class": "Mullvad Browser" }, "showButtons": false }
+        ]
+    })");
+    ButtonConfig ordered;
+    const AppConfig orderedMullvad =
+        ordered.getAppConfig(query(QStringLiteral("Navigator Mullvad Browser")));
+    CHECK(orderedMullvad.showButtons);
+    CHECK(orderedMullvad.glyphMode == GlyphMode::Hover);
+
+    // Naming one more field makes the later class-part rule more specific.
+    writeUserConfig(R"({
+        "rules": [
+            { "match": { "class": "Navigator" }, "glyphMode": "hover" },
+            { "match": { "class": "Mullvad Browser", "type": "normal" },
+              "showButtons": false }
+        ]
+    })");
+    ButtonConfig specific;
+    const AppConfig specificMullvad =
+        specific.getAppConfig(query(QStringLiteral("Navigator Mullvad Browser")));
+    CHECK(!specificMullvad.showButtons);
+    CHECK(specificMullvad.glyphMode == GlyphMode::Always);
+
     removeRulesFile();
 }
 
@@ -1752,6 +1850,7 @@ int main(int argc, char **argv)
     testGeometry();
     testEdgeResize();
     testTileMenu();
+    testMultiWordAppClass();
     testResolution();
     testNativeGtkControls();
     testControlsDuringAnimation();
