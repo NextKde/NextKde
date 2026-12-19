@@ -298,7 +298,7 @@ Item {
             return AppPresentationService.iconSource(override.icon || entry.icon)
         }
         return SystemIconResolver.sourceFromCandidates(
-            SystemIconResolver.candidates("desktop.file." + entry.kind), "text-x-generic")
+            SystemIconResolver.candidates("desktop.file." + entry.kind, entry?.mimeType), "text-x-generic")
     }
 
     function folderAtSlot(slot) {
