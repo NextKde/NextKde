@@ -137,7 +137,7 @@ QtObject {
         if (!mapped || !icons[mapped]) return ""
         // Keep color rendering on the normal provider, including inheritance
         // when an advertised standard icon is unavailable.
-        return Quickshell.iconPath(mapped, true) || ""
+        return SystemIconResolver.themeIconSource(mapped)
     }
 
     property FileView indexFile: FileView {
