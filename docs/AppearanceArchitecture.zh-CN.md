@@ -12,6 +12,7 @@
 | `shell/desktop/modules/common/AppearanceConfigService.qml` | Shell 外观校验、迁移、快照 |
 | 同目录 `AppearanceTokens.qml` | 派生视觉 Token，版本 10；消费者用 Token，不重复样式分支 |
 | `IconAppearanceService.qml`、`BundledIcons.qml`、`BundledIcon.qml`、`SystemIconResolver.qml` | 图标持久化、命名资源及唯一与 provider 一致的系统主题解析边界 |
+| `shell/desktop/modules/common/KWinEffectsService.qml`、`KWinEffectsProbe.mjs` | Shell 侧材质探测、兜底状态、警告/通知策略；纯 JS 状态机由 `tests/kwin-effects/run.mjs` 覆盖 |
 | `shell/desktop/DesktopEnvironment.qml` | `appearance-settings` IPC |
 | `apps/settings/` | 独立进程，经 IPC 编辑，不导入 Shell 内部 |
 | `shared/qml/colorize/` | 纯 JS 调色/HCT 算法与 Shell 专用 Quickshell 采样器 |
@@ -96,6 +97,17 @@ Plasma Wayland 会话中验证。
 Dock、Bar、组件统一使用几何/动效 Token。窗口动画目标使用合成器全局坐标中的稳定槽位中心及静态图标尺寸，悬停放大不改变最小化落点。
 桌面间距见[桌面图标](DesktopIcons.zh-CN.md)。Material 表面与连续窗口圆角渲染所有者不同，不重复裁剪或阴影。
 
+## 合成器玻璃回退
+
+`KWinEffectsService.qml` 经 `PlatformClient` 探测 `kwin.effects.status`。仅在确认 `glassLoaded=false`
+且 `glassSupported=false` 后，glass 形态表面才用 `surface.panelFill` 绘制可读的 QML 底板；面板淡入淡出前的不透明度下限为 72%。
+这两个状态无法区分插件未安装、版本不兼容或当前环境不支持等原因。特效受支持但未启用时，表面保持配置的材质，不发通知。
+
+探测会先确认“不支持”的答复，对无响应或格式异常做有限次重试，并在降级期间每 30 秒复探。后续若报告特效已加载或受支持，便清除兜底。
+纯 JS 状态机位于 `KWinEffectsProbe.mjs`，`KWinEffectsService.qml` 提供 QML 适配。每个 Shell 会话最多输出一条警告、提交一条由守护进程接受的通知请求，
+引导用户打开 **设置 → 集成状态**。仅在确认 ABI 不匹配时重建，见[恢复指南](GettingStarted.zh-CN.md#系统升级-kwin-后重建插件)。
+SDDM 登录界面先于 Shell 运行，没有该兜底。
+
 ## 启动器动画与文件夹层次
 
 `AppLauncherConfigService.qml` 在版本 6 的启动台独立配置中保存 `motion.style`
@@ -156,3 +168,7 @@ Settings 有意保留原生渲染，并把静止文字平移不到一个逻辑�
 文字改动在 100%、125%、150%、200% 输出缩放及跨屏移动时对比中英文标签和输入框。
 覆盖菜单展开、子菜单及滚动，启动器搜索、文件夹、编辑及拖放，以及开关动画反向；
 在玻璃和 Material 主题下分别检查静止及运动中的文字。
+
+合成器玻璃回退运行 `node tests/kwin-effects/run.mjs`（注册为 `kos-shell.kwin-effects-probe`）。在 VM 中使已安装的
+`glass.so` ABI 不受支持后登录，确认可读底板、一条警告和一条通知。重建/恢复插件并重新登录后确认玻璃恢复。另需确认
+插件受支持但 `glassEnabled=false` 时不绘制兜底、不发通知。greeter 不在本检查覆盖范围内。
