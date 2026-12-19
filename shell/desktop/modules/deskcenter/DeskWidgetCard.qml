@@ -53,10 +53,6 @@ Item {
     Component.onCompleted: _backgroundReady = true
     property bool showSurface: true
     property color materialSurfaceColor: AppearanceTokens.surface.widgetFill
-    // The card's own text ink. The desktop host points this at the backdrop
-    // token because its cards are clear glass over the wallpaper; a preview
-    // keeps the painted-plate ink.
-    property color foreground: AppearanceTokens.surface.widgetForeground
     // Widgets normally honour the colour-artwork style. A host that must keep
     // the compositor-backed material (the desktop grouped view) opts out, so
     // it still gets glass/tonal in the colour-artwork appearance.
@@ -207,7 +203,8 @@ Item {
         Text {
             visible: root.title.length > 0
             text: root.title
-            color: root.foreground
+            color: root.preview ? AppearanceTokens.widget.previewForeground
+                : AppearanceTokens.widget.backdropForeground
 
             anchors {
                 left: parent.left

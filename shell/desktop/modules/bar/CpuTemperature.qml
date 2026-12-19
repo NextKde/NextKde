@@ -40,7 +40,7 @@ Item {
             // The labels beside this glyph carry a Text.Outline edge; the
             // glyph takes the same one so the row reads as a single mark. The
             // mac-style ground drops the edge on both halves at once.
-            outlined: AppearanceTokens.bar.inkOutlined
+            outlined: ThemeService.isDark && !AppearanceTokens.bar.macStyle
             outlineColor: Qt.rgba(0, 0, 0, 0.40)
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -52,7 +52,7 @@ Item {
             Text {
                 text: I18n.tr("Avg temperature %1°").arg(root.currentC)
                 color: ThemeService.barInk
-                style: AppearanceTokens.bar.inkOutlined
+                style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
                     ? Text.Outline : Text.Normal
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
@@ -65,7 +65,7 @@ Item {
             Text {
                 text: I18n.tr("Max temperature %1°").arg(root.maximum5MinuteC)
                 color: ThemeService.barInk
-                style: AppearanceTokens.bar.inkOutlined
+                style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
                     ? Text.Outline : Text.Normal
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {

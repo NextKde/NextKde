@@ -30,13 +30,9 @@ Item {
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool outlineText: Boolean(appearance?.transparent)
-    // The glyph outline exists to keep light ink legible on dark glass.
-    // Outlining dark ink on a light glass instead doubles every stroke and
-    // makes the type look bolder than its font weight.
     readonly property int textStyle: outlineText && Boolean(appearance?.isDark)
         ? Text.Outline : Text.Normal
-    readonly property color textStyleColor: appearance?.isDark
-        ? Qt.rgba(0, 0, 0, 0.58) : Qt.rgba(1, 1, 1, 0.68)
+    readonly property color textStyleColor: Qt.rgba(0, 0, 0, 0.58)
 
     readonly property date activeDate: {
         const src = String(root.isoDate || root.pimData?.today || "").trim()

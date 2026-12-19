@@ -19,11 +19,12 @@ Item {
     // the arrow still strokes exactly the white it stroked before. With the
     // mac-style ground on, both halves take the strip's own ink instead.
     readonly property color glyphInk: ThemeService.barInk
-    // The arrow's readability edge follows the Bar's ink: white ink on a bare
-    // Bar needs it, dark ink does not, and the mac-style ground drops it too.
-    // The two labels take the same condition (see the Texts below), where the
-    // edge used to be unconditional.
-    readonly property bool arrowOutlined: AppearanceTokens.bar.inkOutlined
+    // The arrow's readability edge. It keeps the exact condition it had before
+    // and is dropped while the ground paints a plate under the mark. The two
+    // labels take the same condition (see the Texts below), where the edge was
+    // unconditional.
+    readonly property bool arrowOutlined: AppearanceTokens.isDarkTheme
+        && !AppearanceTokens.bar.macStyle
 
     // ── Fixed rate slot ──────────────────────────────────────────────────
     // The readout used to size itself from its own text, so every 1 Hz sample
@@ -196,7 +197,7 @@ Item {
         width: columnWidth
         horizontalAlignment: cellAlignment
         color: ThemeService.barInk
-        style: AppearanceTokens.bar.inkOutlined ? Text.Outline : Text.Normal
+        style: AppearanceTokens.bar.macStyle ? Text.Normal : Text.Outline
         styleColor: Qt.rgba(0, 0, 0, 0.38)
         font: root.rateFont
     }

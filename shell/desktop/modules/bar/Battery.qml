@@ -20,7 +20,7 @@ Item {
     rotation: verticalDock ? -90 : 0
     readonly property color dockTintColor: ThemeService.barInk
     // Keep the existing contrast treatment over the wallpaper.
-    readonly property bool iconOutlined: AppearanceTokens.bar.inkOutlined
+    readonly property bool iconOutlined: AppearanceTokens.isDarkTheme && !AppearanceTokens.bar.macStyle
 
     implicitWidth: Math.max(24, iconSize + 4)
     implicitHeight: Math.max(24, iconSize + 3)
@@ -35,7 +35,7 @@ Item {
         hovered: hoverArea.containsMouse || hoverArea.activeFocus
         pressed: hoverArea.pressed
         selected: root.panelOpen
-        dark: !AppearanceTokens.bar.stripIsLight
+        dark: AppearanceTokens.isDarkTheme
     }
 
     ShellBatteryIcon {

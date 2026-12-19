@@ -4,6 +4,7 @@ import Quickshell
 // instance AppearanceTokens reads.
 import qs.Kos.Ui
 import qs.desktop.modules.common
+import qs.desktop.modules.deskcenter
 import qs.desktop.modules.dock
 
 // Smoke host for the glass ink rule (设置 ▸ 显示 ▸ 系统外观 ▸ 液态玻璃跟随外观模式).
@@ -48,6 +49,10 @@ Item {
     LiquidGlassPanel { id: panel; width: 200; height: 60; radius: 12 }
     GlassText { id: label; text: "ink" }
 
+    ArtworkColorSource { id: sample; transitionDuration: 0 }
+    readonly property var liveCard: WidgetHostService.backdropWidgetAppearance
+    readonly property var preview: WidgetHostService.widgetAppearance
+
     property var failures: []
     property int stage: 0
 
@@ -89,6 +94,12 @@ Item {
                 // dark and the ink stays white. Nothing here may inherit a saved
                 // shell style or appearance mode.
                 AppearanceConfigService.shellStyle = "macos"
+                AppearanceConfigService.widgetStyle = "glass"
+                sample._apply([Qt.rgba(0.94, 0.94, 0.94, 1)])
+                root.check("neutral wallpaper supplies a background without seeding an accent",
+                    root.isWhite(sample.backdrop) && !sample.ready)
+                sample._apply([])
+                root.check("an empty sample clears the previous background", sample.backdrop.a === 0)
                 AppearanceConfigService.themeMode = "light"
                 AppearanceConfigService.glassFollowsAppearanceMode = false
                 return
@@ -112,9 +123,9 @@ Item {
                 root.check("the dock's ink role is white on the dark glass",
                     root.isWhite(ThemeService.foregroundColor),
                     root.rgba(ThemeService.foregroundColor))
-                root.check("desktop widget ink is white on the dark glass",
-                    root.isWhite(AppearanceTokens.surface.widgetForeground),
-                    root.rgba(AppearanceTokens.surface.widgetForeground))
+                root.check("widget preview ink is white on the dark glass",
+                    root.isWhite(root.preview.foreground),
+                    root.rgba(root.preview.foreground))
                 // Light glass: the same light desktop, now following it.
                 AppearanceConfigService.glassFollowsAppearanceMode = true
                 return
@@ -135,9 +146,9 @@ Item {
                 root.check("the dock's ink role turns dark with the glass",
                     root.isDark(ThemeService.foregroundColor),
                     root.rgba(ThemeService.foregroundColor))
-                root.check("desktop widget ink turns dark with the glass",
-                    root.isDark(AppearanceTokens.surface.widgetForeground),
-                    root.rgba(AppearanceTokens.surface.widgetForeground))
+                root.check("widget preview ink turns dark with the glass",
+                    root.isDark(root.preview.foreground),
+                    root.rgba(root.preview.foreground))
                 AppearanceConfigService.themeMode = "dark"
                 return
             }
@@ -149,9 +160,9 @@ Item {
                     root.rgba(panel.foregroundColor))
                 root.check("dark glass text is white again",
                     root.isWhite(label.color), root.rgba(label.color))
-                root.check("desktop widget ink is white again",
-                    root.isWhite(AppearanceTokens.surface.widgetForeground),
-                    root.rgba(AppearanceTokens.surface.widgetForeground))
+                root.check("widget preview ink is white again",
+                    root.isWhite(root.preview.foreground),
+                    root.rgba(root.preview.foreground))
                 // Round trip: the option, not the desktop, is what moved the
                 // ink, so putting it back has to put the white ink back.
                 AppearanceConfigService.themeMode = "light"
@@ -164,60 +175,44 @@ Item {
                     root.rgba(panel.foregroundColor))
                 root.check("opted-out light glass text is white again",
                     root.isWhite(label.color), root.rgba(label.color))
-                root.check("desktop widget ink is white again with the option off",
-                    root.isWhite(AppearanceTokens.surface.widgetForeground),
-                    root.rgba(AppearanceTokens.surface.widgetForeground))
-                // A desktop card has no painted plate: its ground is the
-                // wallpaper, so probe both wallpaper directions with the option
-                // following a light theme. The presentation ink must stay dark
-                // in both, which is why the desktop token exists.
-                AppearanceConfigService.themeMode = "light"
+                root.check("widget preview ink is white again with the option off",
+                    root.isWhite(root.preview.foreground),
+                    root.rgba(root.preview.foreground))
                 AppearanceConfigService.glassFollowsAppearanceMode = true
                 WallpaperColorSource.proceduralPrimary = "#f0f0f0"
                 return
             }
             if (root.stage === 6) {
-                root.check("a bright wallpaper keeps the desktop card ground light",
-                    AppearanceTokens.surface.glassCardGroundIsDark === false)
-                root.check("a bright wallpaper gives the desktop card dark ink",
-                    root.isDark(AppearanceTokens.surface.backdropWidgetForeground),
-                    root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
-                root.check("the painted-plate ink agrees on a bright ground",
-                    root.isDark(AppearanceTokens.surface.widgetForeground),
-                    root.rgba(AppearanceTokens.surface.widgetForeground))
-                // The appearance must not override the wallpaper: a dark
-                // theme over a bright image still leaves a clear card on a
-                // bright ground.
+                root.check("a bright wallpaper gives clear cards dark text",
+                    root.liveCard.transparent && !root.liveCard.isDark
+                        && root.isDark(root.liveCard.foreground), root.rgba(root.liveCard.foreground))
                 AppearanceConfigService.themeMode = "dark"
                 return
             }
             if (root.stage === 7) {
-                root.check("a bright wallpaper survives a dark appearance",
-                    AppearanceTokens.isDarkTheme === true
-                        && AppearanceTokens.surface.glassCardGroundIsDark === false)
-                root.check("a dark appearance keeps dark ink on that bright ground",
-                    root.isDark(AppearanceTokens.surface.backdropWidgetForeground),
-                    root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
-                WallpaperColorSource.proceduralPrimary = "#04172b"
+                root.check("a dark theme changes the preview while the wallpaper stays bright",
+                    root.preview.isDark && root.isWhite(root.preview.foreground)
+                        && !root.liveCard.isDark && root.isDark(root.liveCard.foreground))
+                AppearanceConfigService.widgetStyle = "color"
                 return
             }
             if (root.stage === 8) {
-                root.check("a dark wallpaper keeps the desktop card ground dark",
-                    AppearanceTokens.isDarkTheme === true
-                        && AppearanceTokens.surface.glassCardGroundIsDark === true)
-                root.check("a dark wallpaper gives the desktop card white ink",
-                    root.isWhite(AppearanceTokens.surface.backdropWidgetForeground),
-                    root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
-                // Material never reads the option: its tonal form follows the
-                // appearance on its own, so a light scheme already carried dark
-                // ink before this rule existed and must not change here. Its
-                // card paints its own plate, so the dark wallpaper must not
-                // flip it either.
-                AppearanceConfigService.shellStyle = "material"
+                root.check("artwork cards keep the presentation colour",
+                    !root.liveCard.transparent && root.liveCard.isDark
+                        && root.isWhite(root.liveCard.foreground))
+                AppearanceConfigService.widgetStyle = "glass"
                 AppearanceConfigService.themeMode = "light"
+                WallpaperColorSource.proceduralPrimary = "#04172b"
                 return
             }
-            if (root.stage >= 9) {
+            if (root.stage === 9) {
+                root.check("a dark wallpaper gives clear cards white text in a light theme",
+                    root.liveCard.transparent && root.liveCard.isDark
+                        && root.isWhite(root.liveCard.foreground) && root.isDark(root.preview.foreground))
+                AppearanceConfigService.shellStyle = "material"
+                return
+            }
+            if (root.stage >= 10) {
                 root.check("material still follows a light appearance",
                     AppearanceTokens.isDarkTheme === false)
                 root.check("material light glass foreground is dark",
@@ -225,17 +220,9 @@ Item {
                     root.rgba(panel.foregroundColor))
                 root.check("material light glass text is dark",
                     root.isDark(label.color), root.rgba(label.color))
-                root.check("material light widget ink is dark",
-                    AppearanceTokens.surface.widgetForeground.r < 0.5
-                        && AppearanceTokens.surface.widgetForeground.g < 0.5
-                        && AppearanceTokens.surface.widgetForeground.b < 0.5,
-                    root.rgba(AppearanceTokens.surface.widgetForeground))
-                root.check("material keeps dark ink on the dark wallpaper",
-                    AppearanceTokens.surface.glassCardGroundIsDark === false
-                        && AppearanceTokens.surface.backdropWidgetForeground.r < 0.5
-                        && AppearanceTokens.surface.backdropWidgetForeground.g < 0.5
-                        && AppearanceTokens.surface.backdropWidgetForeground.b < 0.5,
-                    root.rgba(AppearanceTokens.surface.backdropWidgetForeground))
+                root.check("tonal cards use the scheme foreground even on a dark wallpaper",
+                    !root.liveCard.transparent && !root.liveCard.isDark
+                        && Qt.colorEqual(root.liveCard.foreground, AppearanceTokens.colors.surfaceVariantForeground))
                 if (root.failures.length > 0)
                     console.error("GLASS_INK_FAIL: " + root.failures.join("; "))
                 else

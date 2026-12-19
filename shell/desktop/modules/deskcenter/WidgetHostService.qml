@@ -198,19 +198,14 @@ QtObject {
     // instances and gallery previews). Material widgets select an outer shape
     // via `surfaceShape` (host-owned background color, opacity and blur) and
     // read `appearance.palette` to color foreground elements consistently.
-    //
-    // The palette half is shared; the ink half has two sources because the
-    // card's ground differs by host. A preview paints its own plate, while a
-    // desktop card is a clear glass lens over the wallpaper.
 
-    function _widgetAppearance(isDark, foreground) {
+    readonly property var widgetAppearance: {
         const colorRev = AppearanceTokens.colorRevision
         const c = AppearanceTokens.colors
         return {
-            isDark: isDark,
-            foreground: foreground,
-            transparent: AppearanceConfigService.widgetStyle === "glass"
-                && !AppearanceTokens.surface.paintInQml,
+            isDark: AppearanceTokens.isDarkTheme,
+            foreground: AppearanceTokens.widget.previewForeground,
+            transparent: AppearanceTokens.widget.transparent,
             style: AppearanceTokens.isMaterial ? "material" : "macos",
             locale: host.locale,
             palette: {
@@ -246,18 +241,14 @@ QtObject {
         }
     }
 
-    // Hosts whose card paints a plate of its own: the gallery and Settings
-    // previews. Their ink follows the glass presentation.
-    readonly property var widgetAppearance:
-        _widgetAppearance(AppearanceTokens.isDarkTheme,
-            AppearanceTokens.surface.widgetForeground)
-    // Hosts whose card is a clear glass lens over the wallpaper: the desktop
-    // cards and the Dock's wallpaper-backed surfaces. Their ink follows the
-    // sampled backdrop, so a light theme over a dark wallpaper stays white and
-    // a dark theme over a bright wallpaper stays dark.
-    readonly property var backdropWidgetAppearance:
-        _widgetAppearance(AppearanceTokens.surface.glassCardGroundIsDark,
-            AppearanceTokens.surface.backdropWidgetForeground)
+    // Only live transparent cards need wallpaper contrast. Artwork, tonal
+    // cards and previews keep the host palette and presentation colours.
+    readonly property var backdropWidgetAppearance: widgetAppearance.transparent
+        ? Object.assign({}, widgetAppearance, {
+            isDark: AppearanceTokens.widget.backdropIsDark,
+            foreground: AppearanceTokens.widget.backdropForeground
+        })
+        : widgetAppearance
 
     // ── R1: Reactive read-only data snapshots ─────────────────────────────
     // Every snapshot is a plain serializable object with an explicit `status`

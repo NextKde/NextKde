@@ -294,6 +294,12 @@ if(BUILD_TESTING)
             set_tests_properties(kos-widgets.media-controls PROPERTIES
                 LABELS "ui;headless" TIMEOUT 60
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+            add_test(NAME kos-widgets.glass-text
+                COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
+                    -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/widget-glass-text)
+            set_tests_properties(kos-widgets.glass-text PROPERTIES
+                LABELS "ui;headless" TIMEOUT 15
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
             if(KOS_BUILD_PLATFORM OR KOS_BUILD_KWIN_PLUGINS)
                 add_test(NAME kos-shell.startup-reveal
                     COMMAND ${KOS_NODE_EXECUTABLE}
@@ -562,10 +568,7 @@ if(BUILD_TESTING)
             # states its slider can put it in. The ink follows the wallpaper
             # blended with the plate at the chosen tint, and an ink that read
             # the plate alone still renders plausibly -- it only fails on a
-            # bright wallpaper at a low tint, which is what this walks. It also
-            # covers the default Bar's two sources: a bare transparent Bar on
-            # the wallpaper (sampled luminance, dark or light) and a grounded
-            # Bar (its glass/tonal plate), which earlier ink rules confused.
+            # bright wallpaper at a low tint, which is what this walks.
             add_test(NAME kos-shell.bar-mac-style
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/bar-mac-style/run.mjs

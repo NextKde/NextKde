@@ -539,7 +539,6 @@ Item {
             // Host-owned slot shell. macOS cards may publish a `backgroundSpec`
             // gradient; Material slots always use the theme tonal plate.
             Rectangle {
-                id: cardSurface
                 anchors.fill: parent
                 radius: carousel.cardRadius
                 clip: true
@@ -591,11 +590,7 @@ Item {
                     surfaceOriginX: carousel.surfaceOriginX
                     surfaceOriginY: carousel.surfaceOriginY
                     widgetSize: [pkgCard.cardUnits, 1]
-                    // A drawn gradient paints its own plate; an ungraded slot
-                    // remains part of the Dock's wallpaper-backed glass.
-                    appearance: cardSurface.paintGradient
-                        ? WidgetHostService.widgetAppearance
-                        : WidgetHostService.backdropWidgetAppearance
+                    appearance: WidgetHostService.backdropWidgetAppearance
                 }
             }
         }

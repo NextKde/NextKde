@@ -79,10 +79,6 @@ PanelWindow {
     readonly property real gridIconSize: configIconSize
     readonly property color launcherForegroundColor: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceForeground, (isFullscreenMode
             ? Qt.rgba(1, 1, 1, 0.94) : AppLauncherService.dockForegroundColor))
-    // The hidden-apps and app-editor sheets paint their own fixed dark plate,
-    // so they resolve light ink from that plate instead of borrowing the Dock's
-    // ink. The two dialogs stay readable in both appearance modes.
-    readonly property color dialogInk: Qt.rgba(0.985, 0.990, 1.000, 1.0)
     onFilteredApplicationsChanged: {
         root.cancelFullscreenPageTransition();
         _clampFullscreenPage();
@@ -95,10 +91,11 @@ PanelWindow {
             syncPagerSlots();
     }
 
-    // Whether the Dock's ink is light; border tones follow the resolved colour
-    // instead of testing the appearance mode separately.
-    readonly property bool isDark:
-        AppearanceTokens.content.inkIsLight(AppLauncherService.dockForegroundColor)
+    // Automatically determine whether dark or light mode is active based on foreground color
+    readonly property bool isDark: {
+        const c = AppLauncherService.dockForegroundColor
+        return (c.r * 0.299 + c.g * 0.587 + c.b * 0.114) > 0.5
+    }
 
     // The card follows the Dock edge: bottom dock floats centered above the
     // dock, side docks float vertically centered beside it.
@@ -2476,10 +2473,7 @@ PanelWindow {
                                     visible: !root.folderRenameActive
                                     text: root.displayedFolder ? root.displayedFolder.name : I18n.tr("Folder")
                                     color: AppLauncherService.dockForegroundColor
-                                    // The edge is for white ink; dark ink on the
-                                    // light glass drops it instead of doubling.
-                                    style: AppearanceTokens.content.outlineStyle(
-                                        AppLauncherService.dockForegroundColor)
+                                    style: Text.Outline
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 16
@@ -2560,8 +2554,7 @@ PanelWindow {
                                     }
                                     text: I18n.tr("Done")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: AppearanceTokens.content.outlineStyle(
-                                        AppLauncherService.dockForegroundColor)
+                                    style: Text.Outline
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 13
@@ -2926,8 +2919,8 @@ PanelWindow {
                                         verticalCenter: parent.verticalCenter
                                     }
                                     text: I18n.tr("Hidden apps")
-                                    color: root.dialogInk
-                                    style: AppearanceTokens.content.outlineStyle(root.dialogInk)
+                                    color: AppLauncherService.dockForegroundColor
+                                    style: Text.Outline
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 17
@@ -2940,7 +2933,7 @@ PanelWindow {
                                         verticalCenter: parent.verticalCenter
                                     }
                                     name: "launcher.closeEditor"
-                                    color: root.dialogInk
+                                    color: AppLauncherService.dockForegroundColor
                                     size: 22
                                     MouseArea {
                                         anchors.fill: parent
@@ -3000,7 +2993,7 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         text: modelData.name
-                                        color: root.dialogInk
+                                        color: AppLauncherService.dockForegroundColor
                                         elide: Text.ElideRight
                                         font {
                                             pixelSize: 13
@@ -3029,7 +3022,7 @@ PanelWindow {
                                             id: restoreLabel
                                             anchors.centerIn: parent
                                             text: I18n.tr("Restore")
-                                            color: root.dialogInk
+                                            color: AppLauncherService.dockForegroundColor
                                             font {
                                                 pixelSize: 11
                                                 weight: Font.Medium
@@ -3101,8 +3094,8 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         text: I18n.tr("Edit app")
-                                        color: root.dialogInk
-                                        style: AppearanceTokens.content.outlineStyle(root.dialogInk)
+                                        color: AppLauncherService.dockForegroundColor
+                                        style: Text.Outline
                                         styleColor: Qt.rgba(0, 0, 0, 0.38)
                                         font {
                                             pixelSize: 17
@@ -3115,7 +3108,7 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         name: "launcher.closeEditor"
-                                        color: root.dialogInk
+                                        color: AppLauncherService.dockForegroundColor
                                         size: 22
                                         MouseArea {
                                             anchors.fill: parent
@@ -3149,7 +3142,7 @@ PanelWindow {
                                         width: parent.width - 64
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.editingApplication ? root.editingApplication.id : ""
-                                        color: root.dialogInk
+                                        color: AppLauncherService.dockForegroundColor
                                         opacity: 0.52
                                         elide: Text.ElideRight
                                         font.pixelSize: 11
@@ -3189,7 +3182,7 @@ PanelWindow {
                                                 id: actionLabel
                                                 anchors.centerIn: parent
                                                 text: modelData.label
-                                                color: root.dialogInk
+                                                color: AppLauncherService.dockForegroundColor
                                                 font.pixelSize: 10
                                             }
                                             MouseArea {
@@ -3213,7 +3206,7 @@ PanelWindow {
                                     height: 12
                                     visible: root.editorIconStatus.length > 0
                                     text: root.editorIconStatus
-                                    color: root.dialogInk
+                                    color: AppLauncherService.dockForegroundColor
                                     opacity: 0.62
                                     elide: Text.ElideRight
                                     font.pixelSize: 10
@@ -3221,7 +3214,7 @@ PanelWindow {
 
                                 GlassText {
                                     text: I18n.tr("Display name")
-                                    color: root.dialogInk
+                                    color: AppLauncherService.dockForegroundColor
                                     opacity: 0.72
                                     font.pixelSize: 11
                                 }
@@ -3240,9 +3233,9 @@ PanelWindow {
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
                                         verticalAlignment: Text.AlignVCenter
-                                        color: root.dialogInk
+                                        color: AppLauncherService.dockForegroundColor
                                         selectionColor: Qt.rgba(1, 1, 1, 0.30)
-                                        selectedTextColor: root.dialogInk
+                                        selectedTextColor: AppLauncherService.dockForegroundColor
                                         selectByMouse: true
                                         text: root.editorName
                                         onTextEdited: root.editorName = text
@@ -3256,7 +3249,7 @@ PanelWindow {
 
                                 GlassText {
                                     text: I18n.tr("Icon name or local path")
-                                    color: root.dialogInk
+                                    color: AppLauncherService.dockForegroundColor
                                     opacity: 0.72
                                     font.pixelSize: 11
                                 }
@@ -3274,9 +3267,9 @@ PanelWindow {
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
                                         verticalAlignment: Text.AlignVCenter
-                                        color: root.dialogInk
+                                        color: AppLauncherService.dockForegroundColor
                                         selectionColor: Qt.rgba(1, 1, 1, 0.30)
-                                        selectedTextColor: root.dialogInk
+                                        selectedTextColor: AppLauncherService.dockForegroundColor
                                         selectByMouse: true
                                         text: root.editorIcon
                                         renderType: TextInput.NativeRendering
@@ -3327,7 +3320,7 @@ PanelWindow {
                                             GlassText {
                                                 anchors.centerIn: parent
                                                 text: modelData.label
-                                                color: root.dialogInk
+                                                color: AppLauncherService.dockForegroundColor
                                                 font {
                                                     pixelSize: 12
                                                     weight: Font.Medium

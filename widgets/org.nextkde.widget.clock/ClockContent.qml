@@ -54,13 +54,9 @@ Item {
         return "UTC" + sign + Math.floor(absVal / 60)
             + (mins ? ":" + (mins < 10 ? "0" : "") + mins : "")
     }
-    // The glyph outline exists to keep light ink legible on dark glass.
-    // Outlining dark ink on a light glass instead doubles every stroke and
-    // makes the type look bolder than its font weight.
     readonly property int textStyle: monochrome && Boolean(appearance?.isDark)
         ? Text.Outline : Text.Normal
-    readonly property color textStyleColor: appearance?.isDark
-        ? Qt.rgba(0, 0, 0, 0.58) : Qt.rgba(1, 1, 1, 0.68)
+    readonly property color textStyleColor: Qt.rgba(0, 0, 0, 0.58)
 
     function monoInk(value) {
         if (!monochrome) return value

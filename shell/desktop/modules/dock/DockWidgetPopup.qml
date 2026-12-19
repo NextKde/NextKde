@@ -38,11 +38,9 @@ AnimatedPopupWindow {
         Math.max(minPopupHeight, Math.min(maxPopupHeight, rawDesiredHeight)))
     readonly property int reservedHeight: maxPopupHeight
     readonly property var popupAppearance: {
-        // The popup owns a LiquidGlassPanel, so it is a painted plate rather
-        // than a clear lens over the wallpaper.
         const base = WidgetHostService.widgetAppearance
         return Object.assign({}, base, {
-            foreground: base.foreground,
+            foreground: ThemeService.foregroundColor,
             palette: AppearanceTokens.isMaterial ? (base.palette ?? ({})) : ({})
         })
     }

@@ -30,11 +30,11 @@ Item {
         hovered: hoverArea.containsMouse || hoverArea.activeFocus
         pressed: hoverArea.pressed
         selected: root.panelOpen
-        dark: !AppearanceTokens.bar.stripIsLight
+        dark: AppearanceTokens.isDarkTheme
     }
     BundledIcon {
         // Same readability edge the bar text carries (Text.Outline).
-        outlined: AppearanceTokens.bar.inkOutlined
+        outlined: AppearanceTokens.isDarkTheme && !AppearanceTokens.bar.macStyle
         outlineColor: Qt.rgba(0, 0, 0, 0.40)
         anchors.centerIn: parent
         width: root.iconSize
