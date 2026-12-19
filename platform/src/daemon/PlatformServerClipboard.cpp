@@ -22,6 +22,7 @@
 #include <QStringList>
 #include <QTimer>
 #include <QUrl>
+#include <algorithm>
 #include <functional>
 
 namespace KosPlatform {
@@ -61,6 +62,11 @@ QString clipboardThumbsDir()
     return clipboardStateDir() + QStringLiteral("/thumbs");
 }
 
+QString clipboardPreviewsDir()
+{
+    return clipboardStateDir() + QStringLiteral("/previews");
+}
+
 QString clipboardTopic(const QString &record)
 {
     return QString::fromLatin1(QCryptographicHash::hash(record.toUtf8(),
@@ -72,8 +78,21 @@ void clipboardRemoveThumb(const QString &record)
 {
     if (record.isEmpty())
         return;
-    QFile::remove(clipboardThumbsDir() + QLatin1Char('/') + clipboardTopic(record)
-                  + QStringLiteral(".png"));
+    const QString fileName = clipboardTopic(record) + QStringLiteral(".png");
+    QFile::remove(clipboardThumbsDir() + QLatin1Char('/') + fileName);
+    QFile::remove(clipboardPreviewsDir() + QLatin1Char('/') + fileName);
+}
+
+void clipboardPrunePngDir(const QString &dirPath, const QSet<QString> &keep)
+{
+    QDir dir(dirPath);
+    if (!dir.exists())
+        return;
+    const QStringList cached = dir.entryList({QStringLiteral("*.png")}, QDir::Files);
+    for (const QString &name : cached) {
+        if (!keep.contains(name.chopped(4)))
+            dir.remove(name);
+    }
 }
 
 // Drops every cached preview whose record is no longer in cliphist's output.
@@ -82,20 +101,14 @@ void clipboardRemoveThumb(const QString &record)
 // cannot leave previews behind.
 void clipboardPruneThumbs(const QByteArray &listOutput)
 {
-    QDir dir(clipboardThumbsDir());
-    if (!dir.exists())
-        return;
     QSet<QString> keep;
     const QStringList lines = QString::fromUtf8(listOutput).split(QChar('\n'));
     for (const QString &line : lines) {
         if (!line.isEmpty())
             keep.insert(clipboardTopic(line));
     }
-    const QStringList cached = dir.entryList({QStringLiteral("*.png")}, QDir::Files);
-    for (const QString &name : cached) {
-        if (!keep.contains(name.chopped(4)))
-            dir.remove(name);
-    }
+    clipboardPrunePngDir(clipboardThumbsDir(), keep);
+    clipboardPrunePngDir(clipboardPreviewsDir(), keep);
 }
 
 } // namespace
@@ -125,33 +138,123 @@ QString clipboardStateDir()
     return stateDir + QStringLiteral("/quickshell/kos/clipboard");
 }
 
-// Renders a decoded payload into the shared preview size. Returns an empty
+// Renders a decoded payload into a bounded PNG preview. Returns an empty
 // string when the bytes are not an image at all, which is how text pins avoid
 // getting a thumbnail file they would never use.
-QString clipboardWriteThumb(const QByteArray &content, const QString &path)
+QString clipboardWriteScaledImage(const QByteArray &content, const QString &path,
+                                  int maxDimension)
 {
     QImage image;
     if (!image.loadFromData(content))
         return {};
-    return clipboardWriteThumb(image, path);
+    return clipboardWriteScaledImage(image, path, maxDimension);
+}
+
+QString clipboardWriteScaledImage(const QImage &image, const QString &path,
+                                  int maxDimension)
+{
+    if (image.isNull() || maxDimension <= 0)
+        return {};
+    const QImage outputImage = (image.width() > maxDimension || image.height() > maxDimension)
+        ? image.scaled(maxDimension, maxDimension, Qt::KeepAspectRatio,
+                       Qt::SmoothTransformation)
+        : image;
+    QSaveFile output(path);
+    if (!output.open(QIODevice::WriteOnly) || !outputImage.save(&output, "PNG")
+        || !output.commit())
+        return {};
+    return path;
+}
+
+QString clipboardWriteThumb(const QByteArray &content, const QString &path)
+{
+    return clipboardWriteScaledImage(content, path, kClipboardThumbMaxDimension);
 }
 
 QString clipboardWriteThumb(const QImage &image, const QString &path)
 {
-    if (image.isNull())
-        return {};
-    // 192 px covers both places the panel draws an entry (list row and grid
-    // tile) at device pixel ratio 2, without keeping full screenshots around.
-    if (image.width() > 192 || image.height() > 192) {
-        QImage scaled = image.scaled(192, 192, Qt::KeepAspectRatio,
-                                     Qt::SmoothTransformation);
-        if (!scaled.save(path, "PNG"))
-            return {};
-        return path;
+    return clipboardWriteScaledImage(image, path, kClipboardThumbMaxDimension);
+}
+
+// Window captures (e.g. Spectacle / KWin) include wide transparent drop-shadow
+// margins around the window body. Trim mostly-transparent outer margins for
+// preview display only so the actual content fills the preview stage; the
+// stored clipboard payload is never altered.
+QImage clipboardTrimPreviewMargin(const QImage &image)
+{
+    if (image.isNull() || !image.hasAlphaChannel())
+        return image;
+    const QImage argb = (image.format() == QImage::Format_ARGB32
+                         || image.format() == QImage::Format_ARGB32_Premultiplied)
+        ? image
+        : image.convertToFormat(QImage::Format_ARGB32);
+    const int width = argb.width();
+    const int height = argb.height();
+    if (width < 32 || height < 32)
+        return image;
+
+    constexpr int kCoreAlphaThreshold = 160;
+    int minX = width;
+    int minY = height;
+    int maxX = -1;
+    int maxY = -1;
+    for (int y = 0; y < height; ++y) {
+        const auto *row = reinterpret_cast<const QRgb *>(argb.constScanLine(y));
+        for (int x = 0; x < width; ++x) {
+            if (qAlpha(row[x]) >= kCoreAlphaThreshold) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
     }
-    if (!image.save(path, "PNG"))
-        return {};
-    return path;
+    if (maxX < minX || maxY < minY)
+        return image;
+
+    const int coreW = maxX - minX + 1;
+    const int coreH = maxY - minY + 1;
+    if (coreW < 16 || coreH < 16)
+        return image;
+    if (width - coreW < width / 20 && height - coreH < height / 20)
+        return image;
+
+    const int pad = std::min(6, std::max(2, std::min(coreW, coreH) / 120));
+    const int left = std::max(0, minX - pad);
+    const int top = std::max(0, minY - pad);
+    const int right = std::min(width - 1, maxX + pad);
+    const int bottom = std::min(height - 1, maxY + pad);
+    return image.copy(left, top, right - left + 1, bottom - top + 1);
+}
+
+QString clipboardWritePreview(const QImage &image, const QString &path)
+{
+    return clipboardWriteScaledImage(clipboardTrimPreviewMargin(image), path,
+                                     kClipboardPreviewMaxDimension);
+}
+
+QJsonObject clipboardTextPreviewPayload(const QByteArray &content)
+{
+    const qsizetype probeLen = std::min<qsizetype>(content.size(), 1024);
+    if (content.left(probeLen).contains('\0')) {
+        return QJsonObject{
+            {QStringLiteral("kind"), QStringLiteral("binary")},
+            {QStringLiteral("bytes"), static_cast<qint64>(content.size())},
+        };
+    }
+    const bool truncated = content.size() > kClipboardPreviewMaxTextBytes;
+    qsizetype limit = truncated ? kClipboardPreviewMaxTextBytes : content.size();
+    // Avoid splitting a multi-byte UTF-8 sequence when clipping large text payloads.
+    if (truncated) {
+        while (limit > 0 && (static_cast<unsigned char>(content.at(limit)) & 0xC0) == 0x80)
+            --limit;
+    }
+    return QJsonObject{
+        {QStringLiteral("kind"), QStringLiteral("text")},
+        {QStringLiteral("text"), QString::fromUtf8(content.constData(), static_cast<int>(limit))},
+        {QStringLiteral("bytes"), static_cast<qint64>(content.size())},
+        {QStringLiteral("truncated"), truncated},
+    };
 }
 
 } // namespace Detail
@@ -426,6 +529,60 @@ void PlatformServer::runClipboardThumb(QLocalSocket *socket,
     });
 }
 
+void PlatformServer::runClipboardPreview(QLocalSocket *socket,
+                                         const QJsonObject &request,
+                                         const QString &record,
+                                         const QString &pinId)
+{
+    if (!pinId.isEmpty()) {
+        runClipboardPinnedPreview(socket, request, pinId);
+        return;
+    }
+    if (record.isEmpty()) {
+        respond(socket, request, false, {}, QStringLiteral("invalid-clipboard-entry"),
+                QStringLiteral("剪贴板记录无效"), false);
+        return;
+    }
+    const QPointer<QLocalSocket> guardedSocket(socket);
+    const QString path = clipboardPreviewsDir() + QLatin1Char('/')
+        + clipboardTopic(record) + QStringLiteral(".png");
+    if (QFileInfo::exists(path)) {
+        respond(guardedSocket.data(), request, true, QJsonObject{
+            {QStringLiteral("kind"), QStringLiteral("image")},
+            {QStringLiteral("path"), path},
+        });
+        return;
+    }
+    runCliphistDecode(record, [this, guardedSocket, request, path](bool ok,
+                                                                   const QByteArray &content) {
+        if (!ok) {
+            respond(guardedSocket.data(), request, false, {},
+                    QStringLiteral("clipboard-decode-failed"),
+                    QStringLiteral("无法恢复剪贴板记录"), true);
+            return;
+        }
+        QImage image;
+        if (image.loadFromData(content)) {
+            if (!QDir().mkpath(clipboardPreviewsDir())
+                || clipboardWritePreview(image, path).isEmpty()) {
+                respond(guardedSocket.data(), request, false, {},
+                        QStringLiteral("clipboard-preview-failed"),
+                        QStringLiteral("无法生成图片预览"), true);
+                return;
+            }
+            respond(guardedSocket.data(), request, true, QJsonObject{
+                {QStringLiteral("kind"), QStringLiteral("image")},
+                {QStringLiteral("path"), path},
+                {QStringLiteral("width"), image.width()},
+                {QStringLiteral("height"), image.height()},
+                {QStringLiteral("bytes"), static_cast<qint64>(content.size())},
+            });
+            return;
+        }
+        respond(guardedSocket.data(), request, true, clipboardTextPreviewPayload(content));
+    });
+}
+
 bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &request)
 {
     const QString op = operation(request);
@@ -636,8 +793,9 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
                 if (auto *clipboard = QGuiApplication::clipboard())
                     clipboard->clear(QClipboard::Clipboard);
                 // Pinned entries survive a wipe by design; only the history
-                // preview cache is owned by the history that just disappeared.
+                // preview caches are owned by the history that just disappeared.
                 QDir(clipboardThumbsDir()).removeRecursively();
+                QDir(clipboardPreviewsDir()).removeRecursively();
                 invalidateReplies(QStringLiteral("clipboard.history.list"));
                 respond(guardedSocket.data(), request, true,
                         QJsonObject{{QStringLiteral("cleared"), true}});
@@ -655,6 +813,12 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
     if (op == QStringLiteral("clipboard.thumb")) {
         runClipboardThumb(socket, request,
                           clipboardPayload.value(QStringLiteral("record")).toString());
+        return true;
+    }
+    if (op == QStringLiteral("clipboard.preview")) {
+        runClipboardPreview(socket, request,
+                            clipboardPayload.value(QStringLiteral("record")).toString(),
+                            clipboardPayload.value(QStringLiteral("pinId")).toString());
         return true;
     }
     if (op == QStringLiteral("clipboard.pinned.list")) {

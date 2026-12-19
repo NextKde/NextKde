@@ -101,7 +101,8 @@ def main():
             fail("platform.ping did not report ready: " + buf.decode().strip(),
                  output)
         capabilities = reply.get("result", {}).get("capabilities", [])
-        for capability in ("input.clipboard-anchor", "wallpaper.preview.desktop",
+        for capability in ("input.clipboard-anchor", "clipboard.preview",
+                           "wallpaper.preview.desktop",
                            "wallpaper.plasma.proxy",
                            "wallpaper.plasma.restore"):
             if capability not in capabilities:
@@ -129,6 +130,8 @@ def main():
             ("file.copy", {}, "invalid-path"),
             ("state.read", {}, "invalid-state-path"),
             ("clipboard.set", {}, "invalid-clipboard-request"),
+            ("clipboard.preview", {}, "invalid-clipboard-entry"),
+            ("clipboard.preview", {"pinId": "../bad"}, "invalid-clipboard-pin"),
             ("display.unknown-operation", {}, "unknown-operation"),
             ("system.timezone", {}, None),
             ("platform.ping", {}, None),

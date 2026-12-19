@@ -287,6 +287,7 @@ export const icons = Object.freeze({
     "search.clipboard.remove": "xmark",
     "search.pin.pinned": "star_fill",
     "search.pin.unpinned": "star",
+    "search.preview": "sidebar_right",
     "search.query": "search",
     "search.settings": "gear_alt",
     "search.showAll": "chevron_right",
