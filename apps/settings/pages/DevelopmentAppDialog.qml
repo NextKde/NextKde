@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import Kos.Demo as Demo
 import "../components" as Controls
 import "../../../shared/qml/i18n"
+import "../components" as Controls
 
 Demo.LiquidDialog {
     id: dialog
@@ -49,10 +49,9 @@ Demo.LiquidDialog {
         function focusInput() { input.forceActiveFocus(); }
     }
 
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: iconPicker
         title: I18n.tr("Choose icon")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("PNG images (*.png)")]
         onAccepted: dialog.iconFile = selectedFile
     }

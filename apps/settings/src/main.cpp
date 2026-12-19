@@ -4,6 +4,7 @@
 #include "TaskNotifications.h"
 #include "PowerSettings.h"
 #include "FontSettings.h"
+#include "PortalFileDialog.h"
 #include "CacheMaintenance.h"
 #include "SettingsBridge.h"
 #include "SettingsRuntime.h"
@@ -131,6 +132,7 @@ int main(int argc, char* argv[])
     AboutCache aboutCache;
     UpdateController updateController;
     AiServicesController aiServices;
+    PortalFileDialog portalFileDialog;
     QQmlApplicationEngine engine;
     Kos::App::applyDesktopTypography(application, engine);
     Kos::App::installTextPixelSnap(application);
@@ -143,6 +145,7 @@ int main(int argc, char* argv[])
     engine.rootContext()->setContextProperty(QStringLiteral("aboutCache"), &aboutCache);
     engine.rootContext()->setContextProperty(QStringLiteral("updateController"), &updateController);
     engine.rootContext()->setContextProperty(QStringLiteral("aiServicesController"), &aiServices);
+    engine.rootContext()->setContextProperty(QStringLiteral("portalFileDialog"), &portalFileDialog);
 
     const SettingsEntry entry
         = chooseSettingsEntry(bridge.isDevelopmentSession(), bridge.sessionShellDir());
