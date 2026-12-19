@@ -130,12 +130,16 @@ Item {
         // stop a running animation, or let Flickable start a parallel gesture.
         if (angleX === 0 && angleY === 0 && pixelX === 0 && pixelY === 0)
             return true;
-        // Fine angle-only streams also come from touchpads/high-resolution
-        // wheels. KDE treats these as small animated moves, not coarse notches.
+        // Fine angle-only streams come from high-resolution mice; real pixel
+        // deltas (distinct from mirrored angle deltas) come from Wayland touchpads.
+        const now = Date.now();
         const fineAngle = angleX % 120 !== 0 || angleY % 120 !== 0;
         const realPixels = (pixelX !== 0 || pixelY !== 0)
             && !(pixelX === angleX && pixelY === angleY);
-        const mode = realPixels || fineAngle ? "pixel" : "wheel";
+        const continuingTouchpad = _inputMode === "touchpad" && fineAngle
+            && _lastWheel !== 0 && (now - _lastWheel) < 150;
+        const mode = (realPixels || continuingTouchpad) ? "touchpad"
+            : (fineAngle ? "pixel" : "wheel");
         if (_inputMode !== mode) {
             _release();
             _inputMode = mode;
@@ -150,11 +154,14 @@ Item {
 
         const canScrollVertically = verticalRange.max > verticalRange.min;
         const canScrollSideways = root.horizontal && horizontalRange.max > horizontalRange.min;
-        let vertical = mode === "pixel" ? { delta: Physics.continuousStep(angleY, pixelY), continuous: true }
+        if (!canScrollVertically && !canScrollSideways)
+            return false;
+        const continuous = mode !== "wheel";
+        let vertical = continuous ? { delta: Physics.continuousStep(angleY, pixelY), continuous: true }
             : Physics.wheelStep(angleY, 0);
-        let horizontal = mode === "pixel" ? { delta: Physics.continuousStep(angleX, pixelX), continuous: true }
+        let horizontal = continuous ? { delta: Physics.continuousStep(angleX, pixelX), continuous: true }
             : Physics.wheelStep(angleX, 0);
-        if (shiftHeld && horizontal.delta === 0) {
+        if (shiftHeld && root.horizontal && horizontal.delta === 0) {
             // Shift+wheel is how a mouse asks for the other axis.
             horizontal = vertical;
             vertical = { delta: 0, continuous: vertical.continuous };
@@ -165,9 +172,20 @@ Item {
             horizontal = vertical;
             vertical = { delta: 0, continuous: vertical.continuous };
         }
-        if (!root.horizontal && vertical.delta === 0 && horizontal.delta !== 0) {
-            vertical = horizontal;
+        if (!root.horizontal) {
             horizontal = { delta: 0, continuous: false };
+        }
+        if (mode === "touchpad") {
+            if (canScrollVertically && !canScrollSideways
+                    && Math.abs(horizontal.delta) > Math.abs(vertical.delta) * 2) {
+                _lastWheel = now;
+                return true;
+            }
+            if (canScrollSideways && !canScrollVertically
+                    && Math.abs(vertical.delta) > Math.abs(horizontal.delta) * 2) {
+                _lastWheel = now;
+                return true;
+            }
         }
         const movesVertical = vertical.delta !== 0 && canScrollVertically
             && (Physics.clamp(_vertical.target - vertical.delta, verticalRange.min, verticalRange.max) !== _vertical.target
@@ -175,18 +193,32 @@ Item {
         const movesHorizontal = horizontal.delta !== 0 && canScrollSideways
             && (Physics.clamp(_horizontal.target - horizontal.delta, horizontalRange.min, horizontalRange.max) !== _horizontal.target
                 || ((_animating || _pixelX.running) && flickable.contentX !== _horizontal.target));
-        if (!movesVertical && !movesHorizontal)
-            return false;
+        if (!movesVertical && !movesHorizontal) {
+            // Never leak boundary events to QQuickFlickable::wheelEvent():
+            // on Wayland, Qt's Flickable never saw ScrollBegin, so a leaked
+            // ScrollUpdate/ScrollMomentum runs drag() against pressPos=0 and
+            // teleports the view back to the top.
+            if (mode === "touchpad")
+                _lastWheel = now;
+            return true;
+        }
         // How fast this gesture is running: KWin and high-resolution wheels
         // deliver a notch as a ramp of events, and the gap between them is the
         // only speed signal there is.
-        const now = Date.now();
         const dtSince = _lastWheel === 0 ? Infinity : (now - _lastWheel) / 1000;
         _lastWheel = now;
         if (mode === "wheel")
             _handTimer.restart();
         // Deltas already include the user's natural-scroll setting.
-        if (mode === "pixel") {
+        if (mode === "touchpad") {
+            if (movesVertical)
+                _applyDirectPixels(_pixelY, _vertical, "contentY", -vertical.delta, verticalRange, flickable.contentY);
+            if (movesHorizontal)
+                _applyDirectPixels(_pixelX, _horizontal, "contentX", -horizontal.delta, horizontalRange, flickable.contentX);
+            _writtenY = flickable.contentY;
+            _writtenX = flickable.contentX;
+            _animating = false;
+        } else if (mode === "pixel") {
             if (movesVertical)
                 _smoothPixels(_pixelY, _vertical, -vertical.delta, verticalRange, flickable.contentY);
             if (movesHorizontal)
@@ -201,6 +233,14 @@ Item {
             _animating = true;
         }
         return true;
+    }
+
+    function _applyDirectPixels(animation, axis, propertyName, delta, range, current) {
+        animation.stop();
+        const endpoint = Physics.clamp(current + delta, range.min, range.max);
+        flickable[propertyName] = endpoint;
+        const actual = flickable[propertyName];
+        axis.position = axis.target = actual;
     }
 
     function _smoothPixels(animation, axis, delta, range, current) {

@@ -117,33 +117,60 @@ Item {
             compare(catcher._onWheel(0, -120, 0, 0, false), false);
             verify(!catcher._animating);
         }
-        function test_pixels_use_native_frames_without_extra_distance() {
+        function test_pixels_use_direct_tracking_without_extra_distance() {
             compare(catcher._onWheel(0, 0, 0, -2, false), true);
             compare(outer.contentY, 2);
-            const before = outer.contentY;
             for (let i = 0; i < 10; ++i)
                 compare(catcher._onWheel(0, 0, 0, -10, false), true);
-            // A synchronous input burst updates the target, not layout ten times.
-            compare(outer.contentY, before);
+            // Real touchpad pixel streams track 1:1 without queued animation lag.
+            compare(outer.contentY, 102);
             compare(catcher._vertical.target, 102);
-            verify(catcher._pixelAnimating);
+            verify(!catcher._pixelAnimating);
             verify(!catcher._animating);
-            tryCompare(outer, "contentY", 102, 500, 0.5);
             wait(100);
             compare(outer.contentY, 102);
         }
-        function test_continuous_input_prefers_kde_angle_channel() {
-            compare(catcher._onWheel(0, -120, 0, -5, false), true);
-            compare(catcher._vertical.target, 72);
-            tryCompare(outer, "contentY", 72, 500, 0.5);
+        function test_wayland_touchpad_uses_angle_speed_directly() {
+            compare(catcher._onWheel(0, -20, 0, -2, false), true);
+            compare(outer.contentY, 12);
+            compare(catcher._vertical.target, 12);
+            verify(!catcher._pixelAnimating);
+            verify(!catcher._animating);
+        }
+        function test_subpixel_touchpad_frame_stays_in_direct_mode() {
+            compare(catcher._onWheel(0, -16, 0, -2, false), true);
+            compare(outer.contentY, 9.6);
+            compare(catcher._onWheel(0, -3, 0, 0, false), true);
+            verify(!catcher._pixelAnimating);
+            verify(!catcher._animating);
+            fuzzyCompare(outer.contentY, 11.4, 0.01);
+        }
+        function test_boundary_consumes_touchpad_events_without_leaking() {
+            outer.contentY = 1800;
+            compare(catcher._onWheel(0, -24, 0, -3, false), true);
+            compare(outer.contentY, 1800);
+            outer.contentY = 0;
+            compare(catcher._onWheel(0, 24, 0, 3, false), true);
+            compare(outer.contentY, 0);
+        }
+        function test_horizontal_swipe_does_not_bleed_into_vertical_only_view() {
+            outer.contentY = 400;
+            catcher.horizontal = false;
+            compare(catcher._onWheel(-48, 0, -4, 0, false), true);
+            compare(outer.contentY, 400);
+            catcher.horizontal = true;
+            // Strongly horizontal touchpad swipe on a vertical-only view is consumed
+            // without moving vertically or leaking back to Flickable.
+            compare(catcher._onWheel(-120, -12, -10, -1, false), true);
+            compare(outer.contentY, 400);
         }
         function test_zero_delta_markers_do_not_interrupt_native_tail() {
             compare(catcher._onWheel(0, 0, 0, 0, false), true);
-            catcher._onWheel(0, 0, 0, -100, false);
+            catcher._onWheel(0, -15, 0, 0, false);
             wait(20);
             compare(catcher._onWheel(0, 0, 0, 0, false), true);
             verify(catcher._pixelAnimating);
-            tryCompare(outer, "contentY", 100, 500, 0.5);
+            tryCompare(outer, "contentY", 9, 500, 0.5);
         }
         function test_fine_angle_only_input_uses_native_smoothing() {
             compare(catcher._onWheel(0, -15, 0, 0, false), true);
@@ -154,17 +181,17 @@ Item {
         }
         function test_pixel_aligned_views_finish_native_motion() {
             outer.pixelAligned = true;
-            catcher._onWheel(0, 0, 0, -30, false);
+            catcher._onWheel(0, -50, 0, 0, false);
             wait(20);
-            catcher._onWheel(0, 0, 0, -30, false);
+            catcher._onWheel(0, -50, 0, 0, false);
             tryCompare(outer, "contentY", 60, 500, 0.5);
             tryVerify(function() { return !catcher._pixelAnimating; }, 300);
             compare(catcher._writtenY, outer.contentY);
         }
-        function test_scrollview_pixels_share_native_animation_policy() {
+        function test_scrollview_pixels_track_directly() {
             compare(wrappedPolicy._onWheel(0, 0, 0, -30, false), true);
-            verify(wrappedPolicy._pixelAnimating);
-            tryCompare(wrapped.contentItem, "contentY", 30, 500, 0.5);
+            compare(wrapped.contentItem.contentY, 30);
+            verify(!wrappedPolicy._pixelAnimating);
             verify(!wrappedPolicy._animating);
         }
         function test_scrollview_preserves_ctrl_slider_and_nested_gallery() {
@@ -184,15 +211,15 @@ Item {
             verify(!wrappedPolicy._animating);
         }
         function test_pixel_reversal_cancels_pending_forward_motion() {
-            catcher._onWheel(0, 0, 0, -200, false);
+            catcher._onWheel(0, -300, 0, 0, false);
             wait(40);
             const before = outer.contentY;
             catcher._onWheel(0, 0, 0, 20, false);
             verify(catcher._vertical.target < before);
-            tryCompare(outer, "contentY", before - 20, 500, 0.5);
+            compare(outer.contentY, before - 20);
         }
         function test_hiding_view_cancels_native_animation() {
-            catcher._onWheel(0, 0, 0, -200, false);
+            catcher._onWheel(0, -300, 0, 0, false);
             wait(20);
             outer.visible = false;
             verify(!catcher._pixelAnimating);

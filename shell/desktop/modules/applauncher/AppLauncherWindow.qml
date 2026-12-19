@@ -1071,6 +1071,10 @@ PanelWindow {
         }
     }
 
+    property real fullscreenWheelAccum: 0
+    property double fullscreenWheelLastMs: 0
+    property bool fullscreenWheelPixelMode: false
+
     // A physical wheel emits several events for one gesture. Keep page turns
     // intentional rather than skipping multiple Launchpad pages at once.
     Timer {
@@ -1302,11 +1306,44 @@ PanelWindow {
                     anchors.fill: parent
                     acceptedButtons: Qt.NoButton
                     onWheel: function(wheel) {
-                        const delta = wheel.angleDelta.y + wheel.pixelDelta.y
-                        if (delta === 0 || fullscreenPageWheelCooldown.running)
+                        const ax = wheel.angleDelta.x
+                        const ay = wheel.angleDelta.y
+                        const px = wheel.pixelDelta.x
+                        const py = wheel.pixelDelta.y
+                        if (ax === 0 && ay === 0 && px === 0 && py === 0) {
+                            wheel.accepted = true
                             return
-                        if (root.stepFullscreenPage(delta >= 0 ? -1 : 1)) {
-                            fullscreenPageWheelCooldown.restart()
+                        }
+                        const hasAngle = ax !== 0 || ay !== 0
+                        const realPixels = (px !== 0 || py !== 0) && !(px === ax && py === ay)
+                        const raw = hasAngle
+                            ? (Math.abs(ax) > Math.abs(ay) ? ax : ay)
+                            : (Math.abs(px) > Math.abs(py) ? px : py)
+                        if (raw === 0)
+                            return
+                        if (fullscreenPageWheelCooldown.running) {
+                            root.fullscreenWheelAccum = 0
+                            wheel.accepted = true
+                            return
+                        }
+                        const now = Date.now()
+                        if (root.fullscreenWheelPixelMode !== (!hasAngle)
+                                || (now - root.fullscreenWheelLastMs) > 220
+                                || root.fullscreenWheelAccum * raw < 0) {
+                            root.fullscreenWheelAccum = 0
+                        }
+                        root.fullscreenWheelPixelMode = !hasAngle
+                        root.fullscreenWheelLastMs = now
+                        root.fullscreenWheelAccum += raw
+                        const threshold = hasAngle ? (realPixels ? 180 : 120) : 40
+                        if (Math.abs(root.fullscreenWheelAccum) >= threshold) {
+                            const direction = root.fullscreenWheelAccum > 0 ? -1 : 1
+                            root.fullscreenWheelAccum = 0
+                            if (root.stepFullscreenPage(direction)) {
+                                fullscreenPageWheelCooldown.restart()
+                                wheel.accepted = true
+                            }
+                        } else {
                             wheel.accepted = true
                         }
                     }
