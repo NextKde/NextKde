@@ -126,6 +126,19 @@ Two anonymous entries sharing an ID remain unresolved; topology changes invalida
 names and stale in-flight replies. Monochrome templates use exact app aliases, preserve live
 attention/status artwork, and fall back to original artwork when a replacement cannot load.
 
+On the standalone top bar, hold **Alt** and drag the date or time horizontally. Drop it
+near the system menu to restore the original position, in the open space to place it
+freely, or past the status icons to pin it at the far right. Release above or below
+the bar to cancel. The clock snaps near the center. On narrow bars the date shortens
+to leave room for the application menu's overflow button. Hover to see the full date.
+
+`BarLayout.mjs` measures the space inside the bar margins. `SysTrayOrderService` saves
+`clockPosition` in `bar/tray-order.json` (version 2) on drop. Zero places the clock
+before the application menu, one places it after the status area, and intermediate
+values locate its center as a fraction of the content width. Missing or invalid values
+default to zero. The clock stays outside the tray order and collection. Integrating
+the bar into the Dock preserves this preference and uses the Dock's own clock.
+
 Use token geometry and motion values consistently across Dock, bar and widgets. Dock window-animation
 targets use stable layout slot centers and static icon size in compositor-global coordinates;
 hover magnification must not move a minimize target. Keep desktop file spacing in
