@@ -53,6 +53,9 @@ Item {
                 doNotDisturbEnabled: NotificationPolicyService.doNotDisturbEnabled,
                 bannersEnabled: NotificationPolicyService.bannersEnabled,
                 soundEnabled: NotificationPolicyService.soundEnabled,
+                customSoundPath: NotificationPolicyService.customSoundPath,
+                customSoundName: NotificationPolicyService.customSoundName,
+                soundVolume: NotificationPolicyService.soundVolume,
                 historyEnabled: NotificationPolicyService.historyEnabled,
                 showPreview: NotificationPolicyService.showPreview,
                 showNotificationBadges: ConfigService.showNotificationBadges,
@@ -67,6 +70,17 @@ Item {
         function setBlocked(key: string, blocked: bool): string {
             NotificationPolicyService.setBlocked(key, blocked)
             return snapshot()
+        }
+        function setCustomSound(path: string, name: string): string {
+            NotificationPolicyService.setCustomSound(path, name)
+            return snapshot()
+        }
+        function setSoundVolume(volume: real): string {
+            NotificationPolicyService.setSoundVolume(volume)
+            return snapshot()
+        }
+        function previewSound(): string {
+            return JSON.stringify({ok: NotificationSoundService.preview()})
         }
     }
 

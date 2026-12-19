@@ -16,10 +16,15 @@ Item {
         id: fakeBridge
         property string lastError: ""
         property string request: ""
+        property var soundRequests: []
         signal notificationSnapshotChanged(var snapshot)
         function notificationSnapshot() { request = "snapshot" }
         function setNotificationPreference(key, value) { request = key + ":" + value }
         function setNotificationBlocked(key, value) { request = key + ":" + value }
+        function importNotificationSound(fileUrl) { soundRequests = soundRequests.concat(["import:" + String(fileUrl)]) }
+        function clearNotificationSound() { soundRequests = soundRequests.concat(["clear"]) }
+        function setNotificationSoundVolume(volume) { soundRequests = soundRequests.concat(["volume:" + Number(volume).toFixed(2)]) }
+        function previewNotificationSound() { soundRequests = soundRequests.concat(["preview"]) }
     }
     Settings.NotificationsSettingsPage { id: page; width: 700; theme: testTheme; bridge: fakeBridge }
     TestCase {
@@ -50,6 +55,40 @@ Item {
             compare(page.errorText, "保存失败")
             page.appFilter = "邮件"
             compare(page.applications.length, 0)
+
+            const customItem = findChild(page, "notification-customSound-item")
+            const previewBtn = findChild(page, "notification-previewSound-button")
+            const uploadBtn = findChild(page, "notification-uploadSound-button")
+            const resetBtn = findChild(page, "notification-resetSound-button")
+            const volumeSlider = findChild(page, "notification-soundVolume-slider")
+            verify(customItem !== null && previewBtn !== null && uploadBtn !== null && resetBtn !== null && volumeSlider !== null)
+            verify(!resetBtn.visible)
+
+            page.previewSound()
+            page.importSound("file:///tmp/my-tone.wav")
+            compare(fakeBridge.soundRequests[0], "preview")
+            compare(fakeBridge.soundRequests[1], "import:file:///tmp/my-tone.wav")
+            fakeBridge.notificationSnapshotChanged({
+                ready: true, soundEnabled: true,
+                customSoundPath: "/home/user/.local/share/kos/notification-sounds/custom-abc.wav",
+                customSoundName: "my-tone.wav", soundVolume: 0.45,
+                sources: [], blockedKeys: []
+            })
+            verify(page.hasCustomSound)
+            verify(resetBtn.visible)
+            verify(customItem.description.indexOf("my-tone.wav") >= 0)
+            verify(Math.abs(page.effectiveVolume - 0.45) < 0.01)
+
+            page.commitSoundVolume(0.85)
+            compare(fakeBridge.soundRequests[2], "volume:0.85")
+            fakeBridge.notificationSnapshotChanged({
+                ready: true, soundEnabled: true,
+                customSoundPath: "/home/user/.local/share/kos/notification-sounds/custom-abc.wav",
+                customSoundName: "my-tone.wav", soundVolume: 0.85,
+                sources: [], blockedKeys: []
+            })
+            page.resetSound()
+            compare(fakeBridge.soundRequests[3], "clear")
         }
     }
 }

@@ -109,6 +109,8 @@ qt_add_executable(kos-settings
     src/TextPixelSnap.h
     src/PowerSettings.cpp
     src/PowerSettings.h
+    src/PortalFileDialog.cpp
+    src/PortalFileDialog.h
     src/WindowSettings.cpp
     ${KOS_GTK_RESOURCES}
     ../../platform/src/daemon/PlatformDbus.cpp
@@ -229,6 +231,16 @@ if(BUILD_TESTING)
     set_tests_properties(kos-settings.close-policy PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
         LABELS "headless" TIMEOUT 60)
+    add_executable(kos-portal-file-dialog-test
+        tests/portal-file-dialog/portal_file_dialog.cpp
+        src/PortalFileDialog.cpp
+        src/PortalFileDialog.h)
+    target_link_libraries(kos-portal-file-dialog-test PRIVATE Qt6::Core Qt6::Gui Qt6::DBus Qt6::Test)
+    add_test(NAME kos-settings.portal-file-dialog
+        COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:kos-portal-file-dialog-test>)
+    set_tests_properties(kos-settings.portal-file-dialog PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+        LABELS "headless" TIMEOUT 20)
     find_package(Qt6 6.5 QUIET COMPONENTS QuickTest)
     add_executable(kos-flatpak-process-test tests/store/flatpak_process.cpp src/FlatpakTransactionProcess.cpp)
     target_include_directories(kos-flatpak-process-test PRIVATE src)

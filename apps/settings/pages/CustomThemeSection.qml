@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import Kos.Demo as Demo
 import "../../../shared/qml/i18n"
@@ -516,10 +515,9 @@ ColumnLayout {
         }
     }
 
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: filePicker
         title: I18n.tr("Choose a KDE theme archive")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("Theme archives (*.tar.gz *.tgz *.zip)"), I18n.tr("All files (*)")]
         onAccepted: {
             // The bridge takes a local path, not a file:// URL.
