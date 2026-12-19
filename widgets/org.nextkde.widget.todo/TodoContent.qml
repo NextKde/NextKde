@@ -23,9 +23,9 @@ Item {
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool outlineText: Boolean(appearance?.transparent)
-    readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
-    readonly property color textStyleColor: appearance?.isDark
-        ? Qt.rgba(0, 0, 0, 0.58) : Qt.rgba(1, 1, 1, 0.68)
+    readonly property int textStyle: outlineText && Boolean(appearance?.isDark)
+        ? Text.Outline : Text.Normal
+    readonly property color textStyleColor: Qt.rgba(0, 0, 0, 0.58)
 
     readonly property bool available: Boolean(pimData?.available) || Boolean(pimData?.ready)
     readonly property bool ready: Boolean(pimData?.ready)

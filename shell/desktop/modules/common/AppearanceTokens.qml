@@ -534,6 +534,23 @@ QtObject {
             ? tokens.colors.surfaceContainer : "transparent"
         readonly property color elevatedSurfaceColor: tokens.isMaterial
             ? tokens.colors.surfaceContainerHigh : "transparent"
+        // Only transparent live cards sit directly on the wallpaper. The
+        // gallery paints its own panel, so its preview follows the glass.
+        readonly property bool transparent: AppearanceConfigService.widgetStyle === "glass"
+            && !tokens.surface.paintInQml
+        readonly property bool backdropIsDark: {
+            if (!transparent)
+                return tokens.isDarkTheme
+            const sample = WallpaperColorSource.backdrop
+            return sample.a > 0 ? tokens._luminance(sample) <= 0.5
+                : tokens.resolvedAppearanceIsDark
+        }
+        function cardForeground(dark) {
+            return transparent && !dark ? ColorScheme.color("on_surface", false)
+                : tokens.surface.widgetForeground
+        }
+        readonly property color previewForeground: cardForeground(tokens.isDarkTheme)
+        readonly property color backdropForeground: cardForeground(backdropIsDark)
         readonly property QtObject digitalClock: QtObject {
             readonly property color artworkStart: tokens.resolvedAppearanceIsDark ? "#536783" : "#fafafa"
             readonly property color artworkEnd: tokens.resolvedAppearanceIsDark ? "#35465f" : "#ffffff"

@@ -294,6 +294,12 @@ if(BUILD_TESTING)
             set_tests_properties(kos-widgets.media-controls PROPERTIES
                 LABELS "ui;headless" TIMEOUT 60
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+            add_test(NAME kos-widgets.glass-text
+                COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
+                    -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/widget-glass-text)
+            set_tests_properties(kos-widgets.glass-text PROPERTIES
+                LABELS "ui;headless" TIMEOUT 15
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
             if(KOS_BUILD_PLATFORM OR KOS_BUILD_KWIN_PLUGINS)
                 add_test(NAME kos-shell.startup-reveal
                     COMMAND ${KOS_NODE_EXECUTABLE}

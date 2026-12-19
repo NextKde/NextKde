@@ -1333,7 +1333,7 @@ PanelWindow {
                     hasSettings: Boolean(card.modelData.hasSettings)
                     hostActive: root.visible && ScreenLifecycle.outputAvailable && !ScreenLifecycle.sessionLocked
                     widgetSize: [card.displayColumns, card.displayRows]
-                    appearance: WidgetHostService.widgetAppearance
+                    appearance: WidgetHostService.backdropWidgetAppearance
                 }
             }
 

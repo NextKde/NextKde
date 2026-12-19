@@ -66,6 +66,7 @@ QtObject {
     // Keep a QML-owned reference while resolving a wallpaper package.
     property var _resolveProcess: null
     property string proceduralPrimary: ""
+    readonly property color backdrop: proceduralPrimary || palette.backdrop
     readonly property color primary: proceduralPrimary || palette.primary
     readonly property color secondary: proceduralPrimary || palette.secondary
     readonly property bool ready: proceduralPrimary.length > 0 || palette.ready

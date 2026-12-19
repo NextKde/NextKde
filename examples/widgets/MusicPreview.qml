@@ -19,6 +19,12 @@ ApplicationWindow {
     property int positionSeconds: 42
     property var lastActionResult: null
     property string lastLog: "点击曲目头或播放控制键测试反向动作通道 (R11)"
+    readonly property bool glassIsDark: glassDarkMode.checked
+    readonly property bool effectiveDark: transparentMode.checked
+        ? root.glassIsDark : root.palette.window.hsvValue < 0.5
+    readonly property color effectiveForeground: transparentMode.checked
+        ? (root.glassIsDark ? "#ffffff" : "#111827")
+        : root.palette.windowText
 
     readonly property var tracks: [
         {
@@ -48,9 +54,10 @@ ApplicationWindow {
     ]
 
     readonly property var appearance: ({
-        isDark: root.palette.window.hsvValue < 0.5,
-        foreground: root.palette.windowText,
-        transparent: transparentMode.checked
+        isDark: root.effectiveDark,
+        foreground: root.effectiveForeground,
+        transparent: transparentMode.checked,
+        style: "macos"
     })
 
     readonly property var musicData: {
@@ -129,6 +136,12 @@ ApplicationWindow {
             ComboBox { id: sizeMode; model: ["1×1", "2×1"]; currentIndex: 1 }
             ComboBox { id: dataMode; model: ["样例", "实时"]; currentIndex: 1 }
             CheckBox { id: transparentMode; text: "透明模式" }
+            CheckBox {
+                id: glassDarkMode
+                text: "深色玻璃"
+                checked: true
+                enabled: transparentMode.checked
+            }
         }
     }
 
@@ -137,9 +150,18 @@ ApplicationWindow {
         visible: transparentMode.checked
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: "#2d6a4f" }
-            GradientStop { position: 0.5; color: "#f4a300" }
-            GradientStop { position: 1; color: "#7209b7" }
+            GradientStop {
+                position: 0
+                color: root.glassIsDark ? "#0f172a" : "#dbeafe"
+            }
+            GradientStop {
+                position: 0.5
+                color: root.glassIsDark ? "#334155" : "#fde68a"
+            }
+            GradientStop {
+                position: 1
+                color: root.glassIsDark ? "#4c1d95" : "#fbcfe8"
+            }
         }
     }
 

@@ -10,6 +10,9 @@ Item {
     property url source: ""
     readonly property color fallbackPrimary: Qt.rgba(0.16, 0.20, 0.28, 1)
     readonly property color fallbackSecondary: Qt.rgba(0.30, 0.16, 0.30, 1)
+    // A neutral image still has a background colour even when it has no
+    // usable accent. Keep that sample separate from the accent palette.
+    property color backdrop: "transparent"
     property color primary: fallbackPrimary
     property color secondary: fallbackSecondary
     property bool ready: false
@@ -43,6 +46,7 @@ Item {
             const darkest = Math.min(color.r, color.g, color.b)
             return brightest > 0.16 && darkest < 0.90 && brightest - darkest > 0.10
         })
+        backdrop = usable[0] ?? colors.find(color => color.a > 0.01) ?? "transparent"
         if (usable.length === 0) {
             primary = fallbackPrimary
             secondary = fallbackSecondary
@@ -73,6 +77,7 @@ Item {
     }
 
     function _refreshQuantizerSource() {
+        backdrop = "transparent"
         ready = false
         const sourceText = source.toString()
         if (!sourceText) {
