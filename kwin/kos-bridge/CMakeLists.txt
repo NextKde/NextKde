@@ -149,6 +149,12 @@ if(KOS_BRIDGE_BUILD_TESTS)
     target_link_libraries(rules_test PRIVATE Qt6::Core Qt6::Gui KF6::ConfigCore)
     add_test(NAME rules_test COMMAND rules_test)
 
+    add_executable(cornermask_test tests/cornermask_test.cpp
+        windowappearance/cornermask.cpp)
+    target_include_directories(cornermask_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    target_link_libraries(cornermask_test PRIVATE Qt6::Gui)
+    add_test(NAME cornermask_test COMMAND cornermask_test)
+
     add_executable(titlebar_tint_test tests/titlebar_tint_test.cpp
         windowbuttons/titlebartint.cpp)
     target_include_directories(titlebar_tint_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
