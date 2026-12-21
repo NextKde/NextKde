@@ -2361,6 +2361,7 @@ deploy_shell() {
     fi
     if [[ -d "$prefix/share/kos/settings" ]]; then
         cp -rL --no-preserve=mode "$project_dir/apps/settings/pages" "$prefix/share/kos/settings/"
+        cp -rL --no-preserve=mode "$project_dir/apps/settings/components" "$prefix/share/kos/settings/"
     fi
     if [[ -d "$prefix/share/shared/qml" ]]; then
         cp -rL --no-preserve=mode "$shared_qml_src/." "$prefix/share/shared/qml/"

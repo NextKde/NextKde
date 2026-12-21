@@ -108,6 +108,10 @@ public:
     Q_INVOKABLE void notificationSnapshot();
     Q_INVOKABLE void setNotificationPreference(const QString& key, bool value);
     Q_INVOKABLE void setNotificationBlocked(const QString& key, bool blocked);
+    Q_INVOKABLE void importNotificationSound(const QUrl& fileUrl);
+    Q_INVOKABLE void clearNotificationSound();
+    Q_INVOKABLE void setNotificationSoundVolume(double volume);
+    Q_INVOKABLE void previewNotificationSound();
     Q_INVOKABLE void updateDockNotificationBadgeVisibility(bool visible);
     Q_INVOKABLE void updateDockRevealIndicatorVisibility(bool visible);
     Q_INVOKABLE void updateDockContentStyle(const QString& style);

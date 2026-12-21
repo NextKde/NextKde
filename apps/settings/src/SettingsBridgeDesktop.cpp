@@ -10,13 +10,90 @@
 #include <QDBusVariant>
 #include <QDBusMessage>
 #include <QDBusReply>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QThread>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSaveFile>
 #include <QStandardPaths>
+#include <QUrl>
+
+namespace {
+QString notificationSoundDirPath()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation)
+        + QStringLiteral("/kos/notification-sounds");
+}
+
+bool isSupportedAudioFile(const QString& localPath, QString* normalizedExt, QString* errorOut)
+{
+    const QFileInfo info(localPath);
+    if (!info.exists() || !info.isFile()) {
+        if (errorOut) *errorOut = QStringLiteral("所选音频文件不存在");
+        return false;
+    }
+    constexpr qint64 kMaxAudioBytes = 10 * 1024 * 1024;
+    if (info.size() <= 0 || info.size() > kMaxAudioBytes) {
+        if (errorOut) *errorOut = QStringLiteral("音频文件大小需在 1 B 到 10 MB 之间");
+        return false;
+    }
+    const QString ext = info.suffix().toLower();
+    static const QStringList kAllowedExts {
+        QStringLiteral("wav"), QStringLiteral("ogg"), QStringLiteral("oga"),
+        QStringLiteral("mp3"), QStringLiteral("flac"), QStringLiteral("m4a"),
+        QStringLiteral("aac"), QStringLiteral("opus")
+    };
+    if (!kAllowedExts.contains(ext)) {
+        if (errorOut) *errorOut = QStringLiteral("仅支持 WAV / OGG / MP3 / FLAC / M4A / AAC / OPUS 音频文件");
+        return false;
+    }
+    QFile f(localPath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        if (errorOut) *errorOut = QStringLiteral("无法读取所选音频文件");
+        return false;
+    }
+    const QByteArray head = f.read(16);
+    const auto byteAt = [&head](int idx) -> unsigned char {
+        return idx < head.size() ? static_cast<unsigned char>(head.at(idx)) : 0;
+    };
+    bool magicOk = false;
+    if (ext == QLatin1String("wav")) {
+        magicOk = head.size() >= 12 && head.mid(0, 4) == "RIFF" && head.mid(8, 4) == "WAVE";
+    } else if (ext == QLatin1String("ogg") || ext == QLatin1String("oga") || ext == QLatin1String("opus")) {
+        magicOk = head.size() >= 4 && head.mid(0, 4) == "OggS";
+    } else if (ext == QLatin1String("flac")) {
+        magicOk = head.size() >= 4 && head.mid(0, 4) == "fLaC";
+    } else if (ext == QLatin1String("mp3")) {
+        magicOk = (head.size() >= 3 && head.mid(0, 3) == "ID3")
+            || (head.size() >= 2 && byteAt(0) == 0xFF && (byteAt(1) & 0xE0) == 0xE0);
+    } else if (ext == QLatin1String("m4a") || ext == QLatin1String("aac")) {
+        magicOk = (head.size() >= 8 && head.mid(4, 4) == "ftyp")
+            || (head.size() >= 2 && byteAt(0) == 0xFF && (byteAt(1) & 0xF6) == 0xF0);
+    }
+    if (!magicOk) {
+        if (errorOut) *errorOut = QStringLiteral("文件内容与音频格式不匹配，请选择有效音频文件");
+        return false;
+    }
+    if (normalizedExt) *normalizedExt = ext;
+    return true;
+}
+
+void cleanupManagedNotificationSounds(const QString& keepFileName = QString())
+{
+    QDir dir(notificationSoundDirPath());
+    if (!dir.exists()) return;
+    const QFileInfoList files = dir.entryInfoList(QStringList{ QStringLiteral("custom-*") }, QDir::Files);
+    for (const QFileInfo& entry : files) {
+        if (!keepFileName.isEmpty() && entry.fileName() == keepFileName)
+            continue;
+        QFile::remove(entry.absoluteFilePath());
+    }
+}
+} // namespace
 
 void SettingsBridge::launchSystemSettings()
 {
@@ -67,6 +144,73 @@ void SettingsBridge::setNotificationBlocked(const QString& key, bool blocked)
         { QStringLiteral("setBlocked"), key,
             blocked ? QStringLiteral("true") : QStringLiteral("false") },
         QStringLiteral("应用通知设置更新失败"), RequestKind::Notifications);
+}
+
+void SettingsBridge::importNotificationSound(const QUrl& fileUrl)
+{
+    const QString localPath = fileUrl.isLocalFile()
+        ? fileUrl.toLocalFile()
+        : fileUrl.toString().trimmed();
+    QString ext;
+    QString error;
+    if (!isSupportedAudioFile(localPath, &ext, &error)) {
+        setLastError(error);
+        emit notificationSnapshotChanged({ });
+        return;
+    }
+    QFile source(localPath);
+    if (!source.open(QIODevice::ReadOnly)) {
+        setLastError(QStringLiteral("无法读取所选音频文件"));
+        emit notificationSnapshotChanged({ });
+        return;
+    }
+    const QByteArray bytes = source.readAll();
+    const QString hashHex = QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex().left(12));
+    const QString destDirPath = notificationSoundDirPath();
+    if (!QDir().mkpath(destDirPath)) {
+        setLastError(QStringLiteral("无法创建自定义提示音存储目录"));
+        emit notificationSnapshotChanged({ });
+        return;
+    }
+    const QString fileName = QStringLiteral("custom-%1.%2").arg(hashHex, ext);
+    const QString destPath = destDirPath + QLatin1Char('/') + fileName;
+    QSaveFile out(destPath);
+    if (!out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size() || !out.commit()) {
+        setLastError(QStringLiteral("保存自定义提示音失败"));
+        emit notificationSnapshotChanged({ });
+        return;
+    }
+    cleanupManagedNotificationSounds(fileName);
+    callShell(QStringLiteral("notification-settings"),
+        { QStringLiteral("setCustomSound"), destPath, QFileInfo(localPath).fileName() },
+        QStringLiteral("自定义提示音保存失败"), RequestKind::Notifications);
+}
+
+void SettingsBridge::clearNotificationSound()
+{
+    cleanupManagedNotificationSounds();
+    callShell(QStringLiteral("notification-settings"),
+        { QStringLiteral("setCustomSound"), QString(), QString() },
+        QStringLiteral("恢复默认提示音失败"), RequestKind::Notifications);
+}
+
+void SettingsBridge::setNotificationSoundVolume(double volume)
+{
+    const double clamped = qBound(0.0, volume, 1.0);
+    callShell(QStringLiteral("notification-settings"),
+        { QStringLiteral("setSoundVolume"), QString::number(clamped, 'f', 2) },
+        QStringLiteral("通知音量更新失败"), RequestKind::Notifications);
+}
+
+void SettingsBridge::previewNotificationSound()
+{
+    m_shellClient.request(QStringLiteral("notification-settings"),
+        { QStringLiteral("previewSound") }, QStringLiteral("无法试听通知提示音"),
+        [this](const ShellIpcClient::Result& result) {
+            if (!result.error.isEmpty())
+                setLastError(result.error);
+        });
 }
 
 void SettingsBridge::updateDockNotificationBadgeVisibility(bool visible)

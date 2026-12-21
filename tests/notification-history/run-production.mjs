@@ -201,7 +201,23 @@ QtObject {
         assert.equal(stats().soundPlays, 2, "coalesce bursts without queuing stale sounds");
         ipc("preference", "soundEnabled", false);
         await waitFor(() => !stats().soundBackendLoaded);
+        // Custom sound path validation, persistence, volume, and preview while soundEnabled is false.
+        assert.equal(ipc("customSound", "relative/bad.wav", "bad.wav"), "false", "rejects relative sound path");
+        assert.equal(ipc("customSound", "/tmp/../etc/passwd", "passwd"), "false", "rejects traversal sound path");
+        assert.equal(ipc("customSound", "/tmp/custom-tone.wav", "custom-tone.wav"), "true", "accepts absolute sound path");
+        assert.equal(ipc("soundVolume", "0.42"), "true", "accepts valid volume");
+        assert.equal(ipc("previewSound"), "true", "preview triggers sound even when soundEnabled is off");
+        await waitFor(() => stats().soundPlays === 3);
+        await waitFor(() => !stats().soundBackendLoaded);
         assert.doesNotMatch(output, /TypeError|ReferenceError|Failed to load/);
+        await sleep(350);
+        await stop();
+        await start();
+        assert.equal(stats().customSoundPath, "/tmp/custom-tone.wav", "custom sound path persists across restart");
+        assert.equal(stats().customSoundName, "custom-tone.wav", "custom sound name persists across restart");
+        assert.ok(Math.abs(stats().soundVolume - 0.42) < 0.01, "sound volume persists across restart");
+        assert.equal(ipc("customSound", "", ""), "true", "clears custom sound");
+        assert.equal(stats().customSoundPath, "");
         await sleep(350);
         await stop();
         const stateRoot = join(directory, "state");

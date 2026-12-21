@@ -2,18 +2,44 @@ import QtQuick
 import QtMultimedia
 import Quickshell.Io
 
-// One bundled tone, with no external paths, network requests or silent pre-roll.
-// QtMultimedia is the normal path; `pw-play` keeps the sound alive when the
-// multimedia backend is missing or fails to decode (it used to go silent).
+// Bundled Tri-tone or user-selected local audio file, with no network requests
+// or silent pre-roll. QtMultimedia is the normal path; `pw-play` keeps the
+// sound alive when the multimedia backend is missing or fails to decode.
 QtObject {
     id: root
     property bool busy: false
-    readonly property string soundPath:
-        String(Qt.resolvedUrl("sounds/notification.wav")).replace("file://", "")
+    property string customSoundPath: ""
+    property real volume: 0.7
+    property bool _fallbackToDefault: false
+
+    readonly property url defaultSourceUrl: Qt.resolvedUrl("sounds/notification.wav")
+    readonly property string defaultSoundPath:
+        decodeURIComponent(String(defaultSourceUrl).replace(/^file:\/\//, ""))
+
+    function _pathToFileUrl(localPath) {
+        let normalized = String(localPath || "").trim()
+        if (normalized.startsWith("file://"))
+            normalized = normalized.slice(7)
+        if (!normalized.startsWith("/")) return root.defaultSourceUrl
+        return "file://" + normalized.split("/").map(seg => encodeURIComponent(seg)).join("/")
+    }
+
+    readonly property bool hasCustomSource: String(customSoundPath || "").trim().startsWith("/")
+    readonly property url activeSourceUrl:
+        (!_fallbackToDefault && hasCustomSource) ? _pathToFileUrl(customSoundPath) : defaultSourceUrl
+    readonly property string activeSoundPath:
+        (!_fallbackToDefault && hasCustomSource)
+            ? String(customSoundPath).trim().replace(/^file:\/\//, "")
+            : defaultSoundPath
+
+    onCustomSoundPathChanged: {
+        _fallbackToDefault = false
+        if (busy) cancel()
+    }
 
     property MediaPlayer player: MediaPlayer {
-        source: Qt.resolvedUrl("sounds/notification.wav")
-        audioOutput: AudioOutput { volume: 0.5 }
+        source: root.activeSourceUrl
+        audioOutput: AudioOutput { volume: Math.max(0, Math.min(1, root.volume)) }
         onMediaStatusChanged: {
             if (mediaStatus === MediaPlayer.EndOfMedia)
                 root.cancel()
@@ -24,15 +50,23 @@ QtObject {
         }
     }
     property Process fallback: Process {
-        command: ["pw-play", root.soundPath]
-        onExited: root.cancel()
+        command: ["pw-play", "--volume", String(Math.max(0, Math.min(1, root.volume)).toFixed(2)), root.activeSoundPath]
+        onExited: (exitCode) => {
+            if (exitCode !== 0 && !root._fallbackToDefault && root.hasCustomSource && root.busy) {
+                root._fallbackToDefault = true
+                fallback.running = true
+                return
+            }
+            root.cancel()
+        }
     }
     property Timer deadline: Timer {
-        interval: 3000
+        interval: 8000
         onTriggered: root.cancel()
     }
     function play() {
         if (busy) return false
+        _fallbackToDefault = false
         busy = true
         deadline.restart()
         player.position = 0
