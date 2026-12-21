@@ -360,6 +360,12 @@ assert.match(appIconSource,
 assert.match(quickSearchWindow,
     /backer\.cache:\s*!resultIcon\.needsEffect\s*&& IconThemeReloadService\.pixmapCacheAllowed/,
     "QuickSearch caches decoded result pixmaps only on the direct-render path");
+assert.match(quickSearchWindow,
+    /objectName:\s*"quicksearch-clipboard-preview-pane"[\s\S]*Image\.PreserveAspectFit/,
+    "QuickSearch clipboard split-pane preview renders images without cropping");
+assert.match(quickSearchWindow,
+    /name:\s*"search\.preview"/,
+    "QuickSearch clipboard header exposes a preview pane toggle");
 assert.match(iconThemeReloadSource,
     /pixmapCacheAllowed:\s*true[\s\S]*pixmapCacheAllowed = false[\s\S]*revision\+\+/,
     "an icon-theme change bypasses stale process-wide decoded pixmaps");

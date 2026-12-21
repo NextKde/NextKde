@@ -631,6 +631,7 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
                 QStringLiteral("widget-package.snapshot"),
                 QStringLiteral("widget-package.watch"),
                 QStringLiteral("input.clipboard-anchor"),
+                QStringLiteral("clipboard.preview"),
                 QStringLiteral("application.widget-snapshot"),
                 QStringLiteral("application.widget-open"),
                 QStringLiteral("lockscreen.weather-publish"),

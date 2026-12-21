@@ -151,8 +151,26 @@ PanelWindow {
     }
     readonly property var results: mode === "app" ? appResults : (mode === "clipboard" ? clipboardResults : windowResults)
     readonly property int resultCount: results.length
-    readonly property int visibleResultCount: Math.min(6, resultCount)
-    readonly property int gridColumnCount: 5
+    readonly property bool clipboardPreviewActive: root.mode === "clipboard"
+        && ClipboardService.previewPaneEnabled
+        && root.resultCount > 0
+        && root.placementBounds.width >= 700
+    readonly property int visibleResultCount: Math.min(clipboardPreviewActive ? 7 : 6, resultCount)
+    readonly property var selectedResult: (root.selectedIndex >= 0 && root.selectedIndex < root.resultCount)
+        ? root.results[root.selectedIndex] : null
+    readonly property var selectedClipboardPreview: {
+        ClipboardService.previewRevision;
+        if (!root.open || !root.clipboardPreviewActive || !root.selectedResult)
+            return null;
+        return ClipboardService.previewFor(root.selectedResult);
+    }
+    readonly property bool selectedClipboardPreviewFailed: {
+        ClipboardService.previewRevision;
+        if (!root.open || !root.clipboardPreviewActive || !root.selectedResult)
+            return false;
+        return ClipboardService.previewFailedFor(root.selectedResult);
+    }
+    readonly property int gridColumnCount: root.clipboardPreviewActive ? 3 : 5
     readonly property int visibleGridRowCount: Math.min(3, Math.ceil(resultCount / gridColumnCount))
 
     visible: popupMotion.mapped
@@ -373,9 +391,24 @@ PanelWindow {
     Rectangle {
         id: dialog
         objectName: "quicksearch-dialog"
-        width: root.mode === "clipboard" ? Math.min(580, Math.max(1, root.placementBounds.width - 24)) : 580
+        readonly property int listPaneWidth: root.clipboardPreviewActive
+            ? Math.round(width * 0.42) : width
+        readonly property int baseListHeight: root.mode === "clipboard"
+            ? Math.min(root.visibleResultCount * 52, Math.max(0, root.placementBounds.height - 90))
+            : root.visibleResultCount * 52
+        readonly property int baseGridHeight: root.mode === "clipboard"
+            ? Math.min(root.visibleGridRowCount * 94, Math.max(0, root.placementBounds.height - 90))
+            : root.visibleGridRowCount * 94
+        readonly property int baseContentHeight: root.viewMode === "grid"
+            ? baseGridHeight : baseListHeight
+        readonly property int bodyHeight: root.clipboardPreviewActive
+            ? Math.min(Math.max(baseContentHeight, 328), Math.max(0, root.placementBounds.height - 90))
+            : baseContentHeight
+        width: root.mode === "clipboard"
+            ? Math.min(root.clipboardPreviewActive ? 920 : 580, Math.max(1, root.placementBounds.width - 24))
+            : 580
         height: root.resultCount > 0
-            ? (searchHeader.height + 6 + 6 + (root.viewMode === "grid" ? gridView.height : resultView.height) + 10)
+            ? (searchHeader.height + 6 + 6 + bodyHeight + 10)
             : (searchHeader.height + 6 + 50)
         // Shared readability outline so foreground text stays legible on
         // varying wallpapers. Dark themes use a dark outline for light text;
@@ -523,7 +556,11 @@ PanelWindow {
                         root.moveSelection(-1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                        root.activateSelection();
+                        root.activateSelection(control);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_P && (event.modifiers & Qt.AltModifier)
+                               && root.mode === "clipboard") {
+                        ClipboardService.setPreviewPaneEnabled(!ClipboardService.previewPaneEnabled);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Escape) {
                         if (root.clipboardSettingsOpen) {
@@ -719,6 +756,46 @@ PanelWindow {
                     }
                 }
 
+                // Side preview pane toggle (clipboard mode only)
+                Item {
+                    visible: root.mode === "clipboard"
+                    width: 22
+                    height: 22
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 6
+                        color: ClipboardService.previewPaneEnabled
+                            ? (ThemeService.isDark ? Qt.rgba(0.30, 0.56, 0.94, 0.30) : Qt.rgba(0.0, 0.50, 0.90, 0.16))
+                            : (previewToggleMouse.containsMouse
+                                ? (ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.08))
+                                : "transparent")
+                        border.width: ClipboardService.previewPaneEnabled ? 1 : 0
+                        border.color: ThemeService.isDark
+                            ? Qt.rgba(0.66, 0.82, 1, 0.36) : Qt.rgba(0.0, 0.50, 0.90, 0.28)
+                    }
+
+                    BundledIcon {
+                        anchors.centerIn: parent
+                        name: "search.preview"
+                        color: ClipboardService.previewPaneEnabled
+                            ? (ThemeService.isDark ? "#64b5ff" : "#0066cc")
+                            : AppearanceTokens.content.glassInk(0.70)
+                        size: 14
+                        outlined: ThemeService.isDark
+                        outlineColor: dialog.textOutlineColor
+                    }
+
+                    MouseArea {
+                        id: previewToggleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: ClipboardService.setPreviewPaneEnabled(!ClipboardService.previewPaneEnabled)
+                    }
+                }
+
                 Item {
                     width: 22
                     height: 22
@@ -895,6 +972,60 @@ PanelWindow {
                     }
                 }
 
+                // Side preview pane row
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    Column {
+                        width: parent.width - 46
+                        spacing: 2
+                        GlassText {
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: I18n.tr("Side preview pane")
+                            font { pixelSize: 12; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+                            color: ThemeService.foregroundColor
+                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            styleColor: dialog.textOutlineColor
+                        }
+                        GlassText {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            text: I18n.tr("Show full image and text preview next to the list")
+                            font.pixelSize: 10
+                            color: AppearanceTokens.content.glassInk(0.55)
+                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            styleColor: dialog.textOutlineColor
+                        }
+                    }
+                    Rectangle {
+                        width: 40
+                        height: 22
+                        radius: 11
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: ClipboardService.previewPaneEnabled
+                            ? "#34c759"
+                            : (ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.15))
+                        Behavior on color { ColorAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve } }
+
+                        Rectangle {
+                            width: 18
+                            height: 18
+                            radius: 9
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: ClipboardService.previewPaneEnabled ? parent.width - width - 2 : 2
+                            Behavior on x { NumberAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve } }
+                            color: "#ffffff"
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: ClipboardService.setPreviewPaneEnabled(!ClipboardService.previewPaneEnabled)
+                        }
+                    }
+                }
+
                 // Max history limit row
                 Column {
                     width: parent.width
@@ -1008,14 +1139,11 @@ PanelWindow {
             anchors {
                 top: searchHeader.bottom
                 left: parent.left
-                right: parent.right
                 topMargin: 4
                 leftMargin: 8
-                rightMargin: 8
             }
-            height: root.mode === "clipboard"
-                ? Math.min(root.visibleResultCount * 52, Math.max(0, root.placementBounds.height - 90))
-                : root.visibleResultCount * 52
+            width: Math.max(0, dialog.listPaneWidth - 16)
+            height: dialog.bodyHeight
             clip: true
             model: root.visible && visible ? root.results : null
             currentIndex: root.selectedIndex
@@ -1053,12 +1181,12 @@ PanelWindow {
                 }
 
                 Rectangle {
-                    width: 30
-                    height: 30
-                    radius: 8
+                    width: 36
+                    height: 36
+                    radius: 9
                     anchors {
                         left: parent.left
-                        leftMargin: 12
+                        leftMargin: 10
                         verticalCenter: parent.verticalCenter
                     }
                     visible: resultItem.modelData.isImage ?? false
@@ -1073,12 +1201,12 @@ PanelWindow {
                     Image {
                         id: rowThumb
                         anchors.centerIn: parent
-                        width: 26
-                        height: 26
+                        width: 32
+                        height: 32
                         visible: resultItem.thumbnailSource !== ""
                         source: resultItem.thumbnailSource
-                        sourceSize.width: 52
-                        sourceSize.height: 52
+                        sourceSize.width: 64
+                        sourceSize.height: 64
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         smooth: true
@@ -1092,7 +1220,7 @@ PanelWindow {
                     height: width
                     anchors {
                         left: parent.left
-                        leftMargin: resultItem.modelData.isImage ? 17 : 12
+                        leftMargin: resultItem.modelData.isImage ? 18 : 12
                         verticalCenter: parent.verticalCenter
                     }
                     iconSource: resultItem.modelData.icon ?? ""
@@ -1290,14 +1418,11 @@ PanelWindow {
             anchors {
                 top: searchHeader.bottom
                 left: parent.left
-                right: parent.right
                 topMargin: 4
                 leftMargin: 8
-                rightMargin: 8
             }
-            height: root.mode === "clipboard"
-                ? Math.min(root.visibleGridRowCount * 94, Math.max(0, root.placementBounds.height - 90))
-                : root.visibleGridRowCount * 94
+            width: Math.max(0, dialog.listPaneWidth - 16)
+            height: dialog.bodyHeight
             cellWidth: width / root.gridColumnCount
             cellHeight: 94
             clip: true
@@ -1509,6 +1634,317 @@ PanelWindow {
             }
 
             KosKineticScroll { flickable: gridView }
+        }
+
+        // Split-pane divider and live inspector for clipboard entries.
+        Rectangle {
+            id: previewDivider
+            visible: root.clipboardPreviewActive
+            x: dialog.listPaneWidth
+            y: searchHeader.y + searchHeader.height + 10
+            width: 1
+            height: Math.max(0, dialog.bodyHeight - 12)
+            color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08)
+        }
+
+        Item {
+            id: previewPane
+            objectName: "quicksearch-clipboard-preview-pane"
+            visible: root.clipboardPreviewActive
+            x: dialog.listPaneWidth + 1
+            y: searchHeader.y + searchHeader.height + 4
+            width: Math.max(0, dialog.width - dialog.listPaneWidth - 1)
+            height: dialog.bodyHeight
+
+            readonly property var item: root.selectedResult
+            readonly property var previewData: root.selectedClipboardPreview
+            readonly property bool isImage: !!(item && item.isImage)
+            readonly property string imageSource: {
+                if (!isImage)
+                    return "";
+                if (previewData && previewData.kind === "image" && previewData.source)
+                    return previewData.source;
+                return root.thumbnailForResult(item);
+            }
+            readonly property var parsedImageMeta: isImage
+                ? ClipboardService.parseImageMeta(item.preview) : null
+            readonly property int imageWidth: (previewData && previewData.width > 0)
+                ? previewData.width
+                : (parsedImageMeta ? parsedImageMeta.width : previewImage.implicitWidth)
+            readonly property int imageHeight: (previewData && previewData.height > 0)
+                ? previewData.height
+                : (parsedImageMeta ? parsedImageMeta.height : previewImage.implicitHeight)
+            readonly property string imageFormat: parsedImageMeta ? parsedImageMeta.format : ""
+            readonly property string imageSizeText: {
+                if (parsedImageMeta && parsedImageMeta.sizeText)
+                    return parsedImageMeta.sizeText;
+                const bytes = previewData ? Number(previewData.bytes || 0) : 0;
+                if (bytes <= 0)
+                    return "";
+                if (bytes < 1024)
+                    return bytes + " B";
+                if (bytes < 1024 * 1024)
+                    return (bytes / 1024).toFixed(1) + " KiB";
+                return (bytes / (1024 * 1024)).toFixed(2) + " MiB";
+            }
+            readonly property bool isBinary: !isImage && previewData && previewData.kind === "binary"
+            readonly property string fullText: {
+                if (isImage || isBinary || !item)
+                    return "";
+                if (previewData && previewData.kind === "text")
+                    return previewData.text;
+                return item.preview ?? "";
+            }
+            readonly property int textLineCount: fullText ? fullText.split("\n").length : 0
+
+            onItemChanged: previewTextFlick.contentY = 0
+
+            // Keep clicks inside the preview area from falling through to the
+            // dismiss backdrop MouseArea.
+            MouseArea {
+                anchors.fill: parent
+                z: -1
+            }
+
+            Rectangle {
+                id: previewStage
+                anchors {
+                    top: parent.top
+                    left: parent.left
+                    right: parent.right
+                    bottom: previewMetaBar.top
+                    topMargin: 2
+                    leftMargin: 6
+                    rightMargin: 8
+                    bottomMargin: 6
+                }
+                radius: 12
+                clip: true
+                color: previewPane.isImage
+                    ? Qt.rgba(0.5, 0.5, 0.5, ThemeService.isDark ? 0.16 : 0.12)
+                    : (ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.05) : Qt.rgba(0, 0, 0, 0.04))
+                border.width: 1
+                border.color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.08)
+
+                // Aspect-preserving high-resolution image preview. Starts with
+                // the list thumbnail immediately and swaps to the 960 px preview
+                // once decoded so navigation never flashes blank.
+                Image {
+                    id: previewImage
+                    objectName: "quicksearch-clipboard-preview-image"
+                    visible: previewPane.isImage && previewPane.imageSource !== ""
+                    readonly property bool tinyAsset: implicitWidth > 0 && implicitHeight > 0
+                        && implicitWidth < 120 && implicitHeight < 120
+                    anchors.centerIn: parent
+                    width: tinyAsset ? Math.min(parent.width - 4, implicitWidth * 2) : Math.max(0, parent.width - 4)
+                    height: tinyAsset ? Math.min(parent.height - 4, implicitHeight * 2) : Math.max(0, parent.height - 4)
+                    source: previewPane.imageSource
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    smooth: true
+                    mipmap: true
+                    cache: false
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    visible: previewPane.isImage
+                    cursorShape: Qt.PointingHandCursor
+                    acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                    onDoubleClicked: function (mouse) {
+                        root.activateSelection((mouse.modifiers & Qt.ControlModifier) !== 0
+                            || mouse.button === Qt.MiddleButton);
+                    }
+                }
+
+                GlassText {
+                    visible: previewPane.isImage && previewPane.imageSource === ""
+                    anchors.centerIn: parent
+                    text: root.selectedClipboardPreviewFailed
+                        ? I18n.tr("Preview unavailable")
+                        : I18n.tr("Loading preview…")
+                    color: AppearanceTokens.content.glassInk(0.56)
+                    font.pixelSize: 12
+                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    styleColor: dialog.textOutlineColor
+                }
+
+                Flickable {
+                    id: previewTextFlick
+                    visible: !previewPane.isImage
+                    anchors {
+                        fill: parent
+                        margins: 12
+                    }
+                    contentWidth: width
+                    contentHeight: previewTextBody.implicitHeight
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    GlassText {
+                        id: previewTextBody
+                        objectName: "quicksearch-clipboard-preview-text"
+                        width: previewTextFlick.width
+                        text: previewPane.isBinary
+                            ? I18n.tr("Binary data")
+                            : previewPane.fullText
+                        color: ThemeService.foregroundColor
+                        wrapMode: Text.WrapAnywhere
+                        font {
+                            family: AppearanceTokens.typography.textFamily
+                            pixelSize: 12
+                        }
+                        lineHeight: 1.38
+                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        styleColor: dialog.textOutlineColor
+                    }
+
+                    KosKineticScroll { flickable: previewTextFlick }
+                }
+            }
+
+            // Metadata chips and paste shortcut hint.
+            Item {
+                id: previewMetaBar
+                anchors {
+                    left: parent.left
+                    right: parent.right
+                    bottom: parent.bottom
+                    leftMargin: 10
+                    rightMargin: 10
+                    bottomMargin: 2
+                }
+                height: 24
+
+                Row {
+                    id: metaChips
+                    anchors {
+                        left: parent.left
+                        verticalCenter: parent.verticalCenter
+                    }
+                    spacing: 5
+
+                    Rectangle {
+                        visible: previewPane.isImage && previewPane.imageFormat !== ""
+                        width: formatLabel.implicitWidth + 10
+                        height: 18
+                        radius: 6
+                        color: ThemeService.isDark ? Qt.rgba(0.30, 0.56, 0.94, 0.28) : Qt.rgba(0.0, 0.50, 0.90, 0.14)
+                        GlassText {
+                            id: formatLabel
+                            anchors.centerIn: parent
+                            text: previewPane.imageFormat
+                            color: ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.96) : "#0066cc"
+                            font { pixelSize: 9; weight: Font.DemiBold }
+                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            styleColor: dialog.textOutlineColor
+                        }
+                    }
+
+                    Rectangle {
+                        visible: previewPane.isImage && previewPane.imageWidth > 0 && previewPane.imageHeight > 0
+                        width: dimLabel.implicitWidth + 10
+                        height: 18
+                        radius: 6
+                        color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06)
+                        GlassText {
+                            id: dimLabel
+                            anchors.centerIn: parent
+                            text: previewPane.imageWidth + " × " + previewPane.imageHeight
+                            color: AppearanceTokens.content.glassInk(0.76)
+                            font.pixelSize: 10
+                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            styleColor: dialog.textOutlineColor
+                        }
+                    }
+
+                    Rectangle {
+                        visible: (previewPane.isImage || previewPane.isBinary) && previewPane.imageSizeText !== ""
+                        width: sizeLabel.implicitWidth + 10
+                        height: 18
+                        radius: 6
+                        color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06)
+                        GlassText {
+                            id: sizeLabel
+                            anchors.centerIn: parent
+                            text: previewPane.imageSizeText
+                            color: AppearanceTokens.content.glassInk(0.70)
+                            font.pixelSize: 10
+                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            styleColor: dialog.textOutlineColor
+                        }
+                    }
+
+                    Rectangle {
+                        visible: !previewPane.isImage && !previewPane.isBinary && previewPane.fullText.length > 0
+                        width: charsLabel.implicitWidth + 10
+                        height: 18
+                        radius: 6
+                        color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06)
+                        GlassText {
+                            id: charsLabel
+                            anchors.centerIn: parent
+                            text: I18n.tr("%1 chars").arg(previewPane.fullText.length)
+                            color: AppearanceTokens.content.glassInk(0.76)
+                            font.pixelSize: 10
+                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            styleColor: dialog.textOutlineColor
+                        }
+                    }
+
+                    Rectangle {
+                        visible: !previewPane.isImage && !previewPane.isBinary && previewPane.textLineCount > 1
+                        width: linesLabel.implicitWidth + 10
+                        height: 18
+                        radius: 6
+                        color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(0, 0, 0, 0.06)
+                        GlassText {
+                            id: linesLabel
+                            anchors.centerIn: parent
+                            text: I18n.tr("%1 lines").arg(previewPane.textLineCount)
+                            color: AppearanceTokens.content.glassInk(0.70)
+                            font.pixelSize: 10
+                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            styleColor: dialog.textOutlineColor
+                        }
+                    }
+
+                    Rectangle {
+                        visible: !previewPane.isImage && !!(previewPane.previewData && previewPane.previewData.truncated)
+                        width: truncLabel.implicitWidth + 10
+                        height: 18
+                        radius: 6
+                        color: ThemeService.isDark ? Qt.rgba(1, 0.62, 0.04, 0.24) : Qt.rgba(0.85, 0.45, 0.0, 0.14)
+                        GlassText {
+                            id: truncLabel
+                            anchors.centerIn: parent
+                            text: I18n.tr("Truncated")
+                            color: ThemeService.isDark ? "#ffd60a" : "#9a5b00"
+                            font.pixelSize: 9
+                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            styleColor: dialog.textOutlineColor
+                        }
+                    }
+                }
+
+                GlassText {
+                    anchors {
+                        left: metaChips.right
+                        leftMargin: 8
+                        right: parent.right
+                        verticalCenter: parent.verticalCenter
+                    }
+                    horizontalAlignment: Text.AlignRight
+                    elide: Text.ElideRight
+                    text: ClipboardService.pasteEnabled
+                        ? I18n.tr("Enter to paste · Ctrl+Enter to copy")
+                        : I18n.tr("Enter to copy")
+                    color: AppearanceTokens.content.glassInk(0.48)
+                    font.pixelSize: 10
+                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    styleColor: dialog.textOutlineColor
+                }
+            }
         }
 
         GlassText {

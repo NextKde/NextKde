@@ -335,6 +335,25 @@ def test_file_operations_do_not_resolve_shortcut_symlinks() -> None:
     assert "const QFileInfo entry(result);" in entry
 
 
+def test_clipboard_preview_contract() -> None:
+    """On-demand high-res clipboard previews stay bounded and cleaned up with history/pins."""
+    clipboard = (DAEMON / "PlatformServerClipboard.cpp").read_text()
+    pins = (DAEMON / "PlatformServerClipboardPins.cpp").read_text()
+    assert 'QStringLiteral("clipboard.preview")' in clipboard
+    assert "kClipboardPreviewMaxDimension" in clipboard
+    assert "clipboardPreviewsDir()" in clipboard
+    assert "clipboardPrunePngDir(clipboardPreviewsDir(), keep)" in clipboard
+    assert "QDir(clipboardPreviewsDir()).removeRecursively()" in clipboard
+    assert 'QStringLiteral(".preview.png")' in pins
+    assert "runClipboardPinnedPreview" in pins
+
+    client = (ROOT / "shell/desktop/modules/platform/PlatformClient.qml").read_text()
+    assert '"clipboard.preview": true' in client
+
+    service = (ROOT / "shell/desktop/modules/quicksearch/ClipboardService.qml").read_text()
+    assert 'PlatformClient.request("clipboard.preview"' in service
+
+
 if __name__ == "__main__":
     test_shortcuts_service_defaults()
     test_platform_contract_mentions_socket_and_errors()
@@ -350,4 +369,5 @@ if __name__ == "__main__":
     test_lockscreen_feed_uses_daemon_owned_fixed_destination()
     test_desktop_shortcut_accepts_only_an_installed_desktop_id()
     test_file_operations_do_not_resolve_shortcut_symlinks()
+    test_clipboard_preview_contract()
     print("platform contracts: ok")

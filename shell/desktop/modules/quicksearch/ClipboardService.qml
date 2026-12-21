@@ -13,6 +13,7 @@ QtObject {
     readonly property string configDir: Quickshell.stateDir + "/clipboard"
     readonly property string configPath: configDir + "/config.json"
     property bool watchImages: true
+    property bool previewPaneEnabled: true
     property int maxItems: 200
     // Kill switch for the click-to-paste half: with it off every activation
     // degrades to plain "copy", which isolates a broken paste to either the
@@ -31,6 +32,13 @@ QtObject {
             return
         service.watchImages = enabled
         _syncWatchImages()
+        service.scheduleSave()
+    }
+
+    function setPreviewPaneEnabled(enabled) {
+        if (service.previewPaneEnabled === enabled)
+            return
+        service.previewPaneEnabled = enabled
         service.scheduleSave()
     }
 
@@ -53,6 +61,7 @@ QtObject {
     function _save() {
         const json = JSON.stringify({
             watchImages: service.watchImages,
+            previewPaneEnabled: service.previewPaneEnabled,
             maxItems: service.maxItems,
         }, null, 2)
         JsonConfigStore.writePath(configPath, json)
@@ -74,6 +83,8 @@ QtObject {
                     const saved = JSON.parse(data)
                     if (typeof saved.watchImages === "boolean")
                         service.watchImages = saved.watchImages
+                    if (typeof saved.previewPaneEnabled === "boolean")
+                        service.previewPaneEnabled = saved.previewPaneEnabled
                     if (typeof saved.maxItems === "number" && saved.maxItems > 0)
                         service.maxItems = saved.maxItems
                 } catch (e) {
@@ -148,6 +159,7 @@ QtObject {
         PlatformClient.request("clipboard.pinned.remove", { pinId: String(pinId) },
             function(response) {
             if (response?.ok) {
+                service._forgetPreview("pin:" + String(pinId))
                 service.refreshPinned()
                 service.thumbnailRevision += 1
             } else {
@@ -229,12 +241,109 @@ QtObject {
     // delegate stops pointing at something that no longer exists.
     function _forgetThumbnail(record) {
         delete service._thumbFailed[record]
+        service._forgetPreview("rec:" + String(record))
         if (service.thumbnails[record] === undefined)
             return
         const next = Object.assign({}, service.thumbnails)
         delete next[record]
         service.thumbnails = next
         service.thumbnailRevision += 1
+    }
+
+    // ==================================================== high-res previews
+    // On-demand preview cache for the focused item in the split-pane inspector.
+    // Keyed by "pin:<pinId>" for pinned items and "rec:<record>" for history
+    // records so high-res decodes stay bounded to what the user actually inspects.
+    property var previews: ({})
+    property int previewRevision: 0
+    property var _previewFailed: ({})
+    property var _previewPending: ({})
+
+    function previewKeyFor(item) {
+        if (!item)
+            return ""
+        if (item.pinId)
+            return "pin:" + String(item.pinId)
+        if (item.selectionRecord)
+            return "rec:" + String(item.selectionRecord)
+        return ""
+    }
+
+    function previewFor(item) {
+        const key = service.previewKeyFor(item)
+        if (!key)
+            return null
+        const cached = service.previews[key]
+        if (cached !== undefined)
+            return cached
+        if (service._previewFailed[key] || service._previewPending[key])
+            return null
+        Qt.callLater(service._requestPreview, key,
+            String(item.pinId || ""), String(item.selectionRecord || ""))
+        return null
+    }
+
+    function previewFailedFor(item) {
+        const key = service.previewKeyFor(item)
+        return key !== "" && !!service._previewFailed[key]
+    }
+
+    function _requestPreview(key, pinId, record) {
+        if (service._previewFailed[key] || service._previewPending[key])
+            return
+        service._previewPending[key] = true
+        const payload = pinId ? { pinId: pinId } : { record: record }
+        PlatformClient.request("clipboard.preview", payload, function(response) {
+            delete service._previewPending[key]
+            if (response?.ok && response.result) {
+                const res = response.result
+                const path = String(res.path || "")
+                const entry = {
+                    kind: String(res.kind || ""),
+                    source: path ? ("file://" + path) : "",
+                    text: typeof res.text === "string" ? res.text : "",
+                    width: Number(res.width || 0),
+                    height: Number(res.height || 0),
+                    bytes: Number(res.bytes || 0),
+                    truncated: !!res.truncated,
+                }
+                const next = Object.assign({}, service.previews)
+                next[key] = entry
+                service.previews = next
+                service.previewRevision += 1
+            } else {
+                const code = String(response?.error?.code || "")
+                if (code !== "disconnected" && code !== "timeout"
+                        && code !== "queue-overflow") {
+                    service._previewFailed[key] = true
+                    service.previewRevision += 1
+                }
+            }
+        })
+    }
+
+    function _forgetPreview(key) {
+        delete service._previewFailed[key]
+        delete service._previewPending[key]
+        if (service.previews[key] === undefined)
+            return
+        const next = Object.assign({}, service.previews)
+        delete next[key]
+        service.previews = next
+        service.previewRevision += 1
+    }
+
+    function parseImageMeta(previewText) {
+        const match = /^\[\[ binary data (.+?) (png|jpe?g|gif|bmp|tiff?|webp) (\d+)x(\d+) \]\]$/i
+            .exec(String(previewText || "").trim())
+        if (!match)
+            return null
+        return {
+            sizeText: match[1].trim(),
+            format: match[2].toUpperCase(),
+            width: Number(match[3]),
+            height: Number(match[4]),
+        }
     }
 
     // done(ok) is the only reliable "content is in place" edge: the platform
@@ -315,6 +424,17 @@ QtObject {
                 service._thumbFailed = ({})
                 service._thumbPending = ({})
                 service.thumbnailRevision += 1
+                const nextPreviews = {}
+                for (const key in service.previews) {
+                    if (key.startsWith("pin:"))
+                        nextPreviews[key] = service.previews[key]
+                }
+                service.previews = nextPreviews
+                for (const key in service._previewFailed)
+                    if (!key.startsWith("pin:")) delete service._previewFailed[key]
+                for (const key in service._previewPending)
+                    if (!key.startsWith("pin:")) delete service._previewPending[key]
+                service.previewRevision += 1
                 service.refresh()
             } else {
                 console.warn("[Clipboard] failed to clear history: "
@@ -385,6 +505,23 @@ QtObject {
             if (!live[record]) delete service._thumbFailed[record]
         for (const record in service._thumbPending)
             if (!live[record]) delete service._thumbPending[record]
+
+        let previewEvicted = false
+        const nextPreviews = {}
+        for (const key in service.previews) {
+            if (key.startsWith("pin:") || live[key.slice(4)])
+                nextPreviews[key] = service.previews[key]
+            else
+                previewEvicted = true
+        }
+        if (previewEvicted) {
+            service.previews = nextPreviews
+            service.previewRevision += 1
+        }
+        for (const key in service._previewFailed)
+            if (!key.startsWith("pin:") && !live[key.slice(4)]) delete service._previewFailed[key]
+        for (const key in service._previewPending)
+            if (!key.startsWith("pin:") && !live[key.slice(4)]) delete service._previewPending[key]
     }
 
     property Connections platformTransport: Connections {
