@@ -32,6 +32,11 @@ Environment=QS_DISABLE_FILE_WATCHER=1
 # 52 threads let glibc open many malloc arenas; each keeps its own freed
 # memory instead of returning it, inflating RSS by ~200MB. Cap the arenas.
 Environment=MALLOC_ARENA_MAX=2
+# Qt Quick's per-window distance-field glyph cache explodes on CJK fonts
+# whenever ShellText/TextInput flips to Text.QtRendering during scale/rotation
+# animations across multiple QSGRenderThreads (>1.3 GB VRAM / >2.0 GB GTT in a
+# single window reproducer). Disabling distance fields keeps VRAM/GTT flat.
+Environment=QML_DISABLE_DISTANCEFIELD=1
 # Let Qt choose its render loop for the active platform and graphics backend.
 Environment=QML2_IMPORT_PATH=%h/.config/quickshell/kos:%h/.local/lib/qt6/qml
 ExecStart=@QS_EXEC@ --no-duplicate -c kos
