@@ -50,10 +50,11 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
 
             Text {
+                renderType: Text.NativeRendering
                 text: I18n.tr("Avg temperature %1°").arg(root.currentC)
                 color: ThemeService.barInk
                 style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
-                    ? Text.Outline : Text.Normal
+                    ? Text.Raised : Text.Normal
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
                     family: AppearanceTokens.typography.textChain
@@ -63,10 +64,11 @@ Item {
             }
 
             Text {
+                renderType: Text.NativeRendering
                 text: I18n.tr("Max temperature %1°").arg(root.maximum5MinuteC)
                 color: ThemeService.barInk
                 style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
-                    ? Text.Outline : Text.Normal
+                    ? Text.Raised : Text.Normal
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
                     family: AppearanceTokens.typography.textChain

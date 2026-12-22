@@ -196,8 +196,9 @@ Item {
 
         width: columnWidth
         horizontalAlignment: cellAlignment
+        renderType: Text.NativeRendering
         color: ThemeService.barInk
-        style: AppearanceTokens.bar.macStyle ? Text.Normal : Text.Outline
+        style: AppearanceTokens.bar.macStyle ? Text.Normal : Text.Raised
         styleColor: Qt.rgba(0, 0, 0, 0.38)
         font: root.rateFont
     }
