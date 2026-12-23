@@ -175,7 +175,7 @@ date grid stays independent of the app, with source status also shown on narrow 
 
 Lock-screen publication uses the fixed `lockscreen.weather-publish` operation,
 not state staging or generic file.copy. The shell coalesces property changes and
-sends six bounded display strings; the platform generates escaped data-only QML.
+sends six bounded display strings and the interface language; the platform generates escaped data-only QML.
 It pins the existing current-user lockscreen directory, checks LockScreen.qml,
 writes a sibling temporary file and commits with renameat. It never creates the
 theme directory. A removed/replaced directory cannot redirect that commit or be

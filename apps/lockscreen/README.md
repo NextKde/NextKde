@@ -18,6 +18,7 @@ contents/defaults             Inherits Breeze Dark so switching themes changes n
 contents/lockscreen/
     LockScreen.qml            Greeter entry point (kscreenlocker contract) + password input + wallpaper takeover
     LockClock.qml             Oversized clock + date (liquid-glass numerals masked from the backdrop)
+    LockStrings.mjs           The text on the screen, per language
 tests/headless/               Offscreen harness: asserts the state machine and the takeover, renders lock.png
     wallpaper-sample.png      Wallpaper used by the harness (a real lock screen shows the user's own)
 ```
@@ -68,6 +69,20 @@ without cancelling the password conversation or clearing typed text. Retries
 respect PAM's failure delay and require user activity; they do not run a camera
 in a background retry loop. The headless suite covers real key/click delivery,
 password preservation, channel timeout, failure delay, and successful unlock.
+
+## Language
+
+The screen is shown in the language KOS is set to (`zh-CN`, `pt-BR` or `en`),
+which can differ from the session's locale. The desktop publishes it as
+`language` in `LockFeed.qml`, next to the weather. Without that field — no
+desktop running yet, or a feed written by an older version — the primary system
+language decides, by the same rule the Shell uses.
+
+Text goes through `Strings.tr(language, "English source")`, with the
+translations in `LockStrings.mjs`. The package cannot import `Kos.Ui` or the
+Shell's catalogs, so it carries its own; `tests/localization/widget-language.mjs`
+fails when a string has no translation. `apps/sddm` shares `LockClock.qml` but is
+still Chinese only.
 
 ## The wallpaper, and why the theme draws it again
 

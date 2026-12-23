@@ -6,6 +6,7 @@
 
 import QtQuick
 import org.kde.plasma.private.sessions
+import "LockStrings.mjs" as Strings
 
 // The way out of a locked session: one round glass button in the top-right
 // corner, and the session actions behind it.
@@ -39,6 +40,7 @@ Item {
     readonly property int menuWidth: Math.round(Screen.height * 0.21)
 
     property bool open: false
+    property string language: Strings.resolveLanguage("", Qt.locale().uiLanguages)
 
     function close() {
         menu.open = false
@@ -180,7 +182,7 @@ Item {
             anchors.rightMargin: card.padding
 
             SessionAction {
-                label: qsTr("切换用户")
+                label: Strings.tr(menu.language, "Switch User")
                 visible: sessions.canSwitchUser
                 onTriggered: {
                     menu.close()
@@ -189,7 +191,7 @@ Item {
             }
 
             SessionAction {
-                label: qsTr("睡眠")
+                label: Strings.tr(menu.language, "Sleep")
                 visible: sessions.canSuspend
                 onTriggered: {
                     menu.close()
@@ -198,7 +200,7 @@ Item {
             }
 
             SessionAction {
-                label: qsTr("休眠")
+                label: Strings.tr(menu.language, "Hibernate")
                 visible: sessions.canHibernate
                 onTriggered: {
                     menu.close()
@@ -214,7 +216,7 @@ Item {
             }
 
             SessionAction {
-                label: qsTr("注销")
+                label: Strings.tr(menu.language, "Log Out")
                 visible: sessions.canLogout
                 onTriggered: {
                     menu.close()
@@ -223,7 +225,7 @@ Item {
             }
 
             SessionAction {
-                label: qsTr("重启")
+                label: Strings.tr(menu.language, "Restart")
                 visible: sessions.canReboot
                 onTriggered: {
                     menu.close()
@@ -232,7 +234,7 @@ Item {
             }
 
             SessionAction {
-                label: qsTr("关机")
+                label: Strings.tr(menu.language, "Shut Down")
                 dangerous: true
                 visible: sessions.canShutdown
                 onTriggered: {

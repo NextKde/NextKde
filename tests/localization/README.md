@@ -17,11 +17,12 @@ capture commands for the removed monorepo binaries or the retired Todo app.
 | Surface | Chinese | Brazilian Portuguese |
 |---|---|---|
 | Shell and Settings (`I18n.tr`) | `shared/qml/i18n/ZhCatalog.mjs` | `shared/qml/i18n/PtBrCatalog.mjs` |
+| Lock screen (`Strings.tr`) | `apps/lockscreen/contents/lockscreen/LockStrings.mjs` | same file |
 | Independent apps | Catalogs owned by [their repositories](../../apps/README.md) | Catalogs owned by their repositories |
 | KWin glass effect | `kwin/glass/po/zh_CN/` | `kwin/glass/po/pt_BR/` |
 
 The Chinese catalogs must cover every source string. The Portuguese catalogs may
-lag behind: a missing entry falls back to English, but every entry present must
+lag behind, except on the lock screen: a missing entry falls back to English, but every entry present must
 match a current source string and keep its placeholders. ListenFree's English
 catalog is generated from `en_US.tsv` by
 the independent [ListenFree repository](https://github.com/NextKde/ListenFree).
@@ -29,7 +30,7 @@ the independent [ListenFree repository](https://github.com/NextKde/ListenFree).
 ## Checks
 
 - App catalog extraction/placeholder checks are owned and run by the independent app repositories.
-- `node tests/localization/widget-language.mjs`: the shared QML primary-language policy and literal Shell/Settings translation calls, including dictionary coverage and placeholders; reports untranslated pt-BR Shell strings.
+- `node tests/localization/widget-language.mjs`: the shared QML primary-language policy and literal Shell/Settings translation calls, including dictionary coverage and placeholders; the lock screen's own catalogs and policy copy; reports untranslated pt-BR Shell strings.
 - `ctest --test-dir BUILD -R language --output-on-failure`: core Shell language tests; app suites run in their repositories.
 - ListenFree's standalone build with `LISTENFREE_BUILD_TESTS=ON` adds
   `listenfree.language.*`, including saved-language override regression tests.

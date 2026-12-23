@@ -101,7 +101,8 @@ bool PlatformServer::handleStateOperation(QLocalSocket *socket, const QJsonObjec
         static const QStringList fields{
             QStringLiteral("weatherSymbol"), QStringLiteral("weatherTemperature"),
             QStringLiteral("weatherCity"), QStringLiteral("weatherCondition"),
-            QStringLiteral("weatherApparent"), QStringLiteral("weatherHumidity")};
+            QStringLiteral("weatherApparent"), QStringLiteral("weatherHumidity"),
+            QStringLiteral("language")};
         if (payload.size() != fields.size()) {
             respond(socket, request, false, {}, QStringLiteral("invalid-lockscreen-weather"),
                     QStringLiteral("Invalid lock-screen weather fields"), false);

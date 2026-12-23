@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import qs.desktop.modules.platform
+import "../../../shared/qml/i18n"
 
 // The greeter consumes a data-only QML object. The platform owns its fixed
 // destination and atomic publication; no staged file or copy worker is involved.
@@ -20,7 +21,8 @@ QtObject {
         if (!WeatherService.available || WeatherService.stale)
             return {
                 weatherSymbol: "", weatherTemperature: "--°", weatherCity: "",
-                weatherCondition: "", weatherApparent: "--°", weatherHumidity: "--"
+                weatherCondition: "", weatherApparent: "--°", weatherHumidity: "--",
+                language: I18n.language
             }
         return {
             weatherSymbol: WeatherService.conditionSymbol(WeatherService.weatherCode, WeatherService.isDay),
@@ -28,7 +30,8 @@ QtObject {
             weatherCity: WeatherService.cityName,
             weatherCondition: WeatherService.conditionText(WeatherService.weatherCode),
             weatherApparent: WeatherService.apparentTemperature,
-            weatherHumidity: WeatherService.humidity
+            weatherHumidity: WeatherService.humidity,
+            language: I18n.language
         }
     }
 
@@ -66,6 +69,13 @@ QtObject {
         function onAvailableChanged() { service.write() }
         function onLocationChanged() { service.write() }
         function onUnitsChanged() { service.write() }
+    }
+
+    // The condition text above is translated, and the greeter takes its own
+    // language from the same feed.
+    property Connections _language: Connections {
+        target: I18n
+        function onLanguageChanged() { service.write() }
     }
 
     property Connections _transport: Connections {

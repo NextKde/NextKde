@@ -16,6 +16,7 @@ contents/defaults             继承 Breeze Dark，切换主题不影响桌面�
 contents/lockscreen/
     LockScreen.qml            greeter 入口（kscreenlocker 契约）＋ 密码输入状态机 + 壁纸接管
     LockClock.qml             超大时钟 + 日期（数字是液态玻璃：取背景那一块做遮罩）
+    LockStrings.mjs           界面文字，按语言分
 tests/headless/               离屏夹具：断言状态机与壁纸接管，渲染 lock.png
     wallpaper-sample.png      夹具用的高清壁纸样本（真机上是用户自己的壁纸）
 ```
@@ -60,6 +61,17 @@ kwriteconfig6 --file plasmashellrc --group Shell --key ShellPackage org.kos.desk
 重试失败通道时保留密码会话和已输入的文字，遵守 PAM 的失败等待时间；只有用户交互
 才会请求重试，不在后台循环开启摄像头。离屏测试覆盖实际按键与点击、密码保留、
 通道超时、失败等待以及解锁成功后停止重试。
+
+## 语言
+
+锁屏用 KOS 当前的界面语言（`zh-CN`、`pt-BR` 或 `en`），它可以和会话的 locale
+不同。桌面把它作为 `language` 字段和天气一起写进 `LockFeed.qml`。没有这个字段时
+（桌面还没跑起来，或者文件是旧版本写的），按系统首选语言决定，规则和 Shell 一致。
+
+文字一律写 `Strings.tr(language, "English source")`，译文在 `LockStrings.mjs`。
+这个包既不能 import `Kos.Ui`，也拿不到 Shell 的词典，所以自带一份；漏翻的字符串会让
+`tests/localization/widget-language.mjs` 失败。`apps/sddm` 共用 `LockClock.qml`，
+但目前仍只有中文。
 
 ## 背景壁纸：为什么要自己再画一遍
 

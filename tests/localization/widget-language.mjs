@@ -3,6 +3,8 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {isChinese, isPortuguese, systemLanguage} from '../../shared/qml/i18n/SystemLanguage.mjs';
 import {catalog} from '../../shared/qml/i18n/ZhCatalog.mjs';
 import {catalog as portugueseCatalog} from '../../shared/qml/i18n/PtBrCatalog.mjs';
+import {catalogs as lockCatalogs, resolveLanguage, tr as lockTr}
+    from '../../apps/lockscreen/contents/lockscreen/LockStrings.mjs';
 
 for (const value of ['zh', 'zh-CN', 'zh_TW', 'zh-Hant-HK', 'ZH-SG']) {
     assert.equal(isChinese([value, 'en-US']), true, value);
@@ -69,5 +71,35 @@ for (const directory of ['../../shell/desktop/', '../../apps/settings/']) {
 }
 assert.equal(missingTranslations.length, 0, missingTranslations.join('\n'));
 assert.ok(checked > 0, 'No translation calls found; check the extraction pattern');
+
+// The lock screen cannot import the shared module, so it carries its own copy
+// of the policy and its own catalogs. The copy must not drift, and unlike the
+// Shell it has few enough strings that both catalogs have to be complete.
+for (const value of ['zh', 'zh_TW', 'ZH-SG', 'pt', 'pt_PT', 'PT-br', 'en-US', 'fr-FR', 'zho', 'por', 'C', '']) {
+    const languages = [value, 'zh-CN'];
+    assert.equal(resolveLanguage('', languages), systemLanguage(languages), `lock screen: ${value}`);
+}
+assert.equal(resolveLanguage('', []), 'en');
+for (const selected of ['zh-CN', 'pt-BR', 'en'])
+    assert.equal(resolveLanguage(selected, ['fr-FR']), selected);
+for (const unknown of [undefined, 'auto', 'fr', 'toString'])
+    assert.equal(resolveLanguage(unknown, ['pt-BR']), 'pt-BR', `lock screen: ${unknown}`);
+assert.equal(lockTr('en', 'Sleep'), 'Sleep');
+
+const lockSources = new Set();
+for (const path of qmlFiles(new URL('../../apps/lockscreen/contents/lockscreen/', import.meta.url))) {
+    const source = readFileSync(path, 'utf8');
+    assert.doesNotMatch(source, /qsTr\(/, `${path.pathname}: the package ships no Qt translations, use Strings.tr`);
+    for (const match of source.matchAll(/Strings\.tr\([\w.]+,\s*("(?:[^"\\]|\\.)*")/g))
+        lockSources.add(JSON.parse(match[1]));
+}
+assert.ok(lockSources.size > 0, 'No lock screen translation calls found; check the extraction pattern');
+for (const language of ['zh-CN', 'pt-BR']) {
+    assert.deepEqual(Object.keys(lockCatalogs[language]).sort(), [...lockSources].sort(), `lock screen: ${language}`);
+    for (const [key, value] of Object.entries(lockCatalogs[language])) {
+        assert.ok(value.length > 0, key);
+        assert.deepEqual(placeholders(value), placeholders(key), `lock screen ${language}: ${key}`);
+    }
+}
 const untranslated = Object.keys(catalog).filter(key => !Object.hasOwn(portugueseCatalog, key)).length;
 console.log(`PASS: primary-language policy and ${checked} UI translation calls (${untranslated} untranslated in pt-BR)`);

@@ -283,6 +283,16 @@ def test_lockscreen_feed_uses_daemon_owned_fixed_destination() -> None:
     assert 'QJsonDocument(QJsonArray{value})' in publisher
     assert 'QStringLiteral("theme-unavailable")' in publisher
 
+    # The daemon rejects a payload with any other set of fields, which would
+    # take the weather down with it, so both branches must send exactly these.
+    accepted = re.findall(r'QStringLiteral\("(\w+)"\)',
+                          publisher[publisher.index("fields{"):publisher.index("};")])
+    payload = source[source.index("function payload()"):source.index("function write()")]
+    branches = re.findall(r"return \{(.*?)\n\s*\}", payload, re.S)
+    assert len(branches) == 2
+    for branch in branches:
+        assert sorted(re.findall(r"(\w+): ", branch)) == sorted(accepted), branch
+
 
 def test_desktop_shortcut_accepts_only_an_installed_desktop_id() -> None:
     """The Shell names an installed app; the daemon owns both paths."""
