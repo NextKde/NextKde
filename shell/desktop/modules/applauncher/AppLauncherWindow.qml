@@ -2864,46 +2864,57 @@ PanelWindow {
                             ? AppearanceTokens.isDarkTheme
                             : root.isDark
                         readonly property color surfaceColor: AppearanceTokens.surface.pick(
-                            AppearanceTokens.colors.layer2,
-                            isDarkSurface ? Qt.rgba(0.13, 0.14, 0.17, 0.92) : Qt.rgba(0.96, 0.97, 0.98, 0.94))
+                            isDarkSurface
+                                ? AppearanceTokens.colors.surfaceContainer
+                                : AppearanceTokens.colors.surfaceContainerLow,
+                            isDarkSurface ? Qt.rgba(0.125, 0.133, 0.157, 0.975) : Qt.rgba(0.965, 0.969, 0.978, 0.97))
                         readonly property color borderColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.outlineVariant,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.12))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.10))
                         readonly property color textColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.surfaceForeground,
-                            isDarkSurface ? Qt.rgba(0.98, 0.985, 1.0, 0.96) : Qt.rgba(0.06, 0.07, 0.09, 0.94))
+                            isDarkSurface ? Qt.rgba(0.96, 0.97, 0.99, 0.96) : Qt.rgba(0.08, 0.09, 0.11, 0.96))
                         readonly property color secondaryTextColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.surfaceVariantForeground,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.68) : Qt.rgba(0, 0, 0, 0.62))
+                            isDarkSurface ? Qt.rgba(0.86, 0.89, 0.94, 0.70) : Qt.rgba(0.18, 0.20, 0.24, 0.72))
                         readonly property color inputFill: AppearanceTokens.surface.pick(
-                            AppearanceTokens.colors.layer1,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.055))
+                            isDarkSurface
+                                ? AppearanceTokens.colors.surfaceContainerLow
+                                : AppearanceTokens.colors.surface,
+                            isDarkSurface ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(1, 1, 1, 0.92))
                         readonly property color inputBorder: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.outlineVariant,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.13))
+                        readonly property color focusBorder: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.primary,
+                            isDarkSurface ? "#0a84ff" : "#007aff")
                         readonly property color selectionFill: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primaryContainer,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0.0, 0.45, 0.90, 0.22))
+                            isDarkSurface ? Qt.rgba(0.039, 0.518, 1.0, 0.34) : Qt.rgba(0.0, 0.478, 1.0, 0.20))
                         readonly property color selectionTextColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primaryContainerForeground,
                             textColor)
                         readonly property color buttonFill: AppearanceTokens.surface.pick(
-                            AppearanceTokens.colors.layer3,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(0, 0, 0, 0.06))
+                            AppearanceTokens.colors.surfaceContainerHigh,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.055))
+                        readonly property color buttonBorder: AppearanceTokens.surface.pick(
+                            isDarkSurface ? AppearanceTokens.colors.outlineVariant : "transparent",
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
                         readonly property color buttonHoverFill: AppearanceTokens.surface.pick(
-                            AppearanceTokens.colors.layer4,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.19) : Qt.rgba(0, 0, 0, 0.11))
+                            AppearanceTokens.colors.surfaceContainerHighest,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.17) : Qt.rgba(0, 0, 0, 0.105))
                         readonly property color primaryButtonFill: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primary,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0.0, 0.48, 0.90, 0.92))
+                            isDarkSurface ? Qt.rgba(0.039, 0.518, 1.0, 0.96) : Qt.rgba(0.0, 0.478, 1.0, 0.96))
                         readonly property color primaryButtonHoverFill: AppearanceTokens.surface.pick(
                             AppearanceTokens.isDarkTheme
                                 ? Qt.lighter(AppearanceTokens.colors.primary, 1.08)
                                 : Qt.darker(AppearanceTokens.colors.primary, 1.08),
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(0.0, 0.43, 0.84, 1.0))
+                            isDarkSurface ? Qt.rgba(0.14, 0.57, 1.0, 1.0) : Qt.rgba(0.0, 0.42, 0.90, 1.0))
                         readonly property color primaryButtonText: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primaryForeground,
-                            isDarkSurface ? textColor : "#ffffff")
+                            "#ffffff")
+                        readonly property real shadowOpacity: isDarkSurface ? 0.42 : 0.16
                         readonly property real radius: AppearanceTokens.surface.pick(
                             AppearanceTokens.shape.large, 18)
                     }
@@ -2933,6 +2944,26 @@ PanelWindow {
                             acceptedButtons: Qt.AllButtons
                             preventStealing: true
                             onClicked: root.closeHiddenApps()
+                        }
+
+                        Rectangle {
+                            id: hiddenAppsShadowSource
+                            anchors.fill: hiddenAppsDialog
+                            radius: hiddenAppsDialog.radius
+                            color: "#000000"
+                            visible: false
+                            layer.enabled: true
+                        }
+                        MultiEffect {
+                            source: hiddenAppsShadowSource
+                            anchors.fill: hiddenAppsShadowSource
+                            autoPaddingEnabled: true
+                            blurMax: 48
+                            shadowEnabled: true
+                            shadowColor: "#000000"
+                            shadowOpacity: launcherModalPalette.shadowOpacity
+                            shadowBlur: 0.72
+                            shadowVerticalOffset: launcherModalPalette.isDarkSurface ? 10 : 8
                         }
 
                         Rectangle {
@@ -2982,7 +3013,7 @@ PanelWindow {
                                         verticalCenter: parent.verticalCenter
                                     }
                                     name: "launcher.closeEditor"
-                                    color: launcherModalPalette.textColor
+                                    color: launcherModalPalette.secondaryTextColor
                                     size: 22
                                     MouseArea {
                                         anchors.fill: parent
@@ -3062,6 +3093,8 @@ PanelWindow {
                                         color: restoreArea.containsMouse
                                             ? launcherModalPalette.buttonHoverFill
                                             : launcherModalPalette.buttonFill
+                                        border.width: launcherModalPalette.buttonBorder.a > 0 ? 1 : 0
+                                        border.color: launcherModalPalette.buttonBorder
                                         Behavior on color {
                                             ColorAnimation {
                                                 duration: AppearanceTokens.motion.fast.duration
@@ -3119,9 +3152,29 @@ PanelWindow {
                         }
 
                         Rectangle {
+                            id: appEditorShadowSource
+                            anchors.fill: appEditorDialog
+                            radius: appEditorDialog.radius
+                            color: "#000000"
+                            visible: false
+                            layer.enabled: true
+                        }
+                        MultiEffect {
+                            source: appEditorShadowSource
+                            anchors.fill: appEditorShadowSource
+                            autoPaddingEnabled: true
+                            blurMax: 48
+                            shadowEnabled: true
+                            shadowColor: "#000000"
+                            shadowOpacity: launcherModalPalette.shadowOpacity
+                            shadowBlur: 0.72
+                            shadowVerticalOffset: launcherModalPalette.isDarkSurface ? 10 : 8
+                        }
+
+                        Rectangle {
                             id: appEditorDialog
                             width: Math.min(420, parent.width - 80)
-                            height: 400
+                            height: 412
                             anchors.centerIn: parent
                             focus: true
                             radius: launcherModalPalette.radius
@@ -3155,7 +3208,7 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         name: "launcher.closeEditor"
-                                        color: launcherModalPalette.textColor
+                                        color: launcherModalPalette.secondaryTextColor
                                         size: 22
                                         MouseArea {
                                             anchors.fill: parent
@@ -3190,15 +3243,14 @@ PanelWindow {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.editingApplication ? root.editingApplication.id : ""
                                         color: launcherModalPalette.secondaryTextColor
-                                        opacity: 0.78
                                         elide: Text.ElideRight
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
                                     }
                                 }
 
                                 Row {
                                     width: parent.width
-                                    height: 24
+                                    height: 26
                                     spacing: 8
 
                                     Repeater {
@@ -3214,13 +3266,15 @@ PanelWindow {
                                         ]
                                         delegate: Rectangle {
                                             required property var modelData
-                                            width: implicitWidth + 18
+                                            width: implicitWidth + 20
                                             implicitWidth: actionLabel.implicitWidth
-                                            height: 24
+                                            height: 26
                                             radius: 7
                                             color: iconActionMouse.containsMouse
                                                 ? launcherModalPalette.buttonHoverFill
                                                 : launcherModalPalette.buttonFill
+                                            border.width: launcherModalPalette.buttonBorder.a > 0 ? 1 : 0
+                                            border.color: launcherModalPalette.buttonBorder
                                             Behavior on color {
                                                 ColorAnimation {
                                                     duration: AppearanceTokens.motion.fast.duration
@@ -3232,7 +3286,7 @@ PanelWindow {
                                                 anchors.centerIn: parent
                                                 text: modelData.label
                                                 color: launcherModalPalette.textColor
-                                                font.pixelSize: 10
+                                                font.pixelSize: 11
                                             }
                                             MouseArea {
                                                 id: iconActionMouse
@@ -3263,7 +3317,10 @@ PanelWindow {
                                 ShellText {
                                     text: I18n.tr("Display name")
                                     color: launcherModalPalette.secondaryTextColor
-                                    font.pixelSize: 11
+                                    font {
+                                        pixelSize: 11
+                                        weight: Font.Medium
+                                    }
                                 }
                                 Rectangle {
                                     width: parent.width
@@ -3271,7 +3328,9 @@ PanelWindow {
                                     radius: 8
                                     color: launcherModalPalette.inputFill
                                     border.width: 1
-                                    border.color: launcherModalPalette.inputBorder
+                                    border.color: appEditorNameInput.activeFocus
+                                        ? launcherModalPalette.focusBorder
+                                        : launcherModalPalette.inputBorder
                                     // TextInput does not elide on its own; keep user
                                     // supplied names inside the dialog bounds.
                                     clip: true
@@ -3299,7 +3358,10 @@ PanelWindow {
                                 ShellText {
                                     text: I18n.tr("Icon name or local path")
                                     color: launcherModalPalette.secondaryTextColor
-                                    font.pixelSize: 11
+                                    font {
+                                        pixelSize: 11
+                                        weight: Font.Medium
+                                    }
                                 }
                                 Rectangle {
                                     width: parent.width
@@ -3307,12 +3369,15 @@ PanelWindow {
                                     radius: 8
                                     color: launcherModalPalette.inputFill
                                     border.width: 1
-                                    border.color: launcherModalPalette.inputBorder
+                                    border.color: appEditorIconInput.activeFocus
+                                        ? launcherModalPalette.focusBorder
+                                        : launcherModalPalette.inputBorder
                                     // A managed icon path can be long. Clip it here
                                     // while preserving TextInput's native horizontal
                                     // scrolling when the user edits the value.
                                     clip: true
                                     TextInput {
+                                        id: appEditorIconInput
                                         anchors.fill: parent
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
@@ -3358,7 +3423,7 @@ PanelWindow {
                                         delegate: Rectangle {
                                             required property var modelData
                                             width: (appEditorDialog.width - 40 - 16) / 3
-                                            height: 32
+                                            height: 34
                                             radius: 8
                                             color: editorButtonMouse.containsMouse
                                                 ? (modelData.name === "save"
@@ -3367,6 +3432,10 @@ PanelWindow {
                                                 : (modelData.name === "save"
                                                     ? launcherModalPalette.primaryButtonFill
                                                     : launcherModalPalette.buttonFill)
+                                            border.width: modelData.name === "save"
+                                                ? 0
+                                                : (launcherModalPalette.buttonBorder.a > 0 ? 1 : 0)
+                                            border.color: launcherModalPalette.buttonBorder
                                             Behavior on color {
                                                 ColorAnimation {
                                                     duration: AppearanceTokens.motion.fast.duration
