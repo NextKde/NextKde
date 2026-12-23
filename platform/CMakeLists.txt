@@ -65,6 +65,8 @@ set(kos_platform_sources
     src/daemon/PlatformServerDesktop.cpp
     src/daemon/PlatformServerDisplay.cpp
     src/daemon/PlatformServerFiles.cpp
+    src/daemon/FileSearch.cpp
+    src/daemon/FileSearch.h
     src/daemon/BatteryData.h
     src/daemon/PlatformServerPower.cpp
     src/daemon/PlatformServerNetwork.cpp
@@ -99,6 +101,13 @@ set(kos_platform_sources
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
+    qt_add_executable(kos-file-search-test
+        tests/test_file_search.cpp src/daemon/FileSearch.cpp src/daemon/FileSearch.h)
+    target_link_libraries(kos-file-search-test PRIVATE
+        Qt6::Core Qt6::Test KF6::KIOCore KF6::CoreAddons)
+    add_test(NAME kos-platform.file-search COMMAND kos-file-search-test)
+    set_tests_properties(kos-platform.file-search PROPERTIES LABELS "platform;data" TIMEOUT 30)
+
     qt_add_executable(kos-independent-app-widgets-test
         tests/test_independent_app_widgets.cpp src/daemon/IndependentAppWidgets.cpp)
     target_include_directories(kos-independent-app-widgets-test PRIVATE src/daemon)

@@ -16,6 +16,7 @@
     "kos-platform.media-feedback",
     "kos-platform.file-copy",
     "kos-platform.file-properties",
+    "kos-platform.file-search",
     "kos-platform.desktop-shortcut",
     "kos-platform.independent-app-widgets",
     "kos-platform.window-placement",
