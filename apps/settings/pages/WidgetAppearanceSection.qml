@@ -77,7 +77,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         Layout.leftMargin: 13
-        text: widgetAppearance.bridge ? widgetAppearance.bridge.lastError : ""
+        text: I18n.tr(widgetAppearance.bridge?.lastError ?? "")
         visible: text.length > 0
         wrapMode: Text.Wrap
         color: "#ff453a"

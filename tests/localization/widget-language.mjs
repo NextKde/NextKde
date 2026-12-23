@@ -45,6 +45,34 @@ function* qmlFiles(directory) {
 
 let checked = 0;
 const missingTranslations = [];
+
+// The settings backend reports errors as English source strings and the pages
+// translate them. Whole messages only: text built with .arg() or + has no key.
+const literal = '((?:"(?:[^"\\\\]|\\\\.)*"\\s*)+)';
+const backendErrors = [
+    `(?:setLastError|errorOccurred|wallpaperColorPickFailed)\\(\\s*QStringLiteral\\(\\s*${literal}\\)\\s*\\)`,
+    `QStringLiteral\\(\\s*${literal}\\)\\s*,\\s*RequestKind::`,
+    `\\b(?:m_)?error\\s*=\\s*QStringLiteral\\(\\s*${literal}\\)\\s*;`,
+].map(pattern => new RegExp(pattern, 'g'));
+const settings = new URL('../../apps/settings/', import.meta.url);
+let backendMessages = 0;
+for (const file of readdirSync(new URL('src/', settings)).filter(name => name.endsWith('.cpp'))) {
+    const source = readFileSync(new URL(`src/${file}`, settings), 'utf8');
+    for (const match of backendErrors.flatMap(pattern => [...source.matchAll(pattern)])) {
+        const key = [...match[1].matchAll(/"(?:[^"\\]|\\.)*"/g)].map(part => JSON.parse(part[0])).join('');
+        if (/^[A-Z_]+$/.test(key)) continue; // A code; its page has the text.
+        if (!Object.hasOwn(catalog, key)) missingTranslations.push(`${file}: missing ${key}`);
+        backendMessages++;
+    }
+}
+assert.ok(backendMessages > 0, 'No backend errors found; check the extraction pattern');
+for (const path of qmlFiles(new URL('pages/', settings))) {
+    for (const line of readFileSync(path, 'utf8').split('\n')) {
+        if (/(?:errorText|errorMessage|text)\s*[:=][^=].*\blastError\b/.test(line))
+            assert.match(line, /I18n\.tr\(/, `${path.pathname}: untranslated backend error`);
+    }
+}
+
 for (const directory of ['../../shell/desktop/', '../../apps/settings/']) {
     for (const path of qmlFiles(new URL(directory, import.meta.url))) {
         const source = readFileSync(path, 'utf8');

@@ -36,7 +36,7 @@ ColumnLayout {
             page.pending = false;
             if (snapshot.ready !== undefined)
                 page.state = snapshot;
-            page.errorText = page.bridge.lastError || snapshot.saveError || "";
+            page.errorText = I18n.tr(page.bridge.lastError || snapshot.saveError || "");
         }
     }
     Component.onCompleted: refresh()

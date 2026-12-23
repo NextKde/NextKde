@@ -223,7 +223,7 @@ ColumnLayout {
         item.title = custom ? I18n.tr("Custom") : I18n.tr("Current color");
         const path = bridge.wallpaperColorImage(item.start, item.end, item.angle, item.colors || []);
         if (!path) {
-            customDialog.errorMessage = bridge.lastError || I18n.tr("Could not generate a color");
+            customDialog.errorMessage = I18n.tr(bridge.lastError || "Could not generate a color");
             return;
         }
         selectedBaseColor = value;
@@ -501,7 +501,7 @@ ColumnLayout {
         function onWallpaperSnapshotChanged(state) {
             page.applyState(state);
             if (page.bridge.lastError)
-                page.errorText = page.bridge.lastError;
+                page.errorText = I18n.tr(page.bridge.lastError);
         }
         function onWallpaperModelsChecked(depthReady, foregroundReady) {
             page.modelsChecking = false;
@@ -574,7 +574,7 @@ ColumnLayout {
             customDialog.open();
         }
         function onWallpaperColorPickFailed(message) {
-            customDialog.errorMessage = message;
+            customDialog.errorMessage = I18n.tr(message);
             customDialog.open();
         }
     }
