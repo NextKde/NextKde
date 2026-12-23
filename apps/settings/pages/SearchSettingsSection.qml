@@ -10,6 +10,7 @@ ColumnLayout {
     required property var colors
     property var bridge: null
     property bool materialForm: false
+    property int requestId: 0
     property bool pending: false
     property bool ready: false
     property bool dirty: false
@@ -35,13 +36,13 @@ ColumnLayout {
         if (!compatible || pending) return;
         pending = true;
         errorText = "";
-        bridge.searchSettingsSnapshot();
+        bridge.searchSettingsSnapshot(++requestId);
     }
     function save() {
         if (!compatible || pending || !ready) return;
         pending = true;
         errorText = "";
-        bridge.setSearchFolders(useDefaultRoots, folders.slice());
+        bridge.setSearchFolders(++requestId, useDefaultRoots, folders.slice());
     }
     function addFolder(url) {
         const value = String(url);
@@ -53,7 +54,8 @@ ColumnLayout {
     }
     Connections {
         target: section.compatible ? section.bridge : null
-        function onSearchSettingsChanged(snapshot, error) {
+        function onSearchSettingsChanged(replyId, snapshot, error) {
+            if (!section.pending || replyId !== section.requestId) return;
             section.pending = false;
             section.errorText = I18n.tr(error || snapshot.configurationError || "");
             if (error) return;
@@ -70,6 +72,7 @@ ColumnLayout {
         running: section.pending
         onTriggered: {
             section.pending = false;
+            ++section.requestId;
             section.errorText = I18n.tr("Search settings timed out. Try refreshing.");
         }
     }

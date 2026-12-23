@@ -175,8 +175,8 @@ public:
     Q_INVOKABLE void installCustomThemeFile(const QString& path);
     Q_INVOKABLE void applyCustomTheme(const QString& kind, const QString& id);
     Q_INVOKABLE void removeCustomTheme(const QString& kind, const QString& id);
-    Q_INVOKABLE void searchSettingsSnapshot();
-    Q_INVOKABLE void setSearchFolders(bool useDefaultRoots, const QStringList& folders);
+    Q_INVOKABLE void searchSettingsSnapshot(int requestId);
+    Q_INVOKABLE void setSearchFolders(int requestId, bool useDefaultRoots, const QStringList& folders);
     Q_INVOKABLE void integrationSnapshot();
     Q_INVOKABLE void setInputMethodEnabled(bool enabled);
     Q_INVOKABLE void setInputMethodPresentation(const QVariantMap& patch);
@@ -207,7 +207,7 @@ signals:
     void launcherSnapshotChanged(const QVariantMap& snapshot);
     void shortcutsSnapshotChanged(const QVariantMap& snapshot);
     void glassDebugSnapshotChanged(const QVariantList& controls, const QString& presetStyle);
-    void searchSettingsChanged(const QVariantMap& snapshot, const QString& error);
+    void searchSettingsChanged(int requestId, const QVariantMap& snapshot, const QString& error);
     void integrationSnapshotChanged(const QVariantMap& snapshot);
     void systemAppearanceApplied(bool accepted);
     void kwinRebuildRunningChanged();
