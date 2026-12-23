@@ -25,6 +25,12 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 8
 
+    function rootReason(reason) {
+        if (reason === "unsupported-kernel") return I18n.tr("The kernel does not support secure file search");
+        if (reason === "excluded") return I18n.tr("Folder is outside the allowed search scope");
+        if (reason === "unreadable") return I18n.tr("Folder cannot be read");
+        return I18n.tr("Folder is missing or disconnected");
+    }
     function refresh() {
         if (!compatible || pending) return;
         pending = true;
@@ -142,7 +148,7 @@ ColumnLayout {
             title: section.status.started === true
                 ? I18n.tr("Indexed items: %1").arg(section.status.entries || 0)
                 : I18n.tr("The index starts when file search is opened")
-            description: (section.status.skippedRoots || []).map(item => item.path).join("\n")
+            description: (section.status.skippedRoots || []).map(item => item.path + " — " + section.rootReason(item.reason)).join("\n")
                 || (section.status.watching === false
                     ? I18n.tr("Folder watching is limited; searches periodically refresh the index")
                     : section.status.incomplete === true
