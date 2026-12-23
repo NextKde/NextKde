@@ -119,6 +119,17 @@ ShellRoot {
                 case 11:
                     check(search.query === "", "private clipboard query retained")
                     check(!search.results.some(item => item.kind === "clipboard"), "clipboard in global results")
+                    PlatformClient.request("test.legacy", {}, () => PlatformClient.probeCapabilities())
+                    break
+                case 12:
+                    if (!PlatformClient.capabilityProbeComplete || !search.searchUnsupported) return
+                    search.query = "legacy-platform-fixture"
+                    break
+                case 13:
+                    if (search.searching) return
+                    check(search.unavailable && search.fileResults.length === 0,
+                        "older platform did not degrade cleanly")
+                    check(search.includesApps, "older platform disabled app search")
                     console.log("QUICKSEARCH_PASS")
                     Qt.quit()
                     break

@@ -36,7 +36,8 @@ class Platform(socketserver.StreamRequestHandler):
                 payload = request.get("payload", {})
                 result = {}
                 if op == "platform.ping":
-                    result = {"capabilities": ["file.search", "file.reveal", "file.properties"]}
+                    result = {"capabilities": [] if getattr(self.server, "legacy", False)
+                              else ["file.search", "file.reveal", "file.properties"]}
                 elif op == "state.read":
                     result = {"exists": False}
                 elif op == "clipboard.history.list":
@@ -61,6 +62,9 @@ class Platform(socketserver.StreamRequestHandler):
                     self.reply(*delayed)
                     delayed = None
                     result = {"released": True}
+                elif op == "test.legacy":
+                    self.server.legacy = True
+                    self.server.queries_before_legacy = len(self.server.queries)
                 elif op == "test.fail-action":
                     self.server.fail_action = True
                 elif op in ("file.open", "file.reveal", "file.properties"):
@@ -96,6 +100,7 @@ def run(base_env):
             assert result.returncode == 0 and "QUICKSEARCH_PASS" in output, (output, server.queries)
             assert not re.search(r"QUICKSEARCH_FAIL|ReferenceError|TypeError|Binding loop|Cannot assign|Unable to assign|is not a type", output), output
             assert "private-clip-fixture" not in server.queries, server.queries
+            assert len(server.queries) == server.queries_before_legacy, server.queries
             expected = [(op, [PATH]) for op in ("file.open", "file.reveal", "file.properties")]
             assert server.actions == expected, server.actions
             print("PASS: file results, stale replies, mode switch, keyboard actions and clipboard isolation")

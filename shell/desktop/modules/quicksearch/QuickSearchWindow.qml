@@ -104,6 +104,8 @@ PanelWindow {
     property int inFlight: 0
     property bool searching: false
     property bool unavailable: false
+    readonly property bool searchUnsupported: PlatformClient.capabilityProbeComplete
+        && !PlatformClient.supports("file.search")
     property bool limited: false
     property bool watching: true
     property bool searchEnabled: true
@@ -150,6 +152,14 @@ PanelWindow {
             unavailable = true;
             return;
         }
+        if (!PlatformClient.capabilityProbeComplete)
+            return;
+        if (searchUnsupported) {
+            searching = false;
+            unavailable = true;
+            fileResults = [];
+            return;
+        }
         const serial = searchSerial;
         sentSerial = serial;
         ++inFlight;
@@ -174,6 +184,10 @@ PanelWindow {
     }
     Connections {
         target: PlatformClient
+        function onCapabilityProbeCompleteChanged() {
+            if (PlatformClient.capabilityProbeComplete && root.includesFiles)
+                root.scheduleSearch(true);
+        }
         function onTransportChanged(connected) {
             if (root.includesFiles)
                 root.scheduleSearch(true);
@@ -427,6 +441,12 @@ PanelWindow {
                         : I18n.tr("Could not open the item. Check that it exists and has a default application.");
                 }
             };
+            if (PlatformClient.capabilityProbeComplete
+                && ((properties && !PlatformClient.supports("file.properties"))
+                    || (copyOnly && !PlatformClient.supports("file.reveal")))) {
+                done({ ok: false });
+                return;
+            }
             if (properties)
                 PlatformClient.request("file.properties", { paths: [result.path] }, done);
             else if (copyOnly)
@@ -1706,6 +1726,7 @@ PanelWindow {
             color: AppearanceTokens.content.glassInk(0.68)
             textFormat: Text.PlainText
             text: root.actionError || (root.actionPending ? I18n.tr("Opening…")
+                : root.searchUnsupported ? I18n.tr("Update the platform service to enable file search")
                 : root.unavailable ? I18n.tr("File search unavailable")
                 : !root.searchEnabled ? I18n.tr("Choose search folders in Settings → Launcher → Quick Search")
                 : root.limited ? I18n.tr("Some folders are unavailable. Check Quick Search in Settings.")
@@ -1728,7 +1749,8 @@ PanelWindow {
             height: 40
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            text: root.includesFiles ? (root.unavailable ? I18n.tr("File search unavailable")
+            text: root.includesFiles ? (root.searchUnsupported ? I18n.tr("Update the platform service to enable file search")
+                : root.unavailable ? I18n.tr("File search unavailable")
                     : root.searching ? I18n.tr("Searching…")
                     : !root.searchEnabled ? I18n.tr("Choose search folders in Settings → Launcher → Quick Search")
                     : root.limited ? I18n.tr("No matches in indexed folders")
