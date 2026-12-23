@@ -97,6 +97,8 @@
               partOf = [ "graphical-session.target" ];
               serviceConfig = {
                 Type = "simple";
+                # Applications launched by the platform outlive its restart.
+                KillMode = "process";
                 ExecStart = "${kos}/libexec/kos-platform daemon";
                 Environment = [
                   "KOS_PLATFORM_KWIN_SCRIPT=${kos}/share/kos/platform/kwin/window-bridge.js"

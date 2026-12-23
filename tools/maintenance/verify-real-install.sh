@@ -137,6 +137,12 @@ for service in kos-platform kos-data kos-shell; do
     ck "$service unit" nonempty "$unit_dir/$service.service"
     ck "$service running" systemctl --user is-active --quiet "$service.service"
 done
+platform_kill_mode() {
+    local mode
+    mode=$(systemctl --user show -p KillMode --value kos-platform.service) || return 1
+    [[ "$mode" == process ]]
+}
+ck 'platform KillMode=process' platform_kill_mode
 ck 'platform socket' test -S "$runtime_dir/kos-platform.sock"
 ck 'data socket' test -S "$runtime_dir/kos-data.sock"
 
