@@ -105,6 +105,11 @@ PanelWindow {
     property bool searching: false
     property bool unavailable: false
     property bool limited: false
+    property bool watching: true
+    property bool searchEnabled: true
+    property string actionError: ""
+    property bool actionPending: false
+    property int actionSerial: 0
     property string selectedKey: ""
     property string previousMode: ""
     readonly property string home: Quickshell.env("HOME") || ""
@@ -128,6 +133,8 @@ PanelWindow {
                 fileResults = [];
             unavailable = false;
             limited = false;
+            watching = true;
+            searchEnabled = true;
         }
         searching = includesFiles;
         if (includesFiles)
@@ -158,7 +165,9 @@ PanelWindow {
             }
             root.searching = false;
             root.unavailable = !response?.ok;
-            root.limited = response?.result?.limited === true;
+            root.limited = response?.result?.limited === true || response?.result?.incomplete === true;
+            root.watching = response?.result?.watching !== false;
+            root.searchEnabled = response?.result?.enabled !== false;
             root.fileResults = warmup || root.unavailable ? []
                 : (response.result.items || []).map(item => root.fileRow(item));
         });
@@ -352,6 +361,9 @@ PanelWindow {
     }
 
     function reset(clearQuery) {
+        ++actionSerial;
+        actionPending = false;
+        actionError = "";
         selectedKey = "";
         if (clearQuery)
             query = "";
@@ -396,11 +408,24 @@ PanelWindow {
             return;
         const result = results[selectedIndex];
         if (result.kind === "file") {
+            if (actionPending) return;
+            actionPending = true;
+            actionError = "";
+            const serial = ++actionSerial;
+            const querySerial = searchSerial;
             const done = response => {
-                if (response?.ok)
+                if (serial !== root.actionSerial) return;
+                root.actionPending = false;
+                if (response?.ok) {
                     root.remember(result);
-                else
-                    console.warn("[QuickSearch] file action failed", response?.error?.code);
+                    if (querySerial === root.searchSerial)
+                        root.closeRequested();
+                } else {
+                    root.actionError = properties
+                        ? I18n.tr("Could not open properties. Install or start a compatible file manager such as Dolphin.")
+                        : copyOnly ? I18n.tr("Could not show the item in its folder. Check the file manager and try again.")
+                        : I18n.tr("Could not open the item. Check that it exists and has a default application.");
+                }
             };
             if (properties)
                 PlatformClient.request("file.properties", { paths: [result.path] }, done);
@@ -408,6 +433,7 @@ PanelWindow {
                 PlatformClient.request("file.reveal", { path: result.path }, done);
             else
                 PlatformClient.request("file.open", { path: result.path }, done);
+            return;
         } else if (result.kind === "window") {
             remember(result);
             // Use the Dock facade so its shared active indicator can begin
@@ -454,6 +480,7 @@ PanelWindow {
         previousMode = mode;
     }
     onQueryChanged: {
+        actionError = "";
         selectedKey = "";
         selectedIndex = 0;
         scheduleSearch(true);
@@ -508,7 +535,7 @@ PanelWindow {
         width: root.mode === "clipboard" ? Math.min(580, Math.max(1, root.placementBounds.width - 24)) : 580
         height: root.resultCount > 0
             ? (searchHeader.height + 6 + 6 + (root.viewMode === "grid" ? gridView.height : resultView.height) + 10 + searchHint.height)
-            : (searchHeader.height + 6 + 50)
+            : (searchHeader.height + 6 + 50 + searchHint.height)
         // Shared readability outline so foreground text stays legible on
         // varying wallpapers. Dark themes use a dark outline for light text;
         // light themes use a light outline for dark text.
@@ -1666,24 +1693,28 @@ PanelWindow {
 
         GlassText {
             id: searchHint
-            visible: root.includesFiles && root.resultCount > 0
+            visible: root.actionError.length > 0 || (root.includesFiles && root.resultCount > 0)
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 5
-            height: visible ? 24 : 0
+            height: visible ? Math.max(24, contentHeight + 8) : 0
+            wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 11
             color: AppearanceTokens.content.glassInk(0.68)
             textFormat: Text.PlainText
-            text: root.unavailable ? I18n.tr("File search unavailable")
-                : root.limited ? I18n.tr("Only part of the folders could be indexed")
+            text: root.actionError || (root.actionPending ? I18n.tr("Opening…")
+                : root.unavailable ? I18n.tr("File search unavailable")
+                : !root.searchEnabled ? I18n.tr("Choose search folders in Settings → Launcher → Quick Search")
+                : root.limited ? I18n.tr("Some folders are unavailable. Check Quick Search in Settings.")
+                : !root.watching ? I18n.tr("Folder watching is limited; searches periodically refresh the index")
                 : root.mode === "file" && !root.query.trim()
                     ? I18n.tr("Try  ext:pdf     size:>1mb     modified:7d     type:folder")
                 : root.results[root.selectedIndex]?.kind === "file"
                     ? I18n.tr("Enter  Open     Ctrl+Enter  Show in folder     Alt+Enter  Properties")
-                    : I18n.tr("Ctrl+1  Apps     Ctrl+2  Files     Ctrl+3  Windows     Ctrl+0  All")
+                    : I18n.tr("Ctrl+1  Apps     Ctrl+2  Files     Ctrl+3  Windows     Ctrl+0  All"))
         }
 
         GlassText {
@@ -1699,6 +1730,7 @@ PanelWindow {
             verticalAlignment: Text.AlignVCenter
             text: root.includesFiles ? (root.unavailable ? I18n.tr("File search unavailable")
                     : root.searching ? I18n.tr("Searching…")
+                    : !root.searchEnabled ? I18n.tr("Choose search folders in Settings → Launcher → Quick Search")
                     : root.limited ? I18n.tr("No matches in indexed folders")
                     : root.mode === "all" && !root.query.trim() ? I18n.tr("Type to search") : I18n.tr("No results"))
                 : root.mode === "app" ? I18n.tr("No matching apps")

@@ -48,6 +48,8 @@ class Platform(socketserver.StreamRequestHandler):
                     result = {"items": [dict(path=path, name=Path(path).name, directory=False,
                                              size=4096, modified=1730000000, score=840,
                                              icon="text-x-generic")]}
+                    if query == "scope-fixture":
+                        result.update(incomplete=True, watching=False)
                     if query == "old-fixture":
                         delayed = (request, result)
                         continue
@@ -59,7 +61,14 @@ class Platform(socketserver.StreamRequestHandler):
                     self.reply(*delayed)
                     delayed = None
                     result = {"released": True}
+                elif op == "test.fail-action":
+                    self.server.fail_action = True
                 elif op in ("file.open", "file.reveal", "file.properties"):
+                    if getattr(self.server, "fail_action", False):
+                        self.server.fail_action = False
+                        self.wfile.write((json.dumps(dict(version=1, requestId=request["requestId"],
+                            ok=False, error={"code": "open-failed"})) + "\n").encode())
+                        continue
                     self.server.actions.append((op, payload.get("paths", [payload.get("path")])))
                 self.reply(request, result)
         except (ConnectionResetError, BrokenPipeError):

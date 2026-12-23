@@ -11,11 +11,13 @@ ShellRoot {
     property var field: null
     property bool pending: false
     property bool released: false
+    property int closes: 0
     QuickSearchWindow {
         id: search
         open: true
         mode: "all"
         onModeRequested: modeName => mode = modeName
+        onCloseRequested: test.closes++
         TestEvent { id: events }
     }
     function findField(item) {
@@ -79,22 +81,42 @@ ShellRoot {
                     check(search.selectedIndex === 1 && search.results[1].path === file.path,
                         "late results displaced keyboard selection")
                     test.field.forceActiveFocus()
-                    // No controller listens for closeRequested in this fixture,
-                    // so all three actions target the same selection.
                     events.keyClick(Qt.Key_Return, Qt.NoModifier, 0)
+                    break
+                case 5:
+                    if (search.actionPending) return
+                    check(test.closes === 1, "open was not acknowledged")
                     events.keyClick(Qt.Key_Return, Qt.ControlModifier, 0)
+                    break
+                case 6:
+                    if (search.actionPending) return
+                    check(test.closes === 2, "reveal was not acknowledged")
                     events.keyClick(Qt.Key_Return, Qt.AltModifier, 0)
+                    break
+                case 7:
+                    if (search.actionPending) return
+                    check(test.closes === 3, "properties were not acknowledged")
+                    PlatformClient.request("test.fail-action", {}, () => search.activateSelection(false, false))
+                    break
+                case 8:
+                    if (!search.actionError) return
+                    check(test.closes === 3 && search.query === test.term, "failed action dismissed the search")
+                    search.query = "scope-fixture"
+                    break
+                case 9:
+                    if (search.searching) return
+                    check(search.limited && !search.watching, "index warnings were discarded")
                     search.open = false
                     search.mode = "clipboard"
                     search.open = true
                     search.query = "private-clip-fixture"
                     break
-                case 5:
+                case 10:
                     if (!search.resultCount) return
                     check(search.results.every(item => item.kind === "clipboard"), "file in clipboard")
                     search.mode = "all"
                     break
-                case 6:
+                case 11:
                     check(search.query === "", "private clipboard query retained")
                     check(!search.results.some(item => item.kind === "clipboard"), "clipboard in global results")
                     console.log("QUICKSEARCH_PASS")
