@@ -52,7 +52,7 @@ Current operation groups are:
 - `file.open`, `file.copy`, `file.launch`, `file.rename`, `file.create-folder`,
   `file.create-file`, `file.create-desktop-shortcut`, `file.transfer`,
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
-  `file.open-with`, `file.set-default`, `file.open-kde`, `file.properties`, `file.search`
+  `file.open-with`, `file.set-default`, `file.open-kde`, `file.properties`, `file.search`, `file.reveal`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.effects.status` (read-only compositor material probe. When both
   KWin calls return booleans, returns `{available:true, glassLoaded, glassSupported}`.
@@ -361,6 +361,10 @@ day) or `modified:7d` (rolling days). The daemon indexes metadata in memory
 under local, non-hidden XDG desktop, documents, download, pictures, music
 and movies directories and `~/Projects`. It skips links, mount boundaries,
 dependency and build directories. No document contents are indexed.
+
+`file.reveal` accepts `{path, startupId?}` and sends the selected file or
+directory to `org.freedesktop.FileManager1.ShowItems`. Validation, URI escaping
+and dispatch acknowledgement follow `file.properties` below.
 
 `file.properties` takes `{paths, startupId?}`. `paths` is an array of 1–256
 absolute local paths; every entry must exist or be a symbolic link. Relative

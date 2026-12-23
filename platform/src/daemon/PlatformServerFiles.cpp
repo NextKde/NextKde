@@ -533,8 +533,10 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
         }));
         return true;
     }
-    if (op == QStringLiteral("file.properties")) {
-        const QJsonValue value = payload.value(QStringLiteral("paths"));
+    if (op == QStringLiteral("file.properties") || op == QStringLiteral("file.reveal")) {
+        const bool reveal = op == QStringLiteral("file.reveal");
+        const QJsonValue value = reveal ? QJsonValue(QJsonArray{payload.value("path")})
+                                        : payload.value(QStringLiteral("paths"));
         const QJsonArray items = value.toArray();
         const QJsonValue tokenValue = payload.value(QStringLiteral("startupId"));
         if (!value.isArray() || items.isEmpty() || items.size() > 256
@@ -567,13 +569,13 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
                     QStringLiteral("properties-unavailable"),
                     QStringLiteral("文件管理器属性窗口不可用，请安装或启动 Dolphin 后重试"), true);
         };
-        auto dispatch = [this, guardedSocket, request, service, uris,
+        auto dispatch = [this, guardedSocket, request, service, uris, reveal,
                          startupId = tokenValue.toString()] {
             if (!guardedSocket || guardedSocket->state() != QLocalSocket::ConnectedState)
                 return;
             QDBusMessage show = QDBusMessage::createMethodCall(
                 service, QStringLiteral("/org/freedesktop/FileManager1"), service,
-                QStringLiteral("ShowItemProperties"));
+                reveal ? QStringLiteral("ShowItems") : QStringLiteral("ShowItemProperties"));
             show.setArguments({uris, startupId});
             // Some providers reply only when the dialog closes. A successful
             // send acknowledges dispatch, never completion of the native UI.

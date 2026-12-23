@@ -25,6 +25,10 @@ if '--serve' in sys.argv:
             with open(os.environ['KOS_PROPERTIES_TRACE'], 'a') as output:
                 output.write(json.dumps({'uris': list(uris), 'startupId': str(startup)}) + '\n')
             pending.append((reply, error))  # Keep the native dialog open indefinitely.
+        @dbus.service.method('org.freedesktop.FileManager1', in_signature='ass', out_signature='')
+        def ShowItems(self, uris, startup):
+            with open(os.environ['KOS_PROPERTIES_TRACE'], 'a') as output:
+                output.write(json.dumps({'revealed': list(uris)}) + '\n')
     manager = Manager(bus, '/org/freedesktop/FileManager1')
     Path(os.environ['KOS_PROPERTIES_READY']).touch()
     GLib.MainLoop().run()
@@ -85,7 +89,13 @@ with tempfile.TemporaryDirectory(prefix='kos-properties-', dir='/tmp') as direct
                         if result.get('requestId') == 'properties-test':
                             return result
                     raise AssertionError('daemon disconnected')
-                assert 'file.properties' in request('platform.ping')['result']['capabilities']
+                capabilities = request('platform.ping')['result']['capabilities']
+                assert {'file.properties', 'file.search', 'file.reveal'}.issubset(capabilities)
+                for payload in ({}, {'query': None}, {'query': 'a', 'limit': 0},
+                                {'query': 'x' * 513}, {'query': 'x', 'limit': 65}):
+                    result = request('file.search', **payload)
+                    assert not result['ok'] and result['error']['code'] == 'invalid-payload', result
+                assert not request('file.reveal', path='relative')['ok']
                 for value in (None, [], 'path', [str(first)] * 257):
                     result = request(paths=value)
                     assert not result['ok'] and result['error']['code'] == 'invalid-payload', result
@@ -107,6 +117,10 @@ with tempfile.TemporaryDirectory(prefix='kos-properties-', dir='/tmp') as direct
                     assert received == {'uris': list(dict.fromkeys(p.as_uri() for p in paths)),
                                         'startupId': 'activation-token'}, received
                     assert request('platform.ping')['ok'], 'native dialog blocked the daemon'
+                result = request('file.reveal', path=str(first))
+                assert result['ok'] and result['result']['queued'], result
+                wait_for(lambda: len(trace.read_text().splitlines()) == index + 2)
+                assert json.loads(trace.read_text().splitlines()[-1]) == {'revealed': [first.as_uri()]}
                 print('File properties: validation, missing provider, escaped URIs, links, selection and nonblocking dispatch passed')
         finally:
             for process in reversed(processes):
