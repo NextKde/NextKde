@@ -7,7 +7,7 @@ namespace KosPlatform {
 
 // KOS global shortcuts, registered through the KGlobalAccel client library —
 // the same mechanism the plasma powerdevil daemon uses. The daemon owns one
-// QAction per shortcut, all under the single "org.kos.Platform" component:
+// QAction per shortcut, all under the single "kos-platform" component:
 // kglobalaccel persists the bindings, shows ONE entry in System Settings →
 // Shortcuts, and delivers activations back to this daemon, which runs the
 // Exec line the Shell supplied in the apply payload (so it always addresses
@@ -22,7 +22,7 @@ namespace KosPlatform {
 // and `exec` (the command line to run on activation). All-or-nothing: a
 // malformed item aborts before any QAction is touched. Each exec is parsed
 // with KShell::splitArgs(AbortOnMeta) and must resolve to
-// `qs|quickshell [-c name] [-p|--path dir] ipc call <target> <action>...`;
+// `qs|quickshell [-c name] [-p|--path dir] ipc call [--] <target> <action>...`;
 // anything else is rejected with a warning before a process is spawned.
 bool applyShortcutSet(const QJsonArray &shortcuts, QString *error = nullptr);
 
@@ -34,7 +34,8 @@ void removeShortcuts();
 // superseded shortcut layouts. Idempotent; safe to call on every apply.
 void cleanShortcutLayouts();
 
-// Trims display variants ("Meta+X,Meta+X") down to the primary binding.
+// Normalize Win/Super aliases to Qt's Meta PortableText, reject unknown/lone
+// modifier keys, and trim legacy display variants to the primary binding.
 QString normalizedShortcutCombo(QString value);
 
 } // namespace KosPlatform

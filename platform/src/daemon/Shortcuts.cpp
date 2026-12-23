@@ -1,5 +1,6 @@
 #include "KWinShortcutConflicts.h"
 #include "Shortcuts.h"
+#include "ShortcutCombo.h"
 
 #include <KGlobalAccel>
 #include <KShell>
@@ -16,6 +17,8 @@
 #include <QSet>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QThread>
+#include <QTimer>
 
 namespace KosPlatform {
 
@@ -40,11 +43,7 @@ const QStringList kLegacyDesktopIds = {
 
 QString normalizedShortcut(QString value)
 {
-    value = value.trimmed();
-    const qsizetype comma = value.indexOf(QChar(','));
-    if (comma >= 0)
-        value.truncate(comma);
-    return value.trimmed();
+    return normalizedPortableShortcutCombo(std::move(value));
 }
 
 QString shortcutIdFromHeader(const QString &line)
@@ -126,11 +125,18 @@ QStringList shortcutExecArgv(const QString &exec, QString *error)
     if (argv.size() - index < 4 || argv.at(index) != QLatin1String("ipc")
         || argv.at(index + 1) != QLatin1String("call"))
         return reject(exec, QStringLiteral("快捷键命令必须是 qs ipc call"));
+    int tokenIndex = index + 2;
+    // QS subcommands such as `show` otherwise take priority over positional
+    // IpcHandler method names. Accept its argument terminator only here.
+    if (argv.at(tokenIndex) == QLatin1String("--"))
+        ++tokenIndex;
+    if (argv.size() - tokenIndex < 2)
+        return reject(exec, QStringLiteral("快捷键命令缺少 IPC 目标或方法"));
     // Target/action words stay plain tokens: a quoted "foo;rm -rf" would
     // survive splitArgs, so the charset is checked explicitly.
     static const QRegularExpression token(QStringLiteral("^[A-Za-z0-9._-]+$"));
-    for (int i = index + 2; i < argv.size(); ++i) {
-        if (!token.match(argv.at(i)).hasMatch())
+    for (int i = tokenIndex; i < argv.size(); ++i) {
+        if (argv.at(i) == QLatin1String("--") || !token.match(argv.at(i)).hasMatch())
             return reject(exec, QStringLiteral("快捷键命令参数无效"));
     }
     return argv;
@@ -192,6 +198,12 @@ void removeShortcuts()
 
 bool applyShortcutSet(const QJsonArray &shortcuts, QString *error)
 {
+    if (QThread::currentThread() != QGuiApplication::instance()->thread()) {
+        if (error)
+            *error = QStringLiteral("快捷键注册必须在平台主线程执行");
+        qWarning() << "[Shortcuts] rejected registration outside the main thread";
+        return false;
+    }
     // Validate before touching any QAction so a malformed request never
     // leaves a half-registered state.
     struct Request {
@@ -226,7 +238,8 @@ bool applyShortcutSet(const QJsonArray &shortcuts, QString *error)
                              .arg(request.id, request.combo);
             return false;
         }
-        const QKeySequence sequence(request.combo);
+        const QKeySequence sequence = QKeySequence::fromString(request.combo,
+            QKeySequence::PortableText);
         if (sequence.isEmpty()) {
             if (error)
                 *error = QStringLiteral("无效的快捷键组合：%1").arg(request.combo);
@@ -262,6 +275,7 @@ bool applyShortcutSet(const QJsonArray &shortcuts, QString *error)
         qInfo().noquote() << "[kos-platform] KWin shortcut repaired:" << line;
 
     KGlobalAccel *accel = KGlobalAccel::self();
+    bool registered = true;
     for (const Request &request : requests) {
         QAction *action = QGuiApplication::instance()->findChild<QAction *>(
             request.id);
@@ -270,26 +284,62 @@ bool applyShortcutSet(const QJsonArray &shortcuts, QString *error)
             action = new QAction(QGuiApplication::instance());
             action->setObjectName(request.id);
             action->setProperty("kosShortcut", true);
+            action->setAutoRepeat(false);
             // Read the argv from the property at trigger time so a later
             // apply (dev shell -> installed shell switch) takes effect.
             // Parsed argv — no shell — so quoting survives and injection
             // syntax is dead text (it was already rejected on apply).
             QObject::connect(action, &QAction::triggered, action, [action]() {
                 const QStringList argv = action->property("kosExec").toStringList();
-                if (!argv.isEmpty())
-                    QProcess::startDetached(argv.first(), argv.mid(1));
+                if (argv.isEmpty())
+                    return;
+                // Keep the IPC process until completion: a detached process
+                // hid missing-instance and CLI parsing errors from the log.
+                auto *process = new QProcess(action);
+                QObject::connect(process, &QProcess::errorOccurred, process,
+                    [process, action](QProcess::ProcessError failure) {
+                        qWarning().noquote() << "[Shortcuts] IPC process error"
+                            << action->objectName() << process->errorString();
+                        if (failure == QProcess::FailedToStart)
+                            process->deleteLater();
+                    });
+                QObject::connect(process, &QProcess::finished, process,
+                    [process, action](int exitCode, QProcess::ExitStatus status) {
+                        if (exitCode != 0 || status != QProcess::NormalExit) {
+                            qWarning().noquote() << "[Shortcuts] IPC failed"
+                                << action->objectName() << "exit" << exitCode;
+                        } else {
+                            qDebug().noquote() << "[Shortcuts] IPC delivered" << action->objectName();
+                        }
+                        process->deleteLater();
+                    });
+                QTimer::singleShot(10000, process, [process, action]() {
+                    if (process->state() == QProcess::NotRunning)
+                        return;
+                    qWarning().noquote() << "[Shortcuts] IPC timed out" << action->objectName();
+                    process->kill();
+                });
+                process->start(argv.first(), argv.mid(1));
             });
         }
         action->setText(request.description);
         action->setProperty("kosExec", request.argv);
-        const QKeySequence sequence(request.combo);
+        const QKeySequence sequence = QKeySequence::fromString(request.combo,
+            QKeySequence::PortableText);
         // NoAutoloading: kos-settings is the authoritative source; without
         // it a first registration could silently pick up a stale saved value.
         if (created)
             accel->setDefaultShortcut(action, {sequence});
-        accel->setShortcut(action, {sequence}, KGlobalAccel::NoAutoloading);
+        if (!accel->setShortcut(action, {sequence}, KGlobalAccel::NoAutoloading)
+            || !accel->shortcut(action).contains(sequence)) {
+            if (error)
+                *error = QStringLiteral("快捷键 %1 未被 KDE 注册，可能与其他全局快捷键冲突：%2")
+                    .arg(request.combo, request.description);
+            qWarning().noquote() << "[Shortcuts] registration failed" << request.id << request.combo;
+            registered = false;
+        }
     }
-    return true;
+    return registered;
 }
 
 } // namespace KosPlatform
