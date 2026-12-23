@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QRect>
 #include <functional>
 
 namespace KosPlatform {
@@ -13,9 +14,9 @@ public:
     static void showDesktop(bool showing,
         std::function<void(bool, bool, const QString &)> completion);
     static bool applyProxy(const QString &accent, bool dark, int screenCount,
-                           QString *error);
+                           QString *error, const QRect &outputGeometry = QRect());
     static bool restoreImage(const QString &imagePath, int screenCount,
-                             QString *error);
+                             QString *error, const QRect &outputGeometry = QRect());
 };
 
 } // namespace KosPlatform

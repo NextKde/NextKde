@@ -18,12 +18,50 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QMutexLocker>
+#include <QRecursiveMutex>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QVariantMap>
 
 namespace KosPlatform {
 namespace {
+
+// Per-screen requests can arrive concurrently. Serializing the adapter keeps
+// the shared pre-takeover backup intact while two outputs are being updated.
+QRecursiveMutex wallpaperMutex;
+
+QList<int> targetScreens(int screenCount, const QRect &geometry, QString *error)
+{
+    QList<int> result;
+    if (geometry.isNull()) {
+        for (int screen = 0; screen < screenCount; ++screen) result.append(screen);
+        return result;
+    }
+    QDBusInterface plasma(QStringLiteral("org.kde.plasmashell"),
+        QStringLiteral("/PlasmaShell"), QStringLiteral("org.kde.PlasmaShell"));
+    // Plasma orders outputs by priority, which need not match the client's
+    // QScreen list. Resolve the connector's logical geometry using its live API.
+    const QDBusReply<QString> reply = plasma.call(QStringLiteral("evaluateScript"),
+        QStringLiteral("var out=[]; for(var i=0;i<screenCount;i++){var r=screenGeometry(i);"
+            "out.push({id:i,x:r.x,y:r.y,width:r.width,height:r.height});} print(JSON.stringify(out));"));
+    if (reply.isValid()) {
+        const QJsonDocument document = QJsonDocument::fromJson(reply.value().toUtf8());
+        for (const QJsonValue &entry : document.array()) {
+            const QJsonObject value = entry.toObject();
+            const QRect candidate(value.value(QStringLiteral("x")).toInt(),
+                value.value(QStringLiteral("y")).toInt(),
+                value.value(QStringLiteral("width")).toInt(),
+                value.value(QStringLiteral("height")).toInt());
+            if (candidate == geometry) result.append(value.value(QStringLiteral("id")).toInt());
+        }
+    }
+    if (result.size() != 1) {
+        result.clear();
+        *error = QStringLiteral("无法确定所选屏幕的 Plasma 壁纸编号，请重新选择屏幕");
+    }
+    return result;
+}
 
 bool writeFile(const QString &path, const QByteArray &contents, QString *error)
 {
@@ -149,8 +187,7 @@ bool writeBackup(const QList<SavedWallpaper> &saved, QString *error)
 bool saveCurrentWallpapers(int screenCount, QString *error)
 {
     QList<SavedWallpaper> saved = savedWallpapers();
-    if (saved.size() >= screenCount)
-        return true;
+    while (saved.size() < screenCount) saved.append(SavedWallpaper{});
 
     QDBusInterface plasma(QStringLiteral("org.kde.plasmashell"),
                           QStringLiteral("/PlasmaShell"),
@@ -162,7 +199,8 @@ bool saveCurrentWallpapers(int screenCount, QString *error)
     // Only the screens the backup does not cover yet are read back: re-entering
     // the takeover after a screen was added must not record the KOS backdrop
     // that is on screen at that moment as the wallpaper to restore.
-    for (int screen = saved.size(); screen < screenCount; ++screen) {
+    for (int screen = 0; screen < screenCount; ++screen) {
+        if (!saved[screen].plugin.isEmpty() || !saved[screen].config.isEmpty()) continue;
         const QDBusReply<QVariantMap> reply = plasma.call(
             QStringLiteral("wallpaper"), static_cast<quint32>(screen));
         if (!reply.isValid()) {
@@ -177,13 +215,13 @@ bool saveCurrentWallpapers(int screenCount, QString *error)
             config.take(QStringLiteral("wallpaperPlugin"))).toString();
         for (auto entry = config.begin(); entry != config.end(); ++entry)
             *entry = unwrapDBusValue(*entry);
-        saved.append(SavedWallpaper{plugin, config});
+        saved[screen] = SavedWallpaper{plugin, config};
     }
     return writeBackup(saved, error);
 }
 
 bool setPlasmaWallpaper(const QString &plugin, const QVariantMap &parameters,
-                        int screenCount, QString *error)
+                        const QList<int> &screens, QString *error)
 {
     QDBusInterface plasma(QStringLiteral("org.kde.plasmashell"),
                           QStringLiteral("/PlasmaShell"),
@@ -192,7 +230,7 @@ bool setPlasmaWallpaper(const QString &plugin, const QVariantMap &parameters,
         *error = QStringLiteral("Plasma 壁纸服务不可用");
         return false;
     }
-    for (int screen = 0; screen < screenCount; ++screen) {
+    for (int screen : screens) {
         const QDBusReply<void> reply = plasma.call(
             QStringLiteral("setWallpaper"), plugin, parameters,
             static_cast<quint32>(screen));
@@ -208,13 +246,17 @@ bool setPlasmaWallpaper(const QString &plugin, const QVariantMap &parameters,
 } // namespace
 
 bool PlasmaWallpaperAdapter::applyProxy(const QString &accent, bool dark,
-                                         int screenCount, QString *error)
+                                         int screenCount, QString *error, const QRect &outputGeometry)
 {
+    const QMutexLocker guard(&wallpaperMutex);
     const QRegularExpression colorPattern(QStringLiteral("^#[0-9a-fA-F]{6}$"));
     if (!colorPattern.match(accent).hasMatch() || screenCount < 1 || screenCount > 8) {
         *error = QStringLiteral("壁纸占位参数无效");
         return false;
     }
+
+    const QList<int> screens = targetScreens(screenCount, outputGeometry, error);
+    if (screens.isEmpty()) return false;
 
     const QByteArray key = (accent.toLower() + (dark ? QStringLiteral("-dark")
         : QStringLiteral("-light"))).toUtf8();
@@ -253,24 +295,27 @@ bool PlasmaWallpaperAdapter::applyProxy(const QString &accent, bool dark,
     if (!saveCurrentWallpapers(screenCount, error))
         return false;
     if (setPlasmaWallpaper(QStringLiteral("org.kde.image"),
-            QVariantMap{{QStringLiteral("Image"), path}}, screenCount, error))
+            QVariantMap{{QStringLiteral("Image"), path}}, screens, error))
         return true;
     const QString applyError = *error;
     QString restoreError;
-    restoreImage(QString(), screenCount, &restoreError);
+    restoreImage(QString(), screenCount, &restoreError, outputGeometry);
     *error = restoreError.isEmpty() ? applyError
         : applyError + QStringLiteral("；回退失败：") + restoreError;
     return false;
 }
 
 bool PlasmaWallpaperAdapter::restoreImage(const QString &imagePath,
-                                           int screenCount, QString *error)
+                                           int screenCount, QString *error, const QRect &outputGeometry)
 {
+    const QMutexLocker guard(&wallpaperMutex);
     if (screenCount < 1 || screenCount > 8) {
         *error = QStringLiteral("原壁纸不可用");
         return false;
     }
-    const QList<SavedWallpaper> saved = savedWallpapers();
+    const QList<int> screens = targetScreens(screenCount, outputGeometry, error);
+    if (screens.isEmpty()) return false;
+    QList<SavedWallpaper> saved = savedWallpapers();
     const bool haveFallback = QFileInfo::exists(imagePath);
     if (saved.isEmpty() && !haveFallback) {
         *error = QStringLiteral("原壁纸不可用");
@@ -285,7 +330,7 @@ bool PlasmaWallpaperAdapter::restoreImage(const QString &imagePath,
     }
     // Screens the backup covers get their own plugin and configuration back;
     // anything past it falls back to the image the Shell is displaying.
-    for (int screen = 0; screen < screenCount; ++screen) {
+    for (int screen : screens) {
         QString plugin;
         QVariantMap parameters;
         if (screen < saved.size()
@@ -311,7 +356,20 @@ bool PlasmaWallpaperAdapter::restoreImage(const QString &imagePath,
             return false;
         }
     }
-    QFile::remove(backupPath());
+    if (outputGeometry.isNull()) {
+        QFile::remove(backupPath());
+    } else {
+        // Preserve the other output's original wallpaper. Clear only the
+        // restored slot so a later takeover saves its current Plasma image.
+        for (int screen : screens)
+            if (screen < saved.size()) saved[screen] = SavedWallpaper{};
+        bool remaining = false;
+        for (const SavedWallpaper &entry : saved)
+            remaining = remaining || !entry.plugin.isEmpty() || !entry.config.isEmpty();
+        if (remaining) {
+            if (!writeBackup(saved, error)) return false;
+        } else QFile::remove(backupPath());
+    }
     return true;
 }
 

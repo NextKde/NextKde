@@ -23,6 +23,7 @@
 #include <QFutureWatcher>
 #include <QImage>
 #include <QGuiApplication>
+#include <QScreen>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMimeData>
@@ -5147,6 +5148,17 @@ bool PlatformServer::handleWallpaperOperation(QLocalSocket *socket,
     const QString accent = payload.value(QStringLiteral("accent")).toString();
     const QString image = payload.value(QStringLiteral("imagePath")).toString();
     const bool dark = payload.value(QStringLiteral("dark")).toBool();
+    const QString outputName = payload.value(QStringLiteral("outputName")).toString();
+    QRect outputGeometry;
+    if (!outputName.isEmpty()) {
+        for (const QScreen *screen : QGuiApplication::screens())
+            if (screen->name() == outputName) outputGeometry = screen->geometry();
+        if (outputGeometry.isNull()) {
+            respond(socket, request, false, {}, QStringLiteral("output-unavailable"),
+                QStringLiteral("所选屏幕已断开，请重新选择"));
+            return true;
+        }
+    }
     const QPointer<QLocalSocket> guardedSocket(socket);
     auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this);
     connect(watcher, &QFutureWatcherBase::finished, this,
@@ -5159,11 +5171,11 @@ bool PlatformServer::handleWallpaperOperation(QLocalSocket *socket,
         }
         watcher->deleteLater();
     });
-    watcher->setFuture(QtConcurrent::run([op, accent, dark, screens, image] {
+    watcher->setFuture(QtConcurrent::run([op, accent, dark, screens, image, outputGeometry] {
         QString error;
         const bool ok = op == QStringLiteral("wallpaper.plasma.proxy")
-            ? PlasmaWallpaperAdapter::applyProxy(accent, dark, screens, &error)
-            : PlasmaWallpaperAdapter::restoreImage(image, screens, &error);
+            ? PlasmaWallpaperAdapter::applyProxy(accent, dark, screens, &error, outputGeometry)
+            : PlasmaWallpaperAdapter::restoreImage(image, screens, &error, outputGeometry);
         return QPair<bool, QString>(ok, error);
     }));
     return true;
