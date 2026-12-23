@@ -16,7 +16,7 @@ assert.match(closeSubmenu, /activeSubmenu\s*=\s*""/,
     "back navigation clears the page identity synchronously")
 
 const closePanel = panel.slice(
-    panel.indexOf("function close()"),
+    panel.indexOf("function close("),
     panel.indexOf("function openSessionPanel")
 )
 assert.match(closePanel, /activeSubmenu\s*=\s*""/,

@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import qs.desktop.modules.common
 
 // Reusable system-status cluster. Popup panels stay anchored to the same
@@ -11,6 +12,9 @@ Item {
     width: implicitWidth
     height: implicitHeight
     property bool dockHosted: false
+    property bool handlesGlobalShortcut: true
+    readonly property var hostScreen: QsWindow.window?.screen ?? null
+    readonly property string outputName: hostScreen?.name || ""
     property string dockEdge: "bottom"
     readonly property bool contextualEditingAvailable: !dockHosted
     readonly property bool verticalDock: dockHosted && dockEdge !== "bottom"
@@ -35,6 +39,7 @@ Item {
         entry => !AppearanceConfigService.isStatusCellHidden(entry.key))
 
     property bool controlCenterLoaded: false
+    property bool _controlCenterTogglePending: false
     readonly property var controlCenter: controlCenterLoader.item
     readonly property bool controlCenterOpen: controlCenter?.isOpen ?? false
     readonly property bool anyPanelOpen: (networkPanel?.requestedOpen ?? false)
@@ -52,25 +57,55 @@ Item {
         ControlCenterService.notePanelOpen(anyPanelOpen)
     }
     Component.onDestruction: {
+        ControlCenterService.unregisterPopupHost(root)
         if (_panelOpenRegistered)
             ControlCenterService.notePanelOpen(false)
     }
 
     function toggleControlCenter(anchorItem) {
         controlCenterUnloadTimer.stop()
-        if (controlCenterOpen) {
+        if (controlCenterOpen || _controlCenterTogglePending) {
             closeControlCenter()
             return
         }
+        _controlCenterTogglePending = true
         controlCenterLoaded = true
         Qt.callLater(function() {
-            if (controlCenterLoaded && controlCenter
-                    && !controlCenter.isOpen)
-                controlCenter.toggle(anchorItem)
+            if (_controlCenterTogglePending && controlCenterLoaded && controlCenter
+                    && !controlCenter.isOpen) {
+                _controlCenterTogglePending = false
+                controlCenter.toggle(anchorItem || root)
+            } else {
+                _controlCenterTogglePending = false
+            }
         })
     }
 
+    function toggleControlCenterFromShortcut() {
+        bluetoothPanel.close()
+        if (!root.controlCenterOpen)
+            networkPanel.close()
+        root.toggleControlCenter(root.controlCenterAnchor() || root)
+    }
+
+    function controlCenterState() {
+        const position = controlCenter?.visible
+            ? controlCenter.contentItem.mapToGlobal(0, 0) : Qt.point(0, 0)
+        return { outputName: root.outputName, host: dockHosted ? "dock" : "bar",
+            eligible: handlesGlobalShortcut, loaded: controlCenterLoaded,
+            queued: _controlCenterTogglePending, open: controlCenterOpen,
+            visible: controlCenter?.visible ?? false,
+            targetOutput: controlCenter?.targetScreen?.name || "",
+            actualOutput: controlCenter?.screen?.name || "",
+            x: position.x, y: position.y,
+            width: controlCenter?.width || 0, height: controlCenter?.height || 0,
+            lastCloseReason: controlCenter?.lastCloseReason || "" }
+    }
+
+    Component.onCompleted: ControlCenterService.registerPopupHost(root)
+
     function closeControlCenter() {
+        _controlCenterTogglePending = false
         if (controlCenter)
             controlCenter.close()
         if (controlCenterLoaded)
@@ -257,6 +292,7 @@ Item {
         active: root.controlCenterLoaded
         sourceComponent: Component {
             ControlCenterPanel {
+                hostScreen: root.hostScreen
                 dockHosted: root.dockHosted
                 dockEdge: root.dockEdge
                 onWifiNetworkSelected: function(network) {
@@ -267,15 +303,4 @@ Item {
         }
     }
 
-    Connections {
-        target: ControlCenterService
-        function onToggleRequested() {
-            bluetoothPanel.close()
-            if (!root.controlCenterOpen)
-                networkPanel.close()
-            const anchor = root.controlCenterAnchor()
-            if (anchor)
-                root.toggleControlCenter(anchor)
-        }
-    }
 }

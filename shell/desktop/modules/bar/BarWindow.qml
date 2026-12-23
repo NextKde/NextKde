@@ -159,6 +159,8 @@ PanelWindow {
 
                     BarStatusArea {
                         id: barStatusArea
+                        handlesGlobalShortcut: root.barEnabled
+                            && !AppearanceConfigService.barIntegratedWithDock
                         anchors {
                             right: parent.right
                             verticalCenter: parent.verticalCenter

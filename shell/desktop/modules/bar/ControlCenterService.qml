@@ -3,6 +3,9 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import qs.desktop.modules.platform
+import qs.desktop.modules.common
+import qs.desktop.modules.dock
+import "ControlCenterRouting.mjs" as ControlCenterRouting
 
 // Shared Control Centre state. The resident platform service owns PipeWire,
 // BlueZ, brightness, session, screenshot and theme integration.
@@ -47,6 +50,74 @@ QtObject {
     property bool nightLightActive: false
     property bool nightLightChangeInProgress: false
     signal toggleRequested()
+
+    property var _popupHosts: []
+    property var _lastPointer: null
+    property int toggleRequestRevision: 0
+    property var lastToggleRequest: ({})
+
+    function registerPopupHost(host) {
+        if (!_popupHosts.includes(host))
+            _popupHosts = _popupHosts.concat([host])
+    }
+    function unregisterPopupHost(host) {
+        _popupHosts = _popupHosts.filter(candidate => candidate !== host)
+    }
+    function requestToggle(outputName) {
+        const currentHost = outputName ? null : _popupHosts.find(candidate => {
+            if (!candidate.handlesGlobalShortcut
+                || !ScreenLifecycle.usableScreens.some(screen => screen.name === candidate.outputName))
+                return false
+            const state = candidate.controlCenterState()
+            return state.open || state.queued
+        })
+        // An open popup owns the next toggle even if taking focus cleared the
+        // active application, or the last pointer press was on another output.
+        const route = currentHost
+            ? { outputName: currentHost.outputName, source: "current-control-center" }
+            : ControlCenterRouting.resolveOutput(ScreenLifecycle.usableScreens,
+            WindowService.records, WindowService.activeWindowId, _lastPointer,
+            ScreenLifecycle.activeScreen?.name || "", outputName || "")
+        const request = { revision: ++toggleRequestRevision, outputName: route.outputName,
+            source: route.source, handled: false, error: route.error || "", at: Date.now() }
+        const host = currentHost || _popupHosts.find(candidate => candidate.handlesGlobalShortcut
+            && candidate.outputName === route.outputName)
+        if (!request.error && host) {
+            // Close other outputs, then dispatch exactly once even if a layout
+            // transition briefly leaves two host instances on one connector.
+            for (const candidate of _popupHosts)
+                if (candidate !== host)
+                    candidate.closeControlCenter()
+            host.toggleControlCenterFromShortcut()
+            request.handled = true
+        } else if (!request.error) {
+            request.error = "No control center host is available on this output"
+        }
+        lastToggleRequest = request
+        console.info("[ControlCenter] request=" + request.revision + " output="
+            + request.outputName + " source=" + request.source + " handled=" + request.handled)
+        return request.handled
+    }
+    function closeControlCenters() {
+        for (const host of _popupHosts)
+            host.closeControlCenter()
+    }
+    function popupSnapshotJson() {
+        return JSON.stringify({ request: lastToggleRequest,
+            primaryOutput: ScreenLifecycle.activeScreen?.name || "",
+            outputs: ScreenLifecycle.usableScreens.map(screen => screen.name),
+            panels: _popupHosts.map(host => host.controlCenterState()) })
+    }
+    property Connections _pointerConnections: Connections {
+        target: WindowService
+        function onGlobalPointerPressed(x, y, button, timestamp) {
+            service._lastPointer = { x: Number(x), y: Number(y) }
+        }
+    }
+    property Connections _legacyToggleConnection: Connections {
+        target: service
+        function onToggleRequested() { service.requestToggle("") }
+    }
 
     // Every surface that shows this service's live data (network/bluetooth
     // quick panels, the control centre itself) registers while it is open.

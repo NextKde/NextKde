@@ -54,6 +54,8 @@ PopupWindow {
     }
 
     property Item anchorItem: null
+    property var hostScreen: null
+    property string lastCloseReason: ""
     property bool dockHosted: false
     property string dockEdge: "bottom"
     property real volumePreview: ControlCenterService.volumePercent
@@ -133,7 +135,7 @@ PopupWindow {
     readonly property bool isOpen: coordinator.open
 
     // The target screen (the bar's output). Cards live on the same screen.
-    readonly property var targetScreen: ScreenLifecycle.activeScreen
+    readonly property var targetScreen: anchorItem?.QsWindow.window?.screen ?? hostScreen
     readonly property int controlCenterHeight: 597
     readonly property int controlCenterWidth: 336
     readonly property real effectiveBlur: dockHosted
@@ -429,6 +431,7 @@ PopupWindow {
         if (coordinator.open || panel.sessionModalVisible || panel.activeSubmenu !== "") {
             close()
         } else {
+            lastCloseReason = ""
             panel.sessionModalVisible = false
             panel.submenuOpen = false
             panel.activeSubmenu = ""
@@ -437,7 +440,8 @@ PopupWindow {
             coordinator.openAll()
         }
     }
-    function close() {
+    function close(reason) {
+        lastCloseReason = reason || "dismissed"
         _triggerTransitionGuard()
         const closingSubmenu = submenuOpen || activeSubmenu !== ""
         const closingModal = sessionModalVisible || closingSubmenu
@@ -485,7 +489,7 @@ PopupWindow {
             if (panel.pendingConfirmAction !== "")
                 return
             if (!panel._internalTransition && (coordinator.open || panel.sessionModalVisible || panel.activeSubmenu !== "")) {
-                panel.close()
+                panel.close("active-window-changed")
             }
         }
     }
@@ -503,7 +507,7 @@ PopupWindow {
             if (ContextMenuCoordinator.activeMenu
                     && !panel._internalTransition
                     && (coordinator.open || panel.sessionModalVisible || panel.activeSubmenu !== ""))
-                panel.close()
+                panel.close("context-menu-opened")
         }
     }
 

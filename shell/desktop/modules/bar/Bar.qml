@@ -1,5 +1,6 @@
 import Quickshell
 import Quickshell.Io
+import QtQuick
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
 
@@ -20,13 +21,26 @@ Scope {
     // so this scope only forwards the intent through the shared service.
     IpcHandler {
         target: "control-center"
-        function toggle(): void { ControlCenterService.toggleRequested() }
+        function toggle(): void { ControlCenterService.requestToggle("") }
+        function toggleOn(outputName: string): string {
+            ControlCenterService.requestToggle(outputName)
+            return ControlCenterService.popupSnapshotJson()
+        }
+        function snapshot(): string { return ControlCenterService.popupSnapshotJson() }
+        function close(): void { ControlCenterService.closeControlCenters() }
     }
 
-    BarWindow {
-        screen: root.targetScreen
-        visible: root.enabled && ScreenLifecycle.outputAvailable
-            && root.targetScreen !== null
-        barEnabled: root.enabled
+    Variants {
+        model: ScreenLifecycle.knownOutputNames
+        delegate: Component {
+            BarWindow {
+                required property string modelData
+                readonly property var targetScreen: ScreenLifecycle.usableScreens.find(
+                    output => output.name === modelData) ?? null
+                screen: targetScreen
+                visible: root.enabled && ScreenLifecycle.outputAvailable && targetScreen !== null
+                barEnabled: root.enabled && ScreenLifecycle.outputAvailable && targetScreen !== null
+            }
+        }
     }
 }
