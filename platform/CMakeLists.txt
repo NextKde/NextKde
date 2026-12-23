@@ -327,6 +327,11 @@ if(BUILD_TESTING)
             LABELS platform
             TIMEOUT 60
         )
+        add_test(NAME kos-platform.file-properties
+            COMMAND ${KOS_PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_file_properties.py
+                $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.file-properties PROPERTIES LABELS platform TIMEOUT 60)
         # Desktop shortcuts are daemon-owned links to installed entries: the
         # client names an id and never supplies a source or destination.
         add_test(NAME kos-platform.desktop-shortcut

@@ -52,7 +52,7 @@ Current operation groups are:
 - `file.open`, `file.copy`, `file.launch`, `file.rename`, `file.create-folder`,
   `file.create-file`, `file.create-desktop-shortcut`, `file.transfer`,
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
-  `file.open-with`, `file.set-default`, `file.open-kde`
+  `file.open-with`, `file.set-default`, `file.open-kde`, `file.properties`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.effects.status` (read-only compositor material probe. When both
   KWin calls return booleans, returns `{available:true, glassLoaded, glassSupported}`.
@@ -341,6 +341,21 @@ launch acceptance (`started`, `pids`), never window creation. Errors are
 `KIO::ApplicationLauncherJob`; they never request `newWindow`. A desktop-file
 path is resolved and parsed by `KService`; optional file arguments are passed as
 URLs. Launch failure is reported through the common response envelope.
+
+`file.properties` takes `{paths, startupId?}`. `paths` is an array of 1–256
+absolute local paths; every entry must exist or be a symbolic link. Relative
+paths, URLs, NULs and invalid array entries are rejected before dispatch. Links
+are preserved, including dangling links, and duplicate paths are removed.
+`startupId` is an optional activation token of at most 1024 characters.
+The daemon asynchronously finds the session's `org.freedesktop.FileManager1`
+owner (3-second deadline), activating a provider if needed (5-second deadline),
+then sends `ShowItemProperties` with encoded file
+URLs. Success is `{queued: true}`: it acknowledges dispatch, not that the dialog
+is visible or closed. The daemon does not wait for a modal provider's reply and
+does not execute file contents or change default applications. The provider owns
+the native dialog and any edits the user makes there. Errors are
+`invalid-payload`, `invalid-path`, `properties-unavailable`, and
+`properties-failed`. `platform.ping` advertises the operation as a capability.
 
 `file.create-desktop-shortcut` takes `{desktopId}` and creates a symbolic link
 named after the installed entry in `QStandardPaths::DesktopLocation`. The
