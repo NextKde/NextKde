@@ -278,7 +278,7 @@ PanelWindow {
     // the live persistence target; `displayedFolder` is only presentation.
     property var displayedFolder: null
     property bool folderDialogOpen: false
-    property real folderBlurProgress: folderDialogOpen ? 1 : 0
+    property real folderBlurProgress: (folderDialogOpen || hiddenAppsOpen || editingApplication !== null) ? 1 : 0
     Behavior on folderBlurProgress {
         NumberAnimation {
             duration: AppearanceTokens.motion.slow.duration
@@ -1462,7 +1462,8 @@ PanelWindow {
                         objectName: "launcher-root-content"
                         // Filter only the root page; folder contents are outside this subtree
                         // and retain their sharp icons and labels.
-                        layer.enabled: root.displayedFolder !== null || root.folderBlurProgress > 0
+                        layer.enabled: root.displayedFolder !== null || root.hiddenAppsOpen
+                            || root.editingApplication !== null || root.folderBlurProgress > 0
                         layer.effect: MultiEffect {
                             blurEnabled: true
                             blurMax: 32
@@ -2397,6 +2398,13 @@ PanelWindow {
                         z: 100
                         visible: root.displayedFolder !== null
                         enabled: root.folderDialogOpen && root.editingApplication === null
+                        layer.enabled: root.displayedFolder !== null && root.editingApplication !== null
+                        layer.effect: MultiEffect {
+                            blurEnabled: true
+                            blurMax: 32
+                            blur: 1.0
+                            autoPaddingEnabled: false
+                        }
 
                         MouseArea {
                             anchors.fill: parent
@@ -2863,60 +2871,63 @@ PanelWindow {
                         readonly property bool isDarkSurface: AppearanceTokens.surface.usesTonalRoles
                             ? AppearanceTokens.isDarkTheme
                             : root.isDark
+                        // Keep Glass modals on the exact same translucent glass
+                        // plane as folderDialog and the launcher instead of
+                        // painting a separate milky sheet over it.
                         readonly property color surfaceColor: AppearanceTokens.surface.pick(
                             isDarkSurface
                                 ? AppearanceTokens.colors.surfaceContainer
                                 : AppearanceTokens.colors.surfaceContainerLow,
-                            isDarkSurface ? Qt.rgba(0.125, 0.133, 0.157, 0.975) : Qt.rgba(0.965, 0.969, 0.978, 0.97))
+                            isDarkSurface ? Qt.rgba(0.06, 0.07, 0.10, 0.28) : Qt.rgba(1, 1, 1, 0.24))
                         readonly property color borderColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.outlineVariant,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.13) : Qt.rgba(0, 0, 0, 0.10))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.36))
                         readonly property color textColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.surfaceForeground,
-                            isDarkSurface ? Qt.rgba(0.96, 0.97, 0.99, 0.96) : Qt.rgba(0.08, 0.09, 0.11, 0.96))
+                            isDarkSurface ? Qt.rgba(0.98, 0.985, 1.0, 0.96) : Qt.rgba(0.05, 0.06, 0.08, 0.96))
                         readonly property color secondaryTextColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.surfaceVariantForeground,
-                            isDarkSurface ? Qt.rgba(0.86, 0.89, 0.94, 0.70) : Qt.rgba(0.18, 0.20, 0.24, 0.72))
+                            isDarkSurface ? Qt.rgba(0.92, 0.94, 0.98, 0.78) : Qt.rgba(0.06, 0.08, 0.11, 0.78))
                         readonly property color inputFill: AppearanceTokens.surface.pick(
                             isDarkSurface
                                 ? AppearanceTokens.colors.surfaceContainerLow
                                 : AppearanceTokens.colors.surface,
-                            isDarkSurface ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(1, 1, 1, 0.92))
+                            isDarkSurface ? Qt.rgba(0, 0, 0, 0.26) : Qt.rgba(1, 1, 1, 0.30))
                         readonly property color inputBorder: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.outlineVariant,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.12) : Qt.rgba(0, 0, 0, 0.13))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.36))
                         readonly property color focusBorder: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primary,
-                            isDarkSurface ? "#0a84ff" : "#007aff")
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.44) : Qt.rgba(0.0, 0.478, 1.0, 0.72))
                         readonly property color selectionFill: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primaryContainer,
-                            isDarkSurface ? Qt.rgba(0.039, 0.518, 1.0, 0.34) : Qt.rgba(0.0, 0.478, 1.0, 0.20))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0.0, 0.478, 1.0, 0.22))
                         readonly property color selectionTextColor: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primaryContainerForeground,
                             textColor)
                         readonly property color buttonFill: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.surfaceContainerHigh,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.10) : Qt.rgba(0, 0, 0, 0.055))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.30))
                         readonly property color buttonBorder: AppearanceTokens.surface.pick(
                             isDarkSurface ? AppearanceTokens.colors.outlineVariant : "transparent",
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.06))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.32))
                         readonly property color buttonHoverFill: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.surfaceContainerHighest,
-                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.17) : Qt.rgba(0, 0, 0, 0.105))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.46))
                         readonly property color primaryButtonFill: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primary,
-                            isDarkSurface ? Qt.rgba(0.039, 0.518, 1.0, 0.96) : Qt.rgba(0.0, 0.478, 1.0, 0.96))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0.0, 0.478, 1.0, 0.78))
                         readonly property color primaryButtonHoverFill: AppearanceTokens.surface.pick(
                             AppearanceTokens.isDarkTheme
                                 ? Qt.lighter(AppearanceTokens.colors.primary, 1.08)
                                 : Qt.darker(AppearanceTokens.colors.primary, 1.08),
-                            isDarkSurface ? Qt.rgba(0.14, 0.57, 1.0, 1.0) : Qt.rgba(0.0, 0.42, 0.90, 1.0))
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(0.0, 0.42, 0.90, 0.90))
                         readonly property color primaryButtonText: AppearanceTokens.surface.pick(
                             AppearanceTokens.colors.primaryForeground,
-                            "#ffffff")
-                        readonly property real shadowOpacity: isDarkSurface ? 0.42 : 0.16
+                            isDarkSurface ? textColor : "#ffffff")
+                        readonly property real shadowOpacity: isDarkSurface ? 0.30 : 0.14
                         readonly property real radius: AppearanceTokens.surface.pick(
-                            AppearanceTokens.shape.large, 18)
+                            AppearanceTokens.shape.large, 22)
                     }
 
                     // Restore panel for apps hidden from the launcher. Hiding
@@ -2946,6 +2957,19 @@ PanelWindow {
                             onClicked: root.closeHiddenApps()
                         }
 
+                        LiquidGlassPanel {
+                            anchors.fill: hiddenAppsDialog
+                            z: 0
+                            visible: AppearanceTokens.surface.usesBackdrop && hiddenAppsOverlay.visible
+                            blurAnchor: hiddenAppsDialog
+                            radius: hiddenAppsDialog.radius
+                            cornerExponent: 2.35
+                            maskContent: false
+                            blurSigma: 22
+                            scrimEnabled: AppearanceTokens.surface.usesBackdrop
+                            scrimLevel: "balanced"
+                        }
+
                         Rectangle {
                             id: hiddenAppsShadowSource
                             anchors.fill: hiddenAppsDialog
@@ -2959,6 +2983,7 @@ PanelWindow {
                             anchors.fill: hiddenAppsShadowSource
                             autoPaddingEnabled: true
                             blurMax: 48
+                            visible: !AppearanceTokens.surface.usesBackdrop
                             shadowEnabled: true
                             shadowColor: "#000000"
                             shadowOpacity: launcherModalPalette.shadowOpacity
@@ -3151,6 +3176,19 @@ PanelWindow {
                             onClicked: root.closeApplicationEditor()
                         }
 
+                        LiquidGlassPanel {
+                            anchors.fill: appEditorDialog
+                            z: 0
+                            visible: AppearanceTokens.surface.usesBackdrop && appEditorOverlay.visible
+                            blurAnchor: appEditorDialog
+                            radius: appEditorDialog.radius
+                            cornerExponent: 2.35
+                            maskContent: false
+                            blurSigma: 22
+                            scrimEnabled: AppearanceTokens.surface.usesBackdrop
+                            scrimLevel: "balanced"
+                        }
+
                         Rectangle {
                             id: appEditorShadowSource
                             anchors.fill: appEditorDialog
@@ -3164,6 +3202,7 @@ PanelWindow {
                             anchors.fill: appEditorShadowSource
                             autoPaddingEnabled: true
                             blurMax: 48
+                            visible: !AppearanceTokens.surface.usesBackdrop
                             shadowEnabled: true
                             shadowColor: "#000000"
                             shadowOpacity: launcherModalPalette.shadowOpacity
