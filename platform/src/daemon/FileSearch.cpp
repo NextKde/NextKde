@@ -264,29 +264,21 @@ QStringList FileSearch::standardRoots()
 
 class FileSearch::Index final : public QObject {
 public:
-    explicit Index(const QStringList &roots)
-    {
-        for (const auto &root : roots) {
-            const auto path = QDir::cleanPath(root);
-            // An XDG directory set to HOME is disabled, not permission to
-            // sweep the whole home directory.
-            if (path.startsWith(m_home) && !path.contains("/.") && !m_roots.contains(path))
-                m_roots.append(path);
-        }
-    }
+    explicit Index(const QStringList &roots) : m_requestedRoots(roots) {}
     ~Index() override
     {
         delete m_notifier;
         if (m_fd >= 0)
             close(m_fd);
-        if (m_homeFd >= 0)
-            close(m_homeFd);
+        for (int fd : std::as_const(m_rootFds))
+            close(fd);
     }
 
     std::function<void()> notify;
 
     QJsonObject search(const QString &text, int limit)
     {
+        refreshRoots();
         if (!m_started || ((m_missedWatch || m_limited) && m_lastScan.hasExpired(30000)))
             rebuild();
         // A root can be created or restored after login.
@@ -311,7 +303,7 @@ public:
                 // every file under HOME. Explicit paths still work.
                 const bool pathTerm = query.slashes.at(i) >= 0;
                 const bool found = !(query.masks.at(i) & ~dir.mask)
-                    && dir.key.indexOf(term, pathTerm ? 0 : m_homeKeyLength) >= 0;
+                    && dir.key.indexOf(term, !pathTerm && dir.prefix.startsWith(m_home) ? m_homeKeyLength : 0) >= 0;
                 parentHits.setBit(i, found);
                 if (!found && !pathTerm)
                     need |= query.masks.at(i);
@@ -423,22 +415,70 @@ private:
         }
     }
 
-    // Resolve from a stable home descriptor. A renamed ancestor or a mount
-    // appearing between enumeration and lookup cannot redirect the walk.
+    // Each explicitly selected root may be on its own filesystem. Resolve a
+    // root link once, then anchor all descendant lookups to that directory.
+    // Links and nested mounts inside a root are still excluded.
+    void refreshRoots()
+    {
+        QStringList roots;
+        for (const auto &requested : std::as_const(m_requestedRoots)) {
+            const QFileInfo info(requested);
+            const QString root = info.canonicalFilePath();
+            if (!info.isAbsolute() || root.isEmpty() || root == "/"
+                || root == QDir::homePath() || root.contains("/.") || roots.contains(root))
+                continue;
+            struct open_how how{};
+            how.flags = O_PATH | O_DIRECTORY | O_CLOEXEC;
+            how.resolve = RESOLVE_NO_SYMLINKS;
+            const int fd = syscall(SYS_openat2, AT_FDCWD, QFile::encodeName(root).constData(),
+                                   &how, sizeof(how));
+            if (fd < 0)
+                continue;
+            const int old = m_rootFds.value(root, -1);
+            struct stat before{}, after{};
+            const bool same = old >= 0 && fstat(old, &before) == 0 && fstat(fd, &after) == 0
+                && before.st_dev == after.st_dev && before.st_ino == after.st_ino;
+            if (same) {
+                close(fd);
+            } else {
+                forget(root);
+                if (old >= 0)
+                    close(old);
+                m_rootFds[root] = fd;
+            }
+            roots.append(root);
+        }
+        for (const auto &root : std::as_const(m_roots)) {
+            if (!roots.contains(root)) {
+                forget(root);
+                const int fd = m_rootFds.take(root);
+                close(fd);
+            }
+        }
+        m_roots = roots;
+    }
+
     int openLocal(const QString &path, int flags) const
     {
-        const auto relative = QFile::encodeName(path.mid(m_home.size()));
+        QString root;
+        for (const auto &candidate : m_roots) {
+            if (candidate.size() > root.size()
+                && (path == candidate || path.startsWith(candidate + '/')))
+                root = candidate;
+        }
+        if (root.isEmpty())
+            return -1;
+        const auto relative = QFile::encodeName(path == root ? QStringLiteral(".")
+                                                            : path.mid(root.size() + 1));
         struct open_how how{};
         how.flags = flags | O_CLOEXEC;
         how.resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_XDEV;
-        return syscall(SYS_openat2, m_homeFd, relative.constData(), &how, sizeof(how));
+        return syscall(SYS_openat2, m_rootFds.value(root, -1), relative.constData(), &how, sizeof(how));
     }
 
     void rebuild()
     {
         m_started = true;
-        if (m_homeFd < 0)
-            m_homeFd = open(QFile::encodeName(m_home), O_PATH | O_DIRECTORY | O_CLOEXEC);
         delete m_notifier;
         m_notifier = nullptr;
         if (m_fd >= 0)
@@ -659,7 +699,8 @@ private:
 
     const QString m_home = QDir::homePath() + '/';
     const qsizetype m_homeKeyLength = folded(m_home).size();
-    QStringList m_roots;
+    QStringList m_requestedRoots, m_roots;
+    QHash<QString, int> m_rootFds;
     QHash<QString, Directory> m_dirs;
     QHash<QString, QHash<QString, int>> m_recent;
     QDateTime m_xbelStamp;
@@ -667,7 +708,7 @@ private:
     QSocketNotifier *m_notifier = nullptr;
     QHash<QString, Change> m_dirty;
     QElapsedTimer m_lastScan, m_lastRecent;
-    int m_fd = -1, m_homeFd = -1;
+    int m_fd = -1;
     int m_entries = 0;
     bool m_started = false, m_limited = false, m_scheduled = false;
     bool m_overflow = false, m_missedWatch = false;

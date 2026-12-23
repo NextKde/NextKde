@@ -16,7 +16,7 @@ using KosPlatform::FileSearch;
 
 namespace {
 
-// The production scanner accepts only non-hidden, canonical roots under HOME.
+// Ordinary fixtures live under HOME; relocated-root cases use a second tree.
 struct Fixture {
     QTemporaryDir root{QDir::homePath() + "/kos-file-search-XXXXXX"};
     QJsonObject reply;
@@ -185,6 +185,51 @@ private slots:
         QVERIFY(f.write("moved/sub/fourth.md"));
         QTRY_COMPARE(f.paths("fourth.md"), QStringList{"moved/sub/fourth.md"});
         QVERIFY(f.paths(QString("sub ").repeated(68) + "missing").isEmpty());
+    }
+
+    void relocatedAndLinkedRoots()
+    {
+        QTemporaryDir external;
+        QVERIFY(external.isValid());
+        QFile file(external.filePath("relocated-report.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("report");
+        file.close();
+        QTemporaryDir links(QDir::homePath() + "/search-links-XXXXXX");
+        QVERIFY(QFile::link(external.path(), links.filePath("Documents")));
+        // Explicit root links are accepted, descendant links are not followed.
+        QVERIFY(QFile::link(file.fileName(), external.filePath("skip-link.txt")));
+        FileSearch search(QStringList{links.filePath("Documents"), external.path()});
+        QJsonObject response;
+        QVERIFY(search.query("type:file", 10, [&](const auto &value) { response = value; }));
+        QTRY_VERIFY(response.contains("items"));
+        const auto items = response.value("items").toArray();
+        QCOMPARE(items.size(), 1);
+        QCOMPARE(items.first().toObject().value("path").toString(), file.fileName());
+    }
+
+    void replacedSearchRoot()
+    {
+        QTemporaryDir parent(QDir::homePath() + "/search-root-parent-XXXXXX");
+        const QString root = parent.filePath("documents");
+        QVERIFY(QDir().mkpath(root));
+        FileSearch search(QStringList{root});
+        QJsonObject response;
+        auto run = [&] {
+            response = {};
+            QVERIFY(search.query("type:file", 10, [&](const auto &value) { response = value; }));
+            QTRY_VERIFY(response.contains("items"));
+        };
+        run();
+        QVERIFY(QDir(parent.path()).rename("documents", "previous"));
+        QVERIFY(QDir().mkpath(root));
+        QFile file(root + "/new.txt");
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        run();
+        QCOMPARE(response.value("items").toArray().size(), 1);
+        QCOMPARE(response.value("items").toArray().first().toObject().value("name").toString(),
+                 QStringLiteral("new.txt"));
     }
 
     void boundedRequestsAndShutdown()
