@@ -37,6 +37,7 @@
     "kos-shell.language",
     "kos-ci.inventory-contract",
     "kos-shell.clipboard-placement",
+    "kos-shell.search-ranking",
     "kos-deskcenter.icon-size",
     "kos-deskcenter.shortcut-alignment",
     "kos-deskcenter.density-metrics",

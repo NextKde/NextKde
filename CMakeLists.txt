@@ -186,6 +186,10 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/localization/widget-language.mjs)
         set_tests_properties(kos-shell.language PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-shell.search-ranking
+            COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch/ranking.test.mjs)
+        set_tests_properties(kos-shell.search-ranking PROPERTIES LABELS logic TIMEOUT 10)
+
         add_test(NAME kos-shell.clipboard-placement
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard-placement/test_geometry.mjs)
