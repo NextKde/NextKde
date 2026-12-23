@@ -16,6 +16,7 @@
 #include <QStandardPaths>
 #include <QTimer>
 #include <algorithm>
+#include <cerrno>
 #include <dirent.h>
 #include <fcntl.h>
 #include <limits>
@@ -258,6 +259,9 @@ QStringList FileSearch::standardRoots()
                             QStandardPaths::DownloadLocation, QStandardPaths::PicturesLocation,
                             QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation})
         roots.append(QStandardPaths::writableLocation(type));
+    roots.removeAll(QString());
+    roots.removeAll(QDir::homePath());
+    roots.removeDuplicates();
     return roots;
 }
 
@@ -390,8 +394,18 @@ public:
                 {"score", hit.score}
             });
         }
-        return {{"items", items}, {"entries", m_entries}, {"limited", m_limited},
-                {"watching", !m_missedWatch}};
+        auto result = status();
+        result.insert("items", items);
+        return result;
+    }
+
+    QJsonObject status() const
+    {
+        return {{"started", m_started}, {"enabled", !m_requestedRoots.isEmpty()},
+                {"entries", m_entries}, {"limited", m_limited}, {"watching", !m_missedWatch},
+                {"roots", QJsonArray::fromStringList(m_roots)}, {"skippedRoots", m_skippedRoots},
+                {"unreadableDirectories", m_unreadable.size()},
+                {"incomplete", m_limited || !m_skippedRoots.isEmpty() || !m_unreadable.isEmpty()}};
     }
 
 private:
@@ -427,19 +441,32 @@ private:
     void refreshRoots()
     {
         QStringList roots;
+        m_skippedRoots = {};
+        const auto skip = [this](const QString &path, const QString &reason) {
+            m_skippedRoots.append(QJsonObject{{"path", path}, {"reason", reason}});
+        };
         for (const auto &requested : std::as_const(m_requestedRoots)) {
             const QFileInfo info(requested);
             const QString root = info.canonicalFilePath();
-            if (!info.isAbsolute() || root.isEmpty() || root == "/"
-                || root == QDir::homePath() || root.contains("/.") || roots.contains(root))
+            if (!info.isAbsolute() || root == "/" || root == QDir::homePath() || root.contains("/.")) {
+                skip(requested, "excluded");
+                continue;
+            }
+            if (root.isEmpty()) {
+                skip(requested, "unavailable");
+                continue;
+            }
+            if (roots.contains(root))
                 continue;
             struct open_how how{};
             how.flags = O_PATH | O_DIRECTORY | O_CLOEXEC;
             how.resolve = RESOLVE_NO_SYMLINKS;
             const int fd = syscall(SYS_openat2, AT_FDCWD, QFile::encodeName(root).constData(),
                                    &how, sizeof(how));
-            if (fd < 0)
+            if (fd < 0) {
+                skip(requested, errno == ENOSYS ? "unsupported-kernel" : "unreadable");
                 continue;
+            }
             const int old = m_rootFds.value(root, -1);
             struct stat before{}, after{};
             const bool same = old >= 0 && fstat(old, &before) == 0 && fstat(fd, &after) == 0
@@ -493,6 +520,7 @@ private:
         m_watches.clear();
         m_dirty.clear();
         m_entries = 0;
+        m_unreadable.clear();
         m_limited = false;
         m_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
         m_missedWatch = m_fd < 0;
@@ -535,13 +563,19 @@ private:
         const int fd = openLocal(path, O_DIRECTORY | O_RDONLY);
         struct stat here{};
         if (fd < 0 || fstat(fd, &here)) {
+            if (errno != ENOENT && errno != ENOTDIR)
+                m_unreadable.insert(path);
+            else
+                m_unreadable.remove(path);
             if (fd >= 0)
                 close(fd);
             forget(path);
             return;
         }
+        m_unreadable.remove(path);
         DIR *stream = fdopendir(fd);
         if (!stream) {
+            m_unreadable.insert(path);
             close(fd);
             forget(path);
             return;
@@ -707,6 +741,8 @@ private:
     const qsizetype m_homeKeyLength = folded(m_home).size();
     QStringList m_requestedRoots, m_roots;
     QHash<QString, int> m_rootFds;
+    QJsonArray m_skippedRoots;
+    QSet<QString> m_unreadable;
     QHash<QString, Directory> m_dirs;
     QHash<QString, QHash<QString, int>> m_recent;
     QDateTime m_xbelStamp;
@@ -748,11 +784,23 @@ void FileSearch::setRoots(QStringList roots)
 
 bool FileSearch::query(const QString &text, int limit, Reply reply)
 {
-    if (m_pending >= 12 || text.size() > 512 || limit < 1 || limit > 64)
+    if (text.size() > 512 || limit < 1 || limit > 64)
+        return false;
+    return enqueue([this, text, limit] { return m_index->search(text, limit); }, std::move(reply));
+}
+
+bool FileSearch::status(Reply reply)
+{
+    return enqueue([this] { return m_index->status(); }, std::move(reply));
+}
+
+bool FileSearch::enqueue(std::function<QJsonObject()> operation, Reply reply)
+{
+    if (m_pending >= 12)
         return false;
     ++m_pending;
-    QMetaObject::invokeMethod(m_index, [this, text, limit, reply = std::move(reply)] {
-        const auto result = m_index->search(text, limit);
+    QMetaObject::invokeMethod(m_index, [this, operation = std::move(operation), reply = std::move(reply)] {
+        const auto result = operation();
         QMetaObject::invokeMethod(this, [this, result, reply] {
             --m_pending;
             reply(result);

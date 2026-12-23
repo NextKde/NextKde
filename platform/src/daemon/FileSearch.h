@@ -19,12 +19,14 @@ public:
 
     using Reply = std::function<void(const QJsonObject &)>;
     void setRoots(QStringList roots);
+    bool status(Reply reply);
     bool query(const QString &text, int limit, Reply reply);
 
 signals:
     void changed();
 
 private:
+    bool enqueue(std::function<QJsonObject()> operation, Reply reply);
     class Index;
     QThread m_thread;
     Index *m_index;

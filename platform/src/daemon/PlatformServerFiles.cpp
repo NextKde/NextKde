@@ -225,7 +225,19 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
     const QString op = operation(request);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     if (op == QStringLiteral("file.search.settings.get")) {
-        respond(socket, request, true, FileSearchSettings::load().snapshot());
+        auto snapshot = FileSearchSettings::load().snapshot();
+        if (!m_fileSearch) {
+            snapshot.insert("status", QJsonObject{{"started", false}});
+            respond(socket, request, true, snapshot);
+        } else if (!m_fileSearch->status(
+            [this, peer = QPointer<QLocalSocket>(socket), request, snapshot](const QJsonObject &status) mutable {
+                snapshot.insert("status", status);
+                if (peer && peer->state() == QLocalSocket::ConnectedState)
+                    respond(peer, request, true, snapshot);
+            })) {
+            respond(socket, request, false, {}, QStringLiteral("busy"),
+                    QStringLiteral("File search busy"), true);
+        }
         return true;
     }
     if (op == QStringLiteral("file.search.settings.set")) {

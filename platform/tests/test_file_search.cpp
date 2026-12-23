@@ -232,6 +232,25 @@ private slots:
                  QStringLiteral("new.txt"));
     }
 
+    void unavailableAndDisabledScopes()
+    {
+        QTemporaryDir parent;
+        FileSearch search(QStringList{parent.filePath("missing")});
+        QJsonObject result;
+        QVERIFY(search.query("report", 10, [&](const auto &reply) { result = reply; }));
+        QTRY_VERIFY(result.contains("items"));
+        QVERIFY(result.value("incomplete").toBool());
+        QVERIFY(!result.value("limited").toBool());
+        QCOMPARE(result.value("skippedRoots").toArray().size(), 1);
+        search.setRoots({});
+        result = {};
+        QVERIFY(search.query("report", 10, [&](const auto &reply) { result = reply; }));
+        QTRY_VERIFY(result.contains("items"));
+        QVERIFY(!result.value("enabled").toBool());
+        QVERIFY(!result.value("incomplete").toBool());
+        QCOMPARE(result.value("entries").toInt(), 0);
+    }
+
     void boundedRequestsAndShutdown()
     {
         QTemporaryDir root(QDir::homePath() + "/kos-file-search-XXXXXX");
