@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.platform
+import "../../../shared/qml/foundation/ShortcutCombos.mjs" as ShortcutCombos
 
 // KOS global shortcuts — one owner for defaults, user rebindings, and the
 // kglobalaccel handoff. The service publishes the effective set to
@@ -43,11 +44,7 @@ QtObject {
     ]
 
     function isValidCombo(combo) {
-        const value = String(combo || "").trim()
-        if (!value)
-            return false
-        // kglobalaccel PortableText: modifiers and the key joined by "+".
-        return value.split("+").every(part => part.length > 0)
+        return ShortcutCombos.normalize(combo).length > 0
     }
 
     // Defaults merged with user overrides; the effective binding set.
@@ -58,7 +55,7 @@ QtObject {
             target: item.target,
             action: item.action,
             defaultCombo: item.combo,
-            combo: overrides[item.id] || item.combo,
+            combo: ShortcutCombos.normalize(overrides[item.id] || item.combo),
             custom: overrides[item.id] !== undefined,
         }))
     }
@@ -76,16 +73,18 @@ QtObject {
     }
 
     function updateShortcut(id, rawCombo) {
-        const combo = String(rawCombo || "").trim()
+        const combo = ShortcutCombos.normalize(rawCombo)
         const known = defaults.find(item => item.id === id)
         if (!known)
             return _snapshotObject(I18n.tr("Unknown shortcut: %1").arg(id))
         if (!isValidCombo(combo))
-            return _snapshotObject(I18n.tr("Invalid shortcut combination: %1").arg(combo))
-        const duplicate = effectiveShortcuts().find(item => item.id !== id && item.combo === combo)
+            return _snapshotObject(I18n.tr("Invalid shortcut combination: %1").arg(String(rawCombo || "")))
+        const duplicate = effectiveShortcuts().find(item => item.id !== id && ShortcutCombos.equivalent(item.combo, combo))
         if (duplicate)
             return _snapshotObject(I18n.tr("Shortcut %1 is already used by \"%2\"")
-                .arg(combo).arg(duplicate.description))
+                .arg(ShortcutCombos.display(combo)).arg(duplicate.description))
+        if (ShortcutCombos.equivalent(overrides[id] || known.combo, combo))
+            return _snapshotObject()
         if (combo === known.combo)
             delete overrides[id]
         else
@@ -97,8 +96,14 @@ QtObject {
     }
 
     function resetShortcut(id) {
-        if (!defaults.find(item => item.id === id))
+        const known = defaults.find(item => item.id === id)
+        if (!known)
             return _snapshotObject(I18n.tr("Unknown shortcut: %1").arg(id))
+        const duplicate = effectiveShortcuts().find(item => item.id !== id
+            && ShortcutCombos.equivalent(item.combo, known.combo))
+        if (duplicate)
+            return _snapshotObject(I18n.tr("Shortcut %1 is already used by \"%2\"")
+                .arg(ShortcutCombos.display(known.combo)).arg(duplicate.description))
         delete overrides[id]
         overridesChanged()
         saveTimer.restart()
@@ -107,7 +112,8 @@ QtObject {
     }
 
     function _execFor(item) {
-        const args = "ipc call " + item.target + " " + item.action
+        // Keep method names such as "show" out of the QS subcommand parser.
+        const args = "ipc call -- " + item.target + " " + item.action
         const configRoot = (Quickshell.env("XDG_CONFIG_HOME")
             || (Quickshell.env("HOME") + "/.config")) + "/quickshell/kos"
         // The installed layout is launched as `-c kos`; anything else is a

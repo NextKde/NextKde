@@ -6,6 +6,7 @@ import QtQuick.Window
 import "../../../shared/qml/controls" as LiquidControls
 import "../../../shared/qml/foundation" as Foundation
 import "../../../shared/qml/i18n"
+import "../../../shared/qml/foundation/ShortcutCombos.mjs" as ShortcutCombos
 import "../components" as Controls
 
 ColumnLayout {
@@ -153,7 +154,7 @@ ColumnLayout {
                     implicitHeight: 24
                     materialForm: true
                     cornerRadius: 6
-                    text: recording ? I18n.tr("Press a new key combination…") : (shortcutRow.rowCombo || I18n.tr("Tap to configure"))
+                    text: recording ? I18n.tr("Press a new key combination…") : (ShortcutCombos.display(shortcutRow.rowCombo) || I18n.tr("Tap to configure"))
                     onClicked: {
                         forceActiveFocus();
                         recording = true;
