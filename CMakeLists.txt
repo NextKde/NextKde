@@ -132,6 +132,10 @@ if(BUILD_TESTING)
         set_tests_properties(kos-deskcenter.activity-widget PROPERTIES LABELS logic TIMEOUT 10)
         # The shortcut-alignment menu must persist and reach the free-slot
         # grid; the column-order mirror itself is covered by the density test.
+        add_test(NAME kos-shortcuts.combos
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/shortcuts/test_shortcut_combos.mjs)
+        set_tests_properties(kos-shortcuts.combos PROPERTIES LABELS logic TIMEOUT 10)
         add_test(NAME kos-deskcenter.shortcut-alignment
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/shortcut-alignment.test.mjs)
