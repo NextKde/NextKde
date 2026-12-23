@@ -251,6 +251,29 @@ private slots:
         QCOMPARE(result.value("entries").toInt(), 0);
     }
 
+    void changingScopeDropsIndexWithoutAnotherSearch()
+    {
+        Fixture f;
+        QVERIFY(f.write("old.txt"));
+        QCOMPARE(f.paths("old.txt"), QStringList{"old.txt"});
+        f.search.setRoots({});
+        QJsonObject status;
+        QVERIFY(f.search.status([&](const auto &reply) { status = reply; }));
+        QTRY_VERIFY(status.contains("started"));
+        QVERIFY(!status.value("started").toBool());
+        QVERIFY(!status.value("enabled").toBool());
+        QCOMPARE(status.value("entries").toInt(), 0);
+        QVERIFY(status.value("roots").toArray().isEmpty());
+        // Let the settings-change notification drain before observing events.
+        QTest::qWait(100);
+        QSignalSpy changes(&f.search, &FileSearch::changed);
+        QVERIFY(f.write("after-disable.txt"));
+        QTest::qWait(200);
+        QCOMPARE(changes.count(), 0);
+        f.search.setRoots({f.root.path()});
+        QCOMPARE(f.paths("after-disable.txt"), QStringList{"after-disable.txt"});
+    }
+
     void boundedRequestsAndShutdown()
     {
         QTemporaryDir root(QDir::homePath() + "/kos-file-search-XXXXXX");

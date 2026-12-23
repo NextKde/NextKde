@@ -281,6 +281,14 @@ public:
 
     void setRoots(QStringList roots)
     {
+        // Stop observing the previous scope immediately, even if the user
+        // never opens search again after disabling it in Settings.
+        clearIndex();
+        for (int fd : std::as_const(m_rootFds))
+            close(fd);
+        m_rootFds.clear();
+        m_roots.clear();
+        m_skippedRoots = {};
         m_requestedRoots = std::move(roots);
         m_started = false;
         notify();
@@ -509,19 +517,27 @@ private:
         return syscall(SYS_openat2, m_rootFds.value(root, -1), relative.constData(), &how, sizeof(how));
     }
 
-    void rebuild()
+    void clearIndex()
     {
-        m_started = true;
         delete m_notifier;
         m_notifier = nullptr;
         if (m_fd >= 0)
             close(m_fd);
+        m_fd = -1;
         m_dirs.clear();
         m_watches.clear();
         m_dirty.clear();
         m_entries = 0;
         m_unreadable.clear();
         m_limited = false;
+        m_missedWatch = false;
+        m_overflow = false;
+    }
+
+    void rebuild()
+    {
+        clearIndex();
+        m_started = true;
         m_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
         m_missedWatch = m_fd < 0;
         if (m_fd >= 0) {
