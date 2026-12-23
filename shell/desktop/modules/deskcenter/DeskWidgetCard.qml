@@ -33,7 +33,8 @@ Item {
     property bool showSurface: true
     property color materialSurfaceColor: AppearanceTokens.surface.widgetFill
     readonly property bool usesColorArtwork: AppearanceConfigService.widgetStyle === "color"
-    readonly property real radius: AppearanceTokens.widget.radius
+    property real densityScale: 1
+    readonly property real radius: AppearanceTokens.widget.radius * densityScale
 
     // The active form's surface policy. Everything below reads this instead of
     // the shell style, which is what keeps both forms in one component.

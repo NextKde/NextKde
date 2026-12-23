@@ -24,10 +24,15 @@ import "WidgetLayout.mjs" as WidgetLayout
 // desktop area.
 PanelWindow {
     id: root
+    readonly property var wallpaperTheme: ThemeWallpaperService.stateFor(desktopOutput)
+    readonly property var wallpaperPreview: WallpaperPreviewService.stateFor(desktopOutput)
 
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
+    // Treat the widget surface as shell UI, so Alt+Tab never fades it out.
+    // The namespace selects KWin's type; the Bottom layer keeps its stacking.
+    WlrLayershell.namespace: "dock"
     WlrLayershell.layer: WlrLayer.Bottom
     // A desktop needs shortcuts only after the user explicitly clicks it.
     // OnDemand keeps active applications' Ctrl+C/V untouched otherwise.
@@ -47,14 +52,14 @@ PanelWindow {
     // while existing controls retain their clicks and drags.
     HoverHandler {
         id: wallpaperHover
-        enabled: ThemeWallpaperService.active
+        enabled: root.wallpaperTheme.active
         onPointChanged: ThemeWallpaperService.pointerMoved(root.screen?.name,
             point.position.x, point.position.y, hovered)
         onHoveredChanged: ThemeWallpaperService.pointerMoved(root.screen?.name,
             point.position.x, point.position.y, hovered)
     }
     TapHandler {
-        enabled: ThemeWallpaperService.active
+        enabled: root.wallpaperTheme.active
         acceptedButtons: Qt.LeftButton
         gesturePolicy: TapHandler.DragThreshold
         onPressedChanged: if (pressed) ThemeWallpaperService.pointerPressed(root.screen?.name,
@@ -66,7 +71,7 @@ PanelWindow {
     Timer {
         interval: 250
         repeat: true
-        running: ThemeWallpaperService.active && root.visible
+        running: root.wallpaperTheme.active && root.visible
         triggeredOnStart: true
         onTriggered: {
             const rectangles = []
@@ -81,17 +86,16 @@ PanelWindow {
         }
     }
 
-    // Ten square units are derived exclusively from screen width. Every
-    // widget uses integer spans, giving desktop cards the intentional, large
-    // iPadOS scale rather than a collection of small floating macOS tiles.
-    readonly property int columns: 10
-    readonly property int widgetColumns: Math.min(4, columns)
+    // Persisted 50% density scales both the old card geometry and its content.
+    // Every output shares the main screen's logical cell, so the portrait
+    // screen gets fewer columns instead of unreadably small cards.
+    readonly property real widgetScale: WidgetLayout.normalizedScale(DeskCenterConfigService.widgetScale)
+    readonly property var referenceScreen: ScreenLifecycle.activeScreen
+    readonly property real referenceScreenWidth: referenceScreen?.width ?? 0
+    function syncReferenceGrid() { DeskCenterConfigService.configureReferenceGrid(referenceScreen) }
+    onReferenceScreenChanged: syncReferenceGrid()
+    onReferenceScreenWidthChanged: syncReferenceGrid()
     readonly property real sideMargin: 20
-    // Keep card sizing tied to the original grid metrics. The larger visual
-    // insets should consume the flexible desktop-file field on the right,
-    // rather than shrinking or reflowing the established widget layout.
-    readonly property real layoutBaseSideMargin: 8
-    readonly property real layoutBaseGap: 10
     // The standalone Bar needs its 35px strip plus breathing room. Once Bar
     // content is hosted by Dock, reclaim that strip for widgets and desktop
     // files regardless of which edge hosts the Dock.
@@ -113,12 +117,15 @@ PanelWindow {
     readonly property real rightInset: ConfigService.position === "right"
         && ConfigService.visibilityMode === "always"
         ? AppLauncherService.dockHeight + 24 : root.sideMargin
-    readonly property real gap: AppearanceTokens.widget.gap
-    readonly property real cellSize: Math.max(1,
-        (width - layoutBaseSideMargin * 2
-            - layoutBaseGap * (columns - 1)) / columns)
-    readonly property int usableRows: Math.max(0, Math.floor(
-        (height - topInset - bottomInset + gap) / (cellSize + gap)))
+    readonly property var widgetGrid: WidgetLayout.gridMetrics(
+        DeskCenterConfigService.referenceCellSize || Math.max(1, (referenceScreenWidth - 106) / 10),
+        widgetScale, width, height,
+        { left: leftInset, right: rightInset, top: topInset, bottom: bottomInset },
+        AppearanceTokens.widget.gap)
+    readonly property real gap: widgetGrid.gap
+    readonly property real cellSize: widgetGrid.cellSize
+    readonly property int widgetColumns: widgetGrid.columns
+    readonly property int usableRows: widgetGrid.rows
     property int timerSeconds: 0
     property int timerDuration: 0
     property bool timerRunning: false
@@ -152,12 +159,15 @@ PanelWindow {
     // File metadata is supplied by kos-data-service; this surface only
     // lays it out as a right-aligned desktop grid.
     readonly property var desktopFiles: DesktopFilesService
-    readonly property string desktopOutput: screen?.name ?? ""
+    // A retained output surface keeps its profile even while Qt temporarily
+    // removes/replaces its screen wrapper during connector hotplug.
+    property string configuredOutput: ""
+    readonly property string desktopOutput: configuredOutput || screen?.name || ""
     property real depthPointerX: 0
     property real depthPointerY: 0
     property bool spatialWallpaperActive: false
     HoverHandler {
-        enabled: root.spatialWallpaperActive && !WallpaperPreviewService.active
+        enabled: root.spatialWallpaperActive && !root.wallpaperPreview.active
         onPointChanged: {
             root.depthPointerX = Math.max(-1, Math.min(1,
                 (point.position.x / Math.max(1, root.width) - 0.5) * 2))
@@ -268,7 +278,7 @@ PanelWindow {
     // Higher priority widgets win when a short display cannot accommodate all
     // rows. The desktop never scrolls and cards never shrink their type.
     function configuredWidget(id, priority, startColor, endColor) {
-        const span = DeskCenterConfigService.spanFor(id)
+        const span = DeskCenterConfigService.spanFor(id, desktopOutput)
         return { id: id, title: "", columns: span[0], rows: span[1],
             priority: priority, startColor: startColor, endColor: endColor,
             surface: false }
@@ -279,7 +289,7 @@ PanelWindow {
         // Reading the visibility list here is what makes the switch in the
         // Settings page take effect without a reload: assigning the array
         // re-evaluates this property, and `placements` packs whatever is left.
-        const hidden = AppearanceConfigService.hiddenDeskCenterWidgets
+        const hidden = DeskCenterConfigService.hiddenWidgetsFor(desktopOutput)
         const definitions = [
             configuredWidget("clock", 100, "#536783", "#35465f"),
             configuredWidget("weather", 90, "#536b94", "#394b70"),
@@ -293,16 +303,19 @@ PanelWindow {
         for (const widget of definitions)
             byId[widget.id] = widget
         const ordered = []
-        for (const id of DeskCenterConfigService.orderedIds()) {
-            if (byId[id] && hidden.indexOf(id) < 0)
+        for (const id of DeskCenterConfigService.orderedIds(desktopOutput)) {
+            if (byId[id] && hidden.indexOf(id) < 0) {
+                byId[id].priority = 1000 - ordered.length
                 ordered.push(byId[id])
+            }
         }
         return ordered
     }
     readonly property var weatherTheme: WeatherTheme.theme(WeatherService.weatherCode, WeatherService.isDay)
 
     function packWidgets(definitions, columnCount, rowCount) {
-        return WidgetLayout.packWidgets(definitions, columnCount, rowCount)
+        return WidgetLayout.packWidgets(definitions, columnCount, rowCount,
+            DeskCenterConfigService.positionsFor(desktopOutput))
     }
 
     readonly property var placements: packWidgets(widgetDefinitions, widgetColumns, usableRows)
@@ -313,6 +326,52 @@ PanelWindow {
         return null
     }
     function spanSize(span) { return span * cellSize + (span - 1) * gap }
+    readonly property int occupiedWidgetColumns: placements.reduce(
+        (result, placement) => Math.max(result, placement.column + placement.columns), 0)
+    function widgetLayoutSnapshot() {
+        return { output: desktopOutput, available: visible, width: width, height: height,
+            scale: widgetScale, cellSize: cellSize, gap: gap, columns: widgetColumns,
+            rows: usableRows, cards: placements.map(function(placement) {
+                let content = null
+                for (let i = 0; i < widgetRepeater.count; ++i) {
+                    const item = widgetRepeater.itemAt(i)
+                    if (item?.modelData.id === placement.id) {
+                        content = item.children.find(child => child.objectName === "widget-content-layer")
+                        break
+                    }
+                }
+                return { id: placement.id, size: DeskCenterConfigService.sizeFor(placement.id, desktopOutput),
+                    expanded: DeskCenterConfigService.isExpanded(placement.id, desktopOutput),
+                    x: leftInset + placement.column * (cellSize + gap),
+                    y: topInset + placement.row * (cellSize + gap),
+                    width: spanSize(placement.columns), height: spanSize(placement.rows),
+                    contentScale: content?.scale ?? null,
+                    contentWidth: content?.width ?? null, contentHeight: content?.height ?? null }
+            }) }
+    }
+    function updateLayoutDiagnostics() {
+        if (!desktopOutput) return
+        if (visible) DeskCenterConfigService.registerOutputLayout(desktopOutput, widgetLayoutSnapshot())
+        else DeskCenterConfigService.unregisterOutputLayout(desktopOutput)
+    }
+    onVisibleChanged: Qt.callLater(updateLayoutDiagnostics)
+    onPlacementsChanged: Qt.callLater(updateLayoutDiagnostics)
+    onWidthChanged: Qt.callLater(updateLayoutDiagnostics)
+    onHeightChanged: Qt.callLater(updateLayoutDiagnostics)
+    Component.onCompleted: { syncReferenceGrid(); updateLayoutDiagnostics() }
+    Component.onDestruction: DeskCenterConfigService.unregisterOutputLayout(desktopOutput)
+    function resizeWidgetTo(id, targetWidth, targetHeight) {
+        let closest = "medium"
+        let distance = Number.POSITIVE_INFINITY
+        for (const size of DeskCenterConfigService.sizeOrder) {
+            const span = WidgetLayout.spanFor(id, size)
+            const dx = targetWidth - spanSize(Math.min(widgetColumns, span[0]))
+            const dy = targetHeight - spanSize(Math.min(usableRows, span[1]))
+            const candidate = dx * dx + dy * dy
+            if (candidate < distance) { closest = size; distance = candidate }
+        }
+        DeskCenterConfigService.setSize(id, closest, desktopOutput)
+    }
 
     function materialWidgetSurface(id) {
         // Peer widgets form one collection, so they share one neutral tonal
@@ -406,6 +465,9 @@ PanelWindow {
         Repeater {
             model: [
                 { id: "add", label: "+ 组件" },
+                { id: "scale50", label: "50%" },
+                { id: "scale75", label: "75%" },
+                { id: "scale100", label: "100%" },
                 { id: "done", label: "完成" }
             ]
             delegate: Rectangle {
@@ -428,7 +490,7 @@ PanelWindow {
                 Text {
                     id: toolbarText
                     anchors.centerIn: parent
-                    text: modelData.label
+                    text: modelData.label + (modelData.id === "scale" + Math.round(root.widgetScale * 100) ? " ✓" : "")
                     color: ThemeService.foregroundColor
                     font { pixelSize: 11; weight: Font.DemiBold }
                 }
@@ -436,6 +498,8 @@ PanelWindow {
                     onTapped: {
                         if (modelData.id === "add")
                             root.widgetLibraryOpen = !root.widgetLibraryOpen
+                        else if (modelData.id.indexOf("scale") === 0)
+                            DeskCenterConfigService.setWidgetScale(Number(modelData.id.slice(5)) / 100)
                         else
                             root.leaveWidgetEditMode()
                     }
@@ -455,7 +519,7 @@ PanelWindow {
         transformOrigin: Item.TopRight
         Behavior on opacity { NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: Easing.OutCubic } }
         anchors { top: widgetEditToolbar.bottom; right: widgetEditToolbar.right; topMargin: 10 }
-        width: 430
+        width: Math.min(570, root.width - 48)
         height: 116
         radius: AppearanceTokens.isMaterial ? 24 : 18
         color: AppearanceTokens.surface.pick(
@@ -478,7 +542,7 @@ PanelWindow {
                     required property string modelData
                     objectName: "widget-library-" + modelData
                     readonly property bool active:
-                        !AppearanceConfigService.isDeskCenterWidgetHidden(modelData)
+                        DeskCenterConfigService.isWidgetVisible(modelData, root.desktopOutput)
                     width: 54; height: 82
                     radius: AppearanceTokens.isMaterial ? 16 : 12
                     color: active
@@ -514,8 +578,8 @@ PanelWindow {
                         }
                     }
                     TapHandler {
-                        onTapped: AppearanceConfigService.setDeskCenterWidgetVisible(
-                            modelData, !active)
+                        onTapped: DeskCenterConfigService.setWidgetVisible(
+                            modelData, !active, root.desktopOutput)
                     }
                 }
             }
@@ -525,13 +589,21 @@ PanelWindow {
     Repeater {
         id: widgetRepeater
         objectName: "desktop-widget-repeater"
-        model: root.screen?.name === ScreenLifecycle.activeScreen?.name ? root.widgetDefinitions : []
+        model: root.widgetDefinitions
+        onItemAdded: Qt.callLater(root.updateLayoutDiagnostics)
 
         delegate: DeskWidgetCard {
             id: card
             required property var modelData
             property real dragOffsetX: 0
             property real dragOffsetY: 0
+            property real resizeOffsetWidth: 0
+            property real resizeOffsetHeight: 0
+            readonly property string cardSize: {
+                const revision = DeskCenterConfigService.revision
+                return DeskCenterConfigService.sizeFor(modelData.id, root.desktopOutput)
+            }
+            densityScale: root.widgetScale
             readonly property var placement: root.placementFor(modelData.id)
             visible: placement !== null
             z: widgetDrag.active ? 120 : (root.editMode ? 20 : 1)
@@ -549,8 +621,8 @@ PanelWindow {
             showSurface: modelData.surface
             x: root.leftInset + (placement?.column ?? 0) * (root.cellSize + root.gap)
             y: root.topInset + (placement?.row ?? 0) * (root.cellSize + root.gap)
-            width: root.spanSize(placement?.columns ?? 1)
-            height: root.spanSize(placement?.rows ?? 1)
+            width: root.spanSize(placement?.columns ?? 1) + resizeOffsetWidth
+            height: root.spanSize(placement?.rows ?? 1) + resizeOffsetHeight
             Behavior on x { NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: AppearanceTokens.motion.standardEasing } }
             Behavior on y { NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: AppearanceTokens.motion.standardEasing } }
             Behavior on width { NumberAnimation { duration: AppearanceTokens.motion.normalDuration; easing.type: AppearanceTokens.motion.standardEasing } }
@@ -577,24 +649,12 @@ PanelWindow {
                 onActiveChanged: {
                     if (active)
                         return
-                    const centerX = card.x + card.width / 2 + card.dragOffsetX
-                    const centerY = card.y + card.height / 2 + card.dragOffsetY
-                    let nearestId = card.modelData.id
-                    let nearestDistance = Number.POSITIVE_INFINITY
-                    for (let i = 0; i < widgetRepeater.count; ++i) {
-                        const candidate = widgetRepeater.itemAt(i)
-                        if (!candidate)
-                            continue
-                        const dx = centerX - (candidate.x + candidate.width / 2)
-                        const dy = centerY - (candidate.y + candidate.height / 2)
-                        const distance = dx * dx + dy * dy
-                        if (distance < nearestDistance) {
-                            nearestDistance = distance
-                            nearestId = candidate.modelData.id
-                        }
-                    }
-                    const targetIndex = DeskCenterConfigService.orderedIds().indexOf(nearestId)
-                    DeskCenterConfigService.moveWidget(card.modelData.id, targetIndex)
+                    const column = Math.round((card.x + card.dragOffsetX - root.leftInset) / (root.cellSize + root.gap))
+                    const row = Math.round((card.y + card.dragOffsetY - root.topInset) / (root.cellSize + root.gap))
+                    DeskCenterConfigService.setPosition(card.modelData.id,
+                        Math.max(0, Math.min(root.widgetColumns - (card.placement?.columns ?? 1), column)),
+                        Math.max(0, Math.min(root.usableRows - (card.placement?.rows ?? 1), row)),
+                        root.widgetColumns, root.usableRows, root.desktopOutput)
                     card.dragOffsetX = 0
                     card.dragOffsetY = 0
                 }
@@ -616,7 +676,7 @@ PanelWindow {
                     id: sizeLabel
                     anchors.centerIn: parent
                     text: ({ small: "小", medium: "中", large: "大" })[
-                        DeskCenterConfigService.sizeFor(card.modelData.id)] + " · 右键编辑"
+                        card.cardSize] + " · 右键编辑"
                     color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceForeground, "white")
                     font { pixelSize: 9; weight: Font.DemiBold }
                 }
@@ -635,15 +695,15 @@ PanelWindow {
                     font { pixelSize: 18; weight: Font.Bold }
                 }
                 TapHandler {
-                    onTapped: AppearanceConfigService.setDeskCenterWidgetVisible(
-                        card.modelData.id, false)
+                    onTapped: DeskCenterConfigService.setWidgetVisible(
+                        card.modelData.id, false, root.desktopOutput)
                 }
             }
 
             Rectangle {
                 z: 80
                 visible: root.editMode
-                anchors { right: parent.right; bottom: parent.bottom; margins: 8 }
+                anchors { right: parent.right; bottom: parent.bottom; margins: 8; rightMargin: 34 }
                 width: editSizeText.implicitWidth + 16
                 height: 26
                 radius: AppearanceTokens.isMaterial ? 13 : 9
@@ -654,13 +714,48 @@ PanelWindow {
                     id: editSizeText
                     anchors.centerIn: parent
                     text: ({ small: "小", medium: "中", large: "大" })[
-                        DeskCenterConfigService.sizeFor(card.modelData.id)]
+                        card.cardSize]
                     color: AppearanceTokens.surface.pick(
                         AppearanceTokens.colors.primaryContainerForeground, "white")
                     font { pixelSize: 10; weight: Font.DemiBold }
                 }
                 TapHandler {
-                    onTapped: DeskCenterConfigService.cycleSize(card.modelData.id)
+                    onTapped: DeskCenterConfigService.cycleSize(card.modelData.id, root.desktopOutput)
+                }
+            }
+
+            Rectangle {
+                id: resizeHandle
+                z: 85
+                visible: root.editMode
+                anchors { right: parent.right; bottom: parent.bottom; margins: 5 }
+                width: 22; height: 22
+                radius: 8
+                color: AppearanceTokens.surface.pick(AppearanceTokens.colors.primaryContainer,
+                    Qt.rgba(0, 0, 0, 0.6))
+                Text {
+                    anchors.centerIn: parent
+                    text: "⌟"
+                    color: AppearanceTokens.surface.pick(AppearanceTokens.colors.primaryContainerForeground, "white")
+                    font.pixelSize: 17
+                }
+                DragHandler {
+                    id: widgetResize
+                    target: null
+                    acceptedButtons: Qt.LeftButton
+                    onTranslationChanged: if (active) {
+                        card.resizeOffsetWidth = Math.max(root.cellSize - root.spanSize(card.placement?.columns ?? 1),
+                            Math.min(root.width - root.rightInset - card.x - root.spanSize(card.placement?.columns ?? 1), translation.x))
+                        card.resizeOffsetHeight = Math.max(root.cellSize - root.spanSize(card.placement?.rows ?? 1),
+                            Math.min(root.height - root.bottomInset - card.y - root.spanSize(card.placement?.rows ?? 1), translation.y))
+                    }
+                    onActiveChanged: if (!active) {
+                        root.resizeWidgetTo(card.modelData.id,
+                            root.spanSize(card.placement?.columns ?? 1) + card.resizeOffsetWidth,
+                            root.spanSize(card.placement?.rows ?? 1) + card.resizeOffsetHeight)
+                        card.resizeOffsetWidth = 0
+                        card.resizeOffsetHeight = 0
+                    }
                 }
             }
 
@@ -670,7 +765,14 @@ PanelWindow {
             Item {
                 id: widgetContentLayer
                 objectName: "widget-content-layer"
-                anchors.fill: parent
+                enabled: !root.editMode
+                // Existing artwork/type is scaled uniformly with the native
+                // card.
+                readonly property real contentScale: root.widgetScale
+                width: parent.width / contentScale
+                height: parent.height / contentScale
+                scale: contentScale
+                transformOrigin: Item.TopLeft
                 // Glass widgets use monochrome content independently of the
                 // application icons. Colour cards retain their own artwork.
                 layer.enabled: AppearanceConfigService.widgetStyle === "glass"
@@ -970,7 +1072,7 @@ PanelWindow {
             }
             }
                 }
-            }
+
 
             Loader {
                 anchors.fill: parent
@@ -2106,7 +2208,7 @@ PanelWindow {
                         id: todoContent
                         anchors.fill: parent
                         readonly property string widgetSize:
-                            DeskCenterConfigService.sizeFor("todo")
+                            DeskCenterConfigService.sizeFor("todo", root.desktopOutput)
                         readonly property int itemLimit: widgetSize === "large" ? 6
                             : widgetSize === "medium" ? 3 : 0
                         readonly property var tasks:
@@ -2133,7 +2235,7 @@ PanelWindow {
                             visible: !AppearanceTokens.content.onBackdrop
                             onPaint: {
                                 const ctx = getContext("2d")
-                                const corner = Math.min(card.radius, height)
+                                const corner = Math.min(card.radius / widgetContentLayer.contentScale, height)
                                 ctx.reset()
                                 if (!visible)
                                     return
@@ -2260,7 +2362,7 @@ PanelWindow {
                 readonly property int weekCount: Math.ceil((firstWeekday + daysInMonth) / 7)
                 readonly property int headerHeight: 38
                 readonly property string widgetSize:
-                    DeskCenterConfigService.sizeFor("calendar")
+                    DeskCenterConfigService.sizeFor("calendar", root.desktopOutput)
                 readonly property var todayEvents: PimWidgetService.eventsForToday(
                     widgetSize === "large" ? 3 : 1)
 
@@ -2277,7 +2379,7 @@ PanelWindow {
                     // rounded lower corner keeps it from covering the card
                     // outline even though QML clipping is rectangular.
                     anchors { top: parent.top; bottom: parent.bottom; right: parent.right; left: parent.left; leftMargin: parent.width * 0.42 }
-	                    radius: card.radius
+	                    radius: card.radius / widgetContentLayer.contentScale
 	                    color: "#fafafa"
 	                    visible: !AppearanceTokens.content.onBackdrop
                 }
@@ -2287,7 +2389,7 @@ PanelWindow {
                     height: calendarContent.headerHeight
                     onPaint: {
                         const ctx = getContext("2d")
-                        const corner = Math.min(card.radius, height)
+                        const corner = Math.min(card.radius / widgetContentLayer.contentScale, height)
 	                        ctx.reset()
 	                        if (AppearanceTokens.content.onBackdrop)
 	                            return
@@ -2419,6 +2521,7 @@ PanelWindow {
             }
                 }
             }
+            }
         }
     }
 
@@ -2428,10 +2531,10 @@ PanelWindow {
     Item {
         id: desktopFileGrid
         objectName: "desktop-file-grid"
-        x: root.leftInset + (root.screen?.name === ScreenLifecycle.activeScreen?.name && root.placements.length > 0 ? 4 * (root.cellSize + root.gap) : 0)
+        x: root.leftInset + root.occupiedWidgetColumns * (root.cellSize + root.gap)
         y: root.topInset
-        width: root.width - x - root.rightInset
-        height: root.height - y - root.bottomInset
+        width: Math.max(0, root.width - x - root.rightInset)
+        height: Math.max(0, root.height - y - root.bottomInset)
         clip: false
         readonly property int iconSize: desktopLayout.iconSize
         // Keep the label optically paired with the three user-selectable
