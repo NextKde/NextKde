@@ -11,6 +11,16 @@ import qs.desktop.modules.dock
 Scope {
     id: root
 
+    function modeSnapshot(): string {
+        return JSON.stringify({
+            enabled: StageModeService.enabled,
+            requestedEnabled: StageModeService._requestedEnabled,
+            pending: StageModeService._requestedEnabled !== StageModeService.enabled,
+            visible: stageWindow.visible,
+            outputName: stageWindow.screen?.name || ""
+        })
+    }
+
     // 前台调度设置页的数据源：当前运行的窗口应用（去重，人类可读名+类名）。
     IpcHandler {
         target: "fg-sched"
@@ -35,6 +45,11 @@ Scope {
         function show(): void { StageModeService.setEnabled(true) }
         function hide(): void { StageModeService.setEnabled(false) }
         function toggle(): void { StageModeService.toggle() }
+        function setEnabled(enabled: bool): string {
+            StageModeService.setEnabled(enabled)
+            return root.modeSnapshot()
+        }
+        function snapshot(): string { return root.modeSnapshot() }
         // 无头验证钩子（同 dock-debug 惯例）：模拟点击第一张卡走同拍交换
         function debugEngageFirst(): string { return stageWindow.debugEngageFirst() }
         // 无头点击任意卡（排障钩子；跨应用退位/停泊路径的确定性复现）

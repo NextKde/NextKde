@@ -41,6 +41,7 @@
 #include <QQmlContext>
 #include <QStandardPaths>
 #include <QSettings>
+#include <QScreen>
 #include <QThread>
 #include <QTimer>
 #include <QVariantMap>
@@ -145,6 +146,7 @@ static QString wallpaperThumbCacheDir() {
 class SettingsBridge final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString lastError READ lastError NOTIFY lastErrorChanged)
+    Q_PROPERTY(QString wallpaperOutput READ wallpaperOutput NOTIFY wallpaperOutputChanged)
     Q_PROPERTY(bool developmentSession READ isDevelopmentSession NOTIFY sessionChanged)
     Q_PROPERTY(QString sessionShellDir READ sessionShellDir NOTIFY sessionChanged)
     Q_PROPERTY(bool sourceTreeEntry READ sourceTreeEntry NOTIFY entryChanged)
@@ -181,6 +183,24 @@ public:
     }
 
     QString lastError() const { return m_lastError; }
+    QString wallpaperOutput() const { return m_wallpaperOutput; }
+
+    Q_INVOKABLE void setWallpaperOutput(const QString &output) {
+        const QString name = output.trimmed();
+        if (!name.isEmpty()) {
+            bool connected = false;
+            for (const QScreen *screen : QGuiApplication::screens())
+                connected = connected || screen->name() == name;
+            if (!connected) {
+                setLastError(QStringLiteral("所选屏幕已断开，请重新选择"));
+                return;
+            }
+        }
+        if (m_wallpaperOutput == name) return;
+        m_wallpaperOutput = name;
+        emit wallpaperOutputChanged();
+        wallpaperSnapshot();
+    }
 
     // Whether this window is driving a Shell started from a checkout
     // (`kosctl dev`, `qs -p <checkout>/shell`) rather than the installed `kos`
@@ -556,6 +576,21 @@ public:
         QDesktopServices::openUrl(QUrl::fromLocalFile(info.isDir()
             ? info.absoluteFilePath() : info.absolutePath()));
     }
+
+    Q_INVOKABLE void wallpaperVideoSnapshot() { wallpaperSnapshot(); }
+    Q_INVOKABLE void chooseWallpaperVideo(const QString &urlOrPath) {
+        const QString path = urlOrPath.startsWith(QStringLiteral("file:")) ? QUrl(urlOrPath).toLocalFile() : urlOrPath;
+        const QFileInfo file(path);
+        if (!file.isFile() || !file.isReadable() || !QStringList{"mp4", "webm", "mkv", "mov"}.contains(file.suffix().toLower())) {
+            emit wallpaperVideoError(m_wallpaperOutput, QStringLiteral("请选择本机可读取的视频文件"));
+            return;
+        }
+        callWallpaper({QStringLiteral("chooseVideo"), file.absoluteFilePath()});
+    }
+    Q_INVOKABLE void updateWallpaperVideo(bool paused, bool muted, int fillMode) {
+        callWallpaper({QStringLiteral("setVideoOptions"), paused ? "true" : "false", muted ? "true" : "false", QString::number(fillMode)});
+    }
+    Q_INVOKABLE void stopWallpaperVideo() { callWallpaper({QStringLiteral("stopVideo")}); }
 
     Q_INVOKABLE void chooseWallpaperImage(const QString &urlOrPath) {        const QString path = urlOrPath.startsWith(QStringLiteral("file:"))
             ? QUrl(urlOrPath).toLocalFile() : urlOrPath;
@@ -1073,14 +1108,16 @@ public:
 
     // 台前侧栏总开关：复用 stage-sidebar 的 show/hide
     Q_INVOKABLE void stageSidebarSet(bool on) {
+        m_stageModeRequested = on ? 1 : 0;
+        m_stageModePollsRemaining = 30;
         callShell(QStringLiteral("stage-sidebar"),
                   {on ? QStringLiteral("show") : QStringLiteral("hide")},
-                  QStringLiteral("台前侧栏开关请求失败"), RequestKind::StageConfig);
+                  QStringLiteral("台前侧栏开关请求失败"), RequestKind::StageMode);
     }
 
     QVariantMap stageConfigFromReply(const QString &payload) {
-        // 空应答 = void IPC 复用本 Kind（stage-sidebar show/hide）或传输
-        // 失败——不是"参数被清空"。回 last-good，别把整页滑杆打成默认值
+        // 空应答或传输失败不表示参数被清空；回 last-good，避免整页滑杆
+        // 因一次失败被重置成默认值。
         if (payload.isEmpty())
             return m_lastStageConfig;
         QJsonParseError parseError;
@@ -1369,6 +1406,9 @@ signals:
     void dockSnapshotChanged(const QVariantMap &snapshot);
     void dockBuiltinVisibilityChanged(const QVariantMap &snapshot);
     void wallpaperSnapshotChanged(const QVariantMap &snapshot);
+    void wallpaperOutputChanged();
+    void wallpaperVideoSnapshotChanged(const QVariantMap &state);
+    void wallpaperVideoError(const QString &output, const QString &message);
     void wallpaperModelsChecked(bool depthReady, bool foregroundReady);
     void dockNotificationBadgeVisibilityChanged(const QVariantMap &snapshot);
     void dockRevealIndicatorVisibilityChanged(const QVariantMap &snapshot);
@@ -1403,6 +1443,7 @@ private:
         ApplySystemAppearance,
         FgSchedApps,
         StageConfig,
+        StageMode,
     };
 
     QVariantMap snapshotFromReply(const QString &payload) {
@@ -1471,6 +1512,10 @@ private:
             return {};
         }
         const QJsonObject object = document.object();
+        if (!object.value(QStringLiteral("error")).toString().isEmpty()) {
+            setLastError(object.value(QStringLiteral("error")).toString());
+            return {};
+        }
         if (!object.contains(QStringLiteral("fitMode"))
                 || !object.contains(QStringLiteral("transition"))) {
             setLastError(QStringLiteral("桌面环境返回的壁纸配置不完整"));
@@ -1478,6 +1523,8 @@ private:
         }
         setLastError({});
         return {
+            {QStringLiteral("outputName"), object.value(QStringLiteral("outputName")).toString()},
+            {QStringLiteral("outputs"), object.value(QStringLiteral("outputs")).toArray().toVariantList()},
             {QStringLiteral("previewImage"), object.value(QStringLiteral("previewImage")).toString()},
             {QStringLiteral("previewMode"), object.value(QStringLiteral("previewMode")).toString()},
             {QStringLiteral("previewSelection"), object.value(QStringLiteral("previewSelection")).toString()},
@@ -1492,6 +1539,7 @@ private:
             {QStringLiteral("previewAvailable"), object.value(QStringLiteral("previewAvailable")).toBool()},
             {QStringLiteral("image"), object.value(QStringLiteral("image")).toString()},
             {QStringLiteral("wallpaperMode"), object.value(QStringLiteral("wallpaperMode")).toString()},
+            {QStringLiteral("videoState"), object.value(QStringLiteral("videoState")).toObject().toVariantMap()},
             {QStringLiteral("themeId"), object.value(QStringLiteral("themeId")).toString()},
             {QStringLiteral("themeEconomical"), object.value(QStringLiteral("themeEconomical")).toBool()},
             {QStringLiteral("themeAnimated"), object.value(QStringLiteral("themeAnimated")).toBool()},
@@ -1868,21 +1916,32 @@ private:
     }
 
     void callWallpaper(const QStringList &arguments) {
-        // Serialize mutations so rapid multi-selection cannot apply out of order.
-        if (arguments.value(0) == QStringLiteral("snapshot") && m_wallpaperBusy)
+        // Capture the selected connector when enqueuing. Switching screens
+        // must never redirect an edit that was already queued for another one.
+        QStringList targeted = arguments;
+        if (!m_wallpaperOutput.isEmpty() && !targeted.isEmpty()) {
+            targeted[0] += QStringLiteral("For");
+            targeted.append(m_wallpaperOutput);
+        }
+        if (arguments.value(0) == QStringLiteral("snapshot") && m_wallpaperBusy
+                && m_wallpaperActiveOutput == m_wallpaperOutput && m_wallpaperQueue.isEmpty())
             return;
         if (!m_wallpaperQueue.isEmpty() && arguments.value(0) == QStringLiteral("setSlideshow")
-                && m_wallpaperQueue.last().value(0) == QStringLiteral("setSlideshow"))
-            m_wallpaperQueue.last() = arguments;
+                && m_wallpaperQueue.last().value(0) == targeted.value(0)
+                && m_wallpaperQueue.last().value(m_wallpaperQueue.last().size()-1) == targeted.value(targeted.size()-1))
+            m_wallpaperQueue.last() = targeted;
         else
-            m_wallpaperQueue.append(arguments);
+            m_wallpaperQueue.append(targeted);
         pumpWallpaperRequests();
     }
 
     void pumpWallpaperRequests() {
         if (m_wallpaperBusy || m_wallpaperQueue.isEmpty()) return;
         m_wallpaperBusy = true;
-        callShell(QStringLiteral("wallpaper-settings"), m_wallpaperQueue.takeFirst(),
+        const QStringList arguments = m_wallpaperQueue.takeFirst();
+        m_wallpaperActiveOutput = arguments.value(0).endsWith(QStringLiteral("For"))
+            ? arguments.last() : QString();
+        callShell(QStringLiteral("wallpaper-settings"), arguments,
                   QStringLiteral("壁纸设置请求失败"), RequestKind::Wallpaper);
     }
 
@@ -2007,7 +2066,10 @@ private:
                            const QString &failure) {
         const QString shellPath = shellPaths.at(index);
         QStringList command = connectArgsFor(shellPath);
-        command << QStringLiteral("ipc") << QStringLiteral("call") << target;
+        // CLI11 otherwise treats a function named "show" as the sibling
+        // `ipc show` command: it prints signatures, exits 0 and never calls it.
+        command << QStringLiteral("ipc") << QStringLiteral("call")
+                << QStringLiteral("--") << target;
         command.append(arguments);
 
         auto *process = new QProcess(this);
@@ -2162,7 +2224,16 @@ private:
             migrateGalleryFromLibrary(
                 state.value(QStringLiteral("library")).toString());
             // Intermediate replies must not overwrite a newer selection in the UI.
-            if (m_wallpaperQueue.isEmpty()) emit wallpaperSnapshotChanged(state);
+            const QString replyOutput = state.value(QStringLiteral("outputName")).toString();
+            if (m_wallpaperQueue.isEmpty()
+                    && (m_wallpaperOutput.isEmpty() || replyOutput == m_wallpaperOutput)) {
+                if (m_wallpaperOutput.isEmpty() && !replyOutput.isEmpty()) {
+                    m_wallpaperOutput = replyOutput;
+                    emit wallpaperOutputChanged();
+                }
+                emit wallpaperSnapshotChanged(state);
+                if (state.contains(QStringLiteral("videoState"))) emit wallpaperVideoSnapshotChanged(state.value(QStringLiteral("videoState")).toMap());
+            }
             pumpWallpaperRequests();
             break;
         }
@@ -2224,6 +2295,43 @@ private:
         case RequestKind::StageConfig:
             emit stageConfigChanged(stageConfigFromReply(payload));
             break;
+        case RequestKind::StageMode: {
+            // show/hide return before the effect writer completes. Confirm the
+            // runtime state rather than leaving the switch at its clicked value.
+            if (payload.isEmpty()) {
+                callShell(QStringLiteral("stage-sidebar"), {QStringLiteral("snapshot")},
+                          QStringLiteral("台前侧栏状态请求失败"), RequestKind::StageMode);
+                break;
+            }
+            const QJsonDocument document = QJsonDocument::fromJson(payload.toUtf8());
+            const QJsonObject state = document.object();
+            if (!document.isObject() || !state.value(QStringLiteral("enabled")).isBool()
+                    || !state.value(QStringLiteral("pending")).isBool()) {
+                setLastError(QStringLiteral("台前侧栏返回了无效的状态"));
+                fgSchedSnapshot();
+                break;
+            }
+            if (state.value(QStringLiteral("pending")).toBool()
+                    && m_stageModePollsRemaining-- > 0) {
+                QTimer::singleShot(100, this, [this] {
+                    if (m_stageModeRequested < 0)
+                        return;
+                    callShell(QStringLiteral("stage-sidebar"), {QStringLiteral("snapshot")},
+                              QStringLiteral("台前侧栏状态请求失败"), RequestKind::StageMode);
+                });
+                break;
+            }
+            const bool enabled = state.value(QStringLiteral("enabled")).toBool();
+            if (state.value(QStringLiteral("pending")).toBool())
+                setLastError(QStringLiteral("台前侧栏切换尚未完成，请稍后重试"));
+            else if (m_stageModeRequested >= 0 && enabled != (m_stageModeRequested == 1))
+                setLastError(QStringLiteral("台前侧栏切换失败，已保留原来的状态"));
+            else
+                setLastError({});
+            m_stageModeRequested = -1;
+            fgSchedSnapshot();
+            break;
+        }
         }
     }
 
@@ -2273,6 +2381,10 @@ private:
             // 传输失败同样回 last-good：QML 只需要信号离开 pending 态
             emit stageConfigChanged(stageConfigFromReply({}));
             break;
+        case RequestKind::StageMode:
+            m_stageModeRequested = -1;
+            fgSchedSnapshot();
+            break;
         }
     }
 
@@ -2283,6 +2395,8 @@ private:
         emit lastErrorChanged();
     }
 
+    QString m_wallpaperOutput;
+    QString m_wallpaperActiveOutput;
     bool m_wallpaperBusy = false;
     QList<QStringList> m_wallpaperQueue;
     QString m_lastError;
@@ -2313,11 +2427,11 @@ private:
     bool m_integrationPending = false;
     bool m_modelInspectionPending = false;
 
-    // Last-good stage config snapshot. Void IPCs routed through this request
-    // kind (stage-sidebar show/hide) and failed set() replies produce no
-    // payload — echoing them back would blank the page's sliders down to
-    // schema defaults while the shell-side state is untouched.
+    // Last-good stage config snapshot. Transport failures and rejected set()
+    // replies must preserve the sliders while the shell state is untouched.
     QVariantMap m_lastStageConfig;
+    int m_stageModeRequested = -1;
+    int m_stageModePollsRemaining = 0;
     // In-flight integration probe threads (see ~SettingsBridge for why they
     // must be joined on destruction).
     QList<QThread *> m_probeThreads;
@@ -2544,6 +2658,8 @@ int main(int argc, char *argv[]) {
                                  : QStringLiteral(", reloads on change"));
     const QUrl entrypoint = QUrl::fromLocalFile(entry.qmlPath);
     engine.load(entrypoint);
+    if (application.arguments().contains(QStringLiteral("--wallpaper")))
+        for (QObject *root : engine.rootObjects()) root->setProperty("currentPage", 8);
     if (engine.rootObjects().isEmpty())
         return 1;
 

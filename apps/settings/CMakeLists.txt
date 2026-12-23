@@ -58,6 +58,13 @@ if(BUILD_TESTING)
     find_program(KOS_QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner6 qmltestrunner
         HINTS "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_BINS}" /usr/lib/qt6/bin)
     if(KOS_QMLTESTRUNNER_EXECUTABLE)
+        add_test(NAME kos-settings.video-wallpaper-page
+            COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
+                -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/video/tst_video.qml)
+        set_tests_properties(kos-settings.video-wallpaper-page PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+            LABELS ui TIMEOUT 15)
+
         add_test(NAME kos-settings.wallpaper-page
             COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
                 -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/wallpaper/tst_wallpaper.qml)
@@ -87,6 +94,15 @@ if(BUILD_TESTING)
     endif()
 
     if(KOS_NODE_EXECUTABLE)
+        find_program(KOS_STAGE_QUICKSHELL_EXECUTABLE NAMES quickshell)
+        if(KOS_STAGE_QUICKSHELL_EXECUTABLE)
+            add_test(NAME kos-settings.stage-sidebar-bridge
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/stage/bridge.mjs
+                    $<TARGET_FILE:kos-settings>)
+            set_tests_properties(kos-settings.stage-sidebar-bridge PROPERTIES
+                LABELS ui TIMEOUT 20)
+        endif()
         add_test(NAME kos-settings.wallpaper-colors
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/wallpaper/bridge.mjs

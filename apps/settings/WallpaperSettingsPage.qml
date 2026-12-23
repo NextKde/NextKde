@@ -12,6 +12,73 @@ ColumnLayout {
 
     property var bridge: null
     property var colors: null
+    property var outputs: []
+    readonly property string selectedOutput: bridge && typeof bridge.wallpaperOutput !== "undefined"
+        ? String(bridge.wallpaperOutput) : ""
+    function selectOutput(name) {
+        if (!bridge || typeof bridge.setWallpaperOutput !== "function") return
+        categoryInitialized = false
+        errorText = ""
+        enableAfterPreparation = false
+        bridge.setWallpaperOutput(String(name))
+    }
+    property var videoState: ({active: false, video: "", paused: false, muted: true, fillMode: 2})
+    property bool videoBusy: false
+    property string videoError: ""
+    readonly property bool videoSupported: !!bridge && typeof bridge.chooseWallpaperVideo === "function"
+    function refreshVideo() {
+        if (videoSupported && selectedOutput) bridge.wallpaperVideoSnapshot()
+    }
+    onSelectedOutputChanged: {
+        videoState = {active: false, video: "", paused: false, muted: true, fillMode: 2}
+        videoError = ""
+        videoBusy = false
+        refreshVideo()
+    }
+    function updateVideo(paused, muted, fill) {
+        videoBusy = true
+        videoError = ""
+        bridge.updateWallpaperVideo(paused, muted, fill)
+    }
+    Connections {
+        target: page.bridge
+        ignoreUnknownSignals: true
+        function onWallpaperVideoSnapshotChanged(state) {
+            if (state.outputName !== page.selectedOutput) return
+            const wasActive = !!page.videoState.active
+            page.videoState = state
+            if (state.active && !wasActive) page.galleryCategory = "videos"
+            else if (!state.active && wasActive) page.galleryCategory = "images"
+            page.videoBusy = false
+            page.videoError = state.error || ""
+        }
+        function onWallpaperVideoError(output, message) {
+            if (output !== page.selectedOutput) return
+            page.videoBusy = false
+            page.videoError = message
+        }
+    }
+    Timer {
+        interval: 2000; repeat: true
+        running: page.visible && page.videoSupported && !page.videoBusy
+        onTriggered: page.refreshVideo()
+    }
+    Platform.FileDialog {
+        id: videoDialog
+        title: "选择视频壁纸 · " + page.selectedOutput
+        fileMode: Platform.FileDialog.OpenFile
+        nameFilters: ["视频 (*.mp4 *.webm *.mkv *.mov)"]
+        property string targetOutput: ""
+        onAccepted: {
+            if (targetOutput !== page.selectedOutput) {
+                page.videoError = "所选显示器已改变，请重新选择视频。"
+                return
+            }
+            page.videoBusy = true
+            page.videoError = ""
+            page.bridge.chooseWallpaperVideo(selectedFile.toString())
+        }
+    }
     property string image: ""
     property string wallpaperMode: "image"
     property string previewMode: "image"
@@ -115,7 +182,7 @@ ColumnLayout {
     readonly property var imageItems: buildImageItems()
     // 图像 = 我的图片(托管目录,mtime 降序=新导入置顶)在前、系统壁纸垫底;
     // 按路径去重,同路径算托管条目(可移除进回收站)。
-    readonly property var galleryItems: galleryCategory === "themes" ? WallpaperCatalog.themes.concat(packItems)
+    readonly property var galleryItems: galleryCategory === "videos" ? [] : galleryCategory === "themes" ? WallpaperCatalog.themes.concat(packItems)
         : galleryCategory === "colors" ? colorItems : imageItems
     // 已安装主题包(marketplace):bridge 本地扫描,内置在前、包在后;
     // 与内置同 id 的包不展示(内置优先)。
@@ -194,7 +261,7 @@ ColumnLayout {
     }
 
     function chooseCategory(index) {
-        galleryCategory = ["images", "colors", "slideshow", "themes"][index]
+        galleryCategory = ["images", "colors", "slideshow", "themes", "videos"][index]
         categoryInitialized = true
         if (galleryCategory === "slideshow")
             setSlideshow(selectedSlideshowImages.length >= 2, slideshowIntervalMinutes)
@@ -365,8 +432,10 @@ ColumnLayout {
     }
 
     function applyState(state) {
-        if (!state || state.fitMode === undefined)
-            return
+        if (!state || state.fitMode === undefined) return
+        if (state.outputs) outputs = Array.prototype.slice.call(state.outputs)
+        // Ignore a queued reply for the output selected before this one.
+        if (selectedOutput && state.outputName && String(state.outputName) !== selectedOutput) return
         previewActive = !!state.previewActive
         previewPending = !!state.previewPending
         previewAvailable = !!state.previewAvailable
@@ -560,7 +629,44 @@ ColumnLayout {
     }
 
     Rectangle {
+        objectName: "wallpaperOutputSelector"
+        Layout.fillWidth: true
+        implicitHeight: 76
+        radius: 18
+        color: page.colors.card
+        Column {
+            anchors { left: parent.left; right: parent.right; margins: 16; verticalCenter: parent.verticalCenter }
+            spacing: 7
+            RowLayout {
+                width: parent.width
+                Text {
+                    text: "设置显示器"
+                    color: page.colors.primaryText
+                    font { pixelSize: 13; weight: Font.DemiBold }
+                    Layout.fillWidth: true
+                }
+                LiquidControls.LiquidSelect {
+                    objectName: "wallpaperOutputMenu"
+                    accentColor: page.colors.accent
+                    model: page.outputs.map(output => output.name + (output.primary ? " · 主屏" : " · 副屏")
+                        + (output.height > output.width ? " · 竖屏" : " · 横屏"))
+                    currentIndex: Math.max(0, page.outputs.findIndex(output => output.name === page.selectedOutput))
+                    onActivated: function(index) {
+                        if (index >= 0 && index < page.outputs.length) page.selectOutput(page.outputs[index].name)
+                    }
+                }
+            }
+            Text {
+                text: "图片、视频、主题、预览和轮换只应用到所选显示器。"
+                color: page.colors.secondaryText
+                font.pixelSize: 11
+            }
+        }
+    }
+
+    Rectangle {
         id: currentWallpaperCard
+        visible: !page.videoState.active
         objectName: "currentWallpaperPreviewCard"
         Layout.fillWidth: true
         implicitHeight: 88
@@ -646,7 +752,7 @@ ColumnLayout {
 
     Rectangle {
         Layout.fillWidth: true
-        visible: page.galleryCategory !== "themes"
+        visible: page.galleryCategory !== "themes" && page.galleryCategory !== "videos"
         implicitHeight: visible ? optionsColumn.implicitHeight : 0
         radius: 18
         color: page.colors.card
@@ -741,7 +847,7 @@ ColumnLayout {
         Layout.fillWidth: true
         // 高度随内容生长(不再固定高度内滚):前 10 行 + 展开按钮,展开后
         // 全量行数;滚动由外层 pageScroll 承担,交互上只有一层滚动。
-        Layout.preferredHeight: typeRow.height + importRow.height + slideshowRow.height + themeOptions.height + 12
+        Layout.preferredHeight: typeRow.height + videoCard.height + importRow.height + slideshowRow.height + themeOptions.height + 12
             + Math.ceil(page.galleryPreviewCount / page.gridColumns) * (page.galleryCategory === "themes" ? 184 : 128)
             + (page.galleryHasMore ? expandRow.height + 10 : 0)
         visible: true
@@ -760,13 +866,91 @@ ColumnLayout {
                 LiquidControls.LiquidSelect {
                     objectName: "wallpaperTypeMenu"
                     accentColor: page.colors.accent
-                    model: ["图像", "色彩", "幻灯片", "主题壁纸"]
-                    currentIndex: ["images", "colors", "slideshow", "themes"].indexOf(page.galleryCategory)
+                    model: ["图像", "色彩", "幻灯片", "主题壁纸", "视频"]
+                    currentIndex: ["images", "colors", "slideshow", "themes", "videos"].indexOf(page.galleryCategory)
                     onActivated: function(index) {
                         page.chooseCategory(index)
                     }
                 }
             }
+
+    Rectangle {
+        objectName: "videoWallpaperCard"
+        id: videoCard
+        width: parent.width
+        implicitHeight: videoColumn.implicitHeight + 32
+        radius: 18
+        color: page.colors.card
+        visible: page.videoSupported && page.galleryCategory === "videos"
+        height: visible ? implicitHeight : 0
+        ColumnLayout {
+            id: videoColumn
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16 }
+            spacing: 10
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    text: "视频壁纸"
+                    color: page.colors.primaryText
+                    font { pixelSize: 14; weight: Font.DemiBold }
+                    Layout.fillWidth: true
+                }
+                Button {
+                    objectName: "chooseVideoWallpaperButton"
+                    text: page.videoBusy ? "正在应用…" : "选择视频…"
+                    enabled: !page.videoBusy && !!page.selectedOutput
+                    onClicked: { videoDialog.targetOutput = page.selectedOutput; videoDialog.open() }
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                elide: Text.ElideMiddle
+                text: page.videoState.active
+                    ? decodeURIComponent(String(page.videoState.video).split("/").pop()) + (page.videoState.autoPaused ? " · 已自动暂停" : "")
+                    : "选择本地 MP4 等视频，静音循环播放；仅应用到上方所选显示器。"
+                color: page.colors.secondaryText
+                font.pixelSize: 12
+            }
+            RowLayout {
+                visible: !!page.videoState.active
+                enabled: !page.videoBusy
+                Button {
+                    objectName: "videoPlaybackButton"
+                    text: page.videoState.paused ? "继续播放" : "暂停"
+                    onClicked: page.updateVideo(!page.videoState.paused, page.videoState.muted, page.videoState.fillMode)
+                }
+                CheckBox {
+                    objectName: "videoMuteSwitch"
+                    text: "静音"
+                    checked: !!page.videoState.muted
+                    onClicked: page.updateVideo(page.videoState.paused, checked, page.videoState.fillMode)
+                }
+                LiquidControls.LiquidSelect {
+                    objectName: "videoFillModeMenu"
+                    accentColor: page.colors.accent
+                    model: ["拉伸", "完整显示", "保持比例铺满"]
+                    currentIndex: Number(page.videoState.fillMode)
+                    onActivated: function(index) { page.updateVideo(page.videoState.paused, page.videoState.muted, index) }
+                }
+            }
+            Button {
+                objectName: "stopVideoWallpaperButton"
+                visible: !!page.videoState.active
+                enabled: !page.videoBusy
+                text: "切回图片壁纸"
+                onClicked: { page.videoBusy = true; page.bridge.stopWallpaperVideo() }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: !!page.videoError
+                text: page.videoError
+                wrapMode: Text.Wrap
+                color: page.colors.primaryText
+                font.pixelSize: 12
+            }
+        }
+    }
+
 
             WallpaperSettingsRow {
                 id: slideshowRow
@@ -812,7 +996,7 @@ ColumnLayout {
             // 链接式文字（accent 色）而非按钮，表示可点击。
             Row {
                 id: importRow
-                visible: page.galleryCategory !== "themes"
+                visible: page.galleryCategory !== "themes" && page.galleryCategory !== "videos"
                 anchors.right: parent.right
                 anchors.rightMargin: 12
                 height: 42
@@ -979,7 +1163,8 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         Layout.leftMargin: 13
-        text: page.galleryCategory === "themes" ? "点击应用，右下角箭头进入桌面动态预览。桌面无窗口持续 10 秒后自动播放，电池模式自动降低开销。"
+        text: page.galleryCategory === "videos" ? "视频仅应用到所选显示器；全屏遮挡、锁屏时自动暂停，重新可见后恢复。"
+            : page.galleryCategory === "themes" ? "点击应用，右下角箭头进入桌面动态预览。桌面无窗口持续 10 秒后自动播放，电池模式自动降低开销。"
             : page.galleryCategory === "slideshow"
             ? "已选 " + page.selectedSlideshowImages.length + " 张 · 选择至少两张后自动开始，可在桌面预览中试播。"
             : page.galleryCategory === "colors" ? "点击色彩应用渐变壁纸；自定义颜色会保留在列表中，可悬停删除。"

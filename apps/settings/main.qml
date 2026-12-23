@@ -3146,7 +3146,7 @@ ApplicationWindow {
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: "模型只在本机运行。首次启用会下载并用 CPU 生成深度缓存；之后仅在壁纸变化时重新处理。"
+                        text: "为主屏壁纸开启景深效果。副屏请在「壁纸」中选择屏幕后设置；模型在本机运行。"
                         color: theme.secondaryText
                         font.pixelSize: 11
                         wrapMode: Text.Wrap
