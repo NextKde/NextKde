@@ -29,7 +29,7 @@ QtObject {
         { id: "net.local.kos-launcher", description: I18n.tr("App Launcher"),
           target: "applauncher", action: "toggle", combo: "Meta+Space" },
         { id: "net.local.kos-window-switcher", description: I18n.tr("Quick Search"),
-          target: "quicksearch", action: "toggle window", combo: "Meta+Shift+Space" },
+          target: "quicksearch", action: "toggle all", combo: "Meta+Shift+Space" },
         { id: "net.local.kos-control-center", description: I18n.tr("Control Center"),
           target: "control-center", action: "toggle", combo: "Meta+B" },
         { id: "net.local.kos-overview", description: I18n.tr("Workspace Overview"),
