@@ -150,7 +150,22 @@ void SettingsBridge::previewWallpaperImage(const QString& urlOrPath, const QStri
         ipcStringArgument(listJson) });
 }
 
-QString SettingsBridge::wallpaperColorImage(const QString& start, const QString& end, int angle,
+namespace {
+int normalizedAngle(int angle) { return ((angle % 360) + 360) % 360; }
+
+// Takes about a second for a gradient, nearly all of it PNG compression.
+bool renderColorImage(const QString& path, const QString& start, const QString& end, int angle,
+    const QStringList& colors)
+{
+    const QImage image = WallpaperGradient::render(QColor(start), QColor(end), angle,
+        start == end && colors.isEmpty() ? QSize(16, 16) : QSize(1920, 1080), colors);
+    QSaveFile file(path);
+    return QDir().mkpath(QFileInfo(path).absolutePath()) && file.open(QIODevice::WriteOnly)
+        && image.save(&file, "PNG") && file.commit();
+}
+} // namespace
+
+QString SettingsBridge::wallpaperColorFile(const QString& start, const QString& end, int angle,
     const QStringList& colors)
 {
     const QRegularExpression format(QStringLiteral("^#[0-9a-fA-F]{6}$"));
@@ -165,25 +180,40 @@ QString SettingsBridge::wallpaperColorImage(const QString& start, const QString&
         setLastError(QStringLiteral("A color palette needs three valid six-digit hex colors"));
         return {};
     }
-    angle = ((angle % 360) + 360) % 360;
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation)
         + QStringLiteral("/kos/wallpaper-colors");
     const QString key = start == end && colors.isEmpty()
         ? start.mid(1).toLower()
         : QStringLiteral("gradient-v3-%1-%2-%3-%4")
-              .arg(start.mid(1).toLower(), end.mid(1).toLower(), QString::number(angle),
+              .arg(start.mid(1).toLower(), end.mid(1).toLower(), QString::number(normalizedAngle(angle)),
                   colors.isEmpty() ? QStringLiteral("plain") : colors.join(QLatin1Char('-')).remove(QLatin1Char('#')).toLower());
-    const QString path = folder + QLatin1Char('/') + key + QStringLiteral(".png");
-    if (QFileInfo::exists(path))
+    return folder + QLatin1Char('/') + key + QStringLiteral(".png");
+}
+
+QString SettingsBridge::wallpaperColorPath(const QString& start, const QString& end, int angle,
+    const QStringList& colors)
+{
+    const QString path = wallpaperColorFile(start, end, angle, colors);
+    if (!path.isEmpty() && !QFileInfo::exists(path)) {
+        m_wallpaperLibrary.generateInBackground(path, [=] {
+            return QFileInfo::exists(path)
+                || renderColorImage(path, start, end, normalizedAngle(angle), colors);
+        });
+    }
+    return path;
+}
+
+QString SettingsBridge::wallpaperColorImage(const QString& start, const QString& end, int angle,
+    const QStringList& colors)
+{
+    const QString path = wallpaperColorFile(start, end, angle, colors);
+    if (path.isEmpty() || QFileInfo::exists(path))
         return path;
-    if (!QDir().mkpath(folder)) {
+    if (!QDir().mkpath(QFileInfo(path).absolutePath())) {
         setLastError(QStringLiteral("Could not create the color wallpaper cache"));
         return { };
     }
-    const QImage image = WallpaperGradient::render(QColor(start), QColor(end), angle,
-        start == end && colors.isEmpty() ? QSize(16, 16) : QSize(1920, 1080), colors);
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit()) {
+    if (!renderColorImage(path, start, end, normalizedAngle(angle), colors)) {
         setLastError(QStringLiteral("Could not generate the color wallpaper"));
         return { };
     }

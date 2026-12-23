@@ -77,9 +77,13 @@ TestCase {
         function wallpaperSnapshot() {}
         function inspectWallpaperModels() {}
         function previewWallpaperImage(path, images) { previewRequested = path }
-        function wallpaperColorImage(start, end, angle, colors) { return "/tmp/wallpaper-colors/" + start.slice(1) + "-" + end.slice(1) + "-" + angle + ".png" }
+        property int colorFilesRequested: 0
+        property bool colorFilesDrawn: true
+        function wallpaperColorPath(start, end, angle, colors) { return "/tmp/wallpaper-colors/" + start.slice(1) + "-" + end.slice(1) + "-" + angle + ".png" }
+        function wallpaperColorImage(start, end, angle, colors) { colorFilesRequested++; return wallpaperColorPath(start, end, angle, colors) }
         function chooseWallpaperGradient(start, end, angle, colors) { gradientRequested = [start, end, angle]; gradientColorsRequested = colors || [] }
-        function wallpaperThumbnail(path, width, height) { return "/tmp/cache/" + encodeURIComponent(path) + ".webp" }
+        signal wallpaperThumbnailChanged()
+        function wallpaperThumbnail(path, width, height) { return !colorFilesDrawn && path.includes("/wallpaper-colors/") ? "" : "/tmp/cache/" + encodeURIComponent(path) + ".webp" }
         function updateWallpaperPreviewThumbnails(thumbnails) {}
         function previewWallpaperSession(path, session) { previewRequested = path; sessionRequested = session }
         function updateWallpaperTransitionOptions(options) { optionsRequested = options }
@@ -238,6 +242,37 @@ TestCase {
         compare(bridgeMock.gradientRequested.length, 0)
         compare(bridgeMock.previewRequested, page.colorItems[1].path)
         compare(bridgeMock.sessionRequested.mode, "color")
+    }
+
+    function test_openingThePageDrawsNoColorFiles() {
+        bridgeMock.colorFilesRequested = 0
+        bridgeMock.colorFilesDrawn = false
+        try {
+            const page = createTemporaryObject(pageComponent, this)
+            page.bridge = bridgeMock
+            page.chooseCategory(1)
+            const gallery = findChild(page, "wallpaperGallery")
+            tryVerify(() => gallery.itemAtIndex(0) !== null && gallery.itemAtIndex(0).item !== null)
+            const tile = gallery.itemAtIndex(0).item
+            compare(page.colorItems.length, 18)
+            compare(bridgeMock.colorFilesRequested, 0)
+            verify(tile.imagePath.length > 0)
+            verify(tile.isSwatch, "a plain color stands in for a file that is not drawn yet")
+
+            bridgeMock.colorFilesDrawn = true
+            bridgeMock.wallpaperThumbnailChanged()
+            tryCompare(tile, "isSwatch", false)
+            verify(tile.thumbSource.length > 0)
+            compare(bridgeMock.colorFilesRequested, 0)
+
+            // The desktop opens these files itself, so they have to exist.
+            page.previewAvailable = true
+            page.beginPreview(page.colorItems[0].path)
+            compare(bridgeMock.sessionRequested.colors, page.colorItems.map(item => item.path))
+            compare(bridgeMock.colorFilesRequested, 18)
+        } finally {
+            bridgeMock.colorFilesDrawn = true
+        }
     }
 
     function test_customPickerTabsAndRgb() {
