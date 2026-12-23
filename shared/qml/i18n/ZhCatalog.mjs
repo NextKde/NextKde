@@ -1102,6 +1102,17 @@ export const catalog = {
     "Save": "保存",
 
     // quicksearch · 快速搜索
+    "All": "全部",
+    "Search apps, windows and files": "搜索应用、窗口和文件",
+    "File name, path or filter": "输入文件名、路径或筛选条件",
+    "File search unavailable": "文件搜索暂不可用",
+    "Searching…": "正在搜索…",
+    "Try  ext:pdf     size:>1mb     modified:7d     type:folder": "试试  ext:pdf     size:>1mb     modified:7d     type:folder",
+    "Type to search": "输入关键词开始搜索",
+    "No matches in indexed folders": "已索引的文件夹中没有匹配项",
+    "Only part of the folders could be indexed": "当前仅搜索部分文件夹",
+    "Enter  Open     Ctrl+Enter  Show in folder     Alt+Enter  Properties": "回车  打开     Ctrl+回车  在文件夹中显示     Alt+回车  属性",
+    "Ctrl+1  Apps     Ctrl+2  Files     Ctrl+3  Windows     Ctrl+0  All": "Ctrl+1  应用     Ctrl+2  文件     Ctrl+3  窗口     Ctrl+0  全部",
     "Apps": "应用",
     "Clipboard": "剪贴板",
     "Windows": "窗口",

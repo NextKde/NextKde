@@ -896,6 +896,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/widget-experience/run.py --private-compositor)
         add_test(NAME kos-ui.widget-resize
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/widget-resize/run.py --private-compositor)
+        add_test(NAME kos-ui.quicksearch
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch/run.py --private-compositor)
+        set_tests_properties(kos-ui.quicksearch PROPERTIES
+            LABELS "ui;widgets" TIMEOUT 60 RUN_SERIAL TRUE
+            ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
         add_test(NAME kos-ui.desktop-overview
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop-overview/run.py --private-compositor)
         add_test(NAME kos-ui.popup-motion

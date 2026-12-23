@@ -19,7 +19,7 @@ Scope {
     id: root
 
     property bool open: false
-    property string mode: "window"
+    property string mode: "all"
     property string viewMode: "list"
     property var clipboardAnchor: null
     property bool _opening: false
@@ -39,7 +39,7 @@ Scope {
     property string _pasteHandleId: ""
 
     function normalizeMode(value) {
-        return value === "app" || value === "clipboard" ? value : "window"
+        return ["app", "file", "window", "clipboard"].includes(value) ? value : "all"
     }
 
     // Both open paths must sample the focus target before the surface becomes
@@ -104,7 +104,7 @@ Scope {
             show(nextMode)
     }
     function cycleMode() {
-        const modes = ["window", "app", "clipboard"]
+        const modes = ["all", "app", "file", "window", "clipboard"]
         show(modes[(modes.indexOf(mode) + 1) % modes.length])
     }
     function toggleViewMode() {
@@ -233,6 +233,7 @@ Scope {
                 clipboardAnchor: root.clipboardAnchor
                 onCloseRequested: root.hide()
                 onModeCycleRequested: root.cycleMode()
+                onModeRequested: modeName => root.show(modeName)
                 onViewModeToggleRequested: root.toggleViewMode()
                 onPasteRequested: function (item, copyOnly) {
                     root.beginPaste(item, copyOnly)

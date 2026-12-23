@@ -5,6 +5,8 @@ import Quickshell.Widgets
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
+import qs.desktop.modules.platform
+import "SearchRanking.mjs" as Ranking
 import "../../../Kos/Ui"
 import "ClipboardPlacement.mjs" as ClipboardPlacement
 
@@ -18,7 +20,7 @@ PanelWindow {
     WlrLayershell.namespace: "quickshell-quicksearch"
 
     property bool open: false
-    property string mode: "window"
+    property string mode: "all"
     property string viewMode: "list"
     property var clipboardAnchor: null
     readonly property var placementScreen: ({ x: screen?.x || 0, y: screen?.y || 0,
@@ -40,6 +42,7 @@ PanelWindow {
     }
 
     signal closeRequested
+    signal modeRequested(string modeName)
     signal modeCycleRequested
     signal viewModeToggleRequested
     // The controller turns this into "copy, then inject Ctrl+V into the window
@@ -48,55 +51,134 @@ PanelWindow {
     signal pasteRequested(var item, bool copyOnly)
 
     readonly property string modeTitle: mode === "app" ? I18n.tr("Apps")
-        : (mode === "clipboard" ? I18n.tr("Clipboard") : I18n.tr("Windows"))
+        : mode === "file" ? I18n.tr("Files") : mode === "all" ? I18n.tr("All")
+        : mode === "clipboard" ? I18n.tr("Clipboard") : I18n.tr("Windows")
     readonly property string placeholder: mode === "app" ? I18n.tr("Search installed apps")
-        : (mode === "clipboard" ? I18n.tr("Search clipboard history") : I18n.tr("Search open windows"))
+        : mode === "all" ? I18n.tr("Search apps, windows and files")
+        : mode === "file" ? I18n.tr("File name, path or filter")
+        : mode === "clipboard" ? I18n.tr("Search clipboard history") : I18n.tr("Search open windows")
 
-    readonly property var windowResults: {
-        // Explicitly depend on the service revision so title, activation, and
-        // window lifecycle changes immediately refresh the search results.
+    // Cache the presentation records, not a freshly allocated catalogue for
+    // every keystroke. Never mix the private clipboard into general search.
+    readonly property var windows: {
+        if (!open || (mode !== "all" && mode !== "window"))
+            return [];
         WindowService.revision;
-        const needle = query.trim().toLowerCase();
-        const matches = [];
-        const records = WindowService.records || [];
-        for (let i = 0; i < records.length; i++) {
-            const record = records[i];
-            const haystack = (record.title + " " + (record.identity?.name ?? "") + " " + (record.identity?.desktopId ?? "")).toLowerCase();
-            if (!needle || haystack.includes(needle))
-                matches.push({
-                    kind: "window",
-                    title: record.title,
-                    subtitle: record.identity?.name ?? record.identity?.desktopId ?? "",
-                    icon: record.iconSource ?? "",
-                    windowId: record.windowId
-                });
-        }
-        matches.sort((left, right) => left.title.localeCompare(right.title));
-        return matches;
+        return (WindowService.records || []).map(record => ({
+            kind: "window", windowId: record.windowId, title: record.title,
+            subtitle: record.identity?.name ?? record.identity?.desktopId ?? "",
+            desktopId: record.identity?.desktopId ?? "", icon: record.iconSource ?? "",
+            lastActive: WindowService.lastActivatedAtOf(record.windowId)
+        }));
     }
-    readonly property var appResults: {
+    readonly property bool includesApps: open && (mode === "app" || (mode === "all" && query.trim().length > 0))
+    readonly property var apps: {
+        if (!includesApps)
+            return [];
         AppPresentationService.catalogRevision;
         AppPresentationService.revision;
-        const needle = query.trim().toLowerCase();
-        const matches = [];
-        const catalogue = AppPresentationService.catalog();
-        for (let i = 0; i < catalogue.length; i++) {
-            const presentation = catalogue[i];
-            const title = presentation.displayName;
-            const haystack = (title + " " + presentation.desktopId).toLowerCase();
-            if (!needle || haystack.includes(needle)) {
-                matches.push({
-                    kind: "app",
-                    title: title,
-                    subtitle: presentation.desktopId,
-                    icon: presentation.iconSource,
-                    desktopId: presentation.desktopId
-                });
-            }
-        }
-        return matches;
+        return AppPresentationService.catalog().map(item => ({
+            kind: "app", title: item.displayName, subtitle: item.desktopId,
+            icon: item.iconSource, desktopId: item.desktopId
+        }));
     }
+
+    // Keep a small session-only history; don't persist filenames or queries.
+    property var usage: ({})
+    function remember(item) {
+        const key = Ranking.keyOf(item);
+        const choices = {};
+        choices[key] = { count: (usage[key]?.count || 0) + 1, last: Date.now() };
+        for (const prior of Object.keys(usage).slice(0, 127)) {
+            if (prior !== key)
+                choices[prior] = usage[prior];
+        }
+        usage = choices;
+    }
+
+    readonly property var localResults: Ranking.rankLocal(windows, apps, query, usage)
+    readonly property bool includesFiles: open && (mode === "all" || mode === "file")
+    property var fileResults: []
+    property int searchSerial: 0
+    property int sentSerial: -1
+    property int inFlight: 0
+    property bool searching: false
+    property bool unavailable: false
+    property bool limited: false
+    property string selectedKey: ""
+    property string previousMode: ""
+    readonly property string home: Quickshell.env("HOME") || ""
+
+    function fileRow(item) {
+        let folder = item.path.slice(0, item.path.lastIndexOf("/")) || "/";
+        if (home && folder.startsWith(home + "/"))
+            folder = "~" + folder.slice(home.length);
+        const size = item.directory ? I18n.tr("Folder") : Qt.locale().formattedDataSize(item.size, 1);
+        const date = Qt.formatDateTime(new Date(item.modified * 1000), "yyyy-MM-dd");
+        return { kind: "file", title: item.name, path: item.path, directory: item.directory,
+            subtitle: folder, detail: size + "  ·  " + date, score: item.score,
+            icon: AppPresentationService.iconSource(item.icon)
+                || AppPresentationService.iconSource("text-x-generic") };
+    }
+
+    function scheduleSearch(clear) {
+        ++searchSerial;
+        if (clear) {
+            if (fileResults.length)
+                fileResults = [];
+            unavailable = false;
+            limited = false;
+        }
+        searching = includesFiles;
+        if (includesFiles)
+            Qt.callLater(root.sendSearch);
+    }
+    function sendSearch() {
+        // Coalesce input during the first directory walk. Keep room for a
+        // new query to overtake an older one, without filling the IPC queue.
+        if (!includesFiles || inFlight >= 2 || sentSerial === searchSerial)
+            return;
+        if (!PlatformClient.connected) {
+            searching = false;
+            unavailable = true;
+            return;
+        }
+        const serial = searchSerial;
+        sentSerial = serial;
+        ++inFlight;
+        const needle = query.trim();
+        // Opening the panel warms the index even before the first character.
+        const warmup = !needle && mode === "all";
+        PlatformClient.request("file.search", { query: needle, limit: warmup ? 1 : 40 }, response => {
+            --root.inFlight;
+            if (serial !== root.searchSerial || !root.includesFiles) {
+                if (root.includesFiles && root.sentSerial !== root.searchSerial)
+                    Qt.callLater(root.sendSearch);
+                return;
+            }
+            root.searching = false;
+            root.unavailable = !response?.ok;
+            root.limited = response?.result?.limited === true;
+            root.fileResults = warmup || root.unavailable ? []
+                : (response.result.items || []).map(item => root.fileRow(item));
+        });
+    }
+    Connections {
+        target: PlatformClient
+        function onTransportChanged(connected) {
+            if (root.includesFiles)
+                root.scheduleSearch(true);
+        }
+        function onEventReceived(eventName, payload) {
+            if (eventName === "file.search-changed" && root.includesFiles
+                    && (root.mode === "file" || root.query.trim()))
+                root.scheduleSearch(false);
+        }
+    }
+
     readonly property var clipboardResults: {
+        if (mode !== "clipboard")
+            return [];
         ClipboardService.revision;
         ClipboardService.pinnedRevision;
         const needle = query.trim().toLowerCase();
@@ -149,7 +231,8 @@ PanelWindow {
         }
         return matches;
     }
-    readonly property var results: mode === "app" ? appResults : (mode === "clipboard" ? clipboardResults : windowResults)
+    readonly property var results: mode === "clipboard" ? clipboardResults
+        : includesFiles ? Ranking.merge(localResults, fileResults, usage) : localResults
     readonly property int resultCount: results.length
     readonly property int visibleResultCount: Math.min(6, resultCount)
     readonly property int gridColumnCount: 5
@@ -268,8 +351,11 @@ PanelWindow {
         });
     }
 
-    function reset() {
-        query = "";
+    function reset(clearQuery) {
+        selectedKey = "";
+        if (clearQuery)
+            query = "";
+        scheduleSearch(true);
         clipboardSettingsOpen = false;
         clipboardPinnedOnly = false;
         // Start at the first result in the current mode and ordering.
@@ -289,21 +375,41 @@ PanelWindow {
         root.removeItem(root.results[root.selectedIndex]);
     }
 
+    function select(index) {
+        selectedIndex = index;
+        if (mode !== "clipboard")
+            selectedKey = Ranking.keyOf(results[index]);
+    }
+
     function moveSelection(delta) {
         if (resultCount === 0)
             return;
-        selectedIndex = (selectedIndex + delta + resultCount) % resultCount;
+        select((selectedIndex + delta + resultCount) % resultCount);
         if (viewMode === "grid")
             gridView.positionViewAtIndex(selectedIndex, GridView.Contain);
         else
             resultView.positionViewAtIndex(selectedIndex, ListView.Contain);
     }
 
-    function activateSelection(copyOnly) {
+    function activateSelection(copyOnly, properties) {
         if (selectedIndex < 0 || selectedIndex >= resultCount)
             return;
         const result = results[selectedIndex];
-        if (result.kind === "window") {
+        if (result.kind === "file") {
+            const done = response => {
+                if (response?.ok)
+                    root.remember(result);
+                else
+                    console.warn("[QuickSearch] file action failed", response?.error?.code);
+            };
+            if (properties)
+                PlatformClient.request("file.properties", { paths: [result.path] }, done);
+            else if (copyOnly)
+                PlatformClient.request("file.reveal", { path: result.path }, done);
+            else
+                PlatformClient.request("file.open", { path: result.path }, done);
+        } else if (result.kind === "window") {
+            remember(result);
             // Use the Dock facade so its shared active indicator can begin
             // travelling before this focusable search layer closes.
             DockModelService.activateWindow(result.windowId);
@@ -314,6 +420,7 @@ PanelWindow {
         } else {
             // App results carry a desktopId only. launch() resolves the live
             // entry itself, so nothing here holds a DesktopEntry reference.
+            remember(result);
             AppActionService.launch(result);
         }
         closeRequested();
@@ -321,23 +428,48 @@ PanelWindow {
 
     onOpenChanged: {
         if (open) popupMotion.open()
-        else popupMotion.close()
+        else {
+            ++searchSerial;
+            popupMotion.close();
+        }
         if (open) {
-            reset();
+            previousMode = mode;
+            reset(true);
             if (mode === "clipboard") {
                 ClipboardService.refresh();
                 ClipboardService.refreshPinned();
             }
         }
     }
-    Component.onCompleted: { if (open) popupMotion.open() }
+    Component.onCompleted: {
+        previousMode = mode;
+        if (open) {
+            popupMotion.open();
+            reset(true);
+        }
+    }
     onModeChanged: {
         if (open)
-            reset();
+            reset(previousMode === "clipboard" || mode === "clipboard");
+        previousMode = mode;
+    }
+    onQueryChanged: {
+        selectedKey = "";
+        selectedIndex = 0;
+        scheduleSearch(true);
     }
     onResultsChanged: {
-        if (selectedIndex >= resultCount)
-            selectedIndex = Math.max(0, resultCount - 1);
+        // An asynchronous response must not change a deliberate keyboard
+        // selection to a different file under the same row number.
+        if (selectedKey) {
+            const at = results.findIndex(row => Ranking.keyOf(row) === selectedKey);
+            if (at >= 0) {
+                selectedIndex = at;
+                return;
+            }
+            selectedKey = "";
+        }
+        selectedIndex = Math.max(0, Math.min(selectedIndex, results.length - 1));
     }
     Timer {
         id: focusTimer
@@ -375,7 +507,7 @@ PanelWindow {
         objectName: "quicksearch-dialog"
         width: root.mode === "clipboard" ? Math.min(580, Math.max(1, root.placementBounds.width - 24)) : 580
         height: root.resultCount > 0
-            ? (searchHeader.height + 6 + 6 + (root.viewMode === "grid" ? gridView.height : resultView.height) + 10)
+            ? (searchHeader.height + 6 + 6 + (root.viewMode === "grid" ? gridView.height : resultView.height) + 10 + searchHint.height)
             : (searchHeader.height + 6 + 50)
         // Shared readability outline so foreground text stays legible on
         // varying wallpapers. Dark themes use a dark outline for light text;
@@ -516,14 +648,19 @@ PanelWindow {
                 }
                 Keys.onPressed: function (event) {
                     const control = (event.modifiers & Qt.ControlModifier) !== 0;
-                    if (event.key === Qt.Key_Down || (control && event.key === Qt.Key_N)) {
+                    if (searchInput.inputMethodComposing)
+                        return;
+                    if (control && event.key >= Qt.Key_0 && event.key <= Qt.Key_3) {
+                        root.modeRequested(["all", "app", "file", "window"][event.key - Qt.Key_0]);
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_Down || (control && event.key === Qt.Key_N)) {
                         root.moveSelection(1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Up || (control && event.key === Qt.Key_P)) {
                         root.moveSelection(-1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                        root.activateSelection();
+                        root.activateSelection(control && root.mode !== "clipboard", (event.modifiers & Qt.AltModifier) !== 0);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Escape) {
                         if (root.clipboardSettingsOpen) {
@@ -1104,7 +1241,7 @@ PanelWindow {
                         leftMargin: 54
                         // Clipboard rows end at the badge row (latest badge, star,
                         // delete), whose width follows the translated label.
-                        right: root.mode === "clipboard" ? rowActions.left : parent.right
+                        right: root.mode === "clipboard" ? rowActions.left : fileInfo.visible ? fileInfo.left : parent.right
                         rightMargin: root.mode === "clipboard" ? 6 : 12
                         verticalCenter: parent.verticalCenter
                     }
@@ -1112,6 +1249,7 @@ PanelWindow {
 
                     GlassText {
                         width: parent.width
+                        textFormat: Text.PlainText
                         text: resultItem.modelData.title
                         color: ThemeService.foregroundColor
                         elide: Text.ElideRight
@@ -1125,13 +1263,25 @@ PanelWindow {
 
                     GlassText {
                         width: parent.width
+                        textFormat: Text.PlainText
                         text: resultItem.modelData.subtitle
                         color: AppearanceTokens.content.glassInk(0.68)
-                        elide: Text.ElideRight
+                        elide: resultItem.modelData.kind === "file" ? Text.ElideMiddle : Text.ElideRight
                         font.pixelSize: 11
                         style: ThemeService.isDark ? Text.Outline : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
+                }
+
+                GlassText {
+                    id: fileInfo
+                    visible: resultItem.modelData.kind === "file"
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: resultItem.modelData.detail ?? ""
+                    color: AppearanceTokens.content.glassInk(0.64)
+                    font.pixelSize: 11
                 }
 
                 // Right action badges. z lifts the star and delete buttons over
@@ -1269,7 +1419,7 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                    onEntered: root.selectedIndex = resultItem.index
+                    onPositionChanged: root.select(resultItem.index)
                     onClicked: function (mouse) {
                         root.selectedIndex = resultItem.index;
                         // Ctrl (or middle click) means "only put it on the
@@ -1462,6 +1612,7 @@ PanelWindow {
                         top: parent.top
                         topMargin: 56
                     }
+                    textFormat: Text.PlainText
                     text: gridResultItem.modelData.title
                     color: ThemeService.foregroundColor
                     horizontalAlignment: Text.AlignHCenter
@@ -1475,7 +1626,8 @@ PanelWindow {
                 }
 
                 GlassText {
-                    visible: gridResultItem.modelData.isImage ?? false
+                    visible: gridResultItem.modelData.kind === "file" || !!gridResultItem.modelData.isImage
+                    textFormat: Text.PlainText
                     anchors {
                         left: parent.left
                         right: parent.right
@@ -1484,7 +1636,8 @@ PanelWindow {
                         top: parent.top
                         topMargin: 71
                     }
-                    text: gridResultItem.modelData.subtitle.replace(
+                    text: gridResultItem.modelData.kind === "file" ? gridResultItem.modelData.subtitle
+                        : gridResultItem.modelData.subtitle.replace(
                         I18n.tr("Image clipboard · %1").arg(""), "")
                     color: AppearanceTokens.content.glassInk(0.54)
                     horizontalAlignment: Text.AlignHCenter
@@ -1499,7 +1652,7 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                    onEntered: root.selectedIndex = gridResultItem.index
+                    onPositionChanged: root.select(gridResultItem.index)
                     onClicked: function (mouse) {
                         root.selectedIndex = gridResultItem.index;
                         root.activateSelection((mouse.modifiers & Qt.ControlModifier) !== 0
@@ -1509,6 +1662,28 @@ PanelWindow {
             }
 
             KosKineticScroll { flickable: gridView }
+        }
+
+        GlassText {
+            id: searchHint
+            visible: root.includesFiles && root.resultCount > 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 5
+            height: visible ? 24 : 0
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 11
+            color: AppearanceTokens.content.glassInk(0.68)
+            textFormat: Text.PlainText
+            text: root.unavailable ? I18n.tr("File search unavailable")
+                : root.limited ? I18n.tr("Only part of the folders could be indexed")
+                : root.mode === "file" && !root.query.trim()
+                    ? I18n.tr("Try  ext:pdf     size:>1mb     modified:7d     type:folder")
+                : root.results[root.selectedIndex]?.kind === "file"
+                    ? I18n.tr("Enter  Open     Ctrl+Enter  Show in folder     Alt+Enter  Properties")
+                    : I18n.tr("Ctrl+1  Apps     Ctrl+2  Files     Ctrl+3  Windows     Ctrl+0  All")
         }
 
         GlassText {
@@ -1522,7 +1697,11 @@ PanelWindow {
             height: 40
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            text: root.mode === "app" ? I18n.tr("No matching apps")
+            text: root.includesFiles ? (root.unavailable ? I18n.tr("File search unavailable")
+                    : root.searching ? I18n.tr("Searching…")
+                    : root.limited ? I18n.tr("No matches in indexed folders")
+                    : root.mode === "all" && !root.query.trim() ? I18n.tr("Type to search") : I18n.tr("No results"))
+                : root.mode === "app" ? I18n.tr("No matching apps")
                 : (root.mode === "clipboard"
                     ? (root.clipboardPinnedOnly ? I18n.tr("Nothing pinned yet")
                         : (ClipboardService.historyAvailable ? I18n.tr("Clipboard history is empty")
