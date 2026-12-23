@@ -52,7 +52,8 @@ Current operation groups are:
 - `file.open`, `file.copy`, `file.launch`, `file.rename`, `file.create-folder`,
   `file.create-file`, `file.create-desktop-shortcut`, `file.transfer`,
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
-  `file.open-with`, `file.set-default`, `file.open-kde`, `file.properties`, `file.search`, `file.reveal`
+  `file.open-with`, `file.set-default`, `file.open-kde`, `file.properties`, `file.search`, `file.reveal`,
+  `file.search.settings.get`, `file.search.settings.set`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.effects.status` (read-only compositor material probe. When both
   KWin calls return booleans, returns `{available:true, glassLoaded, glassSupported}`.
@@ -358,9 +359,34 @@ Names and paths support case-insensitive words, quoted phrases and `~/`.
 Combine terms with `path:"My Folder"`, `ext:pdf`, `type:folder`, `type:file`,
 `size:>=1MiB` (binary units), `modified:today`, `modified:2026-01-31` (local
 day) or `modified:7d` (rolling days). The daemon indexes metadata in memory
-under local, non-hidden XDG desktop, documents, download, pictures, music
-and movies directories and `~/Projects`. It skips links, mount boundaries,
-dependency and build directories. No document contents are indexed.
+under the configured roots: standard XDG desktop, documents, download, pictures,
+music and movies folders by default, plus explicitly selected folders. A root may
+resolve through a link or live on another local filesystem. Descendant links,
+nested mounts, hidden entries and dependency/build directories are skipped.
+No document contents are indexed.
+
+Search responses also include `enabled`, `started`, `roots` (canonical indexed
+roots), `skippedRoots` (`{path, reason}` objects), `unreadableDirectories` and
+`incomplete`. Reasons are `unavailable`, `unreadable`, `excluded`, or
+`unsupported-kernel`. `limited` means capacity was reached; `incomplete` also
+covers access/root failures. `watching:false` means updates may require a later
+query to trigger the 30-second fallback rebuild. An empty configured scope
+returns `enabled:false`, not an error.
+
+`file.search.settings.get` accepts an empty payload and returns
+`{useDefaultRoots, folders, defaultFolders, configurationError, status}`.
+It does not start indexing. `status` is `{started:false}` before first use or the
+latest worker status without `items`; reading it is asynchronous and bounded.
+`file.search.settings.set` accepts `{useDefaultRoots:bool, folders:string[]}`;
+up to 32 non-hidden absolute folder paths are accepted. NUL, relative paths,
+HOME and `/` are rejected. Missing paths may be saved so disconnected disks can
+be configured. Duplicate paths are removed. Choices are atomically saved in
+`$XDG_CONFIG_HOME/NextKde/search.json` with `version:1`; an active worker receives
+new roots in order and emits `file.search-changed`. The reply returns the saved
+preferences. Invalid or unwritable settings return `search-settings-failed`.
+An unreadable/corrupt preference file disables file indexing and exposes
+`configurationError` until the user saves valid choices. Indexes and queries
+are never persisted.
 
 `file.reveal` accepts `{path, startupId?}` and sends the selected file or
 directory to `org.freedesktop.FileManager1.ShowItems`. Validation, URI escaping
