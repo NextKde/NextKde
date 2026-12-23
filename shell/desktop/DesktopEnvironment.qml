@@ -19,49 +19,101 @@ import qs.desktop.modules.weather
 Item {
     id: shell
 
+    // State objects stay within QML. IpcHandler only exposes the serialized
+    // snapshots below because QVariant objects are unsupported across IPC.
+    function _wallpaperStates(outputName: string): var {
+        const name = String(outputName || ScreenLifecycle.activeScreen?.name || "")
+        if (!ScreenLifecycle.usableScreens.some(output => output.name === name))
+            return null
+        return {
+            outputName: name,
+            wallpaper: WallpaperService.stateFor(name),
+            preview: WallpaperPreviewService.stateFor(name),
+            spatial: SpatialWallpaperService.stateFor(name),
+            theme: ThemeWallpaperService.stateFor(name)
+        }
+    }
+
     // Settings edits the Quickshell-owned image and presentation preferences
     // through a narrow endpoint. Plasma remains a first-run source only.
     IpcHandler {
         target: "wallpaper-settings"
 
-        function snapshot(): string {
+        // Explicit connector names are validated before any service is touched.
+        // A stale Settings selection after unplugging must not edit the primary.
+        function _resolveOutput(outputName: string): string {
+            const name = String(outputName || ScreenLifecycle.activeScreen?.name || "")
+            return ScreenLifecycle.usableScreens.some(output => output.name === name) ? name : ""
+        }
+
+
+        function _minimizeOutput(outputName: string): void {
+            const primary = ScreenLifecycle.activeScreen?.name || ""
+            const windows = WindowService.records.filter(record =>
+                !record.toplevel?.minimized && (record.screenName === outputName
+                    || (!record.screenName && outputName === primary)))
+            WindowService.minimizeGroup(windows.map(record => record.windowId), true)
+        }
+
+        function snapshot(): string { return snapshotFor("") }
+
+        function snapshotFor(outputName: string): string {
+            const outputs = ScreenLifecycle.usableScreens.map(output => ({
+                name: output.name,
+                primary: output.name === ScreenLifecycle.activeScreen?.name,
+                width: output.width,
+                height: output.height
+            }))
+            const state = shell._wallpaperStates(outputName)
+            if (!state) {
+                return JSON.stringify({
+                    outputName: String(outputName || ScreenLifecycle.activeScreen?.name || ""),
+                    outputs: outputs,
+                    // Keep the snapshot schema recognizable by older bridges.
+                    fitMode: "", transition: "",
+                    error: outputName ? "显示器当前不可用：" + outputName : "当前没有可用显示器"
+                })
+            }
             return JSON.stringify({
-                image: WallpaperService.wallpaperUrl.toString(),
-                wallpaperMode: WallpaperService.mode,
-                themeId: WallpaperService.themeId,
-                themeEconomical: WallpaperService.themeEconomical,
-                themeAnimated: WallpaperService.themeAnimated,
-                themeSpeed: WallpaperService.themeSpeed,
-                themeParticleCount: WallpaperService.themeParticleCount,
+                outputName: state.outputName,
+                outputs: outputs,
+                image: state.wallpaper.wallpaperUrl.toString(),
+                wallpaperMode: state.wallpaper.mode,
+                videoState: state.wallpaper.videoState,
+                themeId: state.wallpaper.themeId,
+                themeEconomical: state.wallpaper.themeEconomical,
+                themeAnimated: state.wallpaper.themeAnimated,
+                themeSpeed: state.wallpaper.themeSpeed,
+                themeParticleCount: state.wallpaper.themeParticleCount,
                 themeMotion: {
-                    running: ThemeWallpaperService.running,
-                    waiting: ThemeWallpaperService.idleDelay.running,
-                    hasVisibleWindows: ThemeWallpaperService.hasVisibleWindows,
-                    phase: ThemeWallpaperService.phase,
-                    preview: ThemeWallpaperService.preview
+                    running: state.theme.running,
+                    waiting: state.theme.idleDelay.running,
+                    hasVisibleWindows: state.theme.hasVisibleWindows,
+                    phase: state.theme.phase,
+                    preview: state.theme.preview
                 },
-                previewActive: WallpaperPreviewService.active,
-                previewImage: WallpaperPreviewService.image,
-                previewMode: WallpaperPreviewService.mode,
-                previewSelection: JSON.stringify(WallpaperPreviewService.selectedImages),
-                previewCatalog: JSON.stringify(WallpaperPreviewService.imageCatalog),
-                previewColors: JSON.stringify(WallpaperPreviewService.colorCatalog),
-                previewInterval: WallpaperPreviewService.intervalMinutes,
-                previewPending: WallpaperPreviewService.pending,
-                previewError: WallpaperPreviewService.errorMessage,
-                previewAvailable: WallpaperPreviewService.available,
-                fitMode: WallpaperService.fitMode,
-                transition: WallpaperService.transition,
-                transitionOptions: JSON.stringify(WallpaperService.transitionOptions),
-                slideshowImages: JSON.stringify(WallpaperService.slideshowImages),
-                library: JSON.stringify(WallpaperService.library),
-                slideshowEnabled: WallpaperService.slideshowEnabled,
-                slideshowIntervalMinutes: WallpaperService.slideshowIntervalMinutes,
-                slideshowFolder: WallpaperService.slideshowFolder,
-                takeoverEnabled: WallpaperService.takeoverEnabled,
-                takeoverPending: WallpaperService.takeoverPending,
-                takeoverError: WallpaperService.errorMessage,
-                takeoverAvailable: WallpaperService.takeoverAvailable,
+                previewActive: state.preview.active,
+                previewImage: state.preview.image,
+                previewMode: state.preview.mode,
+                previewSelection: JSON.stringify(state.preview.selectedImages),
+                previewCatalog: JSON.stringify(state.preview.imageCatalog),
+                previewColors: JSON.stringify(state.preview.colorCatalog),
+                previewInterval: state.preview.intervalMinutes,
+                previewPending: state.preview.pending,
+                previewError: state.preview.errorMessage,
+                previewAvailable: state.preview.available,
+                fitMode: state.wallpaper.fitMode,
+                transition: state.wallpaper.transition,
+                transitionOptions: JSON.stringify(state.wallpaper.transitionOptions),
+                slideshowImages: JSON.stringify(state.wallpaper.slideshowImages),
+                library: JSON.stringify(state.wallpaper.library),
+                slideshowEnabled: state.wallpaper.slideshowEnabled,
+                slideshowIntervalMinutes: state.wallpaper.slideshowIntervalMinutes,
+                slideshowFolder: state.wallpaper.slideshowFolder,
+                takeoverEnabled: state.wallpaper.takeoverEnabled,
+                takeoverPending: state.wallpaper.takeoverPending,
+                takeoverError: state.wallpaper.errorMessage,
+                takeoverAvailable: state.wallpaper.takeoverAvailable,
                 spatialResources: {
                     available: SpatialResourceService.available,
                     enabled: SpatialResourceService.enabled,
@@ -74,130 +126,275 @@ Item {
                     modelBytes: SpatialResourceService.modelBytes,
                     generatedBytes: SpatialResourceService.generatedBytes
                 },
-                spatialEnabled: AppearanceConfigService.spatialWallpaperEnabled,
-                spatialReady: SpatialWallpaperService.ready,
-                spatialPrepared: SpatialWallpaperService.prepared,
-                spatialBusy: SpatialWallpaperService.requestInFlight,
-                spatialPreparing: SpatialWallpaperService.preparationRequested,
-                spatialError: SpatialWallpaperService.errorMessage,
+                spatialEnabled: state.spatial.enabled,
+                spatialReady: state.spatial.ready,
+                spatialPrepared: state.spatial.prepared,
+                spatialBusy: state.spatial.requestInFlight,
+                spatialPreparing: state.spatial.preparationRequested,
+                spatialError: state.spatial.errorMessage,
             })
         }
 
         function previewImage(path: string, images: string): string {
-            WindowService.minimizeAllWindows()
-            WallpaperPreviewService.begin(path, images)
-            return snapshot()
+            return previewImageFor(path, images, "")
+        }
+
+        function previewImageFor(path: string, images: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            if (state.preview.begin(path, images))
+                _minimizeOutput(state.outputName)
+            return snapshotFor(state.outputName)
         }
 
         function previewSession(path: string, session: string): string {
-            if (WallpaperPreviewService.beginSession(path, session))
-                WindowService.minimizeAllWindows()
-            return snapshot()
+            return previewSessionFor(path, session, "")
+        }
+
+        function previewSessionFor(path: string, session: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            if (state.preview.beginSession(path, session))
+                _minimizeOutput(state.outputName)
+            return snapshotFor(state.outputName)
         }
 
         function setPreviewThumbnails(thumbnails: string): string {
-            if (WallpaperPreviewService.active)
-                WallpaperPreviewService.setThumbnails(thumbnails)
-            return snapshot()
+            return setPreviewThumbnailsFor(thumbnails, "")
+        }
+
+        function setPreviewThumbnailsFor(thumbnails: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            if (state.preview.active)
+                state.preview.setThumbnails(thumbnails)
+            return snapshotFor(state.outputName)
         }
 
         function setTransitionOptions(options: string): string {
-            WallpaperService.setTransitionOptions(options)
-            return snapshot()
+            return setTransitionOptionsFor(options, "")
+        }
+
+        function setTransitionOptionsFor(options: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            state.wallpaper.setTransitionOptions(options)
+            return snapshotFor(state.outputName)
         }
 
         function chooseTheme(id: string): string {
-            WallpaperService.chooseTheme(id)
-            return snapshot()
+            return chooseThemeFor(id, "")
         }
+
+        function chooseThemeFor(id: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            state.wallpaper.chooseTheme(id)
+            return snapshotFor(state.outputName)
+        }
+
         function setThemeEconomical(enabled: bool): string {
-            WallpaperService.setThemeEconomical(enabled)
-            return snapshot()
+            return setThemeEconomicalFor(enabled, "")
+        }
+
+        function setThemeEconomicalFor(enabled: bool, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            state.wallpaper.setThemeEconomical(enabled)
+            return snapshotFor(state.outputName)
         }
 
         function setThemeMotion(animated: bool, speed: real, count: int): string {
-            WallpaperService.setThemeMotion(animated, speed, count)
-            return snapshot()
+            return setThemeMotionFor(animated, speed, count, "")
+        }
+
+        function setThemeMotionFor(animated: bool, speed: real, count: int, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            state.wallpaper.setThemeMotion(animated, speed, count)
+            return snapshotFor(state.outputName)
+        }
+
+        function chooseVideo(path: string): string { return chooseVideoFor(path, "") }
+        function chooseVideoFor(path: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (state) state.wallpaper.chooseVideo(path)
+            return snapshotFor(outputName)
+        }
+        function setVideoOptions(paused: bool, muted: bool, fill: int): string { return setVideoOptionsFor(paused, muted, fill, "") }
+        function setVideoOptionsFor(paused: bool, muted: bool, fill: int, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (state) state.wallpaper.setVideoOptions(paused, muted, fill)
+            return snapshotFor(outputName)
+        }
+        function stopVideo(): string { return stopVideoFor("") }
+        function stopVideoFor(outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (state) state.wallpaper.stopVideo()
+            return snapshotFor(outputName)
         }
 
         function chooseImage(path: string): string {
-            if (path.indexOf("/wallpaper-colors/") >= 0)
-                AppearanceConfigService.updateSpatialWallpaperEnabled(false)
-            WallpaperService.chooseImage(path, true)
-            return snapshot()
+            return chooseImageFor(path, "")
         }
 
-        // 图集增删已迁移到 settings 本地托管目录(GNOME 模式),shell 只剩
-        // 应用/预览/轮播等展示职责;library 字段保留在快照里供旧数据一次性
-        // 迁移读取。
+        function chooseImageFor(path: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            if (path.indexOf("/wallpaper-colors/") >= 0)
+                state.spatial.setEnabled(false)
+            state.wallpaper.chooseImage(path, true)
+            return snapshotFor(state.outputName)
+        }
 
         function chooseColor(path: string): string {
-            if (WallpaperPreviewService.chooseColor(path)) return snapshot()
-            AppearanceConfigService.updateSpatialWallpaperEnabled(false)
-            WallpaperService.chooseImage(path, true)
-            return snapshot()
+            return chooseColorFor(path, "")
+        }
+
+        function chooseColorFor(path: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            if (state.preview.chooseColor(path))
+                return snapshotFor(state.outputName)
+            state.spatial.setEnabled(false)
+            state.wallpaper.chooseImage(path, true)
+            return snapshotFor(state.outputName)
         }
 
         function setTakeoverEnabled(enabled: bool): string {
-            if (!enabled && AppearanceConfigService.spatialWallpaperEnabled)
-                AppearanceConfigService.updateSpatialWallpaperEnabled(false)
-            WallpaperService.setTakeoverEnabled(enabled)
-            return snapshot()
+            return setTakeoverEnabledFor(enabled, "")
+        }
+
+        function setTakeoverEnabledFor(enabled: bool, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            if (!enabled && state.spatial.enabled)
+                state.spatial.setEnabled(false)
+            state.wallpaper.setTakeoverEnabled(enabled)
+            return snapshotFor(state.outputName)
         }
 
         function setFitMode(mode: string): string {
-            WallpaperService.setFitMode(mode)
-            return snapshot()
+            return setFitModeFor(mode, "")
+        }
+
+        function setFitModeFor(mode: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            state.wallpaper.setFitMode(mode)
+            return snapshotFor(state.outputName)
         }
 
         function setTransition(style: string): string {
-            WallpaperService.setTransition(style)
-            return snapshot()
+            return setTransitionFor(style, "")
         }
 
-        function setSlideshow(enabled: bool, minutes: int, images: string,
-                              folder: string): string {
-            if (WallpaperService.setSlideshow(enabled, minutes, images, folder)
-                    && enabled)
-                AppearanceConfigService.updateSpatialWallpaperEnabled(false)
-            return snapshot()
+        function setTransitionFor(style: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            state.wallpaper.setTransition(style)
+            return snapshotFor(state.outputName)
+        }
+
+        function setSlideshow(enabled: bool, minutes: int, images: string, folder: string): string {
+            return setSlideshowFor(enabled, minutes, images, folder, "")
+        }
+
+        function setSlideshowFor(enabled: bool, minutes: int, images: string, folder: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            if (state.wallpaper.setSlideshow(enabled, minutes, images, folder) && enabled)
+                state.spatial.setEnabled(false)
+            return snapshotFor(state.outputName)
         }
 
         function setSpatialEnabled(enabled: bool): string {
-            if (enabled) {
-                SpatialWallpaperService.prepareForEnable()
-                return snapshot()
-            }
-            SpatialWallpaperService.cancelPreparation()
-            AppearanceConfigService.updateSpatialWallpaperEnabled(enabled)
-            return snapshot()
+            return setSpatialEnabledFor(enabled, "")
+        }
+
+        function setSpatialEnabledFor(enabled: bool, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            if (enabled)
+                state.spatial.prepareForEnable()
+            else
+                state.spatial.setEnabled(false)
+            return snapshotFor(state.outputName)
         }
 
         function initializeSpatialService(): string {
+            return initializeSpatialServiceFor("")
+        }
+
+        function initializeSpatialServiceFor(outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
             SpatialResourceService.initialize()
-            return snapshot()
+            return snapshotFor(state.outputName)
         }
+
         function disableSpatialService(): string {
+            return disableSpatialServiceFor("")
+        }
+
+        function disableSpatialServiceFor(outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
             SpatialResourceService.disable()
-            return snapshot()
+            return snapshotFor(state.outputName)
         }
+
         function cancelSpatial(): string {
-            SpatialWallpaperService.cancelActivation()
-            SpatialResourceService.cancel()
-            return snapshot()
+            return cancelSpatialFor("")
         }
+
+        function cancelSpatialFor(outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            state.spatial.cancelActivation()
+            // Models/downloads are shared. Cancelling this screen must leave
+            // another screen's pending activation running.
+            const pendingElsewhere = Object.keys(SpatialWallpaperService.outputStates).some(name => {
+                const other = SpatialWallpaperService.outputStates[name]
+                return name !== state.outputName && (other.preparationRequested
+                    || other.requestInFlight || other.waitingForResources)
+            })
+            if (!pendingElsewhere)
+                SpatialResourceService.cancel()
+            return snapshotFor(state.outputName)
+        }
+
         function inspectSpatialService(): string {
-            SpatialResourceService.inspect()
-            return snapshot()
+            return inspectSpatialServiceFor("")
         }
+
+        function inspectSpatialServiceFor(outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            SpatialResourceService.inspect()
+            return snapshotFor(state.outputName)
+        }
+
         function clearSpatialCache(kind: string): string {
+            return clearSpatialCacheFor(kind, "")
+        }
+
+        function clearSpatialCacheFor(kind: string, outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
             SpatialResourceService.clear(kind)
-            return snapshot()
+            return snapshotFor(state.outputName)
         }
 
         function prepareSpatial(): string {
-            SpatialWallpaperService.prepareForEnable()
-            return snapshot()
+            return prepareSpatialFor("")
+        }
+
+        function prepareSpatialFor(outputName: string): string {
+            const state = shell._wallpaperStates(outputName)
+            if (!state) return snapshotFor(outputName)
+            state.spatial.prepareForEnable()
+            return snapshotFor(state.outputName)
         }
     }
 
@@ -209,6 +406,7 @@ Item {
         BarStatusArea {
             dockHosted: true
             dockEdge: ConfigService.position
+            handlesGlobalShortcut: AppearanceConfigService.barIntegratedWithDock
         }
     }
 
@@ -231,12 +429,14 @@ Item {
         // screen cannot read anything the shell does not write out for it.
         LockScreenFeedService.initialize()
         if (shell.barIntegratedWithDock)
-            WorkspaceLayoutService.clearBar(ScreenLifecycle.activeScreen)
+            for (const output of ScreenLifecycle.usableScreens)
+                WorkspaceLayoutService.clearBar(output)
     }
 
     onBarIntegratedWithDockChanged: {
         if (shell.barIntegratedWithDock)
-            WorkspaceLayoutService.clearBar(ScreenLifecycle.activeScreen)
+            for (const output of ScreenLifecycle.usableScreens)
+                WorkspaceLayoutService.clearBar(output)
     }
 
     // The standalone Settings app is intentionally not allowed to import a
@@ -420,7 +620,7 @@ Item {
                 glassFollowsAppearanceMode:
                     AppearanceConfigService.glassFollowsAppearanceMode,
                 spatialWallpaperEnabled:
-                    AppearanceConfigService.spatialWallpaperEnabled,
+                    SpatialWallpaperService.stateFor(ScreenLifecycle.activeScreen?.name).enabled,
                 barIntegratedWithDock:
                     AppearanceConfigService.barIntegratedWithDock,
                 barVisibilityMode: AppearanceConfigService.barVisibilityMode,
@@ -522,7 +722,12 @@ Item {
         }
 
         function updateSpatialWallpaperEnabled(enabled: bool): string {
+            // The appearance page's legacy switch controls the main output.
+            // The wallpaper page selects its connector explicitly.
             AppearanceConfigService.updateSpatialWallpaperEnabled(enabled)
+            SpatialWallpaperService.stateFor(ScreenLifecycle.activeScreen?.name).setEnabled(enabled)
+            if (enabled && !SpatialResourceService.enabled)
+                SpatialResourceService.initialize()
             return snapshot()
         }
 
@@ -687,5 +892,36 @@ Item {
             && ConfigService.position === "bottom"
         trailingAccessory: shell.barIntegratedWithDock
             ? integratedBarStatus : null
+    }
+
+    IpcHandler {
+        target: "widget-settings"
+        function snapshot(): string {
+            return JSON.stringify(Object.assign(DeskCenterConfigService.snapshot(), {
+                workspaceLayouts: WorkspaceLayoutService.outputLayouts,
+                primaryOutput: ScreenLifecycle.activeScreen?.name,
+                outputs: ScreenLifecycle.usableScreens.map(output => ({
+                    name: output.name, x: output.x, y: output.y,
+                    width: output.width, height: output.height,
+                    renderDevicePixelRatio: output.devicePixelRatio
+                }))
+            }))
+        }
+        function updateScale(value: real): string {
+            DeskCenterConfigService.setWidgetScale(value)
+            return snapshot()
+        }
+        function resize(id: string, size: string, output: string): string {
+            DeskCenterConfigService.setSize(id, size, output)
+            return snapshot()
+        }
+        function toggleExpanded(id: string, output: string): string {
+            DeskCenterConfigService.toggleExpanded(id, output)
+            return snapshot()
+        }
+        function setVisible(id: string, visible: bool, output: string): string {
+            DeskCenterConfigService.setWidgetVisible(id, visible, output)
+            return snapshot()
+        }
     }
 }
