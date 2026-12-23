@@ -1,90 +1,70 @@
 pragma Singleton
-
 import QtQuick
 
-// Combines the independently-owned Bar and Dock geometry into one bounded
-// platform update. Values are full-reveal global logical coordinates.
+// Bar and Dock publish independently; retain a complete layout for every
+// connector so updates on one screen cannot erase another screen's margins.
 QtObject {
     id: service
+    property var outputLayouts: ({})
+    property var _lastPayloads: ({})
 
-    property string outputName: ""
-    property var outputRect: null
-    property real barReservedHeight: 0
-    property string dockPosition: "bottom"
-    property var dockRect: null
-    property real workspaceGap: 0
-    property string _lastPayload: ""
-
-    function _screenName(screen) {
-        return String(screen?.name || "")
+    function _layoutFor(screen) {
+        const name = String(screen?.name || "")
+        const rect = { x: Number(screen?.x), y: Number(screen?.y),
+            width: Number(screen?.width), height: Number(screen?.height) }
+        if (!name || !(rect.width > 0) || !(rect.height > 0))
+            return null
+        return Object.assign({ outputName: name, barReservedHeight: 0,
+            dockPosition: "bottom", dockRect: null, workspaceGap: 0 },
+            service.outputLayouts[name] || {}, { outputRect: rect })
     }
 
-    function _updateOutput(screen) {
-        if (!screen)
-            return false
-        const name = _screenName(screen)
-        const rect = {
-            x: Number(screen.x), y: Number(screen.y),
-            width: Number(screen.width), height: Number(screen.height)
-        }
-        if (!name || rect.width <= 0 || rect.height <= 0)
-            return false
-        if (service.outputName !== name) {
-            service.outputName = name
-            service.barReservedHeight = 0
-            service.dockRect = null
-        }
-        service.outputRect = rect
-        return true
+    function _store(layout) {
+        const next = Object.assign({}, service.outputLayouts)
+        next[layout.outputName] = layout
+        service.outputLayouts = next
+        publishTimer.restart()
     }
 
     function updateBar(screen, reservedHeight) {
-        if (!_updateOutput(screen))
-            return
-        service.barReservedHeight = Math.max(0, Number(reservedHeight) || 0)
-        publishTimer.restart()
+        const layout = _layoutFor(screen)
+        if (!layout) return
+        layout.barReservedHeight = Math.max(0, Number(reservedHeight) || 0)
+        _store(layout)
     }
 
     function updateDock(screen, position, rect, gap) {
-        if (!_updateOutput(screen) || !rect)
-            return
-        service.dockPosition = String(position || "bottom")
-        service.dockRect = {
-            x: Number(rect.x), y: Number(rect.y),
-            width: Number(rect.width), height: Number(rect.height)
-        }
-        service.workspaceGap = Math.max(0, Number(gap) || 0)
-        publishTimer.restart()
+        const layout = _layoutFor(screen)
+        if (!layout || !rect) return
+        layout.dockPosition = String(position || "bottom")
+        layout.dockRect = { x: Number(rect.x), y: Number(rect.y),
+            width: Number(rect.width), height: Number(rect.height) }
+        layout.workspaceGap = Math.max(0, Number(gap) || 0)
+        _store(layout)
     }
 
-    function clearBar(screen) {
-        if (!_updateOutput(screen))
-            return
-        service.barReservedHeight = 0
-        publishTimer.restart()
-    }
+    function clearBar(screen) { updateBar(screen, 0) }
 
     function _publish() {
-        if (!service.outputName || !service.outputRect || !service.dockRect
-                || service.dockRect.width <= 0 || service.dockRect.height <= 0)
-            return
-        const payload = {
-            outputName: service.outputName,
-            outputRect: service.outputRect,
-            barReservedHeight: service.barReservedHeight,
-            dockPosition: service.dockPosition,
-            dockRect: service.dockRect,
-            workspaceGap: service.workspaceGap
+        const sent = Object.assign({}, service._lastPayloads)
+        for (const name of Object.keys(service.outputLayouts)) {
+            const layout = service.outputLayouts[name]
+            if (!layout.dockRect || !(layout.dockRect.width > 0)
+                    || !(layout.dockRect.height > 0)) continue
+            const serialized = JSON.stringify(layout)
+            if (serialized === sent[name]) continue
+            sent[name] = serialized
+            PlatformClient.request("kwin.layout.update", layout, function(response) {
+                if (!response?.ok) {
+                    const retry = Object.assign({}, service._lastPayloads)
+                    delete retry[name]
+                    service._lastPayloads = retry
+                    console.warn("[WorkspaceLayout] " + name + " update failed: "
+                        + (response?.error?.message || "platform unavailable"))
+                }
+            })
         }
-        const serialized = JSON.stringify(payload)
-        if (serialized === service._lastPayload)
-            return
-        service._lastPayload = serialized
-        PlatformClient.request("kwin.layout.update", payload, function(response) {
-            if (!response?.ok)
-                console.warn("[WorkspaceLayout] update failed: "
-                    + (response?.error?.message || "platform unavailable"))
-        })
+        service._lastPayloads = sent
     }
 
     property Timer publishTimer: Timer {
@@ -92,12 +72,11 @@ QtObject {
         repeat: false
         onTriggered: service._publish()
     }
-
     property Connections transportConnection: Connections {
         target: PlatformClient
         function onTransportChanged(connected) {
             if (connected) {
-                service._lastPayload = ""
+                service._lastPayloads = ({})
                 publishTimer.restart()
             }
         }

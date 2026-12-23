@@ -23,6 +23,9 @@ QtObject {
     // window per entry here, so they inherit the settle delay below instead of
     // racing Qt's placeholder screen with their own screen list.
     property var usableScreens: []
+    // Stable connector keys retain each output's QQuickWindow scene while Qt
+    // briefly replaces QScreen objects during hotplug or resume.
+    property var knownOutputNames: []
 
     // 请求 PlatformServer 获取 KDE KScreen 的真实显示输出优先级
     function updateOutputConfiguration() {
@@ -61,6 +64,12 @@ QtObject {
         // 通过 ScreenSelection 智能选择主屏幕（优先 Priority 1，保底居中外接屏）
         const nextScreen = ScreenSelection.selectScreen(screens, outputConfiguration, activeScreen)
 
+        const names = knownOutputNames.slice()
+        for (const screen of screens)
+            if (names.indexOf(screen.name) < 0)
+                names.push(screen.name)
+        if (names.length !== knownOutputNames.length)
+            knownOutputNames = names
         usableScreens = screens
         outputAvailable = nextScreen !== null
         if (nextScreen !== null && nextScreen !== activeScreen) {
