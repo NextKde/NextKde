@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync} from 'node:fs';
+import {collectUnavailableDesktopInstances, friendlyReason}
+    from '../../shell/desktop/modules/deskcenter/WidgetGalleryDiagnostics.mjs';
 import {isChinese, isPortuguese, systemLanguage} from '../../shared/qml/i18n/SystemLanguage.mjs';
 import {catalog} from '../../shared/qml/i18n/ZhCatalog.mjs';
 import {catalog as portugueseCatalog} from '../../shared/qml/i18n/PtBrCatalog.mjs';
-import {collectUnavailableDesktopInstances, friendlyReason}
-    from '../../shell/desktop/modules/deskcenter/WidgetGalleryDiagnostics.mjs';
 
 for (const value of ['zh', 'zh-CN', 'zh_TW', 'zh-Hant-HK', 'ZH-SG']) {
     assert.equal(isChinese([value, 'en-US']), true, value);
@@ -36,6 +36,26 @@ for (const [key, value] of Object.entries(portugueseCatalog)) {
     assert.ok(value.length > 0, key);
     assert.deepEqual(placeholders(value), placeholders(key), `PtBrCatalog: ${key}`);
 }
+
+// The gallery translates these at display time, so no literal I18n.tr() call
+// names them. Read the codes from the source: a new one must be translated too.
+const deskcenter = new URL('../../shell/desktop/modules/deskcenter/', import.meta.url);
+const codes = [...readFileSync(new URL('WidgetGalleryDiagnostics.mjs', deskcenter), 'utf8')
+    .matchAll(/case "([^"]+)":/g)].map(match => match[1]);
+assert.ok(codes.length > 0, 'No widget reject codes found; check the extraction pattern');
+const unavailable = collectUnavailableDesktopInstances(
+    [{id: 'gone#1', packageId: 'gone'}, {id: 'crash#1', packageId: 'crash'}],
+    [], 'macos', [], [{id: 'crash'}]);
+for (const message of [...codes.map(code => friendlyReason(code, '')), friendlyReason('', ''),
+        ...unavailable.map(item => item.summary)]) {
+    for (const [name, translations] of [['zh-CN', catalog], ['pt-BR', portugueseCatalog]]) {
+        assert.ok(Object.hasOwn(translations, message),
+            `WidgetGalleryDiagnostics.mjs: no ${name} text for ${message}`);
+    }
+}
+const gallery = readFileSync(new URL('WidgetGallery.qml', deskcenter), 'utf8');
+assert.match(gallery, /I18n\.tr\(WidgetDiagnostics\.friendlyReason\(/);
+assert.match(gallery, /I18n\.tr\(String\(modelData\.summary /);
 
 function* qmlFiles(directory) {
     for (const entry of readdirSync(directory, {withFileTypes: true})) {
@@ -69,27 +89,6 @@ for (const directory of ['../../shell/desktop/', '../../apps/settings/']) {
         }
     }
 }
-
-// The gallery translates these at display time, so no literal I18n.tr() call
-// names them. Read the codes from the source: a new one must be translated too.
-const deskcenter = new URL('../../shell/desktop/modules/deskcenter/', import.meta.url);
-const codes = [...readFileSync(new URL('WidgetGalleryDiagnostics.mjs', deskcenter), 'utf8')
-    .matchAll(/case "([^"]+)":/g)].map(match => match[1]);
-assert.ok(codes.length > 0, 'No widget reject codes found; check the extraction pattern');
-const unavailable = collectUnavailableDesktopInstances(
-    [{id: 'gone#1', packageId: 'gone'}, {id: 'crash#1', packageId: 'crash'}],
-    [], 'macos', [], [{id: 'crash'}]);
-for (const message of [...codes.map(code => friendlyReason(code, '')), friendlyReason('', ''),
-        ...unavailable.map(item => item.summary)]) {
-    for (const [name, translations] of [['zh-CN', catalog], ['pt-BR', portugueseCatalog]]) {
-        if (!Object.hasOwn(translations, message))
-            missingTranslations.push(`WidgetGalleryDiagnostics.mjs: no ${name} text for ${message}`);
-    }
-}
-const gallery = readFileSync(new URL('WidgetGallery.qml', deskcenter), 'utf8');
-assert.match(gallery, /I18n\.tr\(WidgetDiagnostics\.friendlyReason\(/);
-assert.match(gallery, /I18n\.tr\(String\(modelData\.summary /);
-
 assert.equal(missingTranslations.length, 0, missingTranslations.join('\n'));
 assert.ok(checked > 0, 'No translation calls found; check the extraction pattern');
 const untranslated = Object.keys(catalog).filter(key => !Object.hasOwn(portugueseCatalog, key)).length;
