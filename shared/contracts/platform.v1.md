@@ -52,7 +52,7 @@ Current operation groups are:
 - `file.open`, `file.copy`, `file.launch`, `file.rename`, `file.create-folder`,
   `file.create-file`, `file.create-desktop-shortcut`, `file.transfer`,
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
-  `file.open-with`, `file.set-default`, `file.open-kde`, `file.properties`
+  `file.open-with`, `file.set-default`, `file.open-kde`, `file.properties`, `file.search`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.effects.status` (read-only compositor material probe. When both
   KWin calls return booleans, returns `{available:true, glassLoaded, glassSupported}`.
@@ -341,6 +341,26 @@ launch acceptance (`started`, `pids`), never window creation. Errors are
 `KIO::ApplicationLauncherJob`; they never request `newWindow`. A desktop-file
 path is resolved and parsed by `KService`; optional file arguments are passed as
 URLs. Launch failure is reported through the common response envelope.
+
+`file.search` accepts `{query, limit?}`. The query must be a string of at
+most 512 UTF-16 code units without NUL. The integer limit defaults to 40 and
+must be in 1–64. The asynchronous, uncached response contains `items`,
+`entries` (total indexed children), `limited` (capacity reached) and
+`watching` (all directory watches installed). Each item contains the absolute
+`path`, base `name`, `directory` flag, `size` in bytes (0 for directories),
+`modified` in Unix seconds, a theme `icon` name, and a relevance `score`.
+An empty query ranks recent entries. The daemon returns `invalid-payload` for
+malformed input and retryable `busy` at 12 outstanding requests. After the
+first search on a connection, `file.search-changed` events with an empty
+payload signal a batch of filesystem changes. Only visible searches refresh.
+
+Names and paths support case-insensitive words, quoted phrases and `~/`.
+Combine terms with `path:"My Folder"`, `ext:pdf`, `type:folder`, `type:file`,
+`size:>=1MiB` (binary units), `modified:today`, `modified:2026-01-31` (local
+day) or `modified:7d` (rolling days). The daemon indexes metadata in memory
+under local, non-hidden XDG desktop, documents, download, pictures, music
+and movies directories and `~/Projects`. It skips links, mount boundaries,
+dependency and build directories. No document contents are indexed.
 
 `file.properties` takes `{paths, startupId?}`. `paths` is an array of 1–256
 absolute local paths; every entry must exist or be a symbolic link. Relative

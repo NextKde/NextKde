@@ -1,4 +1,5 @@
 #include "PlatformServer.h"
+#include "FileSearch.h"
 #include "PlatformDbus.h"
 #include "PlatformPaths.h"
 #include "PlatformProcess.h"
@@ -222,6 +223,37 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
 {
     const QString op = operation(request);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
+    if (op == QStringLiteral("file.search")) {
+        const auto query = payload.value("query");
+        const auto count = payload.value("limit");
+        const int limit = count.isUndefined() ? 40 : count.toInt(-1);
+        if (!query.isString() || query.toString().size() > 512
+            || query.toString().contains(QChar::Null) || limit < 1 || limit > 64) {
+            respond(socket, request, false, {}, QStringLiteral("invalid-payload"),
+                    QStringLiteral("Invalid file search query or limit"));
+            return true;
+        }
+        if (!m_fileSearch) {
+            m_fileSearch = new FileSearch(FileSearch::standardRoots(), this);
+            connect(m_fileSearch, &FileSearch::changed, this, [this] {
+                const QJsonObject event{{"event", "file.search-changed"}, {"payload", QJsonObject{}}};
+                for (auto *peer : m_buffers.keys()) {
+                    if (peer->property("fileSearchClient").toBool())
+                        sendEvent(peer, event);
+                }
+            });
+        }
+        socket->setProperty("fileSearchClient", true);
+        const bool queued = m_fileSearch->query(query.toString(), limit,
+            [this, peer = QPointer<QLocalSocket>(socket), request](const QJsonObject &result) {
+                if (peer && peer->state() == QLocalSocket::ConnectedState)
+                    respond(peer, request, true, result);
+            });
+        if (!queued)
+            respond(socket, request, false, {}, QStringLiteral("busy"),
+                    QStringLiteral("File search busy"), true);
+        return true;
+    }
     if (op == QStringLiteral("file.open")) {
         const QString path = cleanPath(payload.value(QStringLiteral("path")).toString());
         if (path.isEmpty()) {

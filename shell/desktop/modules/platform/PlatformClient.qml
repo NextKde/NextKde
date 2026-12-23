@@ -62,6 +62,7 @@ JsonlClient {
         "display.brightness.get": true,
         "display.outputs.get": true,
         "file.open-with": true,
+        "file.search": true,
         "file.trash-state": true,
         "input.clipboard-anchor": true,
         "inputmethod.state": true,

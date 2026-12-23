@@ -634,6 +634,7 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
                 QStringLiteral("application.widget-snapshot"),
                 QStringLiteral("application.widget-open"),
                 QStringLiteral("file.properties"),
+                QStringLiteral("file.search"),
                 QStringLiteral("lockscreen.weather-publish"),
                 QStringLiteral("wallpaper.plasma.proxy"),
                 QStringLiteral("wallpaper.plasma.restore"),
