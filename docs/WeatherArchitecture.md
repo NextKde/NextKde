@@ -83,6 +83,8 @@ The previous hard-coded Changsha location is the version-1 migration default.
 It initializes core Shell weather only; the independent application owns its
 private location selection.
 Failed refreshes preserve the previous complete forecast and surface the error.
+A failed request reports one of the fixed `weatherError*` messages in `weather.go`,
+which the Shell translates; the cause goes to the service log without the request URL.
 The Shell also retains its last forecast through widget inspection failures,
 repeated polls and transport reconnects, marking retained data as cached while
 loading or in error. A confirmed source change invalidates that forecast. An

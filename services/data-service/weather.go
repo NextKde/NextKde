@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -34,6 +36,11 @@ const (
 	weatherBackoffMax  = 30 * time.Minute
 	// maxCachedWeather bounds the per-location snapshot cache held in memory.
 	maxCachedWeather = 20
+	// What the desktop shows when a request fails. The Shell translates these
+	// by their text, so each one needs an entry in the i18n catalogs.
+	weatherErrorUnreachable = "Could not reach the weather service"
+	weatherErrorTimeout     = "The weather service took too long to respond"
+	weatherErrorResponse    = "The weather service returned an error"
 )
 
 type WeatherLocation struct {
@@ -286,6 +293,21 @@ func newOpenMeteoProvider() *OpenMeteoProvider {
 	}
 }
 
+// weatherRequestFailure logs why a request failed and returns the message to
+// show for it. Neither contains the request URL, which carries the location.
+func weatherRequestFailure(message string, cause error) error {
+	var failure net.Error
+	if errors.As(cause, &failure) && failure.Timeout() {
+		message = weatherErrorTimeout
+	}
+	var request *url.Error
+	if errors.As(cause, &request) {
+		cause = request.Err
+	}
+	fmt.Fprintln(os.Stderr, "weather request:", cause)
+	return errors.New(message)
+}
+
 func (provider *OpenMeteoProvider) getJSON(ctx context.Context, endpoint string, target any) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -295,16 +317,16 @@ func (provider *OpenMeteoProvider) getJSON(ctx context.Context, endpoint string,
 	request.Header.Set("User-Agent", "NextKde/0.1 (+https://github.com/SuceV587/NextKde)")
 	response, err := provider.client.Do(request)
 	if err != nil {
-		return err
+		return weatherRequestFailure(weatherErrorUnreachable, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-		return fmt.Errorf("weather provider returned HTTP %d", response.StatusCode)
+		return weatherRequestFailure(weatherErrorResponse, fmt.Errorf("HTTP %d", response.StatusCode))
 	}
 	decoder := json.NewDecoder(io.LimitReader(response.Body, weatherMaximumBodySize))
 	if err := decoder.Decode(target); err != nil {
-		return fmt.Errorf("decode weather response: %w", err)
+		return weatherRequestFailure(weatherErrorResponse, fmt.Errorf("decode response: %w", err))
 	}
 	return nil
 }
