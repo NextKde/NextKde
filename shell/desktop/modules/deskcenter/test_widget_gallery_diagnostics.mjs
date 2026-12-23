@@ -7,9 +7,9 @@ assert.deepEqual(toList({ 0: "a", 1: "b", length: 2 }), ["a", "b"]);
 assert.deepEqual(toList("hello"), []);
 assert.deepEqual(toList(null), []);
 
-// 2. friendlyReason translates known codes.
-assert.ok(friendlyReason("sdk-too-old", "").includes("过旧"));
-assert.ok(friendlyReason("api-too-old", "").includes("系统"));
+// 2. friendlyReason explains known codes and keeps unknown reasons.
+assert.match(friendlyReason("sdk-too-old", ""), /too old/);
+assert.match(friendlyReason("api-too-old", ""), /newer version/);
 assert.equal(friendlyReason("unknown", "custom err"), "custom err");
 
 // 3. Style-parked instances are excluded; invalid/crashed/missing are included.
