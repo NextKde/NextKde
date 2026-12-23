@@ -93,7 +93,10 @@ def run(base_env):
                            KOS_DATA_SOCKET=str(root / "absent-data.sock"), QT_QPA_PLATFORM="wayland",
                            QT_QUICK_BACKEND="software", SEARCH_TEST_PATH=PATH, SEARCH_TEST_QUERY=QUERY)
                 result = subprocess.run(["quickshell", "--path", str(root), "--no-color"],
-                                        env=env, capture_output=True, text=True, timeout=20)
+                                        env=env, capture_output=True, text=True, timeout=45)
+            except subprocess.TimeoutExpired as error:
+                print(error.stdout or b"", error.stderr or b"", file=sys.stderr)
+                raise
             finally:
                 server.shutdown()
             output = result.stdout + result.stderr

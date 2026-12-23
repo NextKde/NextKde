@@ -76,12 +76,12 @@ with tempfile.TemporaryDirectory(prefix='kos-search-protocol-') as directory:
                         assert not reply['ok'] and reply['error']['code'] == 'invalid-payload', reply
                     assert call('file.search.settings.set', useDefaultRoots=False,
                                 folders=[str(folders[0])])['ok']
-                    assert names() == ['fixture-0.txt']
+                    assert names() == ['fixture-0.txt'], call('file.search', query='type:file')
                     for bad in (['relative'], ['/'], [str(Path.home())], ['/.hidden'], [42],
                                 [str(folders[0])] * 33):
                         reply = call('file.search.settings.set', useDefaultRoots=False, folders=bad)
                         assert not reply['ok'], reply
-                        assert names() == ['fixture-0.txt']
+                        assert names() == ['fixture-0.txt'], call('file.search', query='type:file')
                     assert call('file.search.settings.set', useDefaultRoots=False, folders=[])['ok']
                     assert names() == [], 'disabling folders retained old results'
                     assert call('file.search.settings.set', useDefaultRoots=False,
