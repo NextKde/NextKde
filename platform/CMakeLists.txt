@@ -163,6 +163,15 @@ if(BUILD_TESTING)
     if(DBUS_DAEMON_EXECUTABLE)
         add_test(NAME kos-platform.power-profiles-bus COMMAND kos-power-profiles-bus-test)
         set_tests_properties(kos-platform.power-profiles-bus PROPERTIES LABELS platform TIMEOUT 20)
+
+        qt_add_executable(kos-network-connect-bus-test
+            tests/test_network_connect_bus.cpp
+            src/daemon/PlatformDbus.cpp
+            src/daemon/PlatformNetworkConnect.cpp
+            src/daemon/PlatformNetworkRead.cpp)
+        target_link_libraries(kos-network-connect-bus-test PRIVATE Qt6::Core Qt6::DBus)
+        add_test(NAME kos-platform.network-connect-bus COMMAND kos-network-connect-bus-test)
+        set_tests_properties(kos-platform.network-connect-bus PROPERTIES LABELS platform TIMEOUT 40)
     endif()
 endif()
 

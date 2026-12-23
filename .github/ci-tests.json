@@ -18,6 +18,7 @@
     "kos-platform.desktop-shortcut",
     "kos-platform.independent-app-widgets",
     "kos-platform.window-placement",
+    "kos-platform.network-connect-bus",
     "kos-platform.jsonl-client",
     "kos-platform.contracts",
     "kos-platform.status-panel-data",

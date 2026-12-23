@@ -39,10 +39,14 @@ inline constexpr auto kNmRootPath = "/org/freedesktop/NetworkManager";
 
 inline constexpr auto kNmService = "org.freedesktop.NetworkManager";
 
+inline constexpr int kNetworkConnectWaitMs = 30000;
+
+// A shorter waitMs is for tests only.
 NetworkWorkerResult networkConnectWorker(const QString &device,
                                          const QString &savedProfileUuid,
                                          const NmSettings &settings,
-                                         const QString &replaceProfileId);
+                                         const QString &replaceProfileId,
+                                         int waitMs = kNetworkConnectWaitMs);
 
 NetworkWorkerResult networkDetailsWorker(const QString &device);
 
