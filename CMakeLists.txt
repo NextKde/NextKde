@@ -206,6 +206,10 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_groups.mjs
         )
         set_tests_properties(kos-deskcenter.group-by-type PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-deskcenter.file-properties
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop-properties/selection.test.mjs)
+        set_tests_properties(kos-deskcenter.file-properties PROPERTIES LABELS logic TIMEOUT 10)
         # Widget geometry must look identical at 60 and 240 Hz; the replaced
         # SpringAnimation advanced in fixed 16 ms steps.
         add_test(NAME kos-deskcenter.motion-spring

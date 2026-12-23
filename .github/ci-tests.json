@@ -41,6 +41,7 @@
     "kos-deskcenter.density-metrics",
     "kos-deskcenter.widget-layout",
     "kos-deskcenter.desktop-outputs",
+    "kos-deskcenter.file-properties",
     "kos-deskcenter.desktop-stack",
     "kos-shell.date-buckets",
     "kos-shell.date-projection",

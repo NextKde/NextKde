@@ -831,6 +831,8 @@ export const catalog = {
     "Cut": "Recortar",
     "Move to Trash": "Mover para a Lixeira",
     "Open in File Manager": "Abrir no gerenciador de arquivos",
+    "Properties": "Propriedades",
+    "Desktop Folder Properties": "Propriedades da pasta da área de trabalho",
     "Add Widgets…": "Adicionar widgets…",
     "Edit Widgets": "Editar widgets",
     "New File": "Novo arquivo",

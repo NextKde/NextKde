@@ -989,6 +989,8 @@ export const catalog = {
     "Cut": "剪切",
     "Move to Trash": "移到废纸篓",
     "Open in File Manager": "在文件管理器中打开",
+    "Properties": "属性",
+    "Desktop Folder Properties": "桌面文件夹属性",
     "Add Widgets…": "添加小组件…",
     "Edit Widgets": "编辑小组件",
     "New File": "新建文件",

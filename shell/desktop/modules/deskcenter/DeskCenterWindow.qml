@@ -17,6 +17,7 @@ import "../../../Kos/Ui"
 import "WidgetLayout.mjs" as WidgetLayout
 import "DesktopGridMetrics.mjs" as DesktopGridMetrics
 import "DesktopOrder.mjs" as DesktopOrder
+import "DesktopProperties.mjs" as DesktopProperties
 import "WidgetGalleryDiagnostics.mjs" as WidgetDiagnostics
 import "WidgetLocalization.mjs" as WidgetLocalization
 
@@ -1369,6 +1370,7 @@ PanelWindow {
         readonly property int rowCount: Math.max(1, Math.floor(height / itemHeight))
         property var selectedPaths: []
         property var contextEntry: null
+        property var contextPropertyPaths: []
         property string renamingPath: ""
         property string pendingRenamePath: ""
         property string folderDropCandidatePath: ""
@@ -1924,6 +1926,8 @@ PanelWindow {
 
         function showMenu(entry, windowPoint) {
             contextEntry = entry || null
+            contextPropertyPaths = DesktopProperties.targets(entry, selectedEntries(),
+                root.desktopFiles.directory)
             // Build and show immediately - never block the right click on the
             // async gio open-with query (a slow/failed query must not make a
             // right click appear to do nothing).
@@ -2100,12 +2104,16 @@ PanelWindow {
                 items.push(_ctxAct(I18n.tr("Cut"), "cut"))
                 items.push(_ctxAct(I18n.tr("Move to Trash"), "trash"))
                 items.push(_ctxAct(I18n.tr("Open in File Manager"), "open"))
+                items.push({ separator: true })
+                items.push(_ctxAct(I18n.tr("Properties"), "properties"))
             } else {
                 // desktop background
                 items.push(_ctxAct(I18n.tr("Edit Widgets"), "editWidgets"))
                 items.push(_ctxAct(I18n.tr("New File"), "newFile"))
                 items.push(_ctxAct(I18n.tr("New Folder"), "newFolder"))
                 items.push(_ctxAct(I18n.tr("Paste"), "paste"))
+                if (root.desktopFiles.directory)
+                    items.push(_ctxAct(I18n.tr("Desktop Folder Properties"), "properties"))
                 items.push({ separator: true })
                 items.push(_ctxCheck(I18n.tr("Grouped View"), "toggleGroupsWidget",
                     null, root.groupsWidgetVisible))
@@ -2160,6 +2168,14 @@ PanelWindow {
             const path = e?.path ?? ""
             const v = item?.value
             switch (cmd) {
+            case "properties": {
+                const paths = contextPropertyPaths.slice()
+                desktopContextMenu.hide()
+                contextEntry = null
+                contextPropertyPaths = []
+                root.desktopFiles.showProperties(paths)
+                break
+            }
             case "editWidgets": root.enterWidgetEditMode(); break
             case "openEntry": triggerContextAction("openEntry"); break
             case "rename": triggerContextAction("rename"); break
