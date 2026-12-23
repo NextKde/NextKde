@@ -18,6 +18,7 @@ public:
     ~FileSearch() override;
 
     using Reply = std::function<void(const QJsonObject &)>;
+    void setRoots(QStringList roots);
     bool query(const QString &text, int limit, Reply reply);
 
 signals:

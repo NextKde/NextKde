@@ -258,7 +258,6 @@ QStringList FileSearch::standardRoots()
                             QStandardPaths::DownloadLocation, QStandardPaths::PicturesLocation,
                             QStandardPaths::MusicLocation, QStandardPaths::MoviesLocation})
         roots.append(QStandardPaths::writableLocation(type));
-    roots.append(QDir::home().filePath("Projects"));
     return roots;
 }
 
@@ -275,6 +274,13 @@ public:
     }
 
     std::function<void()> notify;
+
+    void setRoots(QStringList roots)
+    {
+        m_requestedRoots = std::move(roots);
+        m_started = false;
+        notify();
+    }
 
     QJsonObject search(const QString &text, int limit)
     {
@@ -731,6 +737,13 @@ FileSearch::~FileSearch()
     m_thread.requestInterruption();
     m_thread.quit();
     m_thread.wait();
+}
+
+void FileSearch::setRoots(QStringList roots)
+{
+    QMetaObject::invokeMethod(m_index, [this, roots = std::move(roots)]() mutable {
+        m_index->setRoots(std::move(roots));
+    }, Qt::QueuedConnection);
 }
 
 bool FileSearch::query(const QString &text, int limit, Reply reply)

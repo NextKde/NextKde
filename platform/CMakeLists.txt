@@ -67,6 +67,8 @@ set(kos_platform_sources
     src/daemon/PlatformServerFiles.cpp
     src/daemon/FileSearch.cpp
     src/daemon/FileSearch.h
+    src/daemon/FileSearchSettings.cpp
+    src/daemon/FileSearchSettings.h
     src/daemon/BatteryData.h
     src/daemon/PlatformServerPower.cpp
     src/daemon/PlatformServerNetwork.cpp
@@ -336,6 +338,11 @@ if(BUILD_TESTING)
             LABELS platform
             TIMEOUT 60
         )
+        add_test(NAME kos-platform.file-search-protocol
+            COMMAND ${KOS_PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_file_search_protocol.py
+                $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.file-search-protocol PROPERTIES LABELS platform TIMEOUT 60)
         add_test(NAME kos-platform.file-properties
             COMMAND ${KOS_PYTHON_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_file_properties.py

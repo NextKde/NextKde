@@ -1,5 +1,6 @@
 #include "PlatformServer.h"
 #include "FileSearch.h"
+#include "FileSearchSettings.h"
 #include "PlatformDbus.h"
 #include "PlatformPaths.h"
 #include "PlatformProcess.h"
@@ -223,6 +224,22 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
 {
     const QString op = operation(request);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
+    if (op == QStringLiteral("file.search.settings.get")) {
+        respond(socket, request, true, FileSearchSettings::load().snapshot());
+        return true;
+    }
+    if (op == QStringLiteral("file.search.settings.set")) {
+        FileSearchSettings settings;
+        QString error;
+        if (!FileSearchSettings::save(payload, settings, error)) {
+            respond(socket, request, false, {}, QStringLiteral("search-settings-failed"), error);
+            return true;
+        }
+        if (m_fileSearch)
+            m_fileSearch->setRoots(settings.roots());
+        respond(socket, request, true, settings.snapshot());
+        return true;
+    }
     if (op == QStringLiteral("file.search")) {
         const auto query = payload.value("query");
         const auto count = payload.value("limit");
@@ -234,7 +251,7 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
             return true;
         }
         if (!m_fileSearch) {
-            m_fileSearch = new FileSearch(FileSearch::standardRoots(), this);
+            m_fileSearch = new FileSearch(FileSearchSettings::load().roots(), this);
             connect(m_fileSearch, &FileSearch::changed, this, [this] {
                 const QJsonObject event{{"event", "file.search-changed"}, {"payload", QJsonObject{}}};
                 for (auto *peer : m_buffers.keys()) {
