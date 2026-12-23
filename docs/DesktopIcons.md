@@ -252,3 +252,23 @@ restores them. Capacity depends on scale, font, widgets and Dock space, not a fi
 In the VM, run `./tools/run-tests.sh --all`: `kos-deskcenter.density-metrics` checks geometry and
 font bounds; `kos-deskcenter.density-runtime` checks the actual component with isolated fixture
 items/state. These fixtures do not replace live desktop acceptance or touch real desktop files.
+
+## File properties
+
+Right-click a desktop file, folder or application shortcut and choose **Properties**
+to open the file manager's native dialog. A selection opens combined properties;
+right-clicking an item outside the selection opens that item's properties. The
+targets are captured when the menu opens. **Desktop Folder Properties** on the
+background opens the XDG desktop directory itself.
+
+On KDE, Dolphin provides file details, permissions and the **Open With → Change**
+control where applicable. The desktop only opens the dialog; changes are made by
+the user in the file manager. Another installed FileManager1 provider may present
+a different dialog. If the dialog is unavailable, the desktop reports the failure;
+install or start Dolphin and retry.
+
+QML routes through `DesktopFilesService` and the platform's `file.properties`
+operation. It never starts a command or builds a file URL itself. See the
+[platform contract](../shared/contracts/platform.v1.md) for validation, activation
+and dispatch semantics. Verify missing providers, URI escaping, symlinks, multiple
+selection, menu dismissal and the native dialog in an isolated desktop session.
