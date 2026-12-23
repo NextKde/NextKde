@@ -338,13 +338,7 @@ void WindowAppearanceManager::prepare(KWin::EffectWindow *window, bool continuou
         // shader sigma/opacity; changing expandedGeometry here would resize
         // both this content FBO and an enclosing Dock-animation FBO, and
         // invalidate that animation's source bounds/grid at the handoff.
-        const qreal blur = eff.shadow.dynamic
-            ? std::max(eff.shadow.activeBlur, eff.shadow.inactiveBlur)
-            : eff.shadow.activeBlur;
-        // The shifted shadow reaches one offset further on its cast side.
-        const qreal padding = frameWidth + (eff.shadow.enabled
-            ? 3 * std::max(blur, eff.shadow.contactBlur)
-                + std::abs(eff.shadow.offsetY) : 0) + 1 / scale;
+        const qreal padding = continuousPadding(frameWidth, eff.shadow, scale);
         if (!state.continuousBounds) {
             state.continuousBounds = new KWin::Item(item);
             state.continuousBounds->setParent(item);
