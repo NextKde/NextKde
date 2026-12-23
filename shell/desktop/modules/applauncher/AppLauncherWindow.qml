@@ -3058,27 +3058,71 @@ PanelWindow {
                         visible: root.editingApplication !== null
                         focus: visible
 
-                        Rectangle {
+                        MouseArea {
                             anchors.fill: parent
-                            color: Qt.rgba(0, 0, 0, 0.18)
-                            MouseArea {
-                                anchors.fill: parent
-                                // Consume every button before lower delegate handlers
-                                // can observe it. This is the modal input barrier.
-                                acceptedButtons: Qt.AllButtons
-                                preventStealing: true
-                                onClicked: root.closeApplicationEditor()
-                            }
+                            // Consume every button before lower delegate handlers
+                            // can observe it. Dismiss without painting a dark
+                            // scrim over the launcher.
+                            acceptedButtons: Qt.AllButtons
+                            preventStealing: true
+                            onClicked: root.closeApplicationEditor()
                         }
 
                         Rectangle {
                             id: appEditorDialog
+                            readonly property bool isDarkSurface: AppearanceTokens.surface.usesTonalRoles
+                                ? AppearanceTokens.isDarkTheme
+                                : root.isDark
+                            readonly property color surfaceColor: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.layer2,
+                                isDarkSurface ? Qt.rgba(0.13, 0.14, 0.17, 0.92) : Qt.rgba(0.96, 0.97, 0.98, 0.94))
+                            readonly property color borderColor: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.outlineVariant,
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.12))
+                            readonly property color textColor: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.surfaceForeground,
+                                isDarkSurface ? Qt.rgba(0.98, 0.985, 1.0, 0.96) : Qt.rgba(0.06, 0.07, 0.09, 0.94))
+                            readonly property color secondaryTextColor: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.surfaceVariantForeground,
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.68) : Qt.rgba(0, 0, 0, 0.62))
+                            readonly property color inputFill: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.layer1,
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.08) : Qt.rgba(0, 0, 0, 0.055))
+                            readonly property color inputBorder: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.outlineVariant,
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(0, 0, 0, 0.12))
+                            readonly property color selectionFill: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.primaryContainer,
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0.0, 0.45, 0.90, 0.22))
+                            readonly property color selectionTextColor: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.primaryContainerForeground,
+                                textColor)
+                            readonly property color buttonFill: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.layer3,
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.11) : Qt.rgba(0, 0, 0, 0.06))
+                            readonly property color buttonHoverFill: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.layer4,
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.19) : Qt.rgba(0, 0, 0, 0.11))
+                            readonly property color primaryButtonFill: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.primary,
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(0.0, 0.48, 0.90, 0.92))
+                            readonly property color primaryButtonHoverFill: AppearanceTokens.surface.pick(
+                                AppearanceTokens.isDarkTheme
+                                    ? Qt.lighter(AppearanceTokens.colors.primary, 1.08)
+                                    : Qt.darker(AppearanceTokens.colors.primary, 1.08),
+                                isDarkSurface ? Qt.rgba(1, 1, 1, 0.32) : Qt.rgba(0.0, 0.43, 0.84, 1.0))
+                            readonly property color primaryButtonText: AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.primaryForeground,
+                                isDarkSurface ? textColor : "#ffffff")
+
                             width: Math.min(420, parent.width - 80)
                             height: 400
                             anchors.centerIn: parent
                             focus: true
-                            radius: 18
-                            color: Qt.rgba(0.08, 0.09, 0.12, 0.82)
+                            radius: AppearanceTokens.surface.pick(AppearanceTokens.shape.large, 18)
+                            color: surfaceColor
+                            border.width: 1
+                            border.color: borderColor
 
                             Column {
                                 anchors.fill: parent
@@ -3094,9 +3138,7 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         text: I18n.tr("Edit app")
-                                        color: AppLauncherService.dockForegroundColor
-                                        style: Text.Outline
-                                        styleColor: Qt.rgba(0, 0, 0, 0.38)
+                                        color: appEditorDialog.textColor
                                         font {
                                             pixelSize: 17
                                             weight: Font.DemiBold
@@ -3108,7 +3150,7 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         name: "launcher.closeEditor"
-                                        color: AppLauncherService.dockForegroundColor
+                                        color: appEditorDialog.textColor
                                         size: 22
                                         MouseArea {
                                             anchors.fill: parent
@@ -3138,12 +3180,12 @@ PanelWindow {
                                             onClicked: root.chooseCustomIcon()
                                         }
                                     }
-                                    GlassText {
+                                    ShellText {
                                         width: parent.width - 64
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.editingApplication ? root.editingApplication.id : ""
-                                        color: AppLauncherService.dockForegroundColor
-                                        opacity: 0.52
+                                        color: appEditorDialog.secondaryTextColor
+                                        opacity: 0.78
                                         elide: Text.ElideRight
                                         font.pixelSize: 11
                                     }
@@ -3171,18 +3213,20 @@ PanelWindow {
                                             implicitWidth: actionLabel.implicitWidth
                                             height: 24
                                             radius: 7
-                                            color: iconActionMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.10)
+                                            color: iconActionMouse.containsMouse
+                                                ? appEditorDialog.buttonHoverFill
+                                                : appEditorDialog.buttonFill
                                             Behavior on color {
                                                 ColorAnimation {
                                                     duration: AppearanceTokens.motion.fast.duration
                                                     easing.type: AppearanceTokens.motion.enterCurve
                                                 }
                                             }
-                                            GlassText {
+                                            ShellText {
                                                 id: actionLabel
                                                 anchors.centerIn: parent
                                                 text: modelData.label
-                                                color: AppLauncherService.dockForegroundColor
+                                                color: appEditorDialog.textColor
                                                 font.pixelSize: 10
                                             }
                                             MouseArea {
@@ -3201,28 +3245,28 @@ PanelWindow {
                                     }
                                 }
 
-                                GlassText {
+                                ShellText {
                                     width: parent.width
                                     height: 12
                                     visible: root.editorIconStatus.length > 0
                                     text: root.editorIconStatus
-                                    color: AppLauncherService.dockForegroundColor
-                                    opacity: 0.62
+                                    color: appEditorDialog.secondaryTextColor
                                     elide: Text.ElideRight
                                     font.pixelSize: 10
                                 }
 
-                                GlassText {
+                                ShellText {
                                     text: I18n.tr("Display name")
-                                    color: AppLauncherService.dockForegroundColor
-                                    opacity: 0.72
+                                    color: appEditorDialog.secondaryTextColor
                                     font.pixelSize: 11
                                 }
                                 Rectangle {
                                     width: parent.width
                                     height: 34
                                     radius: 8
-                                    color: Qt.rgba(0, 0, 0, 0.20)
+                                    color: appEditorDialog.inputFill
+                                    border.width: 1
+                                    border.color: appEditorDialog.inputBorder
                                     // TextInput does not elide on its own; keep user
                                     // supplied names inside the dialog bounds.
                                     clip: true
@@ -3233,9 +3277,9 @@ PanelWindow {
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
                                         verticalAlignment: Text.AlignVCenter
-                                        color: AppLauncherService.dockForegroundColor
-                                        selectionColor: Qt.rgba(1, 1, 1, 0.30)
-                                        selectedTextColor: AppLauncherService.dockForegroundColor
+                                        color: appEditorDialog.textColor
+                                        selectionColor: appEditorDialog.selectionFill
+                                        selectedTextColor: appEditorDialog.selectionTextColor
                                         selectByMouse: true
                                         text: root.editorName
                                         onTextEdited: root.editorName = text
@@ -3247,17 +3291,18 @@ PanelWindow {
                                     }
                                 }
 
-                                GlassText {
+                                ShellText {
                                     text: I18n.tr("Icon name or local path")
-                                    color: AppLauncherService.dockForegroundColor
-                                    opacity: 0.72
+                                    color: appEditorDialog.secondaryTextColor
                                     font.pixelSize: 11
                                 }
                                 Rectangle {
                                     width: parent.width
                                     height: 34
                                     radius: 8
-                                    color: Qt.rgba(0, 0, 0, 0.20)
+                                    color: appEditorDialog.inputFill
+                                    border.width: 1
+                                    border.color: appEditorDialog.inputBorder
                                     // A managed icon path can be long. Clip it here
                                     // while preserving TextInput's native horizontal
                                     // scrolling when the user edits the value.
@@ -3267,9 +3312,9 @@ PanelWindow {
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
                                         verticalAlignment: Text.AlignVCenter
-                                        color: AppLauncherService.dockForegroundColor
-                                        selectionColor: Qt.rgba(1, 1, 1, 0.30)
-                                        selectedTextColor: AppLauncherService.dockForegroundColor
+                                        color: appEditorDialog.textColor
+                                        selectionColor: appEditorDialog.selectionFill
+                                        selectedTextColor: appEditorDialog.selectionTextColor
                                         selectByMouse: true
                                         text: root.editorIcon
                                         renderType: TextInput.NativeRendering
@@ -3310,17 +3355,25 @@ PanelWindow {
                                             width: (appEditorDialog.width - 40 - 16) / 3
                                             height: 32
                                             radius: 8
-                                            color: editorButtonMouse.containsMouse ? (modelData.name === "save" ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(1, 1, 1, 0.20)) : (modelData.name === "save" ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.10))
+                                            color: editorButtonMouse.containsMouse
+                                                ? (modelData.name === "save"
+                                                    ? appEditorDialog.primaryButtonHoverFill
+                                                    : appEditorDialog.buttonHoverFill)
+                                                : (modelData.name === "save"
+                                                    ? appEditorDialog.primaryButtonFill
+                                                    : appEditorDialog.buttonFill)
                                             Behavior on color {
                                                 ColorAnimation {
                                                     duration: AppearanceTokens.motion.fast.duration
                                                     easing.type: AppearanceTokens.motion.enterCurve
                                                 }
                                             }
-                                            GlassText {
+                                            ShellText {
                                                 anchors.centerIn: parent
                                                 text: modelData.label
-                                                color: AppLauncherService.dockForegroundColor
+                                                color: modelData.name === "save"
+                                                    ? appEditorDialog.primaryButtonText
+                                                    : appEditorDialog.textColor
                                                 font {
                                                     pixelSize: 12
                                                     weight: Font.Medium
