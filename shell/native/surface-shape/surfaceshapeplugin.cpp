@@ -1,4 +1,5 @@
 #include "cursoroverride.h"
+#include "videoframeprobe.h"
 #include "surfaceshape.h"
 
 #include <QJSEngine>
@@ -14,6 +15,7 @@ public:
     void registerTypes(const char *uri) override
     {
         qmlRegisterType<SurfaceShape>(uri, 1, 0, "SurfaceShape");
+        qmlRegisterType<VideoFrameProbe>(uri, 1, 0, "VideoFrameProbe");
         qmlRegisterSingletonType<CursorOverride>(uri, 1, 0, "CursorOverride",
             [](QQmlEngine *, QJSEngine *) -> QObject * {
                 return new CursorOverride;
