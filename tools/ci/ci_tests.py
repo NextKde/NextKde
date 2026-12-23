@@ -136,6 +136,22 @@ def inventory(tests, required):
     return {"groups": groups, "excluded": sorted(excluded), "errors": errors}
 
 
+def unregistered(tests, root=ROOT):
+    """Node suites that no registered test runs: they look like coverage, but are none.
+
+    tools/tests is left out because workflow steps call those suites directly.
+    """
+    commands = {Path(argument).resolve() for test in tests for argument in test.get("command", [])}
+    missing = []
+    for directory, names, files in os.walk(root):
+        names[:] = [name for name in names if not name.startswith(".") and name != "node_modules"
+                    and Path(directory, name) != root / "tools"]
+        missing += [path.relative_to(root).as_posix() for path in (Path(directory, file) for file in files)
+                    if (path.match("*.test.mjs") or path.match("test_*.mjs"))
+                    and path.resolve() not in commands]
+    return sorted(missing)
+
+
 def results(report, directory):
     errors = list(report["errors"])
     lines = ["## Test results", "", "| Group | Planned | Passed | Failed | Skipped | Missing |",
@@ -193,7 +209,10 @@ def main():
         output = subprocess.check_output(
             ["ctest", "--test-dir", str(args.build_dir), "--show-only=json-v1"], text=True)
         (directory / "ctest-inventory.json").write_text(output)
-        report = inventory(json.loads(output)["tests"], json.loads(args.manifest.read_text()))
+        tests = json.loads(output)["tests"]
+        report = inventory(tests, json.loads(args.manifest.read_text()))
+        report["errors"] += [f"No registered test runs {path}: add it to CMakeLists.txt"
+                             for path in unregistered(tests)]
         path.write_text(json.dumps(report, indent=2) + "\n")
         for group, names in report["groups"].items():
             print(f"{group}: {len(names)} registered tests")

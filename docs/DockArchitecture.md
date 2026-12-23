@@ -968,6 +968,8 @@ instead of adding a new directory or runner for each regression:
 - `policy.test.mjs`: adaptive layout, auto-hide policy and wallpaper colors.
 - `motion.test.mjs`: launch feedback, magnification response/layout and reveal
   geometry. Named Node test cases preserve individual failure diagnostics.
+- `dock-buddy.test.mjs`: Dock Buddy timer, phrases, events and chatter, plus two
+  offscreen Quickshell scenes for its settings window and break overlay.
 - `runtime.mjs`: one entry point selecting an isolated QML scenario. Each case
   keeps its own scratch configuration and cleanup; QML scenes remain separate.
   The `middle-click` case drives the shipping `DockIcon` with synthetic
