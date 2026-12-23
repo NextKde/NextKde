@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { resolveAudioOutputName } from "./AudioOutputNames.mjs";
+import { resolveAudioApplicationName, resolveAudioOutputName } from "./AudioOutputNames.mjs";
 
 const sink = (name, description, nickname = undefined) => ({
     isSink: true, name, description, nickname,
@@ -65,4 +65,75 @@ assert.equal(
     "the node is matched by name",
 );
 
-console.log("audio output names: all resolution cases passed");
+const stream = (serial, properties, name = "", id = 40) => ({
+    isStream: true, isSink: true, id, name,
+    properties: { "object.serial": String(serial), ...properties },
+});
+const application = (id, name) => ({ id, name, percent: 60, muted: false, icon: "" });
+const applicationLabel = "Audio application";
+
+// A name the platform read correctly is kept, whatever the node says.
+assert.equal(
+    resolveAudioApplicationName(
+        [stream(73, { "application.name": "Other" })],
+        application(73, "Firefox"),
+        applicationLabel,
+    ),
+    "Firefox",
+    "a usable platform name wins",
+);
+
+// pactl 17.0 prints "(null)" for a non-ASCII application name.
+assert.equal(
+    resolveAudioApplicationName(
+        [stream(75, { "application.name": "音乐播放器", "media.name": "七里香" }, "pw-play")],
+        application(75, "(null)"),
+        applicationLabel,
+    ),
+    "音乐播放器",
+    "the application name wins over the media and node names",
+);
+assert.equal(
+    resolveAudioApplicationName(
+        [stream(75, { "media.name": "七里香" }, "pw-play")],
+        application(75, "(null)"),
+        applicationLabel,
+    ),
+    "七里香",
+    "a stream without an application name uses its media name, like the platform",
+);
+assert.equal(
+    resolveAudioApplicationName([stream(75, {}, "pw-play")], application(75, ""), applicationLabel),
+    "pw-play",
+    "the node name is the last identifier",
+);
+
+// The sink input index is the node's serial. Global ids are reused, so a node
+// whose id happens to equal the index is a different stream.
+assert.equal(
+    resolveAudioApplicationName(
+        [stream(58, { "application.name": "甲" }, "", 73), stream(73, { "application.name": "乙" }, "", 58)],
+        application(73, "(null)"),
+        applicationLabel,
+    ),
+    "乙",
+    "the node is matched by object.serial",
+);
+
+// Nodes that are not bound yet have no properties; "(null)" still stays hidden.
+assert.equal(
+    resolveAudioApplicationName(
+        [{ isStream: true, id: 73, name: "网易云音乐", properties: {} }],
+        application(73, "(null)"),
+        applicationLabel,
+    ),
+    applicationLabel,
+    "an unmatched application falls back to the translated label",
+);
+assert.equal(
+    resolveAudioApplicationName(undefined, application(undefined, ""), applicationLabel),
+    applicationLabel,
+    "an unnamed application without nodes falls back to the translated label",
+);
+
+console.log("audio output and application names: all resolution cases passed");

@@ -24,6 +24,14 @@ QtObject {
     // the platform's audio.outputs snapshot can carry the literal "(null)" for
     // a non-ASCII name. Keep the live node list for name resolution.
     readonly property var _audioOutputNodes: Pipewire.nodes.values
+    // Application names get lost the same way, but a stream only has its
+    // properties while it is bound. Bind streams only when a name is missing.
+    readonly property bool _audioApplicationNameMissing: audioApplications.some(
+        application => !AudioOutputNames.isUsableAudioName(application?.name))
+    property PwObjectTracker _audioStreamTracker: PwObjectTracker {
+        objects: service._audioApplicationNameMissing
+            ? Pipewire.nodes.values.filter(node => node.isStream) : []
+    }
     property bool audioOutputsRefreshInProgress: false
     property bool audioOutputChangeInProgress: false
     property string _audioOutputReadError: ""
@@ -201,6 +209,13 @@ QtObject {
                 audioApplications = []
             }
         })
+    }
+
+    // Called from a binding, so the name follows the PipeWire properties when
+    // they arrive without rebuilding the list under a slider being dragged.
+    function audioApplicationName(application) {
+        return AudioOutputNames.resolveAudioApplicationName(
+            Pipewire.nodes.values, application, I18n.tr("Audio application"))
     }
 
     function audioOutputWithName(output) {

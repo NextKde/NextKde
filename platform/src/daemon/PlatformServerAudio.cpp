@@ -48,8 +48,7 @@ QJsonObject parseAudioApplications(const QByteArray &output, int exitCode)
         QString name = properties.value(QStringLiteral("application.name")).toString().trimmed();
         if (name.isEmpty())
             name = properties.value(QStringLiteral("media.name")).toString().trimmed();
-        if (name.isEmpty())
-            name = QStringLiteral("音频应用");
+        // An empty name stays empty: the shell owns the translated label.
 
         const QJsonObject volume = stream.value(QStringLiteral("volume")).toObject();
         double volumePercent = 0.0;
