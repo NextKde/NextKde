@@ -517,6 +517,15 @@ private:
         return syscall(SYS_openat2, m_rootFds.value(root, -1), relative.constData(), &how, sizeof(how));
     }
 
+    bool reachableWithoutMountCrossing(const QString &path) const
+    {
+        const int fd = openLocal(path, O_PATH);
+        if (fd < 0)
+            return false;
+        close(fd);
+        return true;
+    }
+
     void clearIndex()
     {
         delete m_notifier;
@@ -627,7 +636,13 @@ private:
                 continue;
             struct stat st{};
             if (fstatat(fd, item->d_name, &st, AT_SYMLINK_NOFOLLOW)
-                || (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)) || st.st_dev != here.st_dev)
+                || (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode)))
+                continue;
+            // OverlayFS can report different st_dev values for a directory
+            // and its regular files without crossing a mount. Ask openat2
+            // only for these ambiguous cases; actual nested mounts remain out.
+            if (st.st_dev != here.st_dev
+                && !reachableWithoutMountCrossing(dir.prefix + name))
                 continue;
             const bool folder = S_ISDIR(st.st_mode);
             if (item->d_type == DT_UNKNOWN && excluded(name, folder))
@@ -695,7 +710,9 @@ private:
         for (const auto &name : change.names) {
             struct stat st{};
             if (fstatat(fd, QFile::encodeName(name), &st, AT_SYMLINK_NOFOLLOW)
-                || !S_ISREG(st.st_mode) || here.st_dev != st.st_dev)
+                || !S_ISREG(st.st_mode)
+                || (here.st_dev != st.st_dev
+                    && !reachableWithoutMountCrossing(dir->prefix + name)))
                 continue;
             if (m_entries >= maxEntries) {
                 m_limited = true;
