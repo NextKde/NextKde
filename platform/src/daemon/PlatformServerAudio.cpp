@@ -1,5 +1,6 @@
 #include "PlatformServer.h"
 #include "PlatformProcess.h"
+#include "../ManagedProcess.h"
 
 #include <QByteArray>
 #include <QDateTime>
@@ -84,6 +85,7 @@ void PlatformServer::startAudioEventWatcher(const QString &pactl)
     if (m_audioEventWatcher)
         return;
     auto *process = new QProcess(this);
+    configureManagedProcess(*process);
     m_audioEventWatcher = process;
     process->setProgram(pactl);
     process->setArguments({QStringLiteral("subscribe")});
