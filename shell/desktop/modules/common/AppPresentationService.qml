@@ -153,12 +153,11 @@ QtObject {
         // topology viewer, so a standard CPU icon is an accurate safe alias.
         const value = requestedValue.toLowerCase() === "hwloc"
             ? "preferences-devices-cpu" : requestedValue
-        let resolved = ""
         // Keep shell surfaces on Quickshell's icon provider. The Dock's KWin
         // animation bridge converts provider URLs that wrap local custom
         // images at its process boundary; changing the global source to a raw
         // file URL makes the rendered Dock artwork lose provider-side sizing.
-        try { resolved = Quickshell.iconPath(value, true) || "" } catch (e) {}
+        let resolved = SystemIconResolver.themeIconSource(value)
         if (!resolved && value.startsWith("/"))
             resolved = "file://" + value
         // Qt resource URLs are also already-renderable image sources, even

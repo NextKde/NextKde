@@ -140,7 +140,8 @@ cd NextKde
 ./tools/kosctl start
 ```
 
-安装后注销并重新登录，使 KWin 加载新的特效和窗口装饰。若此前 Shell 一直在崩溃重启，先执行
+安装后注销并重新登录，使 KWin 加载新的特效和窗口装饰。源码/原生安装下，系统升级 KWin 后同样需要重跑
+`./tools/kosctl kwin-rebuild`（见下文“系统升级 KWin 后重建插件”）。若此前 Shell 一直在崩溃重启，先执行
 `systemctl --user reset-failed kos-shell` 清除失败状态再 `start`。
 
 以上安装与首次启动已在 Fedora 45（KDE Plasma Desktop）、Plasma 6.8.3、KWin 6.8.3、Qt 6.11.2
@@ -333,7 +334,9 @@ Settings → 关于 会原地更新源码 checkout：进度和完整日志写在
 
 ### 系统升级 KWin 后重建插件
 
-KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<version>`）。系统升级更换 KWin 版本后（例如 `6.7.5` → `6.8.3`），KWin 会拒绝加载旧版本编译的 `glass`、`kos_bridge`、`kos_context_menu_input`、`kos_dock_window_animation` 与 `stageanim13`，导致液态玻璃与窗口圆角失效。
+KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<version>`）。系统升级更换 KWin 版本后（例如 `6.7.5` → `6.8.3`），KWin 会拒绝加载旧版本编译的 `glass`、`kos_bridge`、`kos_context_menu_input`、`kos_dock_window_animation` 与 `stageanim13`，导致液态玻璃与窗口圆角失效。插件未安装或当前环境不支持时，玻璃特效也可能不可用。
+连续两次确认特效未加载且不受支持后，Shell 才绘制可读 QML 底板，并发出一条警告和一条提示，引导用户查看 **设置 → 集成状态**。
+特效受支持但未启用时不会触发回退。探测会重试无效答复，并在降级期间每 30 秒检查是否恢复。
 
 `./tools/kosctl doctor` 会显示 CMake 选中的 SDK 头文件和下次登录要运行的 `kwin_wayland` 版本。
 它分别检查磁盘上的特效 ABI，并通过 KWin D-Bus 查询正在运行的合成器版本和特效加载状态。
@@ -350,5 +353,14 @@ SDK 或待部署的特效 ABI 与目标 KWin 冲突时，核心安装和 `kwin-r
 它保留窗口偏好、用户服务和 Plasma 桌面选择。在开发会话中，**设置 → 集成状态 → 立即重建** 会执行同一命令。
 需要重新部署整个桌面时，请执行 `./tools/kosctl install`。
 
+NixOS 的 KWin 插件由系统 profile 声明式管理。在此环境中，`kosctl kwin-rebuild` 只会提示查阅声明式安装指南。
+请更新 flake 输入并重建系统。
+
+```sh
+sudo nixos-rebuild switch --flake .#your-host
+```
+
 安装或重建后请注销并重新登录，或重启系统。`kosctl start` 会重启用户服务，KWin 在下次会话中加载新插件。
 届时可用 `./tools/kosctl doctor` 核对加载状态。
+
+上述 QML 回退仅适用于 Shell 界面。SDDM 登录界面先于 Shell 运行，重建插件并重新开始会话后才能恢复玻璃效果。

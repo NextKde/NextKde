@@ -24,23 +24,18 @@ export function shouldKeepRow(hasEntry, catalogLoaded) {
 
 // Quickshell answers an unknown `image://icon/<name>` with its missing-icon
 // pixmap (a black/purple checkerboard), not an image error, so an Image can
-// never detect it. Return an empty source instead and let the caller draw its
-// letter badge.
-export function usableIconSource(source, hasThemeIcon) {
+// never detect it. Normalize and validate every source before it reaches the
+// widget renderer, and let the caller draw its badge when no source survives.
+export function usableIconSource(source, resolvesIcon) {
     const value = String(source ?? "").trim();
-    if (!value.startsWith("image://icon/")) return value;
+    if (!value) return "";
+    if (!value.startsWith("image://icon/")) return normalizedDirectSource(value, resolvesIcon);
+
     const spec = value.slice("image://icon/".length);
     const queryStart = spec.indexOf("?");
     const encodedName = queryStart >= 0 ? spec.slice(0, queryStart) : spec;
     const query = queryStart >= 0 ? spec.slice(queryStart + 1) : "";
-
-    // The provider also accepts absolute files, Qt resources and explicit
-    // path queries. Those are renderable even when the first segment is not a
-    // theme icon name.
-    if (encodedName.startsWith("/") || encodedName.startsWith(":/")
-            || encodedName.startsWith("qrc:") || encodedName.startsWith("file:")
-            || queryParameter(query, "path"))
-        return value;
+    if (!encodedName) return "";
 
     let name = "";
     try {
@@ -48,36 +43,60 @@ export function usableIconSource(source, hasThemeIcon) {
     } catch (error) {
         return "";
     }
-    if (name.startsWith("/") || name.startsWith(":/")
-            || name.startsWith("qrc:") || name.startsWith("file:"))
-        return value;
+    if (!name) return "";
 
-    // A valid fallback lets the provider render the icon even when the
-    // requested theme name is gone.
-    const fallback = queryParameter(query, "fallback");
-    if (fallback && hasThemeIcon(fallback)) return value;
-    return name && hasThemeIcon(name) ? value : "";
-}
+    // Only a provider wrapper around an absolute path can bypass theme-name
+    // validation. Requiring the literal leading slash prevents encoded
+    // delimiters from turning a malformed theme name into a path.
+    if (encodedName.startsWith("/")) {
+        if (queryStart >= 0 || !name.startsWith("/") || name.startsWith("//"))
+            return "";
+        return resolves(name, resolvesIcon) ? value : "";
+    }
 
-function queryParameter(query, wanted) {
-    const fields = query.split("&");
-    for (let i = 0; i < fields.length; ++i) {
-        const field = fields[i];
-        const separator = field.indexOf("=");
-        const rawKey = separator >= 0 ? field.slice(0, separator) : field;
-        let key = "";
+    if (queryStart >= 0 && !validateFallbackQuery(query))
+        return "";
+    let fallback = "";
+    if (queryStart >= 0) {
         try {
-            key = decodeURIComponent(rawKey);
-        } catch (error) {
-            continue;
-        }
-        if (key !== wanted) continue;
-        const rawValue = separator >= 0 ? field.slice(separator + 1) : "";
-        try {
-            return decodeURIComponent(rawValue);
+            fallback = decodeURIComponent(query.slice("fallback=".length));
         } catch (error) {
             return "";
         }
+        if (!isThemeName(fallback)) return "";
     }
-    return "";
+    if (!isThemeName(name)) return "";
+
+    // A syntactically valid fallback may itself be absent when the primary
+    // theme name resolves. Otherwise at least one of the two must resolve.
+    if (resolves(name, resolvesIcon)) return value;
+    return fallback && resolves(fallback, resolvesIcon) ? value : "";
+}
+
+function normalizedDirectSource(value, resolvesIcon) {
+    if (value.startsWith(":/") || /^[a-z][a-z0-9+.-]*:/i.test(value))
+        return value;
+    if (value.startsWith("/"))
+        return resolves(value, resolvesIcon) ? "image://icon/" + value : "file://" + value;
+    return resolves(value, resolvesIcon) ? "image://icon/" + value : "";
+}
+
+function validateFallbackQuery(query) {
+    if (!query.startsWith("fallback=") || query.includes("&"))
+        return false;
+    return query.length > "fallback=".length;
+}
+
+function isThemeName(value) {
+    return value.length > 0 && !/[/:?#&]/.test(value);
+}
+
+function resolves(value, resolvesIcon) {
+    if (typeof resolvesIcon !== "function")
+        return false;
+    try {
+        return !!resolvesIcon(value);
+    } catch (error) {
+        return false;
+    }
 }

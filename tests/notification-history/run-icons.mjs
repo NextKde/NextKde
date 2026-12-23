@@ -3,7 +3,16 @@ import { copyFileSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { stageIcons } from "./stage-icons.mjs";
+
+function addImportPath(existing, path) {
+    return [...new Set(String(existing || "").split(":").filter(Boolean).concat(path))]
+        .join(":");
+}
+
+const repository = fileURLToPath(new URL("../..", import.meta.url));
+const builtQmlTests = join(repository, ".build/tests/qml");
 const directory = mkdtempSync(join(tmpdir(), "nextkde-notification-icons-"));
 const qaDirectory = join(tmpdir(), "nextkde-notification-qa");
 mkdirSync(qaDirectory, {recursive: true});
@@ -34,13 +43,12 @@ try {
     mkdirSync(themeDir, {recursive: true});
     for (const name of ["nextkde-test-themed", "kos-calendar"])
         writeFileSync(join(themeDir, `${name}.svg`), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#dd4488"/></svg>');
-    writeFileSync(join(themeDir, "nextkde-test-broken.png"), "not a decodable image");
     writeFileSync(join(data, "icons/hicolor/index.theme"), "[Icon Theme]\nName=hicolor\nDirectories=48x48/apps\n[48x48/apps]\nSize=48\nContext=Applications\nType=Fixed\n");
-    for (const [id, icon] of [["icon", "nextkde-test-themed"], ["custom", iconPath], ["path", themedPath], ["broken", "nextkde-test-broken"]])
+    for (const [id, icon] of [["icon", "nextkde-test-themed"], ["custom", iconPath], ["path", themedPath], ["broken", "nextkde-test-missing"]])
         writeFileSync(join(data, `applications/org.test.${id}.desktop`), `[Desktop Entry]\nType=Application\nName=Icon Fixture ${id}\nExec=true\nIcon=${icon}\n`);
     const imagePath = join(qaDirectory, process.argv.includes("--stacks") ? "macos-stacks-dark-light.png" : "stack-and-icons.png");
     const result = spawnSync(process.argv[2] && !process.argv[2].startsWith("--") ? process.argv[2] : "quickshell", ["-p", directory], {encoding: "utf8", timeout: 7000,
-        env: {...process.env, XDG_CONFIG_HOME: config, XDG_DATA_HOME: data, XDG_DATA_DIRS: data, QT_QPA_PLATFORM: "offscreen", QT_QPA_PLATFORMTHEME: "kde", QT_QUICK_BACKEND: "software", KOS_ICON_TEST_PATH: iconPath, KOS_ICON_THEMED_PATH: themedPath, KOS_ICON_QA_IMAGE: imagePath}});
+        env: {...process.env, QML_IMPORT_PATH: addImportPath(process.env.QML_IMPORT_PATH, builtQmlTests), QML2_IMPORT_PATH: addImportPath(process.env.QML2_IMPORT_PATH, builtQmlTests), XDG_CONFIG_HOME: config, XDG_DATA_HOME: data, XDG_DATA_DIRS: data, QT_QPA_PLATFORM: "offscreen", QT_QPA_PLATFORMTHEME: "kde", QT_QUICK_BACKEND: "software", KOS_ICON_TEST_PATH: iconPath, KOS_ICON_THEMED_PATH: themedPath, KOS_ICON_QA_IMAGE: imagePath}});
     const output = (result.stdout || "") + (result.stderr || "");
     assert.equal(result.status, 0, output);
     assert.match(output, /NOTIFICATION_ICONS_TEST_PASS/);

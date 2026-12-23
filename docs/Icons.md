@@ -82,8 +82,24 @@ Dock 与桌面菜单都不预留图标列：只有带图标的操作项显示图
 `appArtwork` 中维护，独立文件资源路径在 `artworkSources` 中维护。
 
 系统主题候选名也在同一映射文件的 `themeCandidates()`、`networkCandidates()` 中维护；
-`SystemIconResolver.qml` 只负责查询当前系统主题。应用自行提供的图标仍来自
-其 `.desktop` 数据，用户覆盖图标仍按用户设置加载。
+`SystemIconResolver.qml` 是生产 QML 中唯一查询 Quickshell 图标 provider 的边界。它用
+`Quickshell.iconPath(name, true)` 判断和获取来源，与 `image://icon` 使用的
+`QIcon::fromTheme()` 一致，因此会覆盖当前主题、`Inherits` 继承主题和 Qt 系统回退。
+不要改用 `Quickshell.hasThemeIcon()` 判断能否渲染，它只检查完全同名图标，会把 provider
+能够回退渲染的名称误判为缺失。
+
+应用自行提供的图标仍来自其 `.desktop` 数据，用户覆盖图标仍按用户设置加载。应用图标顺序为：
+用户覆盖、项目声明的内置图片或分层主题映射、主题候选、通用应用图标、调用方占位图。裸主题名
+无法解析时返回空来源，不交给 `image://icon` 生成棋盘格。
+
+Activity 行复用同一解析器，并额外检查 provider 包装地址。普通主题名必须可解析。provider
+包装的绝对路径仅在探测成功时保留。`image://icon` 只允许一个有效的 `fallback` 查询参数，
+主名称或 fallback 至少一个可解析。`path`、`size`、未知或重复参数、空查询、错误百分号编码
+以及编码后的 scheme 或路径分隔符都会被拒绝。裸绝对路径探测失败时转为 `file://`，由
+`Image` 报告加载错误。provider 包装的绝对路径探测失败时返回空来源，由调用方绘制占位图。
+
+主题变化后，`IconThemeReloadService` 会递增 revision。已解析来源缓存会清空，`AppIcon` 还会
+关闭 Qt Quick 的解码 pixmap 缓存，避免相同 `image://icon` URL 继续显示旧主题像素。
 
 ## 可选分层图标主题
 
@@ -107,4 +123,10 @@ Dock 与桌面菜单都不预留图标列：只有带图标的操作项显示图
 由人工检查功能名解析、刻意留空、品牌图片，以及 Wi-Fi、音量、电池状态。
 分层主题还需在现有外观设置中切换彩色、透明和染色，观察 Dock、启动台与桌面启动器是否同步变化；
 换回普通图标主题后检查原有整图处理。检查 QQ、终端、带自定义图片的应用及普通工具栏图标。
-不运行自动化测试或为了验证而启动图形会话。
+切换图标主题时还要确认旧主题像素不会残留，缺失主题图标显示调用方占位图而不是 provider 棋盘格，
+Activity 组件中的 Helium 等使用继承或 Qt 回退图标的条目能正常显示。
+
+自动化验证在 VM/CI 中运行 `tools/run-tests.sh --all`，并运行
+`tests/icons/resolver-boundary.test.mjs`、`tests/deskcenter/activity-widget.test.mjs` 和
+`tests/icons/runtime-render/run.mjs`。offscreen 运行时测试能验证隔离进程中的解析、渲染和主题刷新，
+但不能替代真实 Plasma Wayland 会话中的安装后加载、实时主题通知、GPU 与多屏检查。

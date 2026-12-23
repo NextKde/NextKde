@@ -54,6 +54,13 @@ Current operation groups are:
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
   `file.open-with`, `file.set-default`, `file.open-kde`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
+- `kwin.effects.status` (read-only compositor material probe. When both
+  KWin calls return booleans, returns `{available:true, glassLoaded, glassSupported}`.
+  An inactive but supported effect does not need a fallback. An inactive and
+  unsupported effect can be missing, incompatible or otherwise unsupported;
+  this is not proof of an ABI mismatch. A missing or malformed D-Bus reply
+  returns `{available:false}`; callers retain their previous state. Both calls
+  are asynchronous and bounded.)
 - `kwin.animation.update-targets`, `kwin.animation.prepare-launch`
 - `appmenu.active`, `appmenu.layout`, `appmenu.open`, `appmenu.close`,
   `appmenu.trigger` (the focused window's `com.canonical.dbusmenu`; payload

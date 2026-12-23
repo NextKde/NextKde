@@ -448,6 +448,25 @@ export function themeCandidates(role, state) {
         const key = String(role || "")
         const variant = String(state || "")
         switch (key) {
+        case "desktop.file.file": {
+            if (variant === "inode/directory")
+                return ["folder"]
+            if (!/^[a-z0-9.+-]+\/[a-z0-9._+-]+$/i.test(variant))
+                return []
+            const exact = variant.replace("/", "-")
+            if ([
+                "application/vnd.ms-powerpoint",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                "application/vnd.oasis.opendocument.presentation",
+                "application/wps-office.ppt",
+                "application/wps-office.pptx",
+            ].includes(variant))
+                return [exact, "x-office-presentation"]
+            const family = variant.split("/")[0]
+            if (["audio", "video", "image", "font"].includes(family))
+                return [exact, family + "-x-generic"]
+            return [exact]
+        }
         case "desktop.file.folder": return ["folder"]
         case "desktop.file.image": return ["image-x-generic"]
         case "desktop.file.pdf": return ["application-pdf"]

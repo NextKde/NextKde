@@ -48,9 +48,10 @@ kwin_sdk_header() {
 }
 
 check_kwin_sdk_compatibility() {
-    local target=$1
+    local target=$1 core=$2
     shift
     local tree header sdk failed=0
+    local stamp="$build_dir/kwin-plugin-api-version" previous
     for tree in "$@"; do
         header=$(kwin_sdk_header "$tree")
         sdk=''
@@ -67,6 +68,14 @@ check_kwin_sdk_compatibility() {
             failed=1
         else
             printf 'ok   %-14s %s (%s) matches target KWin\n' kwin-sdk "$sdk" "$header"
+        fi
+        # The build records the core SDK once for both effect trees.
+        if [[ "$tree" == "$core" && -n "$sdk" && -f "$stamp" && -r "$stamp" ]]; then
+            previous=$(<"$stamp")
+            if [[ -n "$previous" && "$previous" != "$sdk" ]]; then
+                printf 'info %-14s the last effect build used KWin %s. Headers are %s. The next ./tools/kosctl install or kwin-rebuild will rebuild the effects.\n' \
+                    kwin-stamp "$previous" "$sdk"
+            fi
         fi
     done
     return "$failed"

@@ -68,6 +68,7 @@ type DesktopEntry struct {
 	Title      string `json:"title,omitempty"`
 	Path       string `json:"path"`
 	Kind       string `json:"kind"`
+	MimeType   string `json:"mimeType,omitempty"`
 	Icon       string `json:"icon,omitempty"`
 	ModifiedAt int64  `json:"modifiedAt"`
 	Output     string `json:"output,omitempty"`
