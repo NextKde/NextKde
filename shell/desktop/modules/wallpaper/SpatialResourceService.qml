@@ -69,6 +69,7 @@ QtObject {
     }
     function disable() {
         SpatialWallpaperService.cancelPreparation()
+        SpatialWallpaperService.disableAll()
         cancel()
         AppearanceConfigService.updateSpatialWallpaperEnabled(false)
         AppearanceConfigService.updateSpatialServiceEnabled(false)
@@ -76,6 +77,7 @@ QtObject {
     function clear(kind) {
         if (["generated", "models", "all"].indexOf(kind) < 0 || !available) return
         SpatialWallpaperService.cancelPreparation()
+        SpatialWallpaperService.disableAll()
         cancel()
         AppearanceConfigService.updateSpatialWallpaperEnabled(false)
         if (kind !== "generated") {

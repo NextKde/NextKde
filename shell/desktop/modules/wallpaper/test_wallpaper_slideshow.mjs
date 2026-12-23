@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const source = readFileSync(new URL("./WallpaperService.qml", import.meta.url), "utf8");
+const source = readFileSync(new URL("./WallpaperOutputState.qml", import.meta.url), "utf8");
 const functions = source.slice(source.indexOf("    function setSlideshow("),
     source.indexOf("    property Timer slideshowTimer:"));
 const selected = [];
@@ -14,7 +14,7 @@ const config = {
     sync() {},
 };
 const context = vm.createContext({
-    config,
+    initialized: true, commit() {}, config,
     wallpaperUrl: "/wallpapers/other.jpg",
     slideshowImages: [],
     takeoverPending: false,

@@ -4,8 +4,8 @@ import vm from 'node:vm';
 const catalog = {};
 vm.createContext(catalog);
 vm.runInContext(readFileSync(new URL('../../../../shared/qml/foundation/WallpaperCatalog.js', import.meta.url), 'utf8'), catalog);
-const source = readFileSync(new URL('./WallpaperService.qml', import.meta.url), 'utf8');
-const state = { config: { transition: 'fade', transitionOptionsJson:'{}', sync() {} }, transitionOptions: {} };
+const source = readFileSync(new URL('./WallpaperOutputState.qml', import.meta.url), 'utf8');
+const state = { initialized: true, commit() {}, config: { transition: 'fade', transitionOptionsJson:'{}', sync() {} }, transitionOptions: {} };
 vm.createContext(state);
 vm.runInContext(source.slice(source.indexOf('    function setTransition('), source.indexOf('    function setSlideshow(')), state);
 for (const {id, label} of catalog.transitions) {

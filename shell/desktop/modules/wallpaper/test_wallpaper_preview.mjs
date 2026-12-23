@@ -1,20 +1,20 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-const source = readFileSync(new URL('./WallpaperPreviewService.qml', import.meta.url), 'utf8');
+const source = readFileSync(new URL('./WallpaperPreviewState.qml', import.meta.url), 'utf8');
 const functions = source.slice(source.indexOf('    function parse('), source.indexOf('    property Timer loadingWatchdog:'));
 function fixture() {
     const commits = [], slides = [], themes = [];
     const state = {
-        active: false, pending: false, presented: false, available: true,
+        active: false, pending: false, presented: false, available: true, outputName:"HDMI-1", initialized:true,
         image: '', mode: 'image', imageCatalog: [], colorCatalog: [], thumbnailCatalog: {}, selectedImages: [],
         errorMessage: '', direction: 1, readyOutputs: [], transitionSeed: 0,
         intervalMinutes: 15, slideshowPlaying: false,
-        Catalog: { themes: [{id:"starfield"}, {id:"blackhole"}, {id:"weather"}],
+        ThemePackService:{has() {return false;}}, Catalog: { themes: [{id:"starfield"}, {id:"blackhole"}, {id:"weather"}],
             theme(id) { return this.themes.find(item => item.id === id) || null; } },
         ScreenLifecycle: { usableScreens: [{ name: 'HDMI-1' }, { name: 'DP-1' }] },
         loadingWatchdog: { restart() {}, stop() {} },
-        WallpaperService: {
+        wallpaper: { initialized:true, setSpatialEnabled() {},
             takeoverPending: false, slideshowImages: [], slideshowIntervalMinutes: 15,
             localPath: value => String(value).startsWith('/') ? String(value) : '',
             chooseImage(path) { commits.push(path); return true; },
@@ -22,7 +22,7 @@ function fixture() {
             setSlideshow(enabled, minutes, images) { slides.push({ enabled, minutes, images: JSON.parse(images) }); return true; },
         },
         AppearanceConfigService: { updateSpatialWallpaperEnabled() {} },
-        SpatialWallpaperService: { previewEnabled: false, canceled: 0, started: 0,
+        spatial: { previewEnabled: false, canceled: 0, started: 0,
             cancelPreparation() { this.canceled++; this.previewEnabled = false; },
             prepareForEnable() { this.started++; } },
     };
@@ -47,7 +47,7 @@ const session = { images: ['/a.jpg', '/b.jpg', '/c.jpg'], colors: ['/wallpaper-c
     state.imageReady('/stale.jpg', 'HDMI-1');
     assert.equal(state.presented, false);
     state.imageReady('/a.jpg', 'HDMI-1');
-    assert.equal(state.presented, false, 'wait for every screen');
+    assert.equal(state.presented, true, 'wait only for the selected screen');
     state.imageReady('/a.jpg', 'DP-1');
     assert.equal(state.presented, true);
     state.select(1); assert.equal(state.image, '/b.jpg');
@@ -83,7 +83,7 @@ const session = { images: ['/a.jpg', '/b.jpg', '/c.jpg'], colors: ['/wallpaper-c
     assert.equal(state.active, false); assert.ok(state.errorMessage);
     state.available = false; assert.equal(state.begin('/a.jpg', '[]'), false);
 }
-console.log('wallpaper preview: catalogs, selection, multi-output readiness and rollback passed');
+console.log('wallpaper preview: catalogs, selection, per-output readiness and rollback passed');
 
 {
     const { state, commits } = fixture();
@@ -101,20 +101,20 @@ console.log('wallpaper preview: catalogs, selection, multi-output readiness and 
     const { state, commits } = fixture();
     state.beginSession('/a.jpg', JSON.stringify(session));
     state.pending = false;
-    state.SpatialWallpaperService.previewEnabled = true;
+    state.spatial.previewEnabled = true;
     state.finish(false);
-    assert.equal(state.SpatialWallpaperService.previewEnabled, false, 'closing discards spatial preview');
-    assert.equal(state.SpatialWallpaperService.started, 0, 'cancel cannot activate a wallpaper');
+    assert.equal(state.spatial.previewEnabled, false, 'closing discards spatial preview');
+    assert.equal(state.spatial.started, 0, 'cancel cannot activate a wallpaper');
     assert.deepEqual(commits, []);
 }
 {
     const { state, commits } = fixture();
     state.beginSession('/a.jpg', JSON.stringify(session));
     state.pending = false;
-    state.SpatialWallpaperService.previewEnabled = true;
+    state.spatial.previewEnabled = true;
     state.finish(true);
     assert.deepEqual(commits, ['/a.jpg']);
-    assert.equal(state.SpatialWallpaperService.started, 1, 'apply prepares the committed spatial wallpaper');
+    assert.equal(state.spatial.started, 0, 'apply keeps the resident spatial assets without regeneration');
 }
 
 {
@@ -122,7 +122,7 @@ console.log('wallpaper preview: catalogs, selection, multi-output readiness and 
     assert.equal(state.beginSession('theme:invalid', JSON.stringify({...session, mode:'theme'})), false);
     assert.equal(state.beginSession('theme:blackhole', JSON.stringify({...session, mode:'theme'})), true);
     state.imageReady('theme:blackhole', 'HDMI-1');
-    assert.equal(state.pending, true, 'theme also waits for every output');
+    assert.equal(state.pending, false, 'theme readiness is scoped to the selected output');
     state.imageReady('theme:blackhole', 'DP-1');
     assert.equal(state.pending, false);
     state.finish(false);

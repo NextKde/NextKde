@@ -16,3 +16,8 @@ SpatialPreparationWindow 1.0 SpatialPreparationWindow.qml
 ThemeWallpaperLayer 1.0 ThemeWallpaperLayer.qml
 ThemeForegroundWindow 1.0 ThemeForegroundWindow.qml
 WallpaperPreviewBar 1.0 WallpaperPreviewBar.qml
+
+WallpaperOutputState 1.0 WallpaperOutputState.qml
+WallpaperPreviewState 1.0 WallpaperPreviewState.qml
+SpatialWallpaperState 1.0 SpatialWallpaperState.qml
+ThemeWallpaperState 1.0 ThemeWallpaperState.qml

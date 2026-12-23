@@ -18,9 +18,9 @@ function fixture() {
         revealShader: {progress:0},
         cleanupDelay: {restart() {}, stop() {}},
         switchAnimation: {running:false, start() {this.running = true;}, stop() {this.running = false;}},
-        WallpaperService: {transitionSeed:0.4, reportImageFailed() {}},
+        wallpaper: {transitionSeed:0.4, reportImageFailed() {}},
         WallpaperCatalog: {resolvedTransition: value => value},
-        reportReady: path => reports.push(path), console };
+        reportReady: path => reports.push(path), reportSettled() {}, console };
     Object.defineProperty(state, "transitioning", {get: () => state.switchAnimation.running || state.revealAnimation.running});
     state.root = state;
     vm.createContext(state); vm.runInContext(functions, state);

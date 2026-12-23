@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {videoCovered} from "./VideoWallpaperPolicy.mjs";
+const screen = {name:"DP-1",x:1080,y:0,width:3072,height:1728};
+const full = {outputName:"DP-1",fullscreen:true,visible:true,desktops:["one"]};
+assert.equal(videoCovered(screen,[full],[],"one"),true);
+assert.equal(videoCovered(screen,[{...full,outputName:"HDMI-A-1"}],[],"one"),false);
+assert.equal(videoCovered(screen,[{...full,minimized:true}],[],"one"),false);
+assert.equal(videoCovered(screen,[full],[],"two"),false);
+assert.equal(videoCovered(screen,[{...full,onAllDesktops:true}],[],"two"),true);
+assert.equal(videoCovered(screen,[],[{screenName:"DP-1",isFullscreen:true}],"one"),true);
+console.log("Video wallpaper: KWin placement, output selection, minimized and virtual desktops passed");

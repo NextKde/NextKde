@@ -7,6 +7,13 @@ import "../../../Kos/Ui/foundation/WallpaperCatalog.js" as WallpaperCatalog
 Item {
     id: root
 
+    property string configuredOutput: ""
+    readonly property string outputName: configuredOutput || root.targetScreen?.name || ""
+    readonly property var wallpaper: WallpaperService.stateFor(outputName)
+    readonly property var wallpaperPreview: WallpaperPreviewService.stateFor(outputName)
+    readonly property var spatial: SpatialWallpaperService.stateFor(outputName)
+    readonly property var theme: ThemeWallpaperService.stateFor(outputName)
+
     property url source: ""
     property var targetScreen: null
     property bool previewTarget: false
@@ -28,14 +35,14 @@ Item {
     readonly property bool useReveal: effectMode > 0 && revealSupported
 
     function reportReady(path) {
-        if (root.previewTarget) WallpaperPreviewService.imageReady(path, root.targetScreen?.name || "")
-        else if (root.targetScreen) WallpaperService.reportImageReady(root.targetScreen.name, path)
+        if (root.previewTarget) root.wallpaperPreview.imageReady(path, root.targetScreen?.name || "")
+        else if (root.targetScreen) root.wallpaper.reportImageReady(root.targetScreen.name, path)
     }
     // The motion owns the screen until it finishes; the service waits for this
     // before letting the Plasma restyle run.
     function reportSettled() {
         if (root.previewTarget || !root.targetScreen) return
-        WallpaperService.reportTransitionSettled(root.targetScreen.name, root.source)
+        root.wallpaper.reportTransitionSettled(root.targetScreen.name, root.source)
     }
     readonly property real pixelRatio: Math.max(1,
         Number(targetScreen?.devicePixelRatio || 1))
@@ -102,7 +109,7 @@ Item {
         if (root.transitioning || nextImage.source.toString() !== root.source.toString()) return
         reportReady(nextImage.source.toString())
         activeSeed = root.previewTarget
-            ? WallpaperPreviewService.transitionSeed : WallpaperService.transitionSeed
+            ? root.wallpaperPreview.transitionSeed : root.wallpaper.transitionSeed
         activeTransition = WallpaperCatalog.resolvedTransition(root.transition, activeSeed)
         if (!currentImage.source.toString() || activeTransition === "none") {
             promote()
@@ -145,15 +152,15 @@ Item {
             else if (buffer === currentImage) reportReady(buffer.source.toString())
         } else if (buffer.status === Image.Error && buffer === nextImage) {
             console.warn("[WallpaperImageLayer] image failed: " + buffer.source)
-            if (root.previewTarget) WallpaperPreviewService.imageFailed(buffer.source.toString())
-            else WallpaperService.reportImageFailed(buffer.source.toString())
+            if (root.previewTarget) root.wallpaperPreview.imageFailed(buffer.source.toString())
+            else root.wallpaper.reportImageFailed(buffer.source.toString())
         }
     }
 
     onSourceChanged: Qt.callLater(requestSource)
     Component.onCompleted: requestSource()
     Connections {
-        target: WallpaperPreviewService
+        target: root.wallpaperPreview
         function onActiveChanged() { Qt.callLater(root.requestSource) }
     }
 
@@ -209,7 +216,7 @@ Item {
         visible: root.effectImage !== null
         property var source: root.effectImage || root.currentImage
         property real progress: 0
-        property real direction: WallpaperPreviewService.active ? WallpaperPreviewService.direction : 1
+        property real direction: root.previewTarget ? root.wallpaperPreview.direction : 1
         property real effectMode: root.effectMode
         property real angle: Number(root.options.angle ?? 45) * Math.PI / 180
         property real waveWidth: Number(root.options.waveWidth ?? 0.22)

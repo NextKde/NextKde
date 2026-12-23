@@ -1,26 +1,29 @@
 import QtQuick
 import qs.desktop.modules.common
-import qs.desktop.modules.common
 
 // GPU-only wallpaper presentation. The worker prepares optional layered
 // assets; this item falls back to the depth shader when they are unavailable.
 Item {
     id: root
 
+    property string configuredOutput: ""
+    readonly property string outputName: configuredOutput || root.targetScreen?.name || ""
+    readonly property var wallpaper: WallpaperService.stateFor(outputName)
+    readonly property var wallpaperPreview: WallpaperPreviewService.stateFor(outputName)
+    readonly property var spatial: SpatialWallpaperService.stateFor(outputName)
+    readonly property var theme: ThemeWallpaperService.stateFor(outputName)
+
     property var targetScreen: null
-    readonly property bool selectedOutput: targetScreen !== null
-        && targetScreen !== undefined
-        && ScreenLifecycle.activeScreen !== null
-        && targetScreen.name === ScreenLifecycle.activeScreen.name
-    readonly property bool active: selectedOutput && SpatialWallpaperService.ready
-        && (!WallpaperPreviewService.active || WallpaperPreviewService.mode === "image")
+    readonly property bool selectedOutput: targetScreen !== null && targetScreen !== undefined
+    readonly property bool active: selectedOutput && root.spatial.ready
+        && (!root.wallpaperPreview.active || root.wallpaperPreview.mode === "image")
     visible: selectedOutput
-    opacity: visualReady && !SpatialWallpaperService.activationPending ? 1 : 0
+    opacity: visualReady && !root.spatial.activationPending ? 1 : 0
     Behavior on opacity { NumberAnimation { duration: 500; easing.type: Easing.OutCubic } }
     function finishPresentation() {
         Qt.callLater(() => {
-            if (root.visualReady && SpatialWallpaperService.activationPending)
-                SpatialWallpaperService.presentationReady()
+            if (root.visualReady && root.spatial.activationPending)
+                root.spatial.presentationReady()
         })
     }
     onVisualReadyChanged: if (visualReady) finishPresentation()
@@ -45,7 +48,7 @@ Item {
         Math.min(1, outputAspect / sourceAspect),
         Math.min(1, sourceAspect / outputAspect))
     readonly property bool layeredTexturesReady:
-        SpatialWallpaperService.layeredReady
+        root.spatial.layeredReady
         && backgroundImage.status === Image.Ready
         && matteImage.status === Image.Ready
         && influenceImage.status === Image.Ready
@@ -53,18 +56,18 @@ Item {
         && meshRenderer.item.ready
     readonly property bool visualReady: active && sourceImage.status === Image.Ready
         && (meshRendererAvailable || (depthImage.status === Image.Ready
-            && (!SpatialWallpaperService.layeredReady || layeredTexturesReady)))
+            && (!root.spatial.layeredReady || layeredTexturesReady)))
 
     function syncMeshRenderer() {
         if (!meshRenderer.item)
             return
         meshRenderer.item.textureSize = root.textureSize
-        meshRenderer.item.wallpaperPath = SpatialWallpaperService.wallpaperUrl
-        meshRenderer.item.depthPath = SpatialWallpaperService.depthPath
-        meshRenderer.item.backgroundPath = SpatialWallpaperService.layeredReady
-            ? SpatialWallpaperService.backgroundPath : ""
-        meshRenderer.item.mattePath = SpatialWallpaperService.layeredReady
-            ? SpatialWallpaperService.mattePath : ""
+        meshRenderer.item.wallpaperPath = root.spatial.wallpaperUrl
+        meshRenderer.item.depthPath = root.spatial.depthPath
+        meshRenderer.item.backgroundPath = root.spatial.layeredReady
+            ? root.spatial.backgroundPath : ""
+        meshRenderer.item.mattePath = root.spatial.layeredReady
+            ? root.spatial.mattePath : ""
         meshRenderer.item.pointerX = renderedPointerX
         meshRenderer.item.pointerY = renderedPointerY
         meshRenderer.item.outputAspect = outputAspect
@@ -82,7 +85,7 @@ Item {
         id: sourceImage
         anchors.fill: parent
         visible: false
-        source: root.active ? SpatialWallpaperService.wallpaperUrl : ""
+        source: root.active ? root.spatial.wallpaperUrl : ""
         sourceSize: root.textureSize
         fillMode: Image.PreserveAspectCrop
         autoTransform: true
@@ -98,7 +101,7 @@ Item {
         id: depthImage
         anchors.fill: parent
         visible: false
-        source: root.active ? SpatialWallpaperService.depthPath : ""
+        source: root.active ? root.spatial.depthPath : ""
         sourceSize: root.textureSize
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
@@ -113,8 +116,8 @@ Item {
         id: backgroundImage
         anchors.fill: parent
         visible: false
-        source: root.active && SpatialWallpaperService.layeredReady
-            ? SpatialWallpaperService.backgroundPath : ""
+        source: root.active && root.spatial.layeredReady
+            ? root.spatial.backgroundPath : ""
         sourceSize: root.textureSize
         asynchronous: true
         cache: true
@@ -128,8 +131,8 @@ Item {
         id: matteImage
         anchors.fill: parent
         visible: false
-        source: root.active && SpatialWallpaperService.layeredReady
-            ? SpatialWallpaperService.mattePath : ""
+        source: root.active && root.spatial.layeredReady
+            ? root.spatial.mattePath : ""
         sourceSize: root.textureSize
         asynchronous: true
         cache: true
@@ -143,8 +146,8 @@ Item {
         id: influenceImage
         anchors.fill: parent
         visible: false
-        source: root.active && SpatialWallpaperService.layeredReady
-            ? SpatialWallpaperService.influencePath : ""
+        source: root.active && root.spatial.layeredReady
+            ? root.spatial.influencePath : ""
         sourceSize: root.textureSize
         asynchronous: true
         cache: true
@@ -198,7 +201,7 @@ Item {
     onOutputAspectChanged: syncMeshRenderer()
     onTextureSizeChanged: syncMeshRenderer()
     Connections {
-        target: SpatialWallpaperService
+        target: root.spatial
         function onActivationPendingChanged() {
             if (root.visualReady) root.finishPresentation()
         }

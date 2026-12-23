@@ -8,10 +8,18 @@ import qs.desktop.modules.dock
 // A real compositor surface above the desktop, independent of widget z values.
 PanelWindow {
     id: root
+
+    property string configuredOutput: ""
+    readonly property string outputName: configuredOutput || root.screen?.name || ""
+    readonly property var wallpaper: WallpaperService.stateFor(outputName)
+    readonly property var wallpaperPreview: WallpaperPreviewService.stateFor(outputName)
+    readonly property var spatial: SpatialWallpaperService.stateFor(outputName)
+    readonly property var theme: ThemeWallpaperService.stateFor(outputName)
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
-    WlrLayershell.namespace: "kos-theme-foreground"
+    // Shell decoration must not join the normal-window highlight animation.
+    WlrLayershell.namespace: "dock"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     anchors { top: true; left: true; right: true; bottom: true }
@@ -34,12 +42,13 @@ PanelWindow {
     }
     // Unknown geometry fails closed rather than drawing over an application.
     readonly property bool clippingReady: blockingWindows.length<=16 && blockingWindows.every(w=>!!w.geometry)
-    visible: ScreenLifecycle.outputAvailable && ThemeWallpaperService.active
-        && !ThemeWallpaperService.locked
+    visible: ScreenLifecycle.outputAvailable && root.theme.active
+        && !root.theme.locked
         && clippingReady
 
     ThemeWallpaperLayer {
         id: effects
+        configuredOutput: root.outputName
         width: root.width
         height: root.height
         targetScreen: root.screen
@@ -52,7 +61,7 @@ PanelWindow {
             property real count: Math.min(8,effects.sceneItem?.widgetRects?.length ?? 0)
             property real blockedCount: root.blockingWindows.length
             property vector4d dock: {
-                const r=ThemeWallpaperService.dockRects[root.screen?.name]
+                const r=root.theme.dockRects[root.screen?.name]
                 return r ? Qt.vector4d(r.x,r.y,r.width,r.height) : Qt.vector4d(-10000,-10000,0,0)
             }
             function allowed(i) {
@@ -101,8 +110,8 @@ PanelWindow {
                 active:effects.active,foreground:effects.foreground,
                 sceneWidth:scene?.width,sceneHeight:scene?.height,
                 sceneForeground:scene?.foreground,phase:effects.framePhase,
-                covered:ThemeWallpaperService.covered(root.screen),
-                hasVisibleWindows:ThemeWallpaperService.hasVisibleWindows,
+                covered:root.theme.covered(root.screen),
+                hasVisibleWindows:root.theme.hasVisibleWindows,
                 widgets:scene?.widgetRects})
         }
     }

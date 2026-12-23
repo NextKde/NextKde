@@ -5,8 +5,10 @@ import qs.desktop.modules.common
 Scope {
     id: root
     property var screen: null
+    property string configuredOutput: ""
     property bool visible: false
     SpatialPreparationOverlay {
+        configuredOutput: root.configuredOutput
         targetScreen: root.screen
         presentationAllowed: root.visible
     }
