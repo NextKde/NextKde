@@ -813,6 +813,27 @@ if(BUILD_TESTING)
         set_tests_properties(kos-shell.notification-open PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
             LABELS "ui;headless" TIMEOUT 20)
+        # As above: loaded from its own directory, the notice would pull in the
+        # Bar's Quickshell-only singletons. The stubs replace the text types it
+        # takes from qs.desktop.modules.common.
+        set(kos_wifi_test_module "${CMAKE_BINARY_DIR}/tests/qml/Kos/Test/WifiOffNotice")
+        set(wifi_source "${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/WifiOffNotice.qml")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${wifi_source}")
+        file(READ "${wifi_source}" wifi_qml)
+        string(REPLACE "../../../shared/qml/i18n"
+            "file:${CMAKE_CURRENT_SOURCE_DIR}/shared/qml/i18n" wifi_qml "${wifi_qml}")
+        file(MAKE_DIRECTORY "${kos_wifi_test_module}")
+        file(WRITE "${kos_wifi_test_module}/WifiOffNotice.qml" "${wifi_qml}")
+        file(WRITE "${kos_wifi_test_module}/qmldir"
+            "module Kos.Test.WifiOffNotice\nWifiOffNotice 1.0 WifiOffNotice.qml\n")
+        add_test(NAME kos-shell.wifi-off-notice
+            COMMAND ${KOS_INTERACTION_QMLTEST}
+                -import "${CMAKE_BINARY_DIR}/tests/qml"
+                -import ${CMAKE_CURRENT_SOURCE_DIR}/tests/network-panel/stubs
+                -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/network-panel/tst_wifi_off.qml)
+        set_tests_properties(kos-shell.wifi-off-notice PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+            LABELS "ui;headless" TIMEOUT 20)
         add_test(NAME kos-ui.motion-tokens
             COMMAND ${KOS_INTERACTION_QMLTEST}
                 -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/motion-tokens)

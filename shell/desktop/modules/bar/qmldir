@@ -15,6 +15,7 @@ NetworkStatus 1.0 NetworkStatus.qml
 WifiSignalIcon 1.0 WifiSignalIcon.qml
 NetworkTraffic 1.0 NetworkTraffic.qml
 NetworkPanel 1.0 NetworkPanel.qml
+WifiOffNotice 1.0 WifiOffNotice.qml
 BluetoothPanel 1.0 BluetoothPanel.qml
 ControlCenterToggle 1.0 ControlCenterToggle.qml
 ControlCenterPanel 1.0 ControlCenterPanel.qml

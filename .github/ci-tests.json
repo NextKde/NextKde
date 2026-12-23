@@ -116,6 +116,7 @@
     "kos-shell.notification-policy-production",
     "kos-shell.notification-pane",
     "kos-shell.notification-open",
+    "kos-shell.wifi-off-notice",
     "kos-ui.interaction-controls",
     "kos-ui.shared-motion",
     "kos-ui.kinetic-scroll",
