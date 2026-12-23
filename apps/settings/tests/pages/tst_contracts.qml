@@ -341,6 +341,36 @@ Item {
             compare(page.animationStyle, "spread")
             compare(style.currentIndex, 1)
         }
+        function test_search_folders_save_errors_and_disabled_scope() {
+            const page = makePage("SearchSettingsSection")
+            const bridge = Qt.createQmlObject('import QtQuick; QtObject {'
+                + 'property var writes: []; signal searchSettingsChanged(var state, string error); '
+                + 'function searchSettingsSnapshot() {} '
+                + 'function setSearchFolders(defaults, folders) {'
+                + 'writes = writes.concat([{defaults: defaults, folders: folders}]); }'
+                + '}', page)
+            page.bridge = bridge
+            bridge.searchSettingsChanged({useDefaultRoots: true, folders: [],
+                defaultFolders: ["/home/test/Documents"]}, "")
+            verify(page.ready)
+            page.addFolder("file:///mnt/Work%20Files")
+            page.addFolder("file:///mnt/Work%20Files")
+            compare(page.folders, ["/mnt/Work Files"])
+            page.useDefaultRoots = false
+            page.save()
+            compare(bridge.writes[0], {defaults: false, folders: ["/mnt/Work Files"]})
+            verify(page.pending)
+            bridge.searchSettingsChanged({}, "Search settings could not be saved.")
+            verify(!page.pending && page.dirty)
+            compare(page.folders, ["/mnt/Work Files"])
+            page.folders = []
+            page.save()
+            bridge.searchSettingsChanged({useDefaultRoots: false, folders: []}, "")
+            verify(!page.dirty && !page.pending)
+            compare(page.folders.length, 0)
+            compare(page.errorText, "")
+        }
+
         function makeCustomThemeSection() {
             const section = makePage("CustomThemeSection")
             section.bridge = customThemeBridge

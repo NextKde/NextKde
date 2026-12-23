@@ -89,6 +89,7 @@ qt_add_executable(kos-settings
     src/KWinPluginAbi.h
     src/SettingsBridgeAppearance.cpp
     src/SettingsBridgeCustomTheme.cpp
+    src/SettingsBridgeSearch.cpp
     src/SettingsBridgeWallpaper.cpp
     src/SettingsBridgeScheduling.cpp
     src/SettingsProbeTasks.cpp
