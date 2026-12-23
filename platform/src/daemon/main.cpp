@@ -17,8 +17,8 @@ int main(int argc, char **argv)
     // last-window lifecycle inherited from QGuiApplication.
     app.setQuitOnLastWindowClosed(false);
     QCoreApplication::setQuitLockEnabled(false);
-    // The desktop file basename is the KGlobalAccel component identity: all
-    // shell shortcuts register under this ONE component in the Shortcuts KCM.
+    // KGlobalAccel uses applicationName as the component identity: all
+    // shell shortcuts register under kos-platform in the Shortcuts KCM.
     app.setApplicationName(QStringLiteral("kos-platform"));
     app.setDesktopFileName(QStringLiteral("org.kos.Platform"));
 

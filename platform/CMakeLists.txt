@@ -236,6 +236,11 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
+    qt_add_executable(kos-shortcut-combos-test tests/test_shortcut_combos.cpp)
+    target_link_libraries(kos-shortcut-combos-test PRIVATE Qt6::Gui)
+    add_test(NAME kos-platform.shortcut-combos COMMAND kos-shortcut-combos-test)
+    set_tests_properties(kos-platform.shortcut-combos PROPERTIES LABELS platform TIMEOUT 10)
+
     if(NOT KOS_PYTHON_EXECUTABLE)
         find_program(KOS_PYTHON_EXECUTABLE NAMES python3 python)
     endif()
@@ -301,6 +306,12 @@ if(BUILD_TESTING)
         add_test(NAME kos-platform.status-panel-operations
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_status_panel_operations.py $<TARGET_FILE:kos-platform> $<TARGET_FILE:kos-power-profiles-bus-test>)
         set_tests_properties(kos-platform.status-panel-operations PROPERTIES LABELS platform TIMEOUT 30)
+        add_test(NAME kos-platform.shortcut-dispatch
+            COMMAND ${KOS_PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shortcut_dispatch.py
+                $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.shortcut-dispatch PROPERTIES
+            LABELS platform TIMEOUT 45 SKIP_RETURN_CODE 77)
         add_test(NAME kos-platform.startup
             COMMAND ${KOS_PYTHON_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_platform_startup.py
