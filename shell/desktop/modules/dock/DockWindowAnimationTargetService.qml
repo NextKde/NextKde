@@ -13,6 +13,18 @@ QtObject {
     property var _icons: []
     property string _lastPayload: ""
     property double _retryAfter: 0
+    property string interactionOutput: ""
+    property double interactionTime: 0
+
+    function noteInteraction(outputName) {
+        interactionOutput = String(outputName || "")
+        interactionTime = Date.now()
+    }
+
+    function outputForWindow(windowId) {
+        const record = WindowService.records.find(item => String(item.handleId) === String(windowId))
+        return record?.screenName || ScreenLifecycle.activeScreen?.name || ""
+    }
 
     function registerIcon(icon) {
         if (!icon || _icons.indexOf(icon) >= 0)
@@ -42,7 +54,11 @@ QtObject {
                 continue
             live.push(icon)
             const target = icon.windowAnimationTarget()
-            if (target)
+            // The current KWin effect stores one target per window/app. Send
+            // each window's own output and the primary app fallback once.
+            const output = target?.windowId ? outputForWindow(target.windowId)
+                : ScreenLifecycle.activeScreen?.name
+            if (target && (!output || target.outputName === output))
                 targets.push(target)
         }
         if (live.length !== _icons.length)
@@ -85,7 +101,8 @@ QtObject {
         for (let index = 0; index < _icons.length; index++) {
             const candidate = _icons[index]
             if (candidate && windowId
-                    && String(candidate.animationWindowId || "") === windowId) {
+                    && String(candidate.animationWindowId || "") === windowId
+                    && candidate.targetScreen?.name === outputForWindow(windowId)) {
                 selected = candidate
                 break
             }
@@ -93,7 +110,8 @@ QtObject {
         if (!selected) {
             for (let index = 0; index < _icons.length; index++) {
                 const candidate = _icons[index]
-                if (candidate && _normalizedAppId(candidate.appId) === appId) {
+                if (candidate && _normalizedAppId(candidate.appId) === appId
+                        && candidate.targetScreen?.name === ScreenLifecycle.activeScreen?.name) {
                     selected = candidate
                     break
                 }
@@ -111,6 +129,8 @@ QtObject {
         const appId = String(application?.desktopId
             ?? application?.id ?? "")
         const wanted = _normalizedAppId(appId)
+        const output = Date.now() - interactionTime < 3000 && interactionOutput
+            ? interactionOutput : ScreenLifecycle.activeScreen?.name
         let selectedTarget = null
         for (let index = 0; index < _icons.length; index++) {
             const icon = _icons[index]
@@ -118,7 +138,8 @@ QtObject {
                 continue
             const target = icon.windowAnimationTarget()
             if (target && !target.windowId
-                    && _normalizedAppId(target.appId) === wanted) {
+                    && _normalizedAppId(target.appId) === wanted
+                    && (!output || target.outputName === output)) {
                 selectedTarget = target
                 break
             }

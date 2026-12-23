@@ -5,9 +5,10 @@ import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import qs.desktop.modules.platform
 import "ClipboardPlacement.mjs" as ClipboardPlacement
+import "../bar/ControlCenterRouting.mjs" as PopupRouting
 
 // Global controller for search and clipboard history. Clipboard placement uses
-// a pre-focus snapshot on its containing output; other modes use the main one.
+// a pre-focus snapshot on its containing output; other modes follow the active application.
 //
 // It also owns the clipboard "click to paste" lifecycle. Ctrl+V is delivered by
 // the compositor to whichever window holds keyboard focus, and that focus only
@@ -25,9 +26,14 @@ Scope {
     property bool _opening: false
     property bool _anchorResolved: false
     property int _openSerial: 0
+    property string requestedOutput: ""
+    property var lastPointer: null
+    property var lastRequest: ({})
+    readonly property var requestedScreen: ScreenLifecycle.usableScreens.find(
+        output => output.name === requestedOutput) ?? ScreenLifecycle.activeScreen
     readonly property var targetScreen: mode === "clipboard"
         ? ClipboardPlacement.screenForAnchor(ScreenLifecycle.usableScreens, clipboardAnchor,
-            ScreenLifecycle.activeScreen) : ScreenLifecycle.activeScreen
+            ScreenLifecycle.activeScreen) : requestedScreen
 
     // Window that was active before the panel took keyboard focus. Empty means
     // there was nothing to paste into (for example the desktop itself).
@@ -50,6 +56,12 @@ Scope {
         clipboardAnchor = null
         _anchorResolved = false
         _focusReturnId = WindowService.activeWindowId
+        const route = PopupRouting.resolveOutput(ScreenLifecycle.usableScreens,
+            WindowService.records, _focusReturnId, lastPointer,
+            ScreenLifecycle.activeScreen?.name || "")
+        requestedOutput = route.outputName
+        lastRequest = { outputName: route.outputName, source: route.source,
+            error: route.error || "", at: Date.now() }
     }
 
     function show(modeName) {
@@ -205,15 +217,33 @@ Scope {
         }
     }
 
+    function snapshotJson() {
+        const output = searchWindow.screen || targetScreen
+        return JSON.stringify({ open: open, opening: _opening, mode: mode,
+            requestedOutput: requestedOutput, outputName: output?.name || "",
+            outputAvailable: ScreenLifecycle.outputAvailable, visible: searchWindow.visible,
+            width: searchWindow.width, height: searchWindow.height,
+            anchorResolved: _anchorResolved, request: lastRequest })
+    }
+
+    Connections {
+        target: WindowService
+        function onGlobalPointerPressed(x, y, button, timestamp) {
+            root.lastPointer = { x: Number(x), y: Number(y) }
+        }
+    }
+
     IpcHandler {
         target: "quicksearch"
 
         function show(mode: string): void { root.show(mode) }
         function hide(): void { root.hide() }
         function toggle(mode: string): void { root.toggle(mode) }
+        function snapshot(): string { return root.snapshotJson() }
     }
 
     QuickSearchWindow {
+        id: searchWindow
         screen: root.targetScreen
         open: root.open && ScreenLifecycle.outputAvailable
             && root.targetScreen !== null

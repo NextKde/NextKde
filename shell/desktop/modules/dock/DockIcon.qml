@@ -867,6 +867,7 @@ Item {
         cursorShape: Qt.PointingHandCursor
         onPressed: {
             icon._heldForEdit = false
+            DockWindowAnimationTargetService.noteInteraction(icon.targetScreen?.name ?? "")
             if (icon.dismissAppLauncherOnInteraction && AppLauncherService.open)
                 AppLauncherService.hide()
             pressFadeIn.start()

@@ -256,7 +256,9 @@ Item {
             WallpaperColorSource.primary,
             WallpaperColorSource.secondary,
             ThemeService.foregroundColor,
-            reservedBarHeight)
+            reservedBarHeight,
+            targetScreen?.name ?? "",
+            targetScreen === ScreenLifecycle.activeScreen)
     }
 
     // Several layout and palette bindings can change in the same event-loop
@@ -279,6 +281,11 @@ Item {
     // Side flips change both dimensions anyway, but keep the anchor side
     // explicit so the launcher never lags behind a dock edge change.
     onVerticalChanged: scheduleLauncherPresentation()
+    onTargetScreenChanged: scheduleLauncherPresentation()
+    Connections {
+        target: ScreenLifecycle
+        function onActiveScreenChanged() { container.scheduleLauncherPresentation() }
+    }
 
     Connections {
         target: ThemeService
@@ -294,8 +301,14 @@ Item {
     // shell surfaces. Dock remains the sole owner of Dock persistence.
     Connections {
         target: AppActionService
-        function onPinRequested(appId) { DockModelService.pinApp(appId) }
-        function onUnpinRequested(appId) { DockModelService.unpinApp(appId) }
+        function onPinRequested(appId) {
+            if (container.targetScreen === ScreenLifecycle.activeScreen)
+                DockModelService.pinApp(appId)
+        }
+        function onUnpinRequested(appId) {
+            if (container.targetScreen === ScreenLifecycle.activeScreen)
+                DockModelService.unpinApp(appId)
+        }
     }
 
     // Nearest top-level slot for the in-progress reorder preview.
@@ -559,7 +572,7 @@ Item {
                 if (DockModelService.activeDockPopup)
                     DockModelService.setDockPopupVisible(
                         DockModelService.activeDockPopup, false)
-                AppLauncherService.toggle()
+                AppLauncherService.toggleOn(container.targetScreen?.name ?? "")
             }
             onContextRequested: DockModelService.openDockPopup(appLauncherContextMenu)
         }
