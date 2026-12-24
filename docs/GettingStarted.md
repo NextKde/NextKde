@@ -2,19 +2,41 @@
 
 [简体中文](GettingStarted.zh-CN.md)
 
-Use a KDE Plasma 6 **Wayland** session, KWin 6.6+, Quickshell 0.3.x and Qt 6.6+ with matching
-KF6/KWin development packages. Native plugins must match the running compositor ABI.
-See [release notes](releases/v0.1.1.md) for actual tested environments; package recipes below
-are not proof that every distro has passed end-to-end acceptance. Contributor verification is VM/CI only.
-Run as the logged-in desktop user, not `sudo ./tools/kosctl`; commands are from the repository root.
+Start with the requirements below. The [distribution compatibility policy](DistributionCompatibilityPolicy.md)
+explains how to read test results. If there is no guide for your system, use
+[Other Linux distributions](#other-linux-distributions). On NixOS, use the [flake guide](nixos-quickstart.md).
+Contributors verify changes only in a VM or hosted CI. Run commands from the repository root
+as the logged-in desktop user. Never run `sudo ./tools/kosctl`.
 
 ## 1. Install requirements
 
-Source selection needs Git and Python 3.9+. Core builds require CMake, Ninja, C++20, Go, Qt/KF6,
-Wayland and KWin development dependencies. `kosctl doctor` reports missing prerequisites;
-`install` can install build packages on Arch/Debian-family and Fedora systems.
-Install Quickshell 0.3.x from an appropriate distribution source or its
-[upstream instructions](https://quickshell.org/docs/); package availability varies.
+Use this checklist for the default source build. Package names and the split between runtime
+and development files vary by repository. Check the requirements of the revision you select.
+
+| Stage | What to look for |
+| --- | --- |
+| Source and tools | Git, Python 3.9+, CMake 3.21+, Ninja, C and C++20 compilers, Go matching [go.mod](../services/data-service/go.mod), ECM, `pkg-config` and `wayland-scanner` |
+| Core build | Qt 6.6+ development files including QML, Quick, Quick Controls, Wayland and matching private GUI headers. KF6 including Config, CoreAddons, IconThemes, GlobalAccel, KIO, KCMUtils and Service. Wayland, GTK 3/4, Fontconfig and libarchive development files |
+| Native plugins | Matching KWin and KDecoration3 development files, Wayland server headers, OpenGL and libepoxy. CMake also checks the targets and dependencies exported by the KWin SDK. For a limited development build, `KOS_BUILD_KWIN_PLUGINS=OFF` omits the effects and decoration |
+| Desktop runtime | Plasma 6 **Wayland**, KWin 6.6+, Qt 6.6+ and its QML modules, including Qt5Compat.GraphicalEffects, compatible [Quickshell 0.3.x](https://quickshell.org/docs/), session D-Bus and working `systemd --user` services |
+| Deployment | Default system plugin deployment needs `sudo` and `kwriteconfig6` |
+| Optional build features | Fcitx5Core 5.0.24+ with ModuleDBus enables the Fcitx5 panel. Flatpak 1.12+ and OSTree 2021.4+ development files enable the default build's optional Flatpak backend. See [optional integrations](#optional-integrations-and-spatial-wallpaper) |
+
+`./tools/kosctl doctor` checks tools and runs the same CMake configuration as `kosctl build`
+in a temporary directory. It checks the core project and, with KWin plugins enabled, the separate
+Glass project. It uses CMake and `pkg-config` search paths from your environment, such as
+`CMAKE_PREFIX_PATH` and `PKG_CONFIG_PATH`. Follow the first CMake error to the missing or incompatible
+interface, then rerun the check. A configuration pass covers CMake's dependency checks. Use
+`kosctl build` for full compilation and Go toolchain resolution. Verify KWin plugin loading after login.
+
+Desktop runtime checks report Plasma, Quickshell, Qt, the next-login KWin executable, session
+D-Bus and the systemd user manager. If a probe cannot inspect the current Wayland session, it
+reports it as unchecked. Core source installation and `start` require a reachable user manager
+and session bus. Run them from your logged-in user session if either is unreachable. The standalone
+`build` command works without a graphical session or user manager.
+
+See the [input method guide](InputMethodIntegration.md#extension-installation) for
+Fcitx5 package selection, enabling the panel after adding Fcitx5 and removing stale adapters.
 
 ### Arch Linux
 
@@ -40,12 +62,23 @@ The tag above is an existing historical example; choose the current published re
 Omit `--version` for Latest; use `--version main` only for development. Do not infer native
 Debian acceptance from the wrapper being tested in Ubuntu. Missing distro SDK versions can still
 prevent a build. The wrapper belongs to the logged-in user and keeps its prefix under HOME.
+
+The wrapper prepares Git and Python 3, selects the source revision and handles Quickshell and backports.
+With current sources it calls `kosctl install --deps=auto` and requests desktop integrations such as Bluetooth
+and clipboard support through the [shared APT adapter](../tools/lib/dependencies/debian.sh).
+Direct `kosctl install` retains its existing on-demand behavior. For older tags the wrapper uses its bundled
+adapter when available, otherwise it relies on the older installer.
+
+Use `--no-deps` to skip APT and backports setup when dependencies are already present. This requires Git,
+Python 3, Quickshell and a target revision supporting `--deps=manual`. The wrapper stops on older revisions
+that lack manual mode. System plugin writes still require authorization.
+
 Manual dependency reference for Debian-family systems:
 
 ```sh
 sudo apt install \
   git cmake ninja-build g++ golang-go curl patchelf \
-  pkg-config extra-cmake-modules libwayland-dev wayland-protocols libxkbcommon-dev qt6-base-dev qt6-declarative-dev \
+  pkg-config extra-cmake-modules libwayland-dev wayland-protocols libxkbcommon-dev libgtk-3-dev libgtk-4-dev qt6-base-dev qt6-declarative-dev \
   qt6-tools-dev qt6-l10n-tools qt6-translations-l10n qt6-quick3d-dev qt6-svg-dev qt6-wayland-dev qt6-image-formats-plugins \
   qt6-5compat-dev libqt6svg6 qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-window \
   qml6-module-qtquick-effects qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qt5compat-graphicaleffects libkf6windowsystem-dev libkf6iconthemes-dev libkf6globalaccel-dev \
@@ -64,7 +97,7 @@ Quickshell availability before installing.
 
 ### Fedora 44 (community-contributed)
 
-`kosctl doctor` checks these packages; `kosctl install` installs missing build packages through dnf; the list
+`kosctl doctor` checks the development interfaces. `kosctl install` installs missing packages through DNF. The list
 below covers the core and KWin packages for a manual install. This community recipe is not official Fedora runtime
 acceptance:
 
@@ -115,11 +148,11 @@ qs --version                          # must report 0.3.x
 `dnf upgrade` selects the COPR build. `quickshell-git` is the alternative when a development
 build is required (`sudo dnf install -y --allowerasing quickshell-git`).
 
-The Fedora 44 package list above applies, but Fedora 45 also needs `fontconfig-devel` and
-`fcitx5-devel`; `kosctl doctor` reports them as missing on a fresh KDE edition:
+The Fedora 44 package list above applies. On a fresh Fedora 45 KDE edition, add the Fontconfig
+development files. For the Fcitx5 panel also install the Fcitx5 development files.
 
 ```sh
-sudo dnf install fontconfig-devel fcitx5-devel
+sudo dnf install fontconfig-devel
 ```
 
 Then install the desktop:
@@ -156,7 +189,7 @@ sudo zypper install \
   quickshell \
   git python313 cmake ninja gcc-c++ go curl patchelf \
   pkgconf-pkg-config gettext-tools \
-  flatpak-devel libostree-devel fcitx5-devel libarchive-devel \
+  flatpak-devel libostree-devel libarchive-devel \
   qt6-base-common-devel qt6-declarative-devel qt6-declarative-imports \
   qt6-tools-devel qt6-linguist-devel qt6-translations \
   qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats \
@@ -193,6 +226,42 @@ Log out and back in after installation so KWin loads the new effects and decorat
 package upgrade also needs the effect plugins rebuilt; see
 [Rebuilding KWin plugins after a system KWin upgrade](#rebuilding-kwin-plugins-after-a-system-kwin-upgrade).
 
+### Other Linux distributions
+
+NextKDE maintains dedicated installation paths for Arch Linux, Debian, Ubuntu, Fedora, openSUSE Tumbleweed and NixOS. All other distributions, including derivatives, share the manual dependency workflow.
+
+1. Review the [build and runtime checklist](#1-install-requirements). Check your session and user
+   services before planning a desktop takeover.
+2. Install equivalent dependencies with your preferred package manager or another suitable method.
+   Look for headers, CMake modules and `pkg-config` files as well as runtime libraries.
+3. Follow [step 2](#2-select-and-install) only through `./tools/kosctl update`. Run it on its
+   own, without the rest of the command chain. Run `./tools/kosctl doctor --deps=manual`, compare component
+   versions and check the KWin SDK against the installed compositor. Run `./tools/kosctl build`
+   to check the build without installing packages or deploying the desktop. Resolve the first
+   missing requirement and retry.
+4. Run `./tools/kosctl install --deps=manual` and then `./tools/kosctl start` on the same revision.
+   Log out and back in or reboot to verify the plugins. Use a checkout whose `kosctl` help lists
+   this option. If the latest release predates the option, select `main` to try the development build.
+
+### Dependency installation modes
+
+- **Automatic** is the default for a new install. The installer recognizes Arch Linux, Debian 13,
+  Ubuntu 26.04 and 26.10, Fedora 44 and 45, and openSUSE Tumbleweed with their matching package tools.
+  It first checks CMake configuration using the available development files. If configuration
+  fails, it can offer missing packages from the matching recipe, then run the build with the updated
+  dependencies. A missing Quickshell can also be installed through the matching recipe.
+- **Manual** uses dependencies you supply. Use `--deps=manual` with `doctor`, core `install`, or
+  `kwin-rebuild`. Unrecognized systems, versions, or missing package tools select manual mode
+  automatically. Derivatives can use the common build even if they share a package manager with
+  a listed system. System KWin plugin writes still request authorization.
+
+`doctor` reports the selected mode and reason, then checks actual dependencies without loading
+an installer recipe or querying package databases. A successful core install saves the preference for
+future commands and Settings updates. An automatic fallback applies to that invocation. To keep
+manual mode across upgrades, choose `install --deps=manual`. Use `install --deps=auto` to switch back. The Settings
+updater keeps manual mode when selecting another revision, so updating to a revision without
+that option stops at installation. NixOS continues to use the [flake](nixos-quickstart.md).
+
 ### Optional integrations and spatial wallpaper
 
 NetworkManager, WirePlumber/PipeWire, BlueZ, brightnessctl, wl-clipboard/cliphist, xdg-utils and
@@ -225,9 +294,9 @@ Check for updates with two channels: **Stable** follows the latest official GitH
 tag, and **Canary** follows `origin/main`. The choice is saved per install
 (`~/.config/kos/update-channel`); a release install starts on Stable and a development
 install on Canary. It refuses dirty trees or in-progress Git operations,
-builds incrementally, and asks for administrator authorization before changing KWin
-plugins. The build and user files stay user-owned; only the existing system-plugin copy
-uses sudo. The first install after this feature must run `./tools/kosctl install` once from
+builds incrementally, and asks for administrator authorization for system plugin writes
+and any automatic package installation. The build and user files stay user-owned.
+The first install after this feature must run `./tools/kosctl install` once from
 the checkout so the release record includes its path. Switching channels checks out the
 selected revision (detached); local commits stay on their branches. Stable requires a
 GitHub `origin` with an official Release. Updated KWin plugins still require logout/login
@@ -289,7 +358,9 @@ blocked by another notification daemon, so inspect the reported D-Bus owner if n
 ./tools/kosctl uninstall lockscreen
 ```
 
-Lockscreen is optional and separate from core. Core uninstall also removes an installed KOS skin.
+The lock screen is optional. If core is installed, `uninstall lockscreen` removes the skin and leaves
+the desktop package selected. If you installed only the lock screen, removal restores your previous
+Plasma shell. Uninstalling core also removes the KOS skin.
 The SDDM theme has no supported installer; old system theme leftovers require the printed manual
 recovery instructions. Do not restart a display manager during an active user session without
 accounting for session termination.
@@ -315,13 +386,22 @@ Settings → About updates the source checkout in place: it writes progress and 
 the running Shell untouched until you choose Restart KOS. If authorization or the build fails,
 the source checkout may already be updated; check the log and retry before logging out.
 
+If you decline permission to install KWin plugins, the user files and service definitions may
+already have changed. Installation stops before desktop takeover and recording success. The previous
+`release.json`, if present, stays in the installation backup. Fix the reported issue and run the
+printed retry command in the same checkout before logging out. It includes your dependency preference.
+
 ```sh
 ./tools/kosctl uninstall
 ```
 
-Core uninstall stops/removes managed files/units and restores Plasma's previous ShellPackage.
-Personal state is retained; logout/login or reboot to restore the session. Optional standalone apps
-are separate. NixOS uses [declarative flake installation](nixos-quickstart.md), not source updates in store.
+Core uninstall stops the services and restores the previous Plasma shell if KOS is still selected.
+If it cannot verify restoration, it keeps the desktop package and saved selection. Check write access
+to `plasmashellrc` and retry. If authorization to remove system plugins fails, the plugin manifest
+and saved KWin settings remain available. Rerun `./tools/kosctl uninstall` to finish cleanup.
+
+Personal state and independent apps remain. Log out and back in or reboot after successful removal.
+On NixOS, follow the [declarative flake guide](nixos-quickstart.md).
 
 ### Rebuilding KWin plugins after a system KWin upgrade
 
@@ -335,29 +415,34 @@ one warning and one notification pointing to **Settings → Integration Status**
 but inactive effect does not trigger the fallback. The probe retries untrustworthy replies and
 checks for recovery every 30 seconds while degraded.
 
-`./tools/kosctl doctor`, `./tools/kosctl start`, and **Settings → Integration Status** report the
-mismatch between installed plugin ABI and the system KWin version. To recover, make sure KWin
-development packages match the upgraded KWin, then rebuild and reinstall:
+`./tools/kosctl doctor` reports the SDK headers selected by CMake and the installed
+`kwin_wayland` executable that will run at the next login. It checks effect ABIs on disk and
+queries KWin's D-Bus service for the running version and effect load state. An unreadable ABI or
+an unavailable compositor is reported as unchecked. A loaded effect can still refer to the
+previous install until login or reboot.
+
+Core installation and `kwin-rebuild` stop before copying plugins to the system if the configured
+SDK or staged effect ABI conflicts with the target KWin. To replace effects built for a previous
+KWin, install matching development packages, then rebuild and reinstall.
 
 ```sh
-./tools/kosctl kwin-rebuild    # rebuilds only the KWin effects, then installs them into /usr
+./tools/kosctl kwin-rebuild
 ```
 
-`kwin-rebuild` is the targeted fix: it compiles just the effect plugins and the glass effect for
-the installed KWin ABI and installs them (it prompts for administrator permission), without
-rebuilding or redeploying any other KOS component. From a development session, **Settings →
-Integration Status → Rebuild Now** runs the same command for you and streams its progress; the
-manual `./tools/kosctl install` also works and additionally rebuilds and redeploys the rest of KOS.
+`kwin-rebuild` builds the effects, decoration and supporting plugin files for the installed KWin ABI.
+It asks for permission to publish them under `/usr` and leaves window preferences, services and
+the Plasma shell selection alone. **Settings → Integration Status → Rebuild Now** runs the same
+command in a development session. Use `./tools/kosctl install` to redeploy the entire desktop.
 
-NixOS manages KWin plugins in the system profile; `kosctl kwin-rebuild` only reports the
-declarative path there. Update the flake input and rebuild the system instead:
+NixOS manages KWin plugins in the system profile. There, `kosctl kwin-rebuild` only points to
+the declarative installation guide. Update the flake input and rebuild the system.
 
 ```sh
 sudo nixos-rebuild switch --flake .#your-host
 ```
 
-Log out and log back in (or reboot) so KWin loads the rebuilt plugins.
+Log out and back in or reboot after installation or a rebuild. `kosctl start` restarts the user
+services. KWin loads the new plugins in the next session. Run `./tools/kosctl doctor` then to check them.
 
-The SDDM greeter runs before the Shell and does not get this QML fallback. It remains without glass
-until the plugins are rebuilt and the session is restarted; this recovery covers Shell surfaces
-only.
+The QML fallback covers only Shell surfaces. The SDDM greeter runs before the Shell and remains
+without glass until you rebuild the plugins and restart the session.

@@ -19,7 +19,9 @@
 
 `install` 部署当前源码并启用 unit，`start` 重启已安装服务。KWin 二进制需注销登录或重启，不热重载。
 `dev` 使用源码 Shell QML 和已安装平台/数据服务，不重建服务；原生或服务改动后先安装并重启。
-`run` 预览源码 UI。Settings 开发用 `./tools/kosctl dev settings`，确认打印的程序、QML、Shell、模块路径。
+`run` 预览源码 UI，`run installed` 使用已部署配置。[启动模块](../tools/lib/runtime/launch.sh)在替换开发中的 Shell 前会检查两个服务套接字。
+Settings 开发用 `./tools/kosctl dev settings`，需要平台套接字及 `${KOS_BUILD_DIR:-.build/kosctl}/apps/settings/` 下的 Settings 可执行文件。
+确认打印的程序、QML、Shell 和模块路径。
 从桌面菜单打开的 Settings 通常服务于已安装会话。
 Quickshell 的 `-c` 与 `-p` 不可混用。手动启动时 `QML_IMPORT_PATH` 与 `QML2_IMPORT_PATH`
 都要选择匹配的原生模块；源码 Shell 混用旧服务不能算最终验收。

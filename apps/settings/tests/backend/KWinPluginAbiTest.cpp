@@ -8,24 +8,17 @@
 class KWinPluginAbiTest : public QObject {
     Q_OBJECT
 private slots:
-    void parsesKWinVersionAndConfigHeader();
+    void parsesKWinVersion();
     void parsesPluginIidAndBinaryPayload();
     void detectsMismatchAndMatchAcrossPlugins();
     void discoversPluginsFromManifestOrFallback();
 };
 
-void KWinPluginAbiTest::parsesKWinVersionAndConfigHeader()
+void KWinPluginAbiTest::parsesKWinVersion()
 {
     QCOMPARE(parseKWinVersionOutput(QStringLiteral("kwin 6.8.3\n")), QStringLiteral("6.8.3"));
     QCOMPARE(parseKWinVersionOutput(QStringLiteral("kwin 6.7.5-1\n")), QStringLiteral("6.7.5-1"));
     QVERIFY(parseKWinVersionOutput(QStringLiteral("unknown output")).isEmpty());
-
-    const QString header = QStringLiteral(
-        "/* generated */\n"
-        "#define KWIN_VERSION_STRING \"6.8.3\"\n"
-        "#define KWIN_PLUGIN_VERSION_STRING \"6.8.3\"\n");
-    QCOMPARE(parseKWinConfigHeader(header), QStringLiteral("6.8.3"));
-    QVERIFY(parseKWinConfigHeader(QStringLiteral("#define OTHER \"1.0\"\n")).isEmpty());
 }
 
 void KWinPluginAbiTest::parsesPluginIidAndBinaryPayload()

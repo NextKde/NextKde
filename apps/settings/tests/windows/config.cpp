@@ -155,6 +155,16 @@ int main(int argc, char **argv) {
     CHECK(plugins.readEntry("magiclampEnabled", false));
     CHECK(!plugins.readEntry("squashEnabled", true));
     CHECK(plugins.readEntry("blurEnabled", false));
+    // Deployment must not reconcile a running effect or convert Genie to the
+    // offline fallback. Removal restores native effects for the next login.
+    CHECK(settings.installDefaults());
+    CHECK(animation.readEntry("HideAnimation", QString())=="none");
+    CHECK(plugins.readEntry("magiclampEnabled", false));
+    CHECK(settings.restoreAnimationDefaults());
+    CHECK(!plugins.readEntry("magiclampEnabled", true));
+    CHECK(plugins.readEntry("squashEnabled", false));
+    CHECK(!animation.hasKey("NativeEffectsManaged"));
+    CHECK(KOS::WindowAnimation::configure(config, "genie"));
     CHECK(KOS::WindowAnimation::configure(config, "scale"));
     CHECK(!plugins.readEntry("magiclampEnabled", true));
     CHECK(animation.readEntry("HideAnimation", QString())=="scale");
@@ -167,7 +177,7 @@ int main(int argc, char **argv) {
     plugins.deleteEntry("squashEnabled");
     CHECK(config->sync());
     CHECK(KOS::WindowAnimation::configure(config, "genie"));
-    CHECK(KOS::WindowAnimation::configure(config, "none"));
+    CHECK(settings.restoreAnimationDefaults());
     CHECK(!plugins.hasKey("magiclampEnabled"));
     CHECK(!plugins.hasKey("squashEnabled"));
     CHECK(settings.state()["buttonGlyphMode"]=="always");

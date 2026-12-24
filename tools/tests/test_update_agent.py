@@ -189,7 +189,8 @@ class UpdateAgentTests(unittest.TestCase):
     def test_unreachable_remote_blocks_before_the_long_timeout(self):
         self.git(self.root, "remote", "set-url", "origin", "http://127.0.0.1:1/NextKde.git")
         started = time.monotonic()
-        result = self.agent("--check")
+        # A proxy can return an HTTP response even though the local port is closed.
+        result = self.agent("--check", NO_PROXY="127.0.0.1", no_proxy="127.0.0.1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertLess(time.monotonic() - started, 60, "the probe should fail fast")
         status = self.read_status()
@@ -308,6 +309,15 @@ class UpdateAgentTests(unittest.TestCase):
         self.assertTrue(copied.is_file())
         self.assertFalse(helper.exists())
         self.assertEqual(copied.read_text(), "#!/bin/sh\nexit 0\n")
+
+    def test_run_passes_saved_manual_dependency_mode(self):
+        self.advance(1)
+        record = json.loads(self.record.read_text())
+        self.record.write_text(json.dumps({**record, "dependencyMode": "manual"}))
+        result = self.agent("--run", FAKE_RECORD=self.record, FAKE_VERSION="0.1.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.kosctl_calls()["args"], "install --deps=manual")
+        self.assertEqual(self.kosctl_calls()["askpass"], "1")
 
     def test_source_ahead_offers_reinstall(self):
         # A select that never got installed: the channel has nothing new, HEAD is

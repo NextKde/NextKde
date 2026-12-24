@@ -23,13 +23,23 @@ NextKDE 的桌面体验也延伸到一套持续完善的配套应用：日历（
 
 ### 1. 准备依赖
 
-选择源码还需要 **Git** 和 **Python 3.9+**。先按[安装指南](docs/GettingStarted.zh-CN.md)
-准备对应发行版的依赖；实测范围以发布说明为准。
-NixOS 请使用[声明式安装指南](docs/nixos-quickstart.zh-CN.md)。
+选择源码还需要 **Git** 和 **Python 3.9+**。任何能提供[所需依赖](docs/GettingStarted.zh-CN.md#1-安装依赖)的发行版
+都可以尝试构建 NextKDE。下表提供依赖安装方法，运行条件和实测范围见[发行版兼容性政策](docs/DistributionCompatibilityPolicy.zh-CN.md)。
+
+| 发行版 | 方式 | 安装指南 |
+| --- | --- | --- |
+| Arch Linux | Pacman | [依赖与配置](docs/GettingStarted.zh-CN.md#arch-linux) |
+| Debian 13 | APT | [安装器与手动安装](docs/GettingStarted.zh-CN.md#debian-13trixie) |
+| Ubuntu 26.04 | APT | [依赖与配置](docs/GettingStarted.zh-CN.md#ubuntu-2604resolute) |
+| Fedora 44 | DNF | [依赖与配置](docs/GettingStarted.zh-CN.md#fedora-44社区提供) |
+| Fedora 45 | DNF | [Quickshell COPR、依赖与配置](docs/GettingStarted.zh-CN.md#fedora-45社区提供) |
+| openSUSE Tumbleweed | Zypper | [依赖与配置](docs/GettingStarted.zh-CN.md#opensuse-tumbleweed社区提供) |
+| NixOS | Nix / Flake | [声明式安装](docs/nixos-quickstart.zh-CN.md) |
+| 其他 Linux 发行版 | 手动准备依赖 | [核对依赖与安装器行为](docs/GettingStarted.zh-CN.md#其他-linux-发行版) |
 
 ### 2. 选择正式版并安装
 
-除 NixOS 外，其他发行版准备好依赖后，运行：
+NixOS 请按上方声明式指南操作。其他系统使用下方命令。自行准备依赖时，可选择[手动模式](docs/GettingStarted.zh-CN.md#依赖安装模式)。
 
 ```sh
 git clone --depth 1 https://github.com/SuceV587/NextKde.git

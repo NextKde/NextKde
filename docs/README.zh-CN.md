@@ -10,6 +10,7 @@
 | --- | --- |
 | 签名目录、第三方源、更新提示与应用上架 | [应用与服务](app-store/SignedCatalog.zh-CN.md)、[appCatalog / Qt runtime](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md) |
 | 依赖、安装、更新、卸载 | [开始使用](GettingStarted.zh-CN.md) |
+| 发行版兼容性和实测范围 | [兼容性政策](DistributionCompatibilityPolicy.zh-CN.md)、[兼容性报告](DistributionCompatibilityReport.zh-CN.md)、[其他 Linux 发行版](GettingStarted.zh-CN.md#其他-linux-发行版) |
 | NixOS 声明式安装 | [NixOS](nixos-quickstart.zh-CN.md) |
 | 窗口动画选择、原生神灯及回退 | [窗口动画](WindowAnimations.zh-CN.md) |
 | 维护、验收、发布 | [发布流程](Releasing.zh-CN.md) |
@@ -24,6 +25,8 @@
 | 模块/主题 | 参考 |
 | --- | --- |
 | 运行产品、服务边界 | [项目架构](ProjectArchitecture.md) |
+| 跨发行版依赖检查、安装与兼容性证据 | [需求文档](DistributionSupportRequirements.zh-CN.md)、[开发计划](DistributionSupportPlan.zh-CN.md)、[兼容性政策](DistributionCompatibilityPolicy.zh-CN.md)、[兼容性报告](DistributionCompatibilityReport.zh-CN.md) |
+| kosctl 模块化重构 | [需求文档](KosctlModularizationRequirements.zh-CN.md)、[开发计划](KosctlModularizationPlan.zh-CN.md) |
 | 平台接入与 IPC | [平台架构](PlatformArchitecture.md)、[通信契约](../shared/contracts/platform.v1.md) |
 | 持久数据、socket 与并发 | [数据服务](DataServiceArchitecture.md) |
 | 外观、Token、图标 | [外观](AppearanceArchitecture.zh-CN.md)、[桌面图标](DesktopIcons.zh-CN.md) |
@@ -48,6 +51,9 @@
 
 代码改动同步更新权威页面及维护中的译文，用链接代替重复实现细节。
 文档与契约/源码冲突时以契约/源码为准，并在同一 PR 修正文档。已知限制、未来计划、实测结果分别说明。
+
+跨发行版支持文档各自承担不同职责。需求文档定义所需行为和验收标准，开发计划记录实施阶段和未完成工作，
+兼容性政策定义状态含义和证据格式，兼容性报告保存特定验证环境中的环境信息、命令、结果及限制。
 
 `docs/` 不提交会话日记、过程截图、抓取日志及临时 review 报告。临时资料放忽略的 `tmp/`；
 长期发布证据放 CI/Release 制品。保留项目插图、必要资源及第三方来源。

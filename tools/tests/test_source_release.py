@@ -119,6 +119,54 @@ class SelectionTests(unittest.TestCase):
         release.select(self.root, "main")
         self.assertEqual(self.git(self.root, "rev-parse", "HEAD"), self.latest)
 
+    def test_update_across_module_boundary_uses_selected_tree(self):
+        tools = Path(__file__).resolve().parents[1]
+        target = self.remote / "tools"
+        (target / "release").mkdir(parents=True)
+        shutil.copy2(tools.parent / ".gitignore", self.remote)
+        shutil.copy2(tools / "release/source-release.py", target / "release")
+        # The earlier revision has the source selector but no Bash modules.
+        (self.remote / "VERSION").write_text("0.1.1\n")
+        (target / "kosctl").write_text(
+            '#!/bin/bash\nset -eu\n[[ $1 == update ]]\n'
+            'exec python3 "$(dirname "$0")/release/source-release.py" select "$2"\n')
+        (target / "kosctl").chmod(0o755)
+        self.git(self.remote, "add", ".gitignore", "tools", "VERSION")
+        self.git(self.remote, "commit", "-m", "standalone selector")
+        self.git(self.remote, "tag", "v0.1.1")
+        shutil.copy2(tools / "kosctl", target)
+        shutil.copytree(tools / "lib", target / "lib")
+        (self.remote / "VERSION").write_text("0.2.0\n")
+        self.git(self.remote, "add", "tools", "VERSION")
+        self.git(self.remote, "commit", "-m", "ship modular CLI")
+        revision = self.git(self.remote, "rev-parse", "HEAD")
+        release.select(self.root, "v0.1.1")
+        # A local flake output must not make an otherwise clean checkout dirty.
+        (self.root / "result").symlink_to(self.root.parent / "store-output")
+
+        record = self.root.parent / "previous release.json"
+        record.write_text(json.dumps({"version": "0.1.1", "revision": "legacy"}))
+        env = dict(os.environ, KOS_RELEASE_RECORD=str(record), HOME=self.workspace.name)
+
+        def invoke(*args):
+            return subprocess.run([str(self.root / "tools/kosctl"), *args], cwd=self.root.parent,
+                                  env=env, text=True, capture_output=True, timeout=15, check=True).stdout
+
+        for _ in range(2):
+            self.assertFalse((self.root / "tools/lib").exists())
+            invoke("update", "main")
+            self.assertEqual(self.git(self.root, "rev-parse", "HEAD"), revision)
+            invoke("nix-status")  # Exercise the selected revision's module loader.
+            for module in (tools / "lib").rglob("*.sh"):
+                selected = self.root / "tools" / module.relative_to(tools)
+                self.assertEqual(selected.read_bytes(), module.read_bytes(), module)
+            version = invoke("version")
+            self.assertIn("Installed: 0.1.1 (legacy)", version)
+            self.assertIn(f"Source: 0.2.0 ({revision})", version)
+            self.assertEqual(self.git(self.root, "status", "--porcelain"), "")
+            invoke("update", "v0.1.1")
+        self.assertFalse((self.root / "tools/lib").exists())
+
     def test_untracked_file_blocks_switch(self):
         (self.root / "personal.qml").write_text("keep this")
         with self.assertRaisesRegex(ValueError, "local changes"):

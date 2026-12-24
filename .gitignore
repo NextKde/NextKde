@@ -16,6 +16,8 @@ AGENTS.md
 
 # Local build outputs
 .build/
+# The flake's build output link must not block a subsequent source update.
+/result
 
 # Python bytecode from test helpers such as tests/popup-motion/run.py
 __pycache__/

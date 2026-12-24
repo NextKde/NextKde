@@ -26,6 +26,13 @@ NextKde/
 ├── kwin/                     project-owned KWin plugins, bridge script, and glass
 ├── packaging/                systemd, desktop files, and the nix packages
 ├── tools/kosctl              lifecycle entry point
+├── tools/lib/                shared paths, utility discovery and authorization
+├── tools/lib/dependencies/   mode selection, package recipes and provisioning
+├── tools/lib/build/          CMake caches, core compilation and KWin builds
+├── tools/lib/diagnostics/    read-only build, desktop and KWin probes
+├── tools/lib/deployment/     user files, Fcitx5, KWin plugins, Plasma and lock screen
+├── tools/lib/runtime/        user units, Shell and Settings launchers
+├── tools/lib/nix/            flake builds, user deployment and status
 └── docs/                     architecture and operational docs
 ```
 
@@ -69,18 +76,30 @@ logging, and IPC code while preserving host boundaries that cannot be merged.
 
 ## State and installation
 
-`./tools/kosctl install` installs user-owned products under `~/.local`, copies
-the shell to `~/.config/quickshell/kos`, and enables the systemd user units for
-the next session without disturbing the running one. It never touches the
-running session: no service restart, no KWin effect hot-load, and kwinrc is
-written with `--notify false` so the running compositor is not signalled. The
-install prompt tells the user to log out/in (or reboot) to apply, with
-`./tools/kosctl start` as the opt-in way to apply immediately. `./tools/kosctl
-start` restarts the units (KWin effects are only persisted to kwinrc and load
-on the next KWin/session start, and manually launched shell instances are
-adopted). `./tools/kosctl dev` runs only the Shell from the source tree and
-reuses the installed systemd platform and data services through their standard
-sockets.
+The [CLI](../tools/kosctl) dispatches version, source selection and window button commands before
+loading the Bash modules. Other commands load [fixed module groups](KosctlModularizationPlan.md#command-boundaries)
+before their first write. The [dependency manager](../tools/lib/dependencies/manager.sh) reports the
+selected backend to `doctor`. Only native install and plugin rebuild commands load a package recipe,
+and only when an automatic adapter matches. Only native builds prepare a writable scratch directory.
+The [flake module](../tools/lib/nix/flake.sh) deploys the selected Nix output through the shared
+user deployment code. NixOS configuration owns system plugins.
+
+For source installs, `./tools/kosctl install` checks the desktop and builds before staging KWin plugins.
+The previous plugin manifest and required deployment inputs are checked before user files change.
+[User deployment](../tools/lib/deployment/core.sh) installs under `~/.local`, copies the Shell to
+`~/.config/quickshell/kos` and enables the units without restarting them. The [plugin publisher](../tools/lib/deployment/kwin-files.sh)
+checks the staged content, publishes new files under `/usr` and updates its manifest. `kwin-rebuild`
+ends here. A full install continues with [window defaults](../tools/lib/deployment/kwin.sh),
+[Plasma takeover](../tools/lib/deployment/plasma.sh) and the installation record.
+The [optional lock screen](../tools/lib/deployment/lockscreen.sh) shares the Plasma shell package.
+
+Installation and removal omit `kwriteconfig6 --notify` entirely. It is a flag, so appending `false`
+still sends a configuration change notification. KWin picks up new binaries on login or reboot.
+`./tools/kosctl start` explicitly restarts user services. The [launch module](../tools/lib/runtime/launch.sh)
+runs the source Shell with `run` or the deployed configuration with `run installed`. `dev` requires both
+service sockets. `dev settings` requires the platform socket and sets `KOS_SHELL_DIR` to the same
+checkout as the Settings QML.
+
 Every launch mode shares one pinned state directory
 (`$XDG_STATE_HOME/quickshell/kos`), so user data such as dock pins and launcher
 icons is independent of how the shell was started. The data service keeps its
@@ -91,7 +110,7 @@ units, and shell files but leaves those state directories intact.
 
 ### systemd user units
 
-Installation registers three `systemd --user` units, generated from
+[Service management](../tools/lib/runtime/services.sh) registers three `systemd --user` units, generated from
 `packaging/systemd/` (and, for `kos-data.service`, from
 `services/data-service/systemd/kos-data.service.in` — the unit lives next
 to the service it starts) into `~/.config/systemd/user/`. All three are

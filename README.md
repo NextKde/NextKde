@@ -75,23 +75,26 @@ The integrated font settings support Plasma **6.6–6.8**; see the
 
 ### 1. Prepare dependencies
 
-Source selection also requires **Git** and **Python 3.9+**. Follow the guide for
-your distribution before running the installation commands:
+Source selection also requires **Git** and **Python 3.9+**. You can try building NextKDE on any
+distribution that provides the [required dependencies](docs/GettingStarted.md#1-install-requirements).
+The guides below help you obtain them. See the [compatibility policy](docs/DistributionCompatibilityPolicy.md)
+for runtime requirements and testing status.
 
-| Distribution | Installation guide |
-| :--- | :--- |
-| Arch Linux | [Dependencies and setup](docs/GettingStarted.md#1-install-requirements) |
-| Debian 13 | [Installer and manual setup](docs/GettingStarted.md#debian-13-trixie) |
-| Ubuntu 26.04 | [Packages and setup](docs/GettingStarted.md#ubuntu-2604-resolute) |
-| Fedora 44 | [Packages and setup](docs/GettingStarted.md#fedora-44-community-contributed) |
-| Fedora 45 | [Quickshell COPR, packages and setup](docs/GettingStarted.md#fedora-45-community-contributed) |
-| openSUSE Tumbleweed | [zypper packages and setup](docs/GettingStarted.md#opensuse-tumbleweed-community-contributed) |
-| NixOS | [Flake quick start](docs/nixos-quickstart.md) |
+| Distribution | Method | Installation guide |
+| :--- | :--- | :--- |
+| Arch Linux | Pacman | [Dependencies and setup](docs/GettingStarted.md#arch-linux) |
+| Debian 13 | APT | [Installer and manual setup](docs/GettingStarted.md#debian-13-trixie) |
+| Ubuntu 26.04 | APT | [Packages and setup](docs/GettingStarted.md#ubuntu-2604-resolute) |
+| Fedora 44 | DNF | [Packages and setup](docs/GettingStarted.md#fedora-44-community-contributed) |
+| Fedora 45 | DNF | [Quickshell COPR, packages and setup](docs/GettingStarted.md#fedora-45-community-contributed) |
+| openSUSE Tumbleweed | Zypper | [Packages and setup](docs/GettingStarted.md#opensuse-tumbleweed-community-contributed) |
+| NixOS | Nix / Flake | [Flake quick start](docs/nixos-quickstart.md) |
+| Other Linux distributions | Manual dependency resolution | [Check dependencies and installer behavior](docs/GettingStarted.md#other-linux-distributions) |
 
 ### 2. Select a release and install
 
-For NixOS, follow the flake guide above. For the other distributions, once the
-dependencies are ready:
+On NixOS, follow the flake guide above. On other systems, use the sequence below.
+To supply all dependencies yourself, select [manual mode](docs/GettingStarted.md#dependency-installation-modes).
 
 ```sh
 git clone --depth 1 https://github.com/SuceV587/NextKde.git
