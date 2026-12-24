@@ -1014,23 +1014,23 @@ QtObject {
             }
         }
 
+        // Windows hidden on another virtual desktop wait for their own turn, and
+        // ids whose window has closed are dropped (the bridge would only warn).
+        const here = currentDeskWindows.map(r => r.windowId);
+        const elsewhere = _minimizedByShowDesktop.filter(id =>
+            here.indexOf(id) < 0 && !!windowById(id));
         const unminimized = currentDeskWindows.filter(r => !r.toplevel?.minimized);
 
         if (unminimized.length > 0) {
             // There are visible open windows on current desktop: minimize all of them
-            _minimizedByShowDesktop = unminimized.map(r => r.windowId);
-            minimizeGroup(_minimizedByShowDesktop, true);
+            const hidden = unminimized.map(r => r.windowId);
+            _minimizedByShowDesktop = elsewhere.concat(hidden);
+            minimizeGroup(hidden, true);
         } else {
             // All windows on current desktop are minimized: restore previously minimized or all
-            // （恢复集过滤已消失的 id：窗口在收起期间关闭时，逐条发死 id
-            // 只会在桥侧留 warn——v87 审查）
-            const toRestore = (_minimizedByShowDesktop.length > 0
-                ? _minimizedByShowDesktop
-                : currentDeskWindows.map(r => r.windowId))
-                .filter(id => !!windowById(id));
-
-            minimizeGroup(toRestore, false);
-            _minimizedByShowDesktop = [];
+            const remembered = _minimizedByShowDesktop.filter(id => here.indexOf(id) >= 0);
+            _minimizedByShowDesktop = elsewhere;
+            minimizeGroup(remembered.length > 0 ? remembered : here, false);
         }
     }
 

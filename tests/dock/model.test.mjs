@@ -244,6 +244,53 @@ test("window record index", async () => {
     console.log("window record index: passed");
 });
 
+test("show desktop per virtual desktop", async () => {
+    const source = readFileSync(new URL("../../shell/desktop/modules/dock/WindowService.qml", import.meta.url), "utf8");
+    const PayloadArray = await import("../../shell/desktop/modules/dock/PayloadArray.mjs");
+    const toggle = source.match(/^    function toggleShowDesktop\([^]*?^    }/m)[0];
+    const windows = (...list) => list.map(([windowId, desktop, minimized]) => ({ windowId,
+        desktopIds: desktop ? [desktop] : [],
+        toplevel: { minimized, desktopIds: desktop ? [desktop] : [], onAllDesktops: !desktop } }));
+    const start = (...list) => {
+        const svc = { currentDesktopId: "one", records: windows(...list) };
+        const context = vm.createContext({ svc, PayloadArray, _minimizedByShowDesktop: [],
+            windowById: id => svc.records.find(record => record.windowId === id) ?? null,
+            minimizeGroup: (ids, value) => ids.forEach(id => {
+                svc.records.find(record => record.windowId === id).toplevel.minimized = value;
+            }) });
+        vm.runInContext(toggle, context);
+        return { svc, press: desktop => {
+            svc.currentDesktopId = desktop;
+            context.toggleShowDesktop();
+            return svc.records.filter(record => !record.toplevel.minimized).map(record => record.windowId).join(" ");
+        } };
+    };
+
+    let test = start(["mail", "one", false], ["notes", "one", true], ["web", "two", false], ["chat", "two", true]);
+    assert.equal(test.press("one"), "web");
+    assert.equal(test.press("one"), "mail web", "only what the shortcut hid comes back");
+    test.press("one");
+    assert.equal(test.press("two"), "", "each desktop hides its own windows");
+    assert.equal(test.press("one"), "mail", "the second desktop does not forget the first");
+    assert.equal(test.press("two"), "mail web");
+
+    test = start(["mail", "one", false], ["web", "two", true]);
+    test.press("one");
+    assert.equal(test.press("two"), "web", "a desktop of minimized windows shows its own, not those of the other one");
+    assert.equal(test.press("one"), "mail web");
+
+    test = start(["mail", "one", false], ["notes", "one", true]);
+    test.press("one");
+    test.svc.records.splice(0, 1);
+    assert.equal(test.press("one"), "notes", "a window closed while hidden does not swallow the next press");
+
+    test = start(["pinned", "", false], ["web", "two", false]);
+    assert.equal(test.press("one"), "web");
+    assert.equal(test.press("one"), "pinned web", "a window on all desktops belongs to the current one");
+
+    console.log("show desktop per virtual desktop: passed");
+});
+
 test("window placement updates", async () => {
     // Execute the production QML functions, mocking only provider and ListModel.
     const source = readFileSync(new URL("../../shell/desktop/modules/dock/WindowService.qml", import.meta.url), "utf8");
