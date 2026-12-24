@@ -22,6 +22,7 @@ Item {
     readonly property bool tall: spanRows >= 2
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
@@ -47,7 +48,7 @@ Item {
     readonly property int pendingCount: allPending.length
     readonly property int itemLimit: compact ? 2 : (tall ? 6 : 3)
     readonly property var visibleTasks: allPending.slice(0, itemLimit)
-    readonly property string titleText: isZh ? "提醒事项" : "Reminders"
+    readonly property string titleText: isZh ? "提醒事项" : isPt ? "Lembretes" : "Reminders"
 
     component RemindersBadge: Rectangle {
         property real badgeSize: 22
@@ -232,7 +233,7 @@ Item {
                             leftMargin: root.compact ? 7 : 9
                             rightMargin: root.compact ? 0 : 8
                         }
-                        text: String(taskRow.modelData?.title || (root.isZh ? "未命名待办" : "Untitled task"))
+                        text: String(taskRow.modelData?.title || (root.isZh ? "未命名待办" : root.isPt ? "Tarefa sem título" : "Untitled task"))
                         color: root.primaryInk
                         elide: Text.ElideRight
                         font { pixelSize: root.compact ? 10 : (root.tall ? 13 : 12); weight: Font.Normal }
@@ -291,8 +292,8 @@ Item {
                     maximumLineCount: 2
                     elide: Text.ElideRight
                     text: (root.ready && root.errorMessage.length === 0)
-                        ? (root.isZh ? "没有待办事项" : "No Reminders")
-                        : (root.errorMessage || (root.isZh ? "待办服务未连接" : "Todo service not connected"))
+                        ? (root.isZh ? "没有待办事项" : root.isPt ? "Nenhum lembrete" : "No Reminders")
+                        : (root.errorMessage || (root.isZh ? "待办服务未连接" : root.isPt ? "Serviço de tarefas não conectado" : "Todo service not connected"))
                     color: root.subtleInk
                     font.pixelSize: root.compact ? 10 : 12
                     style: root.textStyle

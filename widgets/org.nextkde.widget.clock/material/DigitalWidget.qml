@@ -22,6 +22,7 @@ Item {
     readonly property color accentCol: pal.primary ?? "#3b82f6"
     readonly property color pillBg: Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.18)
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
 
     readonly property string timeText: {
         const preferred = format24h ? clockData?.time24h : clockData?.time12h
@@ -30,9 +31,10 @@ Item {
     readonly property int weekdayIndex: Number(clockData?.weekday ?? 0)
     readonly property string weekdayText: {
         const zh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const pt = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"]
         const en = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
         const idx = ((weekdayIndex % 7) + 7) % 7
-        return isZh ? zh[idx] : en[idx]
+        return (isZh ? zh : isPt ? pt : en)[idx]
     }
     readonly property string utcOffsetText: {
         const raw = clockData?.utcOffsetMinutes

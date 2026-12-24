@@ -21,6 +21,7 @@ Item {
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property var mediaData: liveMode ? (host.media ?? snapshot) : snapshot
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
 
     readonly property var pal: appearance?.palette ?? ({})
     readonly property color onSurface: pal.onSurface ?? appearance?.foreground ?? "#1e293b"
@@ -39,7 +40,7 @@ Item {
     readonly property string displayTitle: {
         const title = String(mediaData?.title ?? "").trim()
         if (ready && title.length > 0) return title
-        return isZh ? "未在播放" : "Nothing playing"
+        return isZh ? "未在播放" : isPt ? "Nada tocando" : "Nothing playing"
     }
     readonly property string displayArtist: ready ? String(mediaData?.artist || mediaData?.album || "") : ""
     readonly property string artworkUrl: ready ? String(mediaData?.artworkUrl ?? "") : ""
@@ -139,9 +140,9 @@ Item {
                         primary: index === 1
                         iconName: index === 0 ? "previous" : index === 2 ? "next"
                             : root.playing ? "pause" : "play"
-                        text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                            : index === 2 ? (root.isZh ? "下一首" : "Next")
-                            : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                        text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                            : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                            : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                         enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
                             : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
                         busy: primary && Boolean(root.mediaData?.loading)
@@ -272,9 +273,9 @@ Item {
                             primary: index === 1
                             iconName: index === 0 ? "previous" : index === 2 ? "next"
                                 : root.playing ? "pause" : "play"
-                            text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                                : index === 2 ? (root.isZh ? "下一首" : "Next")
-                                : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                            text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                                : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                                : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                             enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
                                 : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
                             busy: primary && Boolean(root.mediaData?.loading)

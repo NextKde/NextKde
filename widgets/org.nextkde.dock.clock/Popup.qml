@@ -16,6 +16,7 @@ Item {
     readonly property bool format24h: host?.settings?.format24h !== false
     readonly property bool material: appearance?.style === "material"
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property var pal: material ? (appearance?.palette ?? ({})) : ({})
     readonly property color ink: material
         ? (pal.onSurface ?? appearance?.foreground ?? "#1e293b")
@@ -29,17 +30,18 @@ Item {
 
     readonly property string weekdayText: {
         const zh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const pt = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
         const en = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-        return (isZh ? zh : en)[(((Number(clockData?.weekday ?? 0)) % 7) + 7) % 7]
+        return (isZh ? zh : isPt ? pt : en)[(((Number(clockData?.weekday ?? 0)) % 7) + 7) % 7]
     }
     readonly property var rows: [
-        { label: isZh ? "时间" : "Time",
+        { label: isZh ? "时间" : isPt ? "Hora" : "Time",
             value: String((format24h ? clockData?.time24h : clockData?.time12h) ?? "--:--")
                 + (format24h ? ":" + pad(Number(clockData?.seconds ?? 0)) : "") },
-        { label: isZh ? "日期" : "Date",
+        { label: isZh ? "日期" : isPt ? "Data" : "Date",
             value: String(clockData?.isoDate ?? "") + " " + weekdayText },
-        { label: isZh ? "日出" : "Sunrise", value: sunValue(weatherData?.sunriseTime, snapshot?.sunriseTime) },
-        { label: isZh ? "日落" : "Sunset", value: sunValue(weatherData?.sunsetTime, snapshot?.sunsetTime) }
+        { label: isZh ? "日出" : isPt ? "Nascer do sol" : "Sunrise", value: sunValue(weatherData?.sunriseTime, snapshot?.sunriseTime) },
+        { label: isZh ? "日落" : isPt ? "Pôr do sol" : "Sunset", value: sunValue(weatherData?.sunsetTime, snapshot?.sunsetTime) }
     ]
 
     implicitHeight: col.implicitHeight + 28
@@ -50,7 +52,7 @@ Item {
         spacing: 6
 
         Text {
-            text: root.isZh ? "时钟" : "Clock"
+            text: root.isZh ? "时钟" : root.isPt ? "Relógio" : "Clock"
             color: root.ink
             font { pixelSize: 14; weight: Font.DemiBold }
         }

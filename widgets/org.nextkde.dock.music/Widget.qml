@@ -18,6 +18,7 @@ Item {
     readonly property var pal: appearance?.palette ?? ({})
     readonly property color ink: material ? (pal.onSurface ?? "#1e293b") : "white"
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool hasPlayer: Boolean(mediaData?.hasPlayer)
     readonly property bool playing: hasPlayer && Boolean(mediaData?.playing)
     readonly property string artworkUrl: String(mediaData?.artworkUrl ?? "")
@@ -97,7 +98,7 @@ Item {
             width: Math.max(1, parent.width - artBox.width - controls.width - parent.spacing * 2)
             Text {
                 width: parent.width
-                text: String(root.mediaData?.title || (root.isZh ? "未在播放" : "Nothing playing"))
+                text: String(root.mediaData?.title || (root.isZh ? "未在播放" : root.isPt ? "Nada tocando" : "Nothing playing"))
                 color: root.ink
                 elide: Text.ElideRight
                 font { pixelSize: Math.max(10, Math.round(root.height * 0.30)); weight: Font.DemiBold }
@@ -126,9 +127,9 @@ Item {
                     primary: index === 1
                     iconName: index === 0 ? "previous" : index === 2 ? "next"
                         : root.playing ? "pause" : "play"
-                    text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                        : index === 2 ? (root.isZh ? "下一首" : "Next")
-                        : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                    text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                        : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                        : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                     enabled: Boolean(root.mediaData?.hasPlayer) && Boolean((index === 0 ? root.mediaData?.canPrevious
                         : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause) ?? !root.liveMode)
                     busy: primary && Boolean(root.mediaData?.loading)

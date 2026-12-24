@@ -17,6 +17,7 @@ Item {
     readonly property var pal: appearance?.palette ?? ({})
     readonly property color ink: material ? (pal.onSurface ?? "#1e293b") : "white"
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool ready: Boolean(weatherData?.available)
     readonly property int code: Number(weatherData?.weatherCode ?? 0)
     readonly property bool day: weatherData?.isDay !== false
@@ -123,7 +124,7 @@ Item {
                 elide: Text.ElideRight
                 text: {
                     const city = String(root.weatherData?.locationName || "")
-                    const cond = String(root.weatherData?.conditionText || (root.isZh ? "天气" : "Weather"))
+                    const cond = String(root.weatherData?.conditionText || (root.isZh ? "天气" : root.isPt ? "Clima" : "Weather"))
                     return city.length > 0 ? (city + " · " + cond) : cond
                 }
                 color: root.ink
@@ -142,7 +143,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignRight
                 elide: Text.ElideRight
-                text: (root.isZh ? "体感 " : "Feels ")
+                text: (root.isZh ? "体感 " : root.isPt ? "Sens " : "Feels ")
                     + String(root.weatherData?.apparentTemperature || "--°")
                 color: root.ink
                 opacity: 0.88
@@ -152,7 +153,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignRight
                 elide: Text.ElideRight
-                text: (root.isZh ? "湿度 " : "Hum ")
+                text: (root.isZh ? "湿度 " : root.isPt ? "Umid " : "Hum ")
                     + String(root.weatherData?.humidity || "--")
                 color: root.ink
                 opacity: 0.74

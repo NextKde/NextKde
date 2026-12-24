@@ -23,6 +23,7 @@ Item {
     readonly property bool tall: spanRows >= 2
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
@@ -65,8 +66,9 @@ Item {
             if (m > 0) return m + "分钟"
             return Math.max(1, s) + "秒"
         }
-        if (h > 0) return h + "h " + m + "m"
-        if (m > 0) return m + "m"
+        const minute = root.isPt ? "min" : "m"
+        if (h > 0) return h + "h " + m + minute
+        if (m > 0) return m + minute
         return s + "s"
     }
 
@@ -130,7 +132,7 @@ Item {
                 width: parent.width
                 text: root.hoveredDay
                     ? String(root.hoveredDay.key ?? "")
-                    : (root.isZh ? "今日在线" : "Today Uptime")
+                    : (root.isZh ? "今日在线" : root.isPt ? "Tempo ativo hoje" : "Today Uptime")
                 color: root.subtleInk
                 font { pixelSize: 10; weight: Font.Medium }
                 elide: Text.ElideRight
@@ -209,7 +211,7 @@ Item {
                     anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
                     text: root.hoveredDay
                         ? (String(root.hoveredDay.key ?? "") + " · " + root.formatDuration(root.hoveredDay.seconds))
-                        : ((root.isZh ? "在线：" : "Uptime: ") + root.formatDuration(root.todaySeconds))
+                        : ((root.isZh ? "在线：" : root.isPt ? "Ativo: " : "Uptime: ") + root.formatDuration(root.todaySeconds))
                     color: root.headerInk
                     font { pixelSize: 13; weight: Font.DemiBold }
                     elide: Text.ElideRight
@@ -321,7 +323,7 @@ Item {
                     visible: root.topApps.length === 0
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.isZh ? "暂无应用使用记录" : "No app usage yet"
+                    text: root.isZh ? "暂无应用使用记录" : root.isPt ? "Nenhum uso de apps ainda" : "No app usage yet"
                     color: root.subtleInk
                     font.pixelSize: 10
                     style: root.textStyle
@@ -346,7 +348,7 @@ Item {
                 anchors { left: parent.left; right: tallSubtitle.left; verticalCenter: parent.verticalCenter; rightMargin: 8 }
                 text: root.hoveredDay
                     ? (String(root.hoveredDay.key ?? "") + " · " + root.formatDuration(root.hoveredDay.seconds))
-                    : ((root.isZh ? "今日在线：" : "Uptime: ") + root.formatDuration(root.todaySeconds))
+                    : ((root.isZh ? "今日在线：" : root.isPt ? "Ativo: " : "Uptime: ") + root.formatDuration(root.todaySeconds))
                 color: root.headerInk
                 font { pixelSize: 15; weight: Font.DemiBold }
                 elide: Text.ElideRight
@@ -357,7 +359,7 @@ Item {
             Text {
                 id: tallSubtitle
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                text: root.isZh ? "近 60 天" : "60 days"
+                text: root.isZh ? "近 60 天" : root.isPt ? "60 dias" : "60 days"
                 color: root.subtleInk
                 font.pixelSize: 11
                 style: root.textStyle
@@ -403,7 +405,7 @@ Item {
         Text {
             id: appsTitle
             anchors { left: parent.left; right: parent.right; top: tallHeatmap.bottom; topMargin: 12 }
-            text: root.isZh ? "今日应用" : "Today's Apps"
+            text: root.isZh ? "今日应用" : root.isPt ? "Apps de hoje" : "Today's Apps"
             color: root.subtleInk
             font { pixelSize: 11; weight: Font.DemiBold }
             style: root.textStyle
@@ -508,7 +510,7 @@ Item {
                     visible: root.topApps.length === 0
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.isZh ? "暂无应用使用记录" : "No app usage yet"
+                    text: root.isZh ? "暂无应用使用记录" : root.isPt ? "Nenhum uso de apps ainda" : "No app usage yet"
                     color: root.subtleInk
                     font.pixelSize: 11
                     style: root.textStyle

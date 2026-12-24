@@ -15,6 +15,7 @@ Item {
     readonly property var mediaData: liveMode ? (host.media ?? snapshot) : snapshot
     readonly property bool material: appearance?.style === "material"
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property var pal: material ? (appearance?.palette ?? ({})) : ({})
     readonly property color ink: material
         ? (pal.onSurface ?? appearance?.foreground ?? "#1e293b")
@@ -124,14 +125,14 @@ Item {
                 spacing: 3
                 Text {
                     width: parent.width
-                    text: String(root.mediaData?.title || (root.isZh ? "未播放曲目" : "No track playing"))
+                    text: String(root.mediaData?.title || (root.isZh ? "未播放曲目" : root.isPt ? "Nenhuma faixa tocando" : "No track playing"))
                     color: root.ink
                     elide: Text.ElideRight
                     font { pixelSize: 16; weight: Font.Bold }
                 }
                 Text {
                     width: parent.width
-                    text: String(root.mediaData?.artist || (root.isZh ? "未知艺术家" : "Unknown artist"))
+                    text: String(root.mediaData?.artist || (root.isZh ? "未知艺术家" : root.isPt ? "Artista desconhecido" : "Unknown artist"))
                     color: root.ink
                     opacity: 0.72
                     elide: Text.ElideRight
@@ -210,9 +211,9 @@ Item {
                     primary: index === 1
                     iconName: index === 0 ? "previous" : index === 2 ? "next"
                         : root.playing ? "pause" : "play"
-                    text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                        : index === 2 ? (root.isZh ? "下一首" : "Next")
-                        : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                    text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                        : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                        : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                     enabled: Boolean(root.mediaData?.hasPlayer) && Boolean((index === 0 ? root.mediaData?.canPrevious
                         : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause) ?? !root.liveMode)
                     busy: primary && Boolean(root.mediaData?.loading)
