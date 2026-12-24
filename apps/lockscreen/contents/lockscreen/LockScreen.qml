@@ -124,13 +124,13 @@ Item {
     // session and the screen would never open again. That is what a user sees
     // as "the correct password does nothing". Upstream restarts the
     // authenticators after the same delay; so does this theme.
+    //
+    // The field stays usable meanwhile and was already emptied on rejection,
+    // so whatever it holds now is the next attempt: leave it alone.
     Timer {
         id: graceLockTimer
         interval: 3000
-        onTriggered: {
-            root.entry = ""
-            authenticator.startAuthenticating()
-        }
+        onTriggered: authenticator.startAuthenticating()
     }
 
     WakeAuthentication {
