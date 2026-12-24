@@ -69,7 +69,8 @@ ShellRoot {
         implicitWidth: 500; implicitHeight: 700
         Item { id: entry; x: 80; y: 20; width: 40; height: 30 }
     }
-    BatteryPanel { id: battery; battery: null; batteryPowered: true }
+    // No real input here, and Qt grants no popup grab without it; see tests/popup-input.
+    BatteryPanel { id: battery; battery: null; batteryPowered: true; grabFocus: false }
     Timer {
         id: timer
         interval: 180; running: true; repeat: true
