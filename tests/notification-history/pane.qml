@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import qs.desktop.modules.bar
 import qs.desktop.modules.notifications
+import "shared/qml/i18n"
 Scope {
     id: test
     property int stage: 0
@@ -31,6 +32,17 @@ Scope {
                 test.assert(list.itemAtIndex(0).cardItem && list.itemAtIndex(1).cardItem && list.itemAtIndex(2).cardItem,
                     "same-app messages remain three actual cards")
                 test.assert(list.itemAtIndex(0).cardItem.historyKey !== list.itemAtIndex(1).cardItem.historyKey, "cards have separate identities")
+                const title = test.find(pane, "notification-history-title")
+                const counter = test.find(pane, "notification-history-count")
+                const language = I18n.language
+                for (const shown of ["pt-BR", "zh-CN", "en"]) {
+                    I18n.language = shown
+                    test.assert(counter.text === "50" && counter.x >= title.x + title.width + 4
+                        && counter.x + counter.width < pane.width - 34,
+                        "the count sits between the title and the clear button in " + shown + ": title ends at "
+                        + (title.x + title.width) + ", count starts at " + counter.x)
+                }
+                I18n.language = language
                 test.survivingCard = list.itemAtIndex(1).cardItem
                 test.find(list.itemAtIndex(0).cardItem, "notification-remove-button").clicked()
                 test.assert(NotificationHistoryService.count === 49, "dismiss button removes one message")
