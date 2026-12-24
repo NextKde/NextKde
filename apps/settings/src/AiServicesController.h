@@ -92,6 +92,7 @@ private:
     void pollTick();
     void launch(const QStringList &arguments, const QString &actionName,
                 const QString &targetName, int limitSeconds);
+    Status loadStatus() const;
     void adopt(const Status &status);
     void fail(const QString &message, const QString &code = QStringLiteral("AGENT_ERROR"));
     QString findAgentScript() const;

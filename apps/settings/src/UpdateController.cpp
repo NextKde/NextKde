@@ -1,4 +1,5 @@
 #include "UpdateController.h"
+#include "AgentLock.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -194,21 +195,42 @@ void UpdateController::readRecord()
     }
 }
 
-void UpdateController::readStatus()
+UpdateController::Status UpdateController::loadStatus() const
 {
     QFile file(m_statusPath);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > statusBytes) return;
-    const Status status = statusFromJson(file.readAll());
-    if (!status.valid) return;
+    if (!file.open(QIODevice::ReadOnly) || file.size() > statusBytes) return {};
+    Status status = statusFromJson(file.readAll());
     // A result for another channel does not describe this one: stay idle until
     // the agent writes for the selected channel. Old files without the key load.
     if (!status.channel.isEmpty() && !m_channel.isEmpty() && status.channel != m_channel)
-        return;
+        return {};
+    return status;
+}
+
+bool UpdateController::Status::running() const
+{
+    return state == QLatin1String("checking") || state == QLatin1String("updating");
+}
+
+void UpdateController::readStatus()
+{
+    Status status = loadStatus();
+    if (!status.valid) return;
+    if (status.running() && !agentHoldsLock(m_stateDir)) {
+        // Our own agent may not have started yet.
+        if (m_active && !m_sawBusy) return;
+        status = loadStatus();
+        if (!status.valid) return;
+        if (status.running()) {
+            m_status = status;
+            fail(QStringLiteral("The update agent stopped before it finished. See the log, "
+                                "then check again."));
+            return;
+        }
+    }
     m_status = status;
     if (m_status.state != QLatin1String("updated")) m_restarted = false;
-    const bool running = m_status.state == QLatin1String("checking")
-        || m_status.state == QLatin1String("updating");
-    if (running) {
+    if (m_status.running()) {
         // Adopt a run started by another Settings window or by the previous one.
         m_sawBusy = true;
         if (!m_active) adopt(m_status);

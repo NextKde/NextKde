@@ -1,4 +1,5 @@
 #include "AiServicesController.h"
+#include "AgentLock.h"
 
 #include <QCoreApplication>
 #include <QDesktopServices>
@@ -259,14 +260,33 @@ void AiServicesController::readRecord()
     }
 }
 
-void AiServicesController::readStatus()
+AiServicesController::Status AiServicesController::loadStatus() const
 {
     QFile file(m_statusPath);
     if (!file.open(QIODevice::ReadOnly) || file.size() > maxStatusBytes)
-        return;
-    const Status status = statusFromJson(file.readAll());
+        return {};
+    return statusFromJson(file.readAll());
+}
+
+void AiServicesController::readStatus()
+{
+    Status status = loadStatus();
     if (!status.valid)
         return;
+    if (status.state == QLatin1String("busy") && !agentHoldsLock(m_stateDir)) {
+        // Our own agent may not have started yet.
+        if (m_active && !m_sawBusy)
+            return;
+        status = loadStatus();
+        if (!status.valid)
+            return;
+        if (status.state == QLatin1String("busy")) {
+            m_status = status;
+            fail(QStringLiteral("The operation stopped before it finished."),
+                 QStringLiteral("INTERRUPTED"));
+            return;
+        }
+    }
     m_status = status;
     const bool running = m_status.state == QLatin1String("busy");
     if (running) {
