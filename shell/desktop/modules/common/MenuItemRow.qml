@@ -4,7 +4,7 @@ import "../../../Kos/Ui"
 
 // A row in a ContextMenu: icon + label, with optional checkmark (checkable),
 // submenu chevron, and a thin separator variant. Hover only changes the row's
-// visual highlight; navigation is owned by ContextMenu's click handler.
+// visual highlight; ContextMenu handles navigation for both clicks and keys.
 //
 // `icon` 是 ShellIconMap.mjs 的功能名；外部菜单图片单独通过 iconSource 传入。
 // 界面图标通过共享字形库渲染，不查系统图标主题。
@@ -163,7 +163,7 @@ Item {
             const point = pointer.mapToItem(null, pointer.mouseX, pointer.mouseY)
             row.pointerMoved(point.x, point.y)
         }
-        // Entering a row does not count as a position change.
+        // ContextMenu ignores repeated reports at the same window position.
         onEntered: report()
         onPositionChanged: report()
         onClicked: row.clicked()

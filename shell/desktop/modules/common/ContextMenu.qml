@@ -9,7 +9,7 @@ import "../../../Kos/Ui"
 import "ContextMenuKeys.mjs" as MenuKeys
 
 // Shared self-drawn context menu. Submenus deliberately reuse this one popup
-// as a page stack: only a click enters a child page, and hover is visual only.
+// as a page stack: clicks and keys navigate, while hover is visual only.
 PopupWindow {
     id: root
 
@@ -83,29 +83,30 @@ PopupWindow {
     property int currentIndex: -1
     property bool keyboardLeads: true
     property var _pointer: null
-    property int _pointerPositions: 0
     // A new page starts without a chosen row; keyboard navigation then sets one.
     onPageChanged: root.currentIndex = -1
+    // An animated back() selects the owner before its delegates exist. Recheck
+    // after the page swap, always using the latest selection after layout.
+    onCurrentIndexChanged: if (keyboardLeads && currentIndex >= 0) Qt.callLater(view.revealCurrent)
+    onDisplayedPageChanged: if (keyboardLeads && currentIndex >= 0) Qt.callLater(view.revealCurrent)
 
     function selectRow(index) {
         root.keyboardLeads = true
         root.currentIndex = index
-        view.reveal(index)
     }
     function pointAt(index, sceneX, sceneY) {
-        // The first two positions are no movement: Qt makes one up while the
-        // compositor is still placing the window, then the real one arrives.
+        // Window placement can produce synthetic positions while opening.
+        // Establish a baseline then, without discarding later real movements.
         const last = root._pointer
         if (last && Math.abs(last.x - sceneX) < 1 && Math.abs(last.y - sceneY) < 1)
             return
         root._pointer = ({ x: sceneX, y: sceneY })
-        if (++root._pointerPositions < 3)
+        if (!last || (root.macosPopupMotion && popupMotion.progress < 1))
             return
         root.keyboardLeads = false
         root.currentIndex = index
     }
-    function activate(item) {
-        const children = root.childrenFor(item)
+    function activate(item, children) {
         if (children.length > 0) {
             root.enter(children, item)
         } else {
@@ -133,20 +134,22 @@ PopupWindow {
         case Qt.Key_Right:
         case Qt.Key_Return:
         case Qt.Key_Enter:
-        case Qt.Key_Space:
+        case Qt.Key_Space: {
             if (!MenuKeys.selectable(item))
                 return true
-            if (root.childrenFor(item).length > 0) {
-                root.activate(item)
+            const children = root.childrenFor(item)
+            if (children.length > 0) {
+                root.activate(item, children)
                 root.selectRow(MenuKeys.step(root.page.items, -1, 1))
             } else if (key !== Qt.Key_Right) {
-                root.activate(item)
+                root.activate(item, children)
             }
             return true
+        }
         case Qt.Key_Left: {
-            const owners = root.page.owners || []
-            if (owners.length === 0)
+            if (root.atRoot)
                 return true
+            const owners = root.page.owners || []
             const owner = owners[owners.length - 1]
             root.back()
             root.selectRow((root.page.items || []).indexOf(owner))
@@ -220,7 +223,13 @@ PopupWindow {
         if (left)
             root.submenuLeft(left)
     }
-    // Swap in a re-read of the open menu. Pages are kept by their owner's id;
+    // AppMenu supplies stable ids. Tray wrappers are recreated on every
+    // refresh, but the live QsMenuEntry survives reordering and insertions.
+    function sameItem(a, b) {
+        return !!a && !!b && (a.entry ? a.entry === b.entry
+            : a.id !== undefined && a.id === b.id)
+    }
+    // Swap in a re-read of the open menu. Pages are kept by their owner;
     // a page whose owner is gone falls back to its nearest surviving parent.
     function replaceItems(items) {
         const owners = root.page.owners || []
@@ -231,8 +240,7 @@ PopupWindow {
         let i = 0
         for (; i < owners.length; ++i) {
             const owner = owners[i]
-            const match = owner && owner.id !== undefined
-                ? level.find(item => item && item.id === owner.id) : null
+            const match = level.find(item => root.sameItem(owner, item))
             const children = root.childrenFor(match)
             if (!match || children.length === 0)
                 break
@@ -243,8 +251,8 @@ PopupWindow {
         root.rootItems = items || []
         root.page = ({ items: level, parents: parents, owners: resolved })
         pageMotion.reset(root.page)
-        if (i === owners.length && chosen?.id !== undefined)
-            root.currentIndex = level.findIndex(item => item && item.id === chosen.id)
+        if (i === owners.length && chosen)
+            root.currentIndex = level.findIndex(item => root.sameItem(chosen, item) && MenuKeys.selectable(item))
         for (let j = owners.length - 1; j >= i; --j) {
             if (owners[j])
                 root.submenuLeft(owners[j])
@@ -377,7 +385,6 @@ PopupWindow {
             pageMotion.reset(root.page)
             root.keyboardLeads = true
             root._pointer = null
-            root._pointerPositions = 0
             keyInput.forceActiveFocus()
             root.aboutToShow()
             if (root.macosPopupMotion && !popupMotion.mapped)
@@ -536,9 +543,11 @@ PopupWindow {
 
                 readonly property bool overflowing: contentHeight > height + 1
 
-                function reveal(index) {
-                    const row = index >= 0 && root.displayedPage === root.page
-                        ? menuRepeater.itemAt(index) : null
+                function revealCurrent() {
+                    if (!root.keyboardLeads || root.currentIndex < 0 || root.displayedPage !== root.page)
+                        return
+                    list.forceLayout()
+                    const row = menuRepeater.itemAt(root.currentIndex)
                     if (row)
                         contentY = Math.max(row.y + row.height - height, Math.min(contentY, row.y))
                 }
@@ -590,7 +599,7 @@ PopupWindow {
                             keyboardLeads: root.keyboardLeads
                             current: root.displayedPage === root.page && index === root.currentIndex
                             onPointerMoved: (x, y) => root.pointAt(index, x, y)
-                            onClicked: root.activate(modelData)
+                            onClicked: root.activate(modelData, submenuItems)
                         }
                     }
                 }

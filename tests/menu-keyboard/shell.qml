@@ -14,6 +14,16 @@ ShellRoot {
     // Mapped, and the compositor gave it the keyboard.
     function ready() { return menu.visible && menu.contentItem.Window.active }
     function chosen() { return menu.page.items[menu.currentIndex]?.label ?? "" }
+    // Check actual delegate geometry: a correct index alone can be off screen.
+    function selectedVisible(item) {
+        if (item.current === true && item.keyboardLeads === true) {
+            const y = item.mapToItem(menu.contentItem, 0, 0).y
+            return y >= 0 && y + item.height <= menu.contentItem.height
+        }
+        for (const child of item.children)
+            if (selectedVisible(child)) return true
+        return false
+    }
     function labels() { return menu.page.items.map(item => item.label ?? "-").join() }
 
     // `input` runs once the step before it has settled; `until` says when it has.
@@ -50,6 +60,18 @@ ShellRoot {
         { input: "move 60 30 move 60 70 move 60 140 move 60 150", until: () => !menu.keyboardLeads && chosen() === "Two" },
         { input: "key down", until: () => menu.keyboardLeads && chosen() === "More" },
         { input: "move 62 152 click left", until: () => !menu.visible && actions.join() === "last,b,two" },
+
+        // Returning and refreshing both rebuild a scrollable parent page.
+        { run: () => menu.menuMaxHeightOverride = 100, until: () => menu.menuMaxHeight === 100 },
+        { input: open, until: () => ready() },
+        { input: "key end key up", until: () => chosen() === "More" && selectedVisible(menu.contentItem) },
+        { input: "key right", until: () => chosen() === "Child A" && menu.displayedPage === menu.page },
+        { input: "key left", until: () => chosen() === "More" && selectedVisible(menu.contentItem) },
+        { run: () => menu.replaceItems([{ id: 9, label: "New" }].concat(entries)),
+          until: () => menu.currentIndex === 5 && selectedVisible(menu.contentItem) },
+        { run: () => menu.replaceItems([{ id: 4, label: "More", enabled: false }]),
+          until: () => menu.currentIndex === -1 },
+        { input: "key escape", until: () => !menu.visible },
 
         // A press elsewhere dismisses it, and the next one starts afresh.
         { input: open, until: () => ready() },
