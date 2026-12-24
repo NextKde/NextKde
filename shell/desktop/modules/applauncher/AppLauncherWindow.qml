@@ -1022,7 +1022,10 @@ PanelWindow {
             dismissApplicationMenu();
             editMode = false;
             folderEditMode = false;
-            // A panel left open must not survive into the next launcher open.
+            // The window stays alive while hidden, so whatever is left open or
+            // typed would greet the user the next time.
+            clearSearch();
+            closeApplicationEditor();
             hiddenAppsOpen = false;
             openFolder = null;
             displayedFolder = null;
