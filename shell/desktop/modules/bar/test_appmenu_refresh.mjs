@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import * as MenuKeys from '../common/ContextMenuKeys.mjs';
 import * as MenuIdentity from './AppMenuIdentity.mjs';
 
 const item = (id, label, extra = {}) => ({ id, label, enabled: true, hasChildren: true, ...extra });
@@ -181,7 +182,7 @@ for (const fresh of [[], [item(2, 'Help')], [item(8, 'Edit', { enabled: false })
     const pageFunctions = contextMenu.slice(contextMenu.indexOf('    function childrenFor('),
         contextMenu.indexOf('    function show()'));
     const entered = [], left = [];
-    const menu = { page: { items: [], parents: [], owners: [] }, rootItems: [],
+    const menu = { MenuKeys, page: { items: [], parents: [], owners: [] }, rootItems: [],
         submenuEntered: owner => entered.push(owner.id), submenuLeft: owner => left.push(owner.id) };
     menu.root = menu;
     menu.pageMotion = { reset() {} };
@@ -217,6 +218,22 @@ for (const fresh of [[], [item(2, 'Help')], [item(8, 'Edit', { enabled: false })
     menu.replaceItems(tree([]));
     assert.equal(menu.page.parents.length, 0);
     assert.deepEqual(left, [20, 20, 20]);
+
+    // Tray wrappers have no numeric id. Insert siblings at both levels and
+    // keep the same live child and the new parent wrapper for Left.
+    const owner = { text: 'More' }, child = { text: 'Run' };
+    const original = [{ entry: owner, children: [{ entry: child }] }];
+    menu.page = { items: original, parents: [], owners: [] };
+    menu.enter(original[0].children, original[0]);
+    menu.currentIndex = 0;
+    const inserted = { entry: { text: 'New' } };
+    const refreshed = [inserted, { entry: owner, children: [inserted, { entry: child }] }];
+    menu.replaceItems(refreshed);
+    assert.equal(menu.currentIndex, 1);
+    assert.equal(menu.page.items[1].entry, child);
+    assert.equal(menu.page.owners[0], refreshed[1]);
+    menu.back();
+    assert.equal(menu.page.items, refreshed);
 }
 {
     // An open menu's title click closes it, also after the press closed it.

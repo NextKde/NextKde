@@ -56,6 +56,11 @@ ShellRoot {
                 } else if (test.stage === 2) {
                     if (!test.menu.visible || test.label() !== "fast") return
                     test.check(tray.collectionExpanded, "first menu collapsed its collection")
+                    test.menu.handleKey(Qt.Key_Down)
+                    const selected = test.menu.page.items[test.menu.currentIndex]?.entry
+                    tray.rebuildTrayMenu()
+                    test.check(selected && test.menu.page.items[test.menu.currentIndex]?.entry === selected,
+                        "tray rebuild lost the selected live entry")
                     test.open("slow"); test.loading()
                     test.check(test.menu.anchorItem === test.icon("slow"), "menu did not re-anchor")
                     test.started = test.ticks; test.stage = 3
