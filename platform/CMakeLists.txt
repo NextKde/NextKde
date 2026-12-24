@@ -147,6 +147,15 @@ if(BUILD_TESTING)
     add_test(NAME kos-platform.bluetooth-data COMMAND kos-bluetooth-data-test)
     set_tests_properties(kos-platform.bluetooth-data PROPERTIES LABELS "platform;data")
 
+    qt_add_executable(kos-network-settings-test
+        tests/test_network_settings.cpp
+        src/daemon/PlatformDbus.cpp
+        src/daemon/PlatformNetworkConnect.cpp
+        src/daemon/PlatformNetworkRead.cpp)
+    target_link_libraries(kos-network-settings-test PRIVATE Qt6::Core Qt6::DBus)
+    add_test(NAME kos-platform.network-settings COMMAND kos-network-settings-test)
+    set_tests_properties(kos-platform.network-settings PROPERTIES LABELS "platform;data")
+
     qt_add_executable(kos-kde-theme-catalog-test tests/test_kde_theme_catalog.cpp)
     target_include_directories(kos-kde-theme-catalog-test PRIVATE app-catalog)
     target_link_libraries(kos-kde-theme-catalog-test PRIVATE Qt6::Core kos-app-catalog)
@@ -295,6 +304,9 @@ if(BUILD_TESTING)
         add_test(NAME kos-platform.brightness
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_brightness.py $<TARGET_FILE:kos-platform>)
         set_tests_properties(kos-platform.brightness PROPERTIES LABELS platform TIMEOUT 40)
+        add_test(NAME kos-platform.network-scan
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_network_scan.py $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.network-scan PROPERTIES LABELS platform TIMEOUT 40)
         add_test(NAME kos-platform.appmenu
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_appmenu.py $<TARGET_FILE:kos-platform>)
         set_tests_properties(kos-platform.appmenu PROPERTIES LABELS platform TIMEOUT 40)

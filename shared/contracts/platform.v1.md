@@ -216,6 +216,10 @@ An unavailable hardware address is an empty string. `network.traffic` counters
 are interface lifetime bytes, not per-process totals; a UI may subtract a local
 reset baseline without changing the counters or network configuration.
 
+`network.scan` lists Enhanced Open (OWE) networks with `secured: false` and an
+empty `security`, because they have no password. The encrypted ones also carry
+`keyManagement: "owe"`, which `network.connect` needs to create the profile.
+
 KWin events are sent to subscribers as `window.snapshot`, `desktops`,
 `thumbnail`, `animation.started`, and related event names. KWin's internal script-to-daemon channel
 continues to use the session D-Bus service `org.kos.Platform` at `/Platform`;
