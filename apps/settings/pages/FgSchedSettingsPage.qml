@@ -21,15 +21,15 @@ ColumnLayout {
     property var stageSnapshot: ({})
     property var runningApps: []
     // Set while this page is open; the bridge's last error may be from
-    // another page.
-    property string errorText: ""
+    // another page. English source text, translated where it is shown.
+    property string errorKey: ""
     onVisibleChanged: if (!visible)
-        errorText = ""
+        errorKey = ""
     Connections {
         target: fgSchedPage.bridge
         enabled: fgSchedPage.visible
         function onLastErrorChanged() {
-            fgSchedPage.errorText = fgSchedPage.bridge.lastError;
+            fgSchedPage.errorKey = fgSchedPage.bridge.lastError;
         }
     }
 
@@ -229,7 +229,7 @@ ColumnLayout {
         objectName: "schedulingError"
         Layout.fillWidth: true
         Layout.leftMargin: 13
-        text: I18n.tr(fgSchedPage.errorText)
+        text: I18n.tr(fgSchedPage.errorKey)
         visible: text.length > 0
         color: "#ff453a"
         font.pixelSize: 12
