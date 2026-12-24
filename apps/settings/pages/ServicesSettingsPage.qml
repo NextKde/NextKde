@@ -1205,6 +1205,16 @@ GridLayout {
                 color: page.errorColor
                 wrapMode: Text.Wrap
             }
+            Text {
+                objectName: "widgetImportDetail"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                textFormat: Text.PlainText
+                text: widgetImportDialog.info.detail || ""
+                color: page.colors.secondaryText
+                font.pixelSize: 11
+                wrapMode: Text.Wrap
+            }
         }
         footer: Item {
             implicitHeight: 56

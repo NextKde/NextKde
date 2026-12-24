@@ -221,7 +221,7 @@ export const catalog = {
     "Could not start the background app check.": "启动后台更新检查失败。",
     "Could not read installed applications.": "无法读取本机已安装的应用。",
     "Could not refresh the app catalog. View the log for details.": "无法刷新应用目录，请查看日志。",
-    "The installed plugin failed validation. View the log for details.": "已安装的插件未通过校验，请查看日志。",
+    "The installed plugin failed validation.": "已安装的插件未通过校验。",
     "Import plugin…": "导入插件…",
     "Import plugin": "导入插件",
     "Import": "导入",

@@ -308,7 +308,8 @@ WidgetPackages::WidgetPackages(QObject* parent)
         m_inspectingImport = false;
         m_import = m_importWatcher.result();
         emit changed();
-        emit importPrepared(m_import.error.isEmpty() ? m_import.info : QVariantMap{{"code", m_import.error}});
+        emit importPrepared(m_import.error.isEmpty() ? m_import.info
+            : QVariantMap{{"code", m_import.error}, {"detail", m_import.detail}});
         if (!m_import.error.isEmpty()) discardImport();
     });
 }
@@ -328,6 +329,7 @@ WidgetPackages::ImportPackage WidgetPackages::inspectImport(const QString& path)
     const auto invalid = [&result](const QString& detail) {
         qWarning() << "Widget import:" << detail;
         result.error = QStringLiteral("WIDGET_IMPORT_INVALID");
+        result.detail = detail;
         return result;
     };
     QFile file(path);
@@ -360,8 +362,12 @@ WidgetPackages::ImportPackage WidgetPackages::inspectImport(const QString& path)
     const auto metadata = widgetMetadata(source);
     const auto id = metadata.value("id").toString();
     const auto version = metadata.value("version").toString();
-    if (!validWidgetId(id) || !parseSemver(version).valid)
-        return invalid("Plugin ID or version is invalid");
+    if (metadata.isEmpty())
+        return invalid("metadata.json is not a JSON object");
+    if (!validWidgetId(id))
+        return invalid("metadata.json 'id' must be a reverse-domain name such as org.example.Clock");
+    if (!parseSemver(version).valid)
+        return invalid("metadata.json 'version' must be a semantic version such as 1.0.0");
     const auto dataRoot = result.staging->path() + "/verify";
     result.directory = dataRoot + "/kos/widgets/" + id;
     if (!QDir().mkpath(QFileInfo(result.directory).absolutePath()) || !QDir().rename(source, result.directory))

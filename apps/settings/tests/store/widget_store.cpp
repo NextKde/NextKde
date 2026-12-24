@@ -142,6 +142,38 @@ private slots:
         QVERIFY(packages.widgets().isEmpty());
     }
 
+    void rejectedImportSaysWhy_data()
+    {
+        QTest::addColumn<QByteArray>("metadata");
+        QTest::addColumn<QString>("detail");
+        const QByteArray valid = R"({"id":"org.example.Clock","name":"Clock","version":"1.0.0","sdkVersion":1,)"
+            R"("style":"material","sizes":[[2,2]],"defaultSize":[2,2]})";
+        QTest::newRow("json") << QByteArray("{") << "metadata.json is not a JSON object";
+        QTest::newRow("id") << QByteArray(valid).replace("org.example.Clock", "clock") << "'id' must be a reverse-domain name";
+        QTest::newRow("version") << QByteArray(valid).replace("1.0.0", "1") << "'version' must be a semantic version";
+        QTest::newRow("style") << QByteArray(valid).replace("material", "flat") << "'style' must be";
+        QTest::newRow("size") << QByteArray(valid).replace("[[2,2]]", "[[2,1]]") << "'defaultSize'";
+    }
+
+    void rejectedImportSaysWhy()
+    {
+        QFETCH(QByteArray, metadata);
+        QFETCH(QString, detail);
+        QTemporaryDir src;
+        QVERIFY(createValidWidgetSource(src.filePath("plugin"), "org.example.Clock", "1.0.0"));
+        QVERIFY(writeFile(src.filePath("plugin/metadata.json"), metadata));
+        const auto path = src.filePath("plugin.tgz");
+        QVERIFY(!packTarGz(src.path(), "plugin", path).isEmpty());
+        WidgetPackages packages;
+        QSignalSpy prepared(&packages, &WidgetPackages::importPrepared);
+        QVERIFY(packages.prepareImport(QUrl::fromLocalFile(path)));
+        QTRY_COMPARE(prepared.size(), 1);
+        const auto info = prepared.first().first().toMap();
+        QCOMPARE(info.value("code").toString(), "WIDGET_IMPORT_INVALID");
+        QVERIFY2(info.value("detail").toString().contains(detail), qPrintable(info.value("detail").toString()));
+        QVERIFY(!packages.confirmImport(false));
+    }
+
     void deployUpdateAndRemoveTarGzAndZip()
     {
         QTemporaryDir src;

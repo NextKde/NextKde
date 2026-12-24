@@ -430,7 +430,7 @@ SettingsDialogBase {
                     ? (detailsDialog.itemData.code && detailsDialog.itemData.code !== "EXTERNALLY_MANAGED"
                         ? page.appFailureText(detailsDialog.itemData)
                         : detailsDialog.isWidget && detailsDialog.itemData.invalidReason
-                        ? I18n.tr("The installed plugin failed validation. View the log for details.")
+                        ? I18n.tr("The installed plugin failed validation.")
                         : (!detailsDialog.isWidget && page.store && page.store.catalogError)
                         ? page.catalogMessage(page.store.catalogError)
                         : "")
@@ -438,6 +438,24 @@ SettingsDialogBase {
                 color: detailsDialog.errorColor
                 font.pixelSize: 12
                 font.weight: Font.Medium
+                wrapMode: Text.Wrap
+            }
+
+            // Plugins keep no log to open, so the reason stands here. It is
+            // English and meant for the plugin's author.
+            Text {
+                textFormat: Text.PlainText
+                objectName: detailsDialog.effectiveId + "WidgetErrorDetail"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: {
+                    const item = detailsDialog.itemData;
+                    if (!detailsDialog.isWidget || item.code === "CANCELLED") return "";
+                    return String((item.code && item.code !== "EXTERNALLY_MANAGED"
+                        ? item.message : item.invalidReason) || "");
+                }
+                color: detailsDialog.secondaryTextColor
+                font.pixelSize: 11
                 wrapMode: Text.Wrap
             }
 
