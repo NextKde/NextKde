@@ -62,6 +62,11 @@ class Item(dbus.service.Object):
         except dbus.DBusException:
             return True
 
+    @dbus.service.method('org.kde.StatusNotifierItem', in_signature='is', out_signature='')
+    def Scroll(self, delta, orientation):
+        with EVENTS.open('a') as output:
+            output.write(f'scroll {self.name} {int(delta)} {str(orientation).lower()}\n')
+
     @dbus.service.method('org.freedesktop.DBus.Properties', in_signature='s', out_signature='a{sv}')
     def GetAll(self, interface):
         return {'Category': 'ApplicationStatus', 'Id': 'qa-' + self.name,

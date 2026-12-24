@@ -17,6 +17,7 @@ AnimatedPopupWindow {
     readonly property var targetScreen: popup.anchorItem ? (popup.anchorItem.QsWindow.window?.screen ?? ScreenLifecycle.activeScreen) : ScreenLifecycle.activeScreen
     readonly property var layoutMetrics: StatusCollection.popupGeometry(coordinator.previewCollectionKeys.length,
         (targetScreen?.height ?? 900) - 120)
+    readonly property bool scrollable: layoutMetrics.contentHeight > layoutMetrics.viewportHeight
     readonly property alias grid: collectionGrid
     requestedOpen: coordinator.collectionExpanded
     implicitWidth: 300
@@ -77,7 +78,7 @@ AnimatedPopupWindow {
         contentHeight: popup.layoutMetrics.contentHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        interactive: contentHeight > height && popup.coordinator.draggedKey === ""
+        interactive: popup.scrollable && popup.coordinator.draggedKey === ""
         onVisibleChanged: if (visible) contentY = 0
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
         Item {

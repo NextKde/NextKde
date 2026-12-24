@@ -596,6 +596,18 @@ Item {
                         }
                         trayItem.activatePrimary()
                     }
+                    onWheel: function(wheel) {
+                        // An overflowing collection needs the wheel to scroll itself.
+                        if (trayItem.inCollection && collectionPopup.scrollable) {
+                            wheel.accepted = false
+                            return
+                        }
+                        // Some applications misread a zero delta, so only send the turned axis.
+                        if (wheel.angleDelta.y !== 0)
+                            trayItem.modelData.scroll(wheel.angleDelta.y, false)
+                        if (wheel.angleDelta.x !== 0)
+                            trayItem.modelData.scroll(wheel.angleDelta.x, true)
+                    }
                 }
 
                 DragHandler {
