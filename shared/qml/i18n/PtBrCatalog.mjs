@@ -1340,6 +1340,7 @@ export const catalog = {
     "Custom shortcut": "Atalho personalizado",
     "Default shortcut": "Atalho padrão",
     "Press a new key combination…": "Pressione uma nova combinação de teclas…",
+    "Press it together with Meta, Ctrl or Alt. On its own, this key would stop working everywhere else.": "Pressione junto com Meta, Ctrl ou Alt. Sozinha, esta tecla deixaria de funcionar em todo o resto.",
     "Tap to configure": "Toque para configurar",
     "Display shape": "Formato de exibição",
     "Launcher shape": "Formato do lançador",
