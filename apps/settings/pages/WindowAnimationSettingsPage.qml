@@ -177,7 +177,7 @@ ColumnLayout {
                         label: I18n.tr("Strong")
                     }
                 ]
-                currentIndex: ["off", "subtle", "medium", "strong"].indexOf(windowPage.snapshot.shadowLevel ?? "medium")
+                currentIndex: model.findIndex(item => item.id === (windowPage.snapshot.shadowLevel ?? "medium"))
                 onSelectionChanged: function (index) {
                     windowPage.backend.setShadowLevel(model[index].id);
                 }
