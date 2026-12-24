@@ -366,7 +366,7 @@ untouched. A symlink is not followed to its target by these operations.
 - `network.applications` (read): returns `{scope: "user-tcp", sockets: [{id, name, pid, rxBytes, txBytes}]}` from `ss -tinpeOH`. Visible-owner TCP counters are sampled per socket before grouping by process name. Local proxy connections may count the same traffic twice. UDP/QUIC, inaccessible owners, and connections closed between samples are excluded. These totals are independent of interface totals.
 - `power.profiles` (read): returns `{profiles, activeProfile, degraded}`.
   When `powerprofilesctl` is on `PATH`, the daemon runs `powerprofilesctl list`
-  and parses its text. If absent or unable to start (not a nonzero exit), it reads the system D-Bus PowerProfiles
+  and parses its text. If it is absent or unable to start, the daemon reads the system D-Bus PowerProfiles
   service, trying `org.freedesktop.UPower.PowerProfiles` at
   `/org/freedesktop/UPower/PowerProfiles` and then `net.hadess.PowerProfiles`
   at `/net/hadess/PowerProfiles`. `Profiles`, `ActiveProfile` and
@@ -375,6 +375,9 @@ untouched. A symlink is not followed to its target by these operations.
   `PerformanceDegraded` of `no` or an empty string becomes an empty
   `degraded`. If the helper is missing and neither name answers, the
   operation fails with `command-unavailable`.
+  "Unable to start" includes a helper whose Python stops at its imports, as it
+  does with a virtual environment first in `PATH`, and exit codes 126 and 127.
+  Any other nonzero exit is the helper's answer and is not retried over D-Bus.
 - `power.battery` (read): takes `{}` and returns `{available, complete, batteries, adapters}`
   from bounded reads of `/sys/class/power_supply/*/uevent` (at most 64 devices,
   16 KiB each). `complete` is false if enumeration is unavailable, exceeds the

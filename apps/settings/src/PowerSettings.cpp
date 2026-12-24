@@ -12,6 +12,11 @@ PowerSettings::PowerSettings(QObject *parent) : QObject(parent)
     connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         if (m_busAttempted)
             return;
+        if (status == QProcess::NormalExit
+            && KosPlatform::powerProfilesCommandNeverRan(code, m_process.readAllStandardError())) {
+            finishFromBus();
+            return;
+        }
         complete(status == QProcess::NormalExit && code == 0);
     });
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {

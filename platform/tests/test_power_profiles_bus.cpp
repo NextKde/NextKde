@@ -86,6 +86,20 @@ int main(int argc, char **argv)
     assert(KosPlatform::decodePowerProfileList(rows, &decoded));
     assert(decoded == QStringList({QStringLiteral("performance"), QStringLiteral("balanced")}));
     assert(!KosPlatform::decodePowerProfileList(QStringLiteral("nope"), &decoded));
+
+    // A helper that stopped at its imports never asked the service. Every
+    // message the helper prints itself is an answer.
+    assert(KosPlatform::powerProfilesCommandNeverRan(1,
+        "Traceback (most recent call last):\n  File \"/usr/bin/powerprofilesctl\", line 8, in <module>\n"
+        "    from gi.repository import Gio, GLib\nModuleNotFoundError: No module named 'gi'\n"));
+    assert(KosPlatform::powerProfilesCommandNeverRan(1,
+        "ImportError: cannot import name Gio, introspection typelib not found\n"));
+    assert(KosPlatform::powerProfilesCommandNeverRan(127, "env: python3: No such file or directory\n"));
+    assert(!KosPlatform::powerProfilesCommandNeverRan(0, {}));
+    assert(!KosPlatform::powerProfilesCommandNeverRan(1, {}));
+    assert(!KosPlatform::powerProfilesCommandNeverRan(1,
+        "Failed to communicate with power-profiles-daemon: g-dbus-error-quark: "
+        "GDBus.Error:org.freedesktop.DBus.Error.AccessDenied: Not Authorized (9)\n"));
     assert(KosPlatform::normalizePowerDegradation(QStringLiteral("no")).isEmpty());
     assert(KosPlatform::normalizePowerDegradation(QStringLiteral("  ")).isEmpty());
     assert(KosPlatform::normalizePowerDegradation(QStringLiteral("high-operating-temperature"))
