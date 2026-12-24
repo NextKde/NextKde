@@ -35,27 +35,96 @@ QtObject {
         return path.indexOf(prefix) === 0 ? path.slice(prefix.length) : path
     }
 
-    // onDone(data, exists): a missing file is reported as exists=false with an
-    // empty data string — "no persisted state yet", same as the first run.
-    // A transport or daemon failure lands here too (with a console.warn), so
-    // callers keep a single "fall back to defaults" path.
+    // Saved files this shell has not been able to load. Callers go on with
+    // defaults, so writing them back would replace the user's settings.
+    // Maps for the reason given in JsonlClientCore.mjs; keys are paths.
+    // _unread: no answer from the daemon yet, path -> { dir, file, onDone }.
+    property var _unread: new Map()
+    // _damaged: not valid JSON, path -> the text as it was read.
+    property var _damaged: new Map()
+    readonly property var _transportErrors: ["disconnected", "timeout", "queue-overflow"]
+
+    property Timer _retryTimer: Timer {
+        interval: 2000
+        onTriggered: {
+            for (const entry of Array.from(store._unread.values()))
+                store._read(entry, true)
+        }
+    }
+
+    // onDone(data, exists, failed): a missing file is reported as exists=false
+    // with an empty data string — "no persisted state yet", same as the first
+    // run. A failure lands here too (failed=true, with a console.warn), so
+    // callers keep a single "fall back to defaults" path. If the daemon did
+    // not answer at all the read is repeated until it does, and onDone is
+    // called again with the saved settings.
     function read(dir, file, onDone) {
-        PlatformClient.request("state.read",
-            { dir: _relativeDir(dir), file: String(file) },
+        _read({ dir: _relativeDir(dir), file: String(file), onDone: onDone }, false)
+    }
+
+    function _read(entry, repeated) {
+        const path = entry.dir + "/" + entry.file
+        PlatformClient.request("state.read", { dir: entry.dir, file: entry.file },
             function(response) {
-                const result = response?.ok ? (response.result || ({})) : ({})
-                if (!response?.ok)
+                if (!response?.ok) {
+                    if (store._transportErrors.indexOf(response?.error?.code) >= 0) {
+                        store._unread.set(path, entry)
+                        store._retryTimer.restart()
+                    } else {
+                        store._unread.delete(path)
+                    }
+                    if (repeated)
+                        return
                     console.warn("[JsonConfigStore] read failed: "
                         + (response?.error?.message || "platform unavailable"))
-                onDone(result.exists ? String(result.data ?? "") : "",
-                       result.exists === true)
+                    entry.onDone("", false, true)
+                    return
+                }
+                store._unread.delete(path)
+                const result = response.result || ({})
+                const data = result.exists ? String(result.data ?? "") : ""
+                store._noteDamage(path, data)
+                entry.onDone(data, result.exists === true, false)
             })
+    }
+
+    function _noteDamage(path, data) {
+        _damaged.delete(path)
+        if (!data)
+            return
+        try {
+            JSON.parse(data)
+        } catch (error) {
+            _damaged.set(path, data)
+        }
     }
 
     // onDone(ok): optional. Failures are already warned here, so most writers
     // do not need it; it exists for callers that must chain a second op on a
     // committed file (see LockScreenFeedService).
     function write(dir, file, data, onDone) {
+        const path = _relativeDir(dir) + "/" + file
+        if (_unread.has(path)) {
+            console.warn("[JsonConfigStore] not writing " + path
+                + ": the saved settings have not been read yet")
+            if (onDone)
+                Qt.callLater(onDone, false)
+            return
+        }
+        // The daemon handles requests in order, so the copy is complete
+        // before the damaged file is replaced.
+        if (_damaged.has(path)) {
+            console.warn("[JsonConfigStore] " + path
+                + " is not valid JSON; keeping it as " + file + ".damaged")
+            _send(dir, file + ".damaged", _damaged.get(path), function(ok) {
+                if (ok)
+                    store._damaged.delete(path)
+            })
+        }
+        _send(dir, file, data, onDone)
+    }
+
+    function _send(dir, file, data, onDone) {
         PlatformClient.request("state.write",
             { dir: _relativeDir(dir), file: String(file), data: String(data) },
             function(response) {
