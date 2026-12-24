@@ -46,6 +46,8 @@ ShellRoot {
                     for (const key of tray.allKeys) SysTrayOrderService.setCollected(key, true)
                     test.menu = tray.data.find(item => item.objectName === "status-tray-context-menu")
                     test.collection = tray.data.find(item => item.objectName === "status-collection-popup")
+                    // No real input here, and Qt grants no popup grab without it; see tests/popup-input.
+                    test.menu.grabFocus = test.collection.grabFocus = false
                     tray.collectionExpanded = true
                     test.stage = 1
                 } else if (test.stage === 1) {

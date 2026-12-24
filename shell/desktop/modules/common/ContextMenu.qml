@@ -251,7 +251,9 @@ PopupWindow {
     implicitWidth: 240
     implicitHeight: root.menuSurfaceHeight + 12
     color: "transparent"
-    grabFocus: !root.macosPopupMotion || popupMotion.interactive
+    // Not tied to the opening motion: Quickshell reads this once, while it creates
+    // the window.
+    grabFocus: true
     mask: root.macosPopupMotion && !popupMotion.interactive ? emptyInputRegion : null
     Region { id: emptyInputRegion }
 
