@@ -279,6 +279,37 @@ QtObject {
         return items
     }
 
+    // The saved list for a new grid order. The grid shows only applications
+    // that are installed and not hidden, so everything else keeps its place
+    // here: a hidden app, or one that is just being updated, returns to the
+    // position and folder it had.
+    function _rootItemsFor(grid, catalog) {
+        const available = ({})
+        for (let i = 0; i < catalog.length; i++)
+            available[catalog[i].id] = true
+        const members = ({})
+        for (let i = 0; i < rootItems.length; i++) {
+            if (rootItems[i].type === "folder")
+                members[rootItems[i].id] = rootItems[i].appIds
+        }
+        const shown = grid.map(function(item) {
+            return item.type === "app" ? { type: "app", appId: item.app.id }
+                : { type: "folder", id: item.id, name: item.name,
+                    appIds: members[item.id] || item.apps.map(app => app.id) }
+        })
+        const next = []
+        for (let i = 0; i < rootItems.length; i++) {
+            const item = rootItems[i]
+            const inGrid = item.type === "app" ? available[item.appId]
+                : item.appIds.some(appId => available[appId])
+            if (!inGrid)
+                next.push(item)
+            else if (shown.length > 0)
+                next.push(shown.shift())
+        }
+        return _normalizeRootItems(next.concat(shown))
+    }
+
     function createFolder(sourceAppId, targetAppId, catalog) {
         if (!sourceAppId || !targetAppId || sourceAppId === targetAppId)
             return false
@@ -301,24 +332,17 @@ QtObject {
             id: "folder-" + Date.now() + "-"
                 + Math.floor(Math.random() * 1000000),
             name: I18n.tr("Folder"),
-            appIds: [targetAppId, sourceAppId],
+            apps: [grid[targetIndex].app, grid[sourceIndex].app],
         }
         const replacementIndex = Math.min(sourceIndex, targetIndex)
         const next = []
         for (let i = 0; i < grid.length; i++) {
             if (i === replacementIndex)
                 next.push(folder)
-            const item = grid[i]
-            if (item.type === "app" && (item.app.id === sourceAppId
-                    || item.app.id === targetAppId))
-                continue
-            if (item.type === "app")
-                next.push({ type: "app", appId: item.app.id })
-            else
-                next.push({ type: "folder", id: item.id, name: item.name,
-                    appIds: item.apps.map(app => app.id) })
+            if (i !== sourceIndex && i !== targetIndex)
+                next.push(grid[i])
         }
-        return setRootItems(next)
+        return setRootItems(_rootItemsFor(next, catalog))
     }
 
     function addApplicationToFolder(appId, folderId, catalog) {
@@ -339,12 +363,7 @@ QtObject {
         // first saved root layout. Materialize once, then retry the same safe
         // direct mutation against that complete sequence.
         if (sourceIndex < 0) {
-            next = rootGridItems(catalog).map(function(item) {
-                return item.type === "app"
-                    ? { type: "app", appId: item.app.id }
-                    : { type: "folder", id: item.id, name: item.name,
-                        appIds: item.apps.map(app => app.id) }
-            })
+            next = _rootItemsFor(rootGridItems(catalog), catalog)
             for (let i = 0; i < next.length; i++) {
                 if (next[i].type === "app" && next[i].appId === appId)
                     sourceIndex = i
@@ -368,24 +387,26 @@ QtObject {
 
     // Keep a folder's child order separate from the root-grid order. This is
     // a small direct transaction, so dragging within an open folder cannot
-    // flatten folders or disturb unrelated root applications.
-    function moveApplicationWithinFolder(appId, folderId, targetIndex) {
+    // flatten folders or disturb unrelated root applications. The index counts
+    // the applications the open folder shows; the others keep their place.
+    function moveApplicationWithinFolder(appId, folderId, targetIndex, catalog) {
         const next = _normalizeRootItems(rootItems)
         for (let i = 0; i < next.length; i++) {
             const folder = next[i]
             if (folder.type !== "folder" || folder.id !== folderId)
                 continue
-            const sourceIndex = folder.appIds.indexOf(appId)
+            const isShown = id => catalog.some(app => app.id === id)
+            const shown = folder.appIds.filter(isShown)
+            const sourceIndex = shown.indexOf(appId)
             if (sourceIndex < 0)
                 return false
-            const destination = Math.max(0, Math.min(folder.appIds.length - 1,
+            const destination = Math.max(0, Math.min(shown.length - 1,
                 Math.round(targetIndex)))
             if (sourceIndex === destination)
                 return false
-            const appIds = folder.appIds.slice()
-            const moved = appIds.splice(sourceIndex, 1)[0]
-            appIds.splice(destination, 0, moved)
-            folder.appIds = appIds
+            const moved = shown.splice(sourceIndex, 1)[0]
+            shown.splice(destination, 0, moved)
+            folder.appIds = folder.appIds.map(id => isShown(id) ? shown.shift() : id)
             return setRootItems(next)
         }
         return false
@@ -558,12 +579,7 @@ QtObject {
 
         const moved = ordered.splice(sourceIndex, 1)[0]
         ordered.splice(destination, 0, moved)
-        return setRootItems(ordered.map(function(item) {
-            if (item.type === "app")
-                return { type: "app", appId: item.app.id }
-            return { type: "folder", id: item.id, name: item.name,
-                appIds: item.apps.map(app => app.id) }
-        }))
+        return setRootItems(_rootItemsFor(ordered, catalog))
     }
 
     // Move either kind of root-grid entry. Folder membership is untouched;
@@ -589,12 +605,7 @@ QtObject {
             return false
         const moved = ordered.splice(sourceIndex, 1)[0]
         ordered.splice(destination, 0, moved)
-        return setRootItems(ordered.map(function(item) {
-            if (item.type === "app")
-                return { type: "app", appId: item.app.id }
-            return { type: "folder", id: item.id, name: item.name,
-                appIds: item.apps.map(app => app.id) }
-        }))
+        return setRootItems(_rootItemsFor(ordered, catalog))
     }
 
     property Timer _saveTimer: Timer {

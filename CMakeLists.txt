@@ -151,6 +151,10 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/applauncher/screen-routing.test.mjs)
         set_tests_properties(kos-applauncher.screen-routing PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-applauncher.layout
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/applauncher/layout.test.mjs)
+        set_tests_properties(kos-applauncher.layout PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: the launcher reveal clip froze at the previous output
         # size after the Dock left and returned, and the side-Dock card was
         # sized from the Dock's whole edge length (PR #425).

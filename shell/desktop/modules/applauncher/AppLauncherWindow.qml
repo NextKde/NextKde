@@ -965,7 +965,7 @@ PanelWindow {
             folderPreviewTargetIndex = -1;
             return;
         }
-        const changed = AppLauncherConfigService.moveApplicationWithinFolder(appId, openFolder.id, folderDragTargetIndex(delegate));
+        const changed = AppLauncherConfigService.moveApplicationWithinFolder(appId, openFolder.id, folderDragTargetIndex(delegate), applications);
         if (!changed) {
             folderPreviewSourceIndex = -1;
             folderPreviewTargetIndex = -1;
