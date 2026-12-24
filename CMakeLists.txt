@@ -147,6 +147,10 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/surface-shape/scale-sync-214.test.mjs)
         set_tests_properties(kos-surface-shape.scale-sync PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-applauncher.launcher-search
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/applauncher/test_launcher_search.mjs)
+        set_tests_properties(kos-applauncher.launcher-search PROPERTIES LABELS logic TIMEOUT 10)
         add_test(NAME kos-applauncher.screen-routing
             COMMAND ${KOS_NODE_EXECUTABLE}
                 --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/applauncher/screen-routing.test.mjs)

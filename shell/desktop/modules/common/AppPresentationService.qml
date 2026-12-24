@@ -60,6 +60,8 @@ QtObject {
         return { desktopId: desktopId, rawAppId: raw,
             defaultName: defaultName, defaultIcon: defaultIcon,
             displayName: override.name || defaultName,
+            genericName: String(entry?.genericName ?? ""),
+            keywords: Array.from(entry?.keywords ?? []).join(";"),
             iconSource: iconSource(override.icon || defaultIcon) || defaultIcon,
             override: override }
     }
