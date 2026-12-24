@@ -1,3 +1,4 @@
+#include "SchedulingConfig.h"
 #include "SettingsProbeTasks.h"
 #include "ShellIpcClient.h"
 #include "WallpaperLibrary.h"
@@ -46,6 +47,45 @@ QStringList lines(const QString& path)
 class BackendModulesTest : public QObject {
     Q_OBJECT
 private slots:
+    void schedulingConfigKeepsUnknownKeysAndDamagedFiles()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("fg-sched/config.json");
+        const auto write = [&](const QByteArray& content) {
+            QFile file(path);
+            return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                && file.write(content) == content.size();
+        };
+        const auto content = [&] {
+            QFile file(path);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("unreadable");
+        };
+        const auto freeze = [](QJsonObject& object) { object.insert("freeze", 180); };
+
+        // The first change creates the folder and the file.
+        QCOMPARE(SchedulingConfig::update(path, freeze), QString());
+        QCOMPARE(QJsonDocument::fromJson(content()).object(), (QJsonObject { { "freeze", 180 } }));
+
+        QVERIFY(write(R"({"background": {"nice": 7}, "freeze": 0})"));
+        QCOMPARE(SchedulingConfig::update(path, freeze), QString());
+        QCOMPARE(QJsonDocument::fromJson(content()).object(),
+            (QJsonObject { { "background", QJsonObject { { "nice", 7 } } }, { "freeze", 180 } }));
+
+        // One missing comma must not cost the owner everything else in the file.
+        const QByteArray damaged = R"({"background": {"nice": 7} "freeze": 0})";
+        QVERIFY(write(damaged));
+        QVERIFY(SchedulingConfig::update(path, freeze).contains("damaged"));
+        QCOMPARE(content(), damaged);
+
+        QVERIFY(write("\n"));
+        QCOMPARE(SchedulingConfig::update(path, freeze), QString());
+
+        // A regular file where the folder should be: saving cannot succeed.
+        QCOMPARE(SchedulingConfig::update(path + "/config.json", freeze),
+            QString("Could not save the scheduling configuration"));
+    }
+
     void probeCompletionRunsOnOwnerThread()
     {
         SettingsProbeTasks tasks;

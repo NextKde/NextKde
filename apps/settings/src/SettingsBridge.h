@@ -259,7 +259,7 @@ private:
 
     static QString fgSchedConfigPath();
     static QString fgSchedKnownAppsPath();
-    static bool writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate);
+    void writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate);
     void callStage(const QStringList& arguments);
     QVariantMap stageConfigFromReply(const QString& payload);
     QVariantMap notificationSnapshotFromReply(const QString& payload);

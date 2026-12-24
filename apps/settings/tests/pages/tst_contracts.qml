@@ -51,6 +51,19 @@ Item {
     }
 
     QtObject {
+        id: schedulingBridge
+        property string lastError: ""
+        signal fgSchedSnapshotChanged(var snapshot)
+        signal fgSchedRunningAppsChanged(var apps)
+        signal fgSchedMemStatusChanged(var status)
+        signal stageConfigChanged(var config)
+        function fgSchedSnapshot() {}
+        function fgSchedRunningApps() {}
+        function fgSchedMemStatus() {}
+        function stageConfigSnapshot() {}
+    }
+
+    QtObject {
         id: candidateBridge
         property string lastError: ""
         property bool kwinRebuildRunning: false
@@ -117,6 +130,23 @@ Item {
                 .map(name => ({tag: name, name: name}))
         }
 
+        // A refused save or an unreachable Shell used to leave this page silent.
+        function test_scheduling_page_shows_backend_errors() {
+            schedulingBridge.lastError = "left over from another page"
+            const page = makePage("FgSchedSettingsPage")
+            page.bridge = schedulingBridge
+            const message = findChild(page, "schedulingError")
+            verify(message)
+            verify(!message.visible)
+            schedulingBridge.lastError = "Could not save the scheduling configuration"
+            verify(message.visible)
+            const language = I18n.language
+            I18n.language = "zh-CN"
+            compare(message.text, "无法保存调度配置")
+            I18n.language = language
+            schedulingBridge.lastError = ""
+            verify(!message.visible)
+        }
         function test_candidate_controls_only_update_presentation() {
             const page = makePage("IntegrationStatusPage")
             page.bridge = candidateBridge
