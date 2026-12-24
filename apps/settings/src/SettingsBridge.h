@@ -90,6 +90,8 @@ public:
     Q_INVOKABLE void updateWallpaperTransition(const QString& style);
     Q_INVOKABLE void updateWallpaperSlideshow(
         bool enabled, int minutes, const QStringList& images, const QString& folder);
+    Q_INVOKABLE void updateWallpaperDayNight(bool enabled, const QString& day,
+        const QString& night, const QString& dayStart, const QString& nightStart);
     Q_INVOKABLE void updateWallpaperSpatialEnabled(bool enabled);
     Q_INVOKABLE QVariantList themePackCatalog() const;
     Q_INVOKABLE void chooseWallpaperTheme(const QString& id);

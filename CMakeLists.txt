@@ -335,6 +335,11 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_wallpaper_slideshow.mjs
         )
         set_tests_properties(kos-shell.wallpaper-slideshow PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-shell.wallpaper-day-night
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_wallpaper_day_night.mjs
+        )
+        set_tests_properties(kos-shell.wallpaper-day-night PROPERTIES TIMEOUT 10)
         add_test(NAME kos-shell.wallpaper-handoff
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_wallpaper_handoff.mjs)
@@ -939,7 +944,8 @@ if(BUILD_TESTING)
             kos-shell.squircle kos-shell.tray-attention-match
             kos-shell.notification-count-match kos-shell.control-center-submenu-state
             kos-shell.visibility-policy
-            kos-shell.wallpaper-slideshow kos-shell.wallpaper-handoff
+            kos-shell.wallpaper-slideshow kos-shell.wallpaper-day-night
+            kos-shell.wallpaper-handoff
             kos-shell.wallpaper-transitions kos-shell.wallpaper-preview
             kos-shell.theme-wallpaper-policy
             kos-shell.theme-wallpaper-state

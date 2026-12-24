@@ -51,6 +51,7 @@
     "kos-shell.control-center-submenu-state",
     "kos-shell.visibility-policy",
     "kos-shell.wallpaper-slideshow",
+    "kos-shell.wallpaper-day-night",
     "kos-shell.wallpaper-handoff",
     "kos-shell.wallpaper-transitions",
     "kos-shell.wallpaper-preview",

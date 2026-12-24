@@ -7,7 +7,7 @@
 
 ## 所有权
 
-- `WallpaperService.qml` 管原图、模式、过渡、最近使用、轮播和接管；`WallpaperImageLayer.qml` 按输出绘制，限制过渡纹理并延后清理。
+- `WallpaperService.qml` 管原图、模式、过渡、最近使用、轮播、昼夜交替和接管；`WallpaperImageLayer.qml` 按输出绘制，限制过渡纹理并延后清理。
   不为局部动画强制全局 Qt 渲染循环。
 - `WallpaperPreviewService.qml` 管多输出可取消草稿：Enter 确认，Esc/关闭取消；与已确认状态隔离。
 - `SpatialWallpaperService.qml` 请求素材，`DepthWallpaperLayer.qml` 显示；失败保留普通壁纸。
@@ -44,6 +44,9 @@ VM 开发需匹配原生模块和服务，`kosctl dev settings` 打印实际路�
 图像/颜色/轮播/主题共用 `shared/qml/foundation/WallpaperCatalog.js`。
 颜色生成图属于内部缓存，不进用户图库。预览用缩略图，应用用原图；请求串行防旧响应覆盖新选择。
 轮播最多 2000 项，预览暂停，不足两张停播，输出共享随机种子。
+
+昼夜交替按本地时间在两张图之间切换：保留深度模式，每分钟检查一次（休眠、改时区后能补上），预览时暂停；
+用户另选壁纸、主题或轮播即结束。其中一张失效时保留另一张。
 
 主题保留原图供恢复/锁屏，停止轮播和深度，不依赖 AI 模型。`ThemeWallpaperScene` 与前景层共用 host 契约。
 主题播放与空间视差共用 `WallpaperMotionGate`：当前虚拟桌面连续 5 秒无可见窗口后启用动效。
