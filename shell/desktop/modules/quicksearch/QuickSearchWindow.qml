@@ -7,6 +7,7 @@ import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import "../../../Kos/Ui"
 import "ClipboardPlacement.mjs" as ClipboardPlacement
+import "GridSelection.mjs" as GridSelection
 
 // Focusable full-screen layer containing search or anchored clipboard history.
 PanelWindow {
@@ -283,6 +284,22 @@ PanelWindow {
         }
     }
 
+    // Plain arrow keys follow the grid, as in the launcher. With a modifier
+    // they keep moving and selecting inside the search text.
+    function moveInGrid(event) {
+        if (viewMode !== "grid" || (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier
+                | Qt.AltModifier | Qt.MetaModifier)))
+            return false;
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+            moveSelection(event.key === Qt.Key_Left ? -1 : 1);
+        else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+            moveSelection(GridSelection.rowStep(selectedIndex, event.key === Qt.Key_Up ? -1 : 1,
+                resultCount, gridColumnCount) - selectedIndex);
+        else
+            return false;
+        return true;
+    }
+
     function deleteCurrentSelection() {
         if (root.mode !== "clipboard" || root.selectedIndex < 0 || root.selectedIndex >= root.resultCount)
             return;
@@ -515,6 +532,10 @@ PanelWindow {
                     root.selectedIndex = 0;
                 }
                 Keys.onPressed: function (event) {
+                    if (root.moveInGrid(event)) {
+                        event.accepted = true;
+                        return;
+                    }
                     const control = (event.modifiers & Qt.ControlModifier) !== 0;
                     if (event.key === Qt.Key_Down || (control && event.key === Qt.Key_N)) {
                         root.moveSelection(1);
