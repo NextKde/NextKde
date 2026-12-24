@@ -725,6 +725,10 @@ export const catalog = {
     // bar · 蓝牙面板
     "No paired devices found": "未发现已配对设备",
     "Refreshing…": "正在刷新…",
+    "Connecting…": "正在连接…",
+    "Disconnecting…": "正在断开…",
+    "Could not connect. Is it on and nearby?": "无法连接，请确认设备已开启并在附近",
+    "Could not disconnect": "无法断开",
     "Bluetooth is off": "蓝牙已关闭",
     "Bluetooth settings…": "蓝牙设置…",
 

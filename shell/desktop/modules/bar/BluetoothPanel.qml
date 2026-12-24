@@ -143,6 +143,7 @@ AnimatedPopupWindow {
                         leftMargin: 58
                         rightMargin: panelBatteryArea.hasBattery ? 8 : 0
                         verticalCenter: parent.verticalCenter
+                        verticalCenterOffset: panelDeviceStatus.visible ? -8 : 0
                     }
                     text: modelData.name
                     elide: Text.ElideRight
@@ -182,6 +183,25 @@ AnimatedPopupWindow {
                         }
                     }
                 }
+                Text {
+                    id: panelDeviceStatus
+                    readonly property bool failed: ControlCenterService.bluetoothDeviceFailed(modelData)
+                    // The connected mark covers the settled states.
+                    visible: failed || modelData.address === ControlCenterService.bluetoothChangingAddress
+                    anchors {
+                        left: parent.left
+                        right: panelBatteryArea.left
+                        leftMargin: 58
+                        rightMargin: panelBatteryArea.hasBattery ? 8 : 0
+                        verticalCenter: parent.verticalCenter
+                        verticalCenterOffset: 9
+                    }
+                    text: ControlCenterService.bluetoothDeviceStatus(modelData)
+                    elide: Text.ElideRight
+                    color: failed ? "#ff6b61" : surface.foregroundColor
+                    style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                    font.pixelSize: 10
+                }
                 MouseArea {
                     id: devicePointer
                     anchors.fill: parent
@@ -203,7 +223,9 @@ AnimatedPopupWindow {
             }
             GlassText {
                 anchors.centerIn: parent
+                // Devices already listed stay readable during a refresh.
                 visible: ControlCenterService.bluetoothDevicesRefreshInProgress
+                    && deviceList.count === 0
                 text: I18n.tr("Refreshing…")
                 color: surface.secondaryForegroundColor
                 opacity: 0.52
