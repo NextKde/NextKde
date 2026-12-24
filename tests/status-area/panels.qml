@@ -79,6 +79,7 @@ ShellRoot {
         implicitWidth: 500; implicitHeight: 700
         Item { id: entry; x: 80; y: 20; width: 40; height: 30 }
         BarStatusArea { id: statusArea; x: 40; y: 100; dockHosted: true }
+        WiredConnectionRow { id: wiredRow; x: 40; y: 200; width: 294; connection: NetworkService.wired }
     }
     BatteryPanel { id: battery; battery: sampleBattery; batteryPowered: false }
     NetworkTrafficPanel { id: traffic }
@@ -137,6 +138,18 @@ ShellRoot {
                     "Chinese catalog reaches the panel heading")
                 fixture.check(statusPill !== null && statusPill.text === "已连接",
                     "Chinese catalog reaches the status badge")
+                // The panel lists the cable next to Wi-Fi, which is the active
+                // connection of this fixture.
+                const wiredName = fixture.find(wiredRow, "wired-name")
+                const wiredDetails = fixture.find(wiredRow, "wired-details")
+                const wiredCheck = fixture.find(wiredRow, "wired-connected")
+                fixture.check(wiredRow.visible && wiredCheck.visible && wiredName.text === "Office"
+                    && wiredDetails.text === "enp-sample · 192.0.2.9", "wired connection is shown while Wi-Fi is active")
+                NetworkService.wired = {deviceName: "enp-sample", deviceState: "disconnected"}
+                fixture.check(!wiredCheck.visible && wiredName.text === "有线网络"
+                    && wiredDetails.text === "未连接 · enp-sample", "a cable without a connection says so")
+                NetworkService.wired = null
+                fixture.check(!wiredRow.visible, "no cable, no wired row")
                 fixture.summaryHeight = traffic.surfaceHeight
                 fixture.captureFrame(function() { fixture.summaryRendered = true })
             } else if (fixture.stage === 3) {

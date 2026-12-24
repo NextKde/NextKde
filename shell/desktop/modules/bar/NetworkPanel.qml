@@ -301,10 +301,29 @@ AnimatedPopupWindow {
             font { pixelSize: 11; weight: Font.DemiBold }
         }
 
+        WiredConnectionRow {
+            id: wiredRow
+            anchors {
+                left: parent.left; right: parent.right; top: parent.top
+                leftMargin: 8; rightMargin: 8; topMargin: 8
+            }
+            connection: NetworkService.wired
+            foregroundColor: panelSurface.foregroundColor
+            secondaryColor: panelSurface.secondaryForegroundColor
+        }
+        Rectangle {
+            id: wiredDivider
+            visible: wiredRow.visible
+            anchors { left: parent.left; right: parent.right; top: wiredRow.bottom; topMargin: 6 }
+            height: 1
+            color: Qt.rgba(1, 1, 1, 0.16)
+        }
+
         ListView {
             id: wifiList
             anchors {
-                left: parent.left; right: parent.right; top: parent.top; bottom: settingsFooter.top
+                left: parent.left; right: parent.right; bottom: settingsFooter.top
+                top: wiredRow.visible ? wiredDivider.bottom : parent.top
                 leftMargin: 8; rightMargin: 8; topMargin: 8; bottomMargin: 0
             }
             clip: true

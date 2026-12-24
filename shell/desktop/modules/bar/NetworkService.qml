@@ -21,6 +21,10 @@ QtObject {
     // ethernet device wins `deviceName` whenever Wi-Fi is idle, so scans
     // must target this name or they never run while a cable is plugged in.
     property string wifiDeviceName: ""
+    // {deviceName, deviceState, connectionName, ipv4} of the wired interface
+    // while a cable is plugged in, otherwise null. Reported next to the
+    // selected device, which may be Wi-Fi.
+    property var wired: null
     property string connectionName: ""
     property string ssid: ""
     property int signalStrength: -1
@@ -77,6 +81,7 @@ QtObject {
         deviceName = result.deviceName || ""
         if (result.wifiDeviceName !== undefined)
             wifiDeviceName = String(result.wifiDeviceName)
+        wired = result.wired || null
         connectionName = result.connectionName || ""
         ssid = result.ssid || ""
         // network.refresh never carries real ipv4/signalStrength (nmcli's
@@ -188,6 +193,7 @@ QtObject {
                 _applySnapshot(response.result || ({}))
             else {
                 available = false
+                wired = null
                 connectionType = "none"
                 deviceState = "unknown"
             }

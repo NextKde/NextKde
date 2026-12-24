@@ -161,6 +161,14 @@ if(BUILD_TESTING)
     target_link_libraries(kos-power-profiles-bus-test PRIVATE Qt6::Core Qt6::DBus)
     find_program(DBUS_DAEMON_EXECUTABLE dbus-daemon)
     if(DBUS_DAEMON_EXECUTABLE)
+        qt_add_executable(kos-network-refresh-bus-test
+            tests/test_network_refresh_bus.cpp
+            src/daemon/PlatformDbus.cpp
+            src/daemon/PlatformNetworkRead.cpp)
+        target_link_libraries(kos-network-refresh-bus-test PRIVATE Qt6::Core Qt6::DBus)
+        add_test(NAME kos-platform.network-refresh-bus COMMAND kos-network-refresh-bus-test)
+        set_tests_properties(kos-platform.network-refresh-bus PROPERTIES LABELS platform TIMEOUT 40)
+
         add_test(NAME kos-platform.power-profiles-bus COMMAND kos-power-profiles-bus-test)
         set_tests_properties(kos-platform.power-profiles-bus PROPERTIES LABELS platform TIMEOUT 20)
     endif()
