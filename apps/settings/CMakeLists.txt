@@ -384,6 +384,10 @@ if(BUILD_TESTING)
         LABELS ui
         TIMEOUT 15
     )
+    # Settings runs once per session: started next to the other test, it hands
+    # its request to that window and exits without loading a page.
+    set_tests_properties(kos-settings.window-page kos-settings.qml-smoke
+        PROPERTIES RESOURCE_LOCK kos-settings-window)
 
     # The settings QML imports the same static Demo module as the application.
     # A dedicated QuickTest host registers that module without installing it.
