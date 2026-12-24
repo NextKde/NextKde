@@ -44,6 +44,7 @@
     "kos-shell.date-buckets",
     "kos-shell.date-projection",
     "kos-shell.squircle",
+    "kos-shell.outside-text",
     "kos-shell.tray-attention-match",
     "kos-shell.tray-identity",
     "kos-shell.notification-count-match",

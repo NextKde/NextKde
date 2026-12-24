@@ -658,6 +658,7 @@ Item {
                                 ? " · " + I18n.tr("Alt-drag to the bar to keep visible") : "")
                             color: trayTooltipSurface.foregroundColor
                             font.pixelSize: 12
+                            textFormat: Text.PlainText
                         }
                     }
                 }

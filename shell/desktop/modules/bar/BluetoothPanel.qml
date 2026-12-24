@@ -149,6 +149,7 @@ AnimatedPopupWindow {
                     color: surface.foregroundColor
                     style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
                     font { pixelSize: 12; weight: Font.DemiBold }
+                    textFormat: Text.PlainText
                 }
                 Item {
                     id: panelBatteryArea

@@ -84,6 +84,7 @@ PopupWindow {
                 pixelSize: 11
                 weight: Font.DemiBold
             }
+            textFormat: Text.PlainText
         }
     }
 }

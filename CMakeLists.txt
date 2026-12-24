@@ -179,6 +179,12 @@ if(BUILD_TESTING)
         add_test(NAME kos-shell.application-traffic
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/status-area/test_application_traffic.mjs)
         set_tests_properties(kos-shell.application-traffic PROPERTIES LABELS logic TIMEOUT 10)
+        # Text guesses rich text by default. Names from outside must not load
+        # pictures or lose their markup.
+        add_test(NAME kos-shell.outside-text
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/outside-text/plain-text.test.mjs)
+        set_tests_properties(kos-shell.outside-text PROPERTIES LABELS logic TIMEOUT 10)
         add_test(NAME kos-shell.battery-data
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/status-area/test_battery_data.mjs)
         set_tests_properties(kos-shell.battery-data PROPERTIES LABELS logic TIMEOUT 10)
