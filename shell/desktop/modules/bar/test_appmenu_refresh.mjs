@@ -13,6 +13,23 @@ assert.equal(MenuIdentity.resolve(previous, 1, [item(3, 'Edit'), item(4, 'Edit')
 assert.equal(MenuIdentity.resolve([item(1, 'Edit'), item(2, 'Edit')], 1, [item(3, 'Edit')]), -1);
 assert.equal(MenuIdentity.resolve(previous, 1, [item(3, 'Edit', { hasChildren: false })]), -1);
 
+// How many titles the bar shows, with every title 50 px wide and 1 px apart.
+const counting = qml => qml.slice(qml.indexOf('    function updateVisibleCount('), qml.indexOf('    // ContextMenu has a synchronous'));
+function shownTitles(count, maximumWidth) {
+    const state = { items: Array.from({ length: count }, (_, i) => item(i + 1, `Menu ${i}`)),
+        maximumWidth, visibleCount: -1, itemWidth: () => 50 };
+    vm.createContext(state);
+    vm.runInContext(counting(readFileSync(new URL('./GlobalMenu.qml', import.meta.url), 'utf8')) + '\nupdateVisibleCount()', state);
+    return state.visibleCount;
+}
+assert.equal(shownTitles(4, 203), 4, 'titles that fit exactly need no overflow button');
+assert.equal(shownTitles(4, 230), 4, 'free space narrower than the button still shows every title');
+assert.equal(shownTitles(4, 202), 3, 'an overflowing row keeps room for the button');
+assert.equal(shownTitles(4, 185), 2);
+assert.equal(shownTitles(4, 60), 0);
+assert.equal(shownTitles(1, 50), 1, 'a single title that fits is not replaced by the button');
+assert.equal(shownTitles(0, 0), 0);
+
 // Execute the production opening functions with a controllable transport and
 // deferred delegate recreation; no duplicate implementation of the flow.
 const qml = readFileSync(new URL('./GlobalMenu.qml', import.meta.url), 'utf8');
