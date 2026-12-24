@@ -444,6 +444,18 @@ Item {
             compare(section.installing, false)
             compare(section.errorText, "")
         }
+        // Errors with a path or version inside used to stay English.
+        function test_about_page_translates_update_errors() {
+            const page = makePage("AboutSettingsPage")
+            page.updateBackend = { blocked: true, sourceRoot: "/src",
+                error: "No network access to origin. Check the connection and try again." }
+            const language = I18n.language
+            I18n.language = "zh-CN"
+            compare(page.updateStatusDetail, "无法通过网络访问 origin，请检查连接后重试。")
+            I18n.language = "en"
+            compare(page.updateStatusDetail, page.updateBackend.error)
+            I18n.language = language
+        }
         function test_custom_theme_local_path_conversion() {
             const section = makeCustomThemeSection()
             customThemeBridge.calls = []
@@ -467,6 +479,11 @@ Item {
             customThemeBridge.customThemeErrorChanged()
             compare(section.errorText, "theme-install-failed: 无法下载主题")
             compare(section.installing, false)
+            const language = I18n.language
+            I18n.language = "zh-CN"
+            customThemeBridge.customThemeError = "Unable to install the theme"
+            compare(section.errorText, "无法安装该主题")
+            I18n.language = language
 
             // The error is channelled by its own property: a failure on the
             // shared lastError must not surface as a banner in this section
