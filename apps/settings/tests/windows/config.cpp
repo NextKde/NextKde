@@ -40,13 +40,36 @@ int main(int argc, char **argv) {
     put(R"({"version":2,"revision":7,"extra":"keep","apps":{"demo":{"enabled":false}},"defaults":{"corners":{"radius":20,"extra":42},"states":{"fullscreen":"off","tiled":"square","extra":42}}})");
     WindowSettings settings;
     CHECK(settings.setRadius(28));
-    CHECK(settings.setShadow(false));
+    CHECK(settings.setShadowLevel("off"));
     auto json=QJsonDocument::fromJson(get()).object();
     CHECK(json["extra"]=="keep"); CHECK(json["apps"].toObject().contains("demo"));
     CHECK(json["revision"].toInt()==9);
     CHECK(json["defaults"].toObject()["corners"].toObject()["extra"].toInt()==42);
     CHECK(settings.state()["radius"].toInt()==28);
-    CHECK(!settings.state()["shadow"].toBool());
+    CHECK(settings.state()["shadowLevel"]=="off");
+    const auto shadow=[&] { return QJsonDocument::fromJson(get()).object()["defaults"].toObject()["shadow"].toObject(); };
+    const auto shows=[&](const char *level, bool custom) {
+        const auto state=settings.state();
+        return state["shadowLevel"].toString()==QLatin1String(level) && state["customShadow"].toBool()==custom;
+    };
+    CHECK(shows("off", false));
+    put(R"({"version":2,"defaults":{"shadow":{"enabled":false,"ambientOpacity":0.4,"offsetY":6}}})");
+    CHECK(settings.setShadowLevel("subtle")); CHECK(shows("subtle", false));
+    CHECK(shadow()==(QJsonObject{{"enabled",true},{"ambientOpacity",0.4},{"offsetY",6},{"strength",0.3},{"activeBlur",14},{"inactiveBlur",10}}));
+    CHECK(settings.setShadowLevel("strong")); CHECK(shows("strong", false));
+    CHECK(shadow()==(QJsonObject{{"enabled",true},{"ambientOpacity",0.4},{"offsetY",6},{"strength",0.75},{"activeBlur",30},{"inactiveBlur",22}}));
+    // Medium is KWin's own look, so its keys leave the file.
+    CHECK(settings.setShadowLevel("medium")); CHECK(shows("medium", false));
+    CHECK(shadow()==(QJsonObject{{"enabled",true},{"ambientOpacity",0.4},{"offsetY",6}}));
+    const auto beforeInvalid=get();
+    CHECK(!settings.setShadowLevel("heavy")); CHECK(!settings.setShadowLevel({})); CHECK(get()==beforeInvalid);
+    put(R"({"version":2})"); CHECK(shows("medium", false));
+    // The example file spells the defaults out.
+    put(R"({"version":2,"defaults":{"shadow":{"strength":0.5,"activeBlur":22,"inactiveBlur":16}}})"); CHECK(shows("medium", false));
+    put(R"({"version":2,"defaults":{"shadow":{"strength":0.9}}})"); CHECK(shows("strong", true));
+    put(R"({"version":2,"defaults":{"shadow":{"activeBlur":40}}})"); CHECK(shows("medium", true));
+    put(R"({"version":2,"defaults":{"shadow":{"strength":0}}})"); CHECK(shows("subtle", true));
+    put(R"({"version":2,"revision":9,"extra":"keep","apps":{"demo":{"enabled":false}},"defaults":{"corners":{"radius":28,"extra":42},"shadow":{"enabled":false},"states":{"fullscreen":"off","tiled":"square","extra":42}}})");
     CHECK(!settings.state()["squareMaximized"].toBool());
     CHECK(settings.setSquareMaximized(true));
     CHECK(settings.state()["squareMaximized"].toBool());
@@ -56,7 +79,7 @@ int main(int argc, char **argv) {
     CHECK(states["fullscreen"]=="off"); CHECK(states["tiled"]=="square");
     CHECK(states["extra"].toInt()==42);
     CHECK(settings.state()["radius"].toInt()==28);
-    CHECK(!settings.state()["shadow"].toBool());
+    CHECK(settings.state()["shadowLevel"]=="off");
     CHECK(json["extra"]=="keep"); CHECK(json["apps"].toObject().contains("demo"));
     CHECK(settings.setSquareMaximized(false));
     CHECK(!settings.state()["squareMaximized"].toBool());
@@ -158,12 +181,12 @@ int main(int argc, char **argv) {
     const auto persisted=QJsonDocument::fromJson(reopened.readAllStandardOutput()).object();
     CHECK(persisted["hideAnimation"]=="none"); CHECK(persisted["closeAnimation"]=="fade");
     CHECK(persisted["buttonGlyphMode"]=="hover");
-    CHECK(persisted["radius"].toInt()==28); CHECK(!persisted["shadow"].toBool());
+    CHECK(persisted["radius"].toInt()==28); CHECK(persisted["shadowLevel"]=="off");
     CHECK(persisted["squareMaximized"].toBool());
     CHECK(!persisted["enabled"].toBool()); CHECK(persisted["decoration"]=="changed_externally");
     const auto saved=get();
     CHECK(!settings.setRadius(-1)); CHECK(!settings.setRadius(201)); CHECK(get()==saved);
-    { QLockFile lock(filename+".lock"); CHECK(lock.tryLock(0)); CHECK(!settings.setShadow(true)); CHECK(get()==saved); }
+    { QLockFile lock(filename+".lock"); CHECK(lock.tryLock(0)); CHECK(!settings.setShadowLevel("medium")); CHECK(get()==saved); }
     { QLockFile lock(filename+".lock"); CHECK(lock.tryLock(0)); CHECK(!settings.setSquareMaximized(false)); CHECK(get()==saved); }
     CHECK(!settings.setAnimation("close", "genie"));
     CHECK(settings.state()["closeAnimation"]=="fade");

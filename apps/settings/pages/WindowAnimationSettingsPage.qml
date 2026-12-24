@@ -146,13 +146,40 @@ ColumnLayout {
             enabled: windowPage.backend !== null && windowPage.snapshot.enabled !== false
             title: I18n.tr("Window shadow")
 
-            Controls.SettingsSwitch {
-                objectName: "windowShadowSwitch"
-                checked: windowPage.snapshot.shadow !== false
-                accentColor: colors.accent
-                trackColor: colors.divider
-                onToggled: function (checked) {
-                    windowPage.backend.setShadow(checked);
+            Text {
+                objectName: "windowShadowCustom"
+                visible: windowPage.snapshot.customShadow === true
+                text: I18n.tr("Custom")
+                color: colors.secondaryText
+                font.pixelSize: 12
+            }
+            Controls.SettingsSelect {
+                textRole: "label"
+                colors: windowPage.colors
+                materialForm: windowPage.materialForm
+                objectName: "windowShadowLevel"
+                disabled: windowPage.backend === null || windowPage.snapshot.enabled === false
+                model: [
+                    {
+                        id: "off",
+                        label: I18n.tr("Off")
+                    },
+                    {
+                        id: "subtle",
+                        label: I18n.tr("Subtle")
+                    },
+                    {
+                        id: "medium",
+                        label: I18n.tr("Medium")
+                    },
+                    {
+                        id: "strong",
+                        label: I18n.tr("Strong")
+                    }
+                ]
+                currentIndex: ["off", "subtle", "medium", "strong"].indexOf(windowPage.snapshot.shadowLevel ?? "medium")
+                onSelectionChanged: function (index) {
+                    windowPage.backend.setShadowLevel(model[index].id);
                 }
             }
         }
