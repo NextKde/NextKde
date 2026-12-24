@@ -46,6 +46,11 @@ QtObject {
         return Identity.friendlyName(item, svc.resolvedNames, svc._knownAliases, SystemTray.items.values)
     }
 
+    // 应用在提示里附带的说明（音量、连接状态等），去掉标记后按纯文本显示
+    function description(item) {
+        return Identity.plainDescription(item?.tooltipDescription, friendlyName(item))
+    }
+
     // 托盘项的变化很密集（聊天类应用每条消息都会改 tooltip），而 daemon 侧的
     // 遍历要扫全部注册项，所以合并成一次防抖查询。
     property Timer _refreshTimer: Timer {
