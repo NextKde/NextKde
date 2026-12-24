@@ -361,6 +361,10 @@ directory but do not resolve the final component, so renaming, copying, moving
 or trashing a shortcut symlink leaves the installed `.desktop` file it points at
 untouched. A symlink is not followed to its target by these operations.
 
+`file.trash-state` returns `{hasItems}` for the home trash. When any program puts
+the first item in or removes the last one, every client gets a
+`file.trash-changed` event with the same payload.
+
 ### Status panel operations
 
 - `network.applications` (read): returns `{scope: "user-tcp", sockets: [{id, name, pid, rxBytes, txBytes}]}` from `ss -tinpeOH`. Visible-owner TCP counters are sampled per socket before grouping by process name. Local proxy connections may count the same traffic twice. UDP/QUIC, inaccessible owners, and connections closed between samples are excluded. These totals are independent of interface totals.

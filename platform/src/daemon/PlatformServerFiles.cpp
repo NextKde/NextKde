@@ -2,6 +2,7 @@
 #include "PlatformDbus.h"
 #include "PlatformPaths.h"
 #include "PlatformProcess.h"
+#include "TrashWatcher.h"
 
 #include <KService>
 #include <QByteArray>
@@ -81,18 +82,6 @@ QString resolveApplicationDesktopFile(const QString &desktopId)
         return {};
     const KService fallback(candidate);
     return fallback.isApplication() ? candidate : QString();
-}
-
-QString freedesktopTrashRoot()
-{
-    QString dataHome = qEnvironmentVariable("XDG_DATA_HOME");
-    if (dataHome.isEmpty())
-        dataHome = QDir(QStandardPaths::writableLocation(QStandardPaths::HomeLocation))
-            .filePath(QStringLiteral(".local/share"));
-    const QFileInfo info(dataHome);
-    if (!info.isAbsolute())
-        return {};
-    return QDir(info.absoluteFilePath()).filePath(QStringLiteral("Trash"));
 }
 
 bool removeTrashEntry(const QString &path)
@@ -326,16 +315,8 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
                     QStringLiteral("回收站路径不可用"), false);
             return true;
         }
-        const QFileInfo files(root + QStringLiteral("/files"));
-        bool hasItems = false;
-        if (files.exists() && files.isDir() && !files.isSymLink()) {
-            QDirIterator iterator(files.absoluteFilePath(),
-                                   QDir::NoDotAndDotDot | QDir::AllEntries
-                                       | QDir::Hidden | QDir::System);
-            hasItems = iterator.hasNext();
-        }
         respond(socket, request, true,
-                QJsonObject{{QStringLiteral("hasItems"), hasItems}});
+                QJsonObject{{QStringLiteral("hasItems"), trashHasItems(root)}});
         return true;
     }
     if (op == QStringLiteral("file.empty-trash")) {
