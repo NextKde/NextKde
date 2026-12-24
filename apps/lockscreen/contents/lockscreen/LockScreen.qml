@@ -60,7 +60,7 @@ Item {
     // its own copy of the same curve and the controls below use this one, so
     // the screen arrives as a single movement instead of as a set of widgets
     // switching on one by one.
-    property real reveal: 0
+    property real reveal
 
     // 0 while locked, 1 once the password has been accepted and the screen is
     // fading out to the desktop. Both layers subtract it, so the entry
