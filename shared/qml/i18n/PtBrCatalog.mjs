@@ -1507,6 +1507,8 @@ export const catalog = {
     "Square corners when maximized": "Cantos retos ao maximizar",
     "Fullscreen uses square corners; restoring brings back the radius.": "Tela cheia usa cantos retos; restaurar recupera o raio.",
     "Window shadow": "Sombra da janela",
+    "Subtle": "Sutil",
+    "Strong": "Forte",
     "Illustration only": "Demonstração · não altera as configurações",
     "Next step": "Próxima etapa",
     "Pause demonstration": "Pausar demonstração",
