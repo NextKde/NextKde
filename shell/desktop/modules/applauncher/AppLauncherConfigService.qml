@@ -475,6 +475,21 @@ QtObject {
         return true
     }
 
+    // A file for a new picture, never one that is in use. Images are cached by
+    // path, so a second picture under the same name would show up only after a
+    // restart, and cancelling the editor must leave the saved icon as it was.
+    // Names are free again after a restart, which keeps the folder small.
+    property var _iconPathsInSession: ({})
+    function _newIconPath(appId, extension) {
+        const base = configDir + "/icons/" + appId.replace(/[^A-Za-z0-9._-]/g, "_")
+        const used = Object.values(appOverrides).map(override => override.icon)
+        let path = ""
+        for (let number = 1; !path || used.includes(path) || _iconPathsInSession[path]; number++)
+            path = base + "~" + number + "." + extension
+        _iconPathsInSession[path] = true
+        return path
+    }
+
     // Copy selected artwork into launcher-owned state. App overrides must
     // never point at arbitrary user files that may later be moved or deleted.
     function importCustomIcon(appId, fileUrl) {
@@ -483,8 +498,7 @@ QtObject {
         const source = decodeURIComponent(String(fileUrl).replace(/^file:\/\//, ""))
         const extensionMatch = source.match(/\.([A-Za-z0-9]{1,8})$/)
         const extension = extensionMatch ? extensionMatch[1].toLowerCase() : "png"
-        const safeId = appId.replace(/[^A-Za-z0-9._-]/g, "_")
-        const destination = configDir + "/icons/" + safeId + "." + extension
+        const destination = _newIconPath(appId, extension)
         PlatformClient.request("file.copy", { source: source, destination: destination },
             function(response) {
             if (!response?.ok)
@@ -502,8 +516,7 @@ QtObject {
     function importClipboardPngIcon(appId) {
         if (!appId)
             return ""
-        const safeId = appId.replace(/[^A-Za-z0-9._-]/g, "_")
-        const destination = configDir + "/icons/" + safeId + "-clipboard.png"
+        const destination = _newIconPath(appId, "png")
         PlatformClient.request("clipboard.save-image", { destination: destination },
             function(response) {
             if (!response?.ok)

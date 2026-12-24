@@ -158,6 +158,10 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/applauncher/test_launcher_geometry.mjs)
         set_tests_properties(kos-applauncher.launcher-geometry PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-applauncher.custom-icon
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/applauncher/custom-icon.test.mjs)
+        set_tests_properties(kos-applauncher.custom-icon PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: persistent status panels on a secondary output were
         # pinned to its far edge, and side-Dock panels ran off the bottom
         # (PR #424).
