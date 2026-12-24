@@ -6,6 +6,7 @@ import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import "../../../Kos/Ui"
+import "ContextMenuKeys.mjs" as MenuKeys
 
 // Shared self-drawn context menu. Submenus deliberately reuse this one popup
 // as a page stack: only a click enters a child page, and hover is visual only.
@@ -77,6 +78,84 @@ PopupWindow {
     readonly property bool atRoot: root.page.parents.length === 0
     readonly property var displayedPage: pageMotion.displayedPage || root.page
 
+    // Row of `page` chosen with the arrow keys, or last pointed at; -1 for
+    // none. The pointer takes over as soon as it moves.
+    property int currentIndex: -1
+    property bool keyboardLeads: true
+    property var _pointer: null
+    property int _pointerPositions: 0
+    // A new page starts without a chosen row; keyboard navigation then sets one.
+    onPageChanged: root.currentIndex = -1
+
+    function selectRow(index) {
+        root.keyboardLeads = true
+        root.currentIndex = index
+        view.reveal(index)
+    }
+    function pointAt(index, sceneX, sceneY) {
+        // The first two positions are no movement: Qt makes one up while the
+        // compositor is still placing the window, then the real one arrives.
+        const last = root._pointer
+        if (last && Math.abs(last.x - sceneX) < 1 && Math.abs(last.y - sceneY) < 1)
+            return
+        root._pointer = ({ x: sceneX, y: sceneY })
+        if (++root._pointerPositions < 3)
+            return
+        root.keyboardLeads = false
+        root.currentIndex = index
+    }
+    function activate(item) {
+        const children = root.childrenFor(item)
+        if (children.length > 0) {
+            root.enter(children, item)
+        } else {
+            root.action(item.cmd || "", item)
+            root.hide()
+        }
+    }
+    // Up/Down/Home/End choose a row, Enter or Space uses it, Right opens its
+    // submenu and Left returns from one. Escape closes, as in every panel.
+    function handleKey(key) {
+        const items = root.page.items || []
+        const item = items[root.currentIndex]
+        switch (key) {
+        case Qt.Key_Escape:
+            root.hide()
+            return true
+        case Qt.Key_Down:
+        case Qt.Key_Up:
+            root.selectRow(MenuKeys.step(items, root.currentIndex, key === Qt.Key_Down ? 1 : -1))
+            return true
+        case Qt.Key_Home:
+        case Qt.Key_End:
+            root.selectRow(MenuKeys.step(items, -1, key === Qt.Key_Home ? 1 : -1))
+            return true
+        case Qt.Key_Right:
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+        case Qt.Key_Space:
+            if (!MenuKeys.selectable(item))
+                return true
+            if (root.childrenFor(item).length > 0) {
+                root.activate(item)
+                root.selectRow(MenuKeys.step(root.page.items, -1, 1))
+            } else if (key !== Qt.Key_Right) {
+                root.activate(item)
+            }
+            return true
+        case Qt.Key_Left: {
+            const owners = root.page.owners || []
+            if (owners.length === 0)
+                return true
+            const owner = owners[owners.length - 1]
+            root.back()
+            root.selectRow((root.page.items || []).indexOf(owner))
+            return true
+        }
+        }
+        return false
+    }
+
     PageMotion {
         id: pageMotion
         page: root.page
@@ -145,6 +224,7 @@ PopupWindow {
     // a page whose owner is gone falls back to its nearest surviving parent.
     function replaceItems(items) {
         const owners = root.page.owners || []
+        const chosen = root.page.items?.[root.currentIndex]
         let level = items || []
         const parents = []
         const resolved = []
@@ -163,6 +243,8 @@ PopupWindow {
         root.rootItems = items || []
         root.page = ({ items: level, parents: parents, owners: resolved })
         pageMotion.reset(root.page)
+        if (i === owners.length && chosen?.id !== undefined)
+            root.currentIndex = level.findIndex(item => item && item.id === chosen.id)
         for (let j = owners.length - 1; j >= i; --j) {
             if (owners[j])
                 root.submenuLeft(owners[j])
@@ -293,6 +375,10 @@ PopupWindow {
                 ContextMenuCoordinator.open(root)
             root.page = ({ items: root.rootItems, parents: [], owners: [] })
             pageMotion.reset(root.page)
+            root.keyboardLeads = true
+            root._pointer = null
+            root._pointerPositions = 0
+            keyInput.forceActiveFocus()
             root.aboutToShow()
             if (root.macosPopupMotion && !popupMotion.mapped)
                 popupMotion.open()
@@ -325,6 +411,15 @@ PopupWindow {
     // glass one does, and gets it without a SurfaceShape -- so there is nothing
     // to exclude here.
     BackgroundEffect.blurRegion: root.visible && glass.opacity > 0 ? glass.blurRegion : null
+
+    // The popup grab brings the keyboard here even from surfaces that never
+    // take it themselves, such as the Dock.
+    Item {
+        id: keyInput
+        focus: true
+        Keys.enabled: root.visible && (!root.macosPopupMotion || popupMotion.requestedOpen)
+        Keys.onPressed: event => event.accepted = root.handleKey(event.key)
+    }
 
     // Keep backdrop capture and blur buffers at the final size. Only the SDF
     // outline changes during the reveal; older bridges retain their fallback.
@@ -441,6 +536,13 @@ PopupWindow {
 
                 readonly property bool overflowing: contentHeight > height + 1
 
+                function reveal(index) {
+                    const row = index >= 0 && root.displayedPage === root.page
+                        ? menuRepeater.itemAt(index) : null
+                    if (row)
+                        contentY = Math.max(row.y + row.height - height, Math.min(contentY, row.y))
+                }
+
                 Column {
                     id: list
                     // Fills the viewport width; its implicitHeight is the whole
@@ -456,6 +558,8 @@ PopupWindow {
                         reserveIconSpace: root.reserveIconSpace
                         label: I18n.tr("Back")
                         foregroundColor: root.effectiveForegroundColor
+                        keyboardLeads: root.keyboardLeads
+                        onPointerMoved: (x, y) => root.pointAt(-1, x, y)
                         onClicked: root.back()
                     }
 
@@ -483,14 +587,10 @@ PopupWindow {
                             checked: entry ? (entry.checkState !== Qt.Unchecked)
                                 : !!modelData.checked
                             itemEnabled: entry ? entry.enabled : modelData.enabled !== false
-                            onClicked: {
-                                if (submenuItems.length > 0)
-                                    root.enter(submenuItems, modelData)
-                                else {
-                                    root.action(modelData.cmd || "", modelData)
-                                    root.hide()
-                                }
-                            }
+                            keyboardLeads: root.keyboardLeads
+                            current: root.displayedPage === root.page && index === root.currentIndex
+                            onPointerMoved: (x, y) => root.pointAt(index, x, y)
+                            onClicked: root.activate(modelData)
                         }
                     }
                 }
