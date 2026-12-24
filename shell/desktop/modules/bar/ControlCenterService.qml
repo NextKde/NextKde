@@ -30,6 +30,10 @@ QtObject {
     property string _audioOutputChangeError: ""
     readonly property string audioOutputError: _audioOutputChangeError || _audioOutputReadError
     property bool volumeChangeInProgress: false
+    // A slider can be let go again before its last change is applied. The
+    // newest value waits here and is sent next.
+    property int _queuedVolume: -1
+    property var _queuedBrightness: null
     property bool brightnessAvailable: false
     property int brightnessPercent: 0
     property var brightnessDisplays: []
@@ -251,16 +255,34 @@ QtObject {
 
     function setVolume(percent) {
         const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
-        if (!audioAvailable || volumeChangeInProgress)
+        if (!audioAvailable)
             return false
+        if (volumeChangeInProgress) {
+            _queuedVolume = value
+            return true
+        }
         volumeChangeInProgress = true
         PlatformClient.request("audio.set-volume", { percent: value }, function(response) {
-            volumeChangeInProgress = false
+            if (_finishVolumeChange())
+                return
             if (response?.ok)
                 volumePercent = value
-            refresh()
+            else
+                volumePercentChanged() // Sliders still show the refused value.
         })
         return true
+    }
+
+    // Returns whether another change follows, so the caller does not report
+    // a value the slider has already left.
+    function _finishVolumeChange() {
+        volumeChangeInProgress = false
+        const next = _queuedVolume
+        _queuedVolume = -1
+        if (next >= 0 && setVolume(next))
+            return true
+        refresh()
+        return false
     }
 
     function setMuted(muted) {
@@ -269,10 +291,9 @@ QtObject {
             return false
         volumeChangeInProgress = true
         PlatformClient.request("audio.set-mute", { muted: desired }, function(response) {
-            volumeChangeInProgress = false
             if (response?.ok)
                 audioMuted = desired
-            refresh()
+            _finishVolumeChange()
         })
         return true
     }
@@ -298,26 +319,48 @@ QtObject {
         if (brightnessPrimaryDisplayId)
             return setDisplayBrightness(brightnessPrimaryDisplayId, percent)
         const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
-        if (!brightnessAvailable || brightnessChangeInProgress)
+        if (!brightnessAvailable)
             return false
+        if (brightnessChangeInProgress) {
+            _queuedBrightness = { displayId: "", percent: value }
+            return true
+        }
         brightnessChangeInProgress = true
         PlatformClient.request("display.brightness.set", { percent: value }, function(response) {
-            brightnessChangeInProgress = false
+            if (_finishBrightnessChange())
+                return
             if (response?.ok)
                 brightnessPercent = value
-            refresh()
+            else
+                brightnessPercentChanged()
         })
         return true
+    }
+
+    function _finishBrightnessChange() {
+        brightnessChangeInProgress = false
+        const next = _queuedBrightness
+        _queuedBrightness = null
+        if (next && (next.displayId ? setDisplayBrightness(next.displayId, next.percent)
+                                    : setBrightness(next.percent)))
+            return true
+        refresh()
+        return false
     }
 
     function setDisplayBrightness(displayId, percent) {
         const id = String(displayId || "")
         const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
-        if (!id || !brightnessAvailable || brightnessChangeInProgress)
+        if (!id || !brightnessAvailable)
             return false
+        if (brightnessChangeInProgress) {
+            _queuedBrightness = { displayId: id, percent: value }
+            return true
+        }
         brightnessChangeInProgress = true
         PlatformClient.request("display.brightness.set", { displayId: id, percent: value }, function(response) {
-            brightnessChangeInProgress = false
+            if (_finishBrightnessChange())
+                return
             if (response?.ok) {
                 const updated = brightnessDisplays.map(function(display) {
                     if (display.id !== id)
@@ -338,8 +381,9 @@ QtObject {
                     brightnessPercent = Number(primary.percent || 0)
                     brightnessBacklightName = primary.label || primary.id || ""
                 }
+            } else {
+                brightnessPercentChanged()
             }
-            refresh()
         })
         return true
     }
@@ -552,7 +596,9 @@ QtObject {
                 _audioOutputReadError = I18n.tr("Audio service disconnected")
                 audioApplicationsRefreshInProgress = false
                 volumeChangeInProgress = false
+                _queuedVolume = -1
                 brightnessChangeInProgress = false
+                _queuedBrightness = null
                 bluetoothChangeInProgress = false
                 bluetoothDevicesRefreshInProgress = false
                 bluetoothDeviceChangeInProgress = false

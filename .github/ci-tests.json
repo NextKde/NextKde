@@ -110,6 +110,7 @@
     "kos-shell.stage-visibility-qml",
     "kos-shell.window-family-runtime",
     "kos-icons.runtime-render",
+    "kos-shell.control-center-commit",
     "kos-shell.dock-native-target",
     "kos-shell.dock-selection-highlight",
     "kos-shell.media-service",
