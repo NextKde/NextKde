@@ -81,6 +81,42 @@ QtObject {
         return _launch(application, onFinished, true)
     }
 
+    // The actions a desktop entry declares, such as "New Private Window", as
+    // menu items. Strings only: the entry and its actions are replaced on every
+    // catalogue rescan, and a menu can stay open across one.
+    // `skipNewWindow` leaves out the action launchNewWindow() already uses.
+    function actionItems(appId, skipNewWindow) {
+        const actions = AppPresentationService.entryFor(appId)?.actions ?? []
+        const items = []
+        for (let i = 0; i < actions.length; i++) {
+            const id = String(actions[i]?.id ?? "")
+            const name = String(actions[i]?.name ?? "")
+            if (!id || !name || (skipNewWindow
+                    && ["new-window", "NewWindow", "WindowNew"].includes(id)))
+                continue
+            items.push({ icon: "dock.menu.open", label: name, cmd: _actionCommand + id })
+        }
+        return items
+    }
+
+    readonly property string _actionCommand: "app-action:"
+
+    // Runs a command from actionItems(). False when it is not one of those.
+    function runActionItem(appId, command) {
+        if (!String(command).startsWith(_actionCommand))
+            return false
+        PlatformClient.request("application.launch", {
+            desktopId: String(appId), action: command.slice(_actionCommand.length)
+        }, function(response) {
+            if (response?.ok)
+                return
+            service.launchFailed(appId)
+            console.warn("[AppAction] action failed app=" + appId + " " + command + ": "
+                + (response?.error?.message || "platform unavailable"))
+        })
+        return true
+    }
+
     function _launch(application, onFinished, newWindow) {
         const provided = application && typeof application.execute === "function"
             ? application : null

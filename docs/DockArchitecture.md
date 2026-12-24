@@ -809,6 +809,11 @@ Window:      activateWindow, minimizeWindow, closeWindow, launchNewWindow,
              pinApp/unpinApp
 ```
 
+Below "New window", both app menus also list the actions the desktop entry
+declares, such as "New Private Window". `AppActionService.actionItems()` reads
+them when the menu opens, and `runActionItem()` sends the id with
+`application.launch`; the daemon looks the action up in the entry itself.
+
 Do not mutate `pinnedItems` directly from a menu.
 
 ### Pointer actions
