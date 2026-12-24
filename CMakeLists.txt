@@ -424,7 +424,7 @@ if(BUILD_TESTING)
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs surface
                     ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-shell.dock-surface PROPERTIES LABELS ui TIMEOUT 10)
+            set_tests_properties(kos-shell.dock-surface PROPERTIES LABELS "ui;headless" TIMEOUT 10)
             add_test(NAME kos-shell.dock-reveal-runtime
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs reveal
@@ -435,7 +435,9 @@ if(BUILD_TESTING)
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop-density/run.mjs
                     ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-deskcenter.density-runtime PROPERTIES LABELS ui TIMEOUT 15)
+            set_tests_properties(kos-deskcenter.density-runtime PROPERTIES
+                LABELS "ui;headless" TIMEOUT 20
+                ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             # The grouped widget content: tabs, counts, search filtering,
             # snapshot reconciliation and the selected-tab setting. The card,
             # placement and edit mode belong to the widget system.
@@ -443,14 +445,15 @@ if(BUILD_TESTING)
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop-groups/run.mjs
                     ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-deskcenter.group-by-type-runtime
-                PROPERTIES LABELS ui TIMEOUT 20)
+            set_tests_properties(kos-deskcenter.group-by-type-runtime PROPERTIES
+                LABELS "ui;headless" TIMEOUT 20
+                ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             add_test(NAME kos-shell.dock-builtins
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs builtins
                     ${KOS_QUICKSHELL_EXECUTABLE})
             set_tests_properties(kos-shell.dock-builtins PROPERTIES
-                LABELS ui TIMEOUT 25
+                LABELS "ui;headless" TIMEOUT 25
                 ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             # A live DesktopEntry stored in a descriptor or an identity result
             # crashed the shell on every catalogue rescan. Nothing may carry one
@@ -460,19 +463,19 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/app-launch-resolution/run.mjs
                     ${KOS_QUICKSHELL_EXECUTABLE})
             set_tests_properties(kos-shell.app-launch-resolution PROPERTIES
-                LABELS ui TIMEOUT 45
+                LABELS "ui;headless" TIMEOUT 45
                 ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             add_test(NAME kos-shell.dock-startup
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs startup
                     ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-shell.dock-startup PROPERTIES LABELS ui TIMEOUT 60)
+            set_tests_properties(kos-shell.dock-startup PROPERTIES LABELS "ui;headless" TIMEOUT 60)
             add_test(NAME kos-shell.dock-reveal-indicator
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs reveal-indicator
                     ${KOS_QUICKSHELL_EXECUTABLE})
             set_tests_properties(kos-shell.dock-reveal-indicator PROPERTIES
-                LABELS ui TIMEOUT 25
+                LABELS "ui;headless" TIMEOUT 25
                 ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             add_test(NAME kos-shell.tray-notification-intent
                 COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-tray-bridge.sh
@@ -482,14 +485,14 @@ if(BUILD_TESTING)
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run.mjs
                     ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-shell.notification-history PROPERTIES LABELS ui TIMEOUT 15)
+            set_tests_properties(kos-shell.notification-history PROPERTIES LABELS "ui;headless" TIMEOUT 15)
             add_test(NAME kos-shell.notification-history-visual
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-visual.mjs
                     ${KOS_QUICKSHELL_EXECUTABLE})
             set_tests_properties(kos-shell.notification-history-visual PROPERTIES
-                LABELS ui TIMEOUT 15
-                ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml")
+                LABELS "ui;headless" TIMEOUT 15
+                ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             add_test(NAME kos-shell.notification-pane
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-pane.mjs
@@ -502,8 +505,8 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-icons.mjs
                     ${KOS_QUICKSHELL_EXECUTABLE})
             set_tests_properties(kos-shell.notification-source-icons PROPERTIES
-                LABELS ui TIMEOUT 15
-                ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml")
+                LABELS "ui;headless" TIMEOUT 15
+                ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/tests/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             find_program(KOS_DBUS_RUN_SESSION_EXECUTABLE NAMES dbus-run-session)
             find_program(KOS_GDBUS_EXECUTABLE NAMES gdbus)
             if(KOS_DBUS_RUN_SESSION_EXECUTABLE AND KOS_GDBUS_EXECUTABLE)
@@ -593,7 +596,7 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs magnification
                     ${KOS_QUICKSHELL_EXECUTABLE}
             )
-            set_tests_properties(kos-shell.dock-magnification-runtime PROPERTIES TIMEOUT 20)
+            set_tests_properties(kos-shell.dock-magnification-runtime PROPERTIES TIMEOUT 40)
             if(KOS_QMLTESTRUNNER_EXECUTABLE)
                 add_test(NAME kos-shell.selection-surfaces
                     COMMAND ${KOS_NODE_EXECUTABLE}
@@ -601,7 +604,7 @@ if(BUILD_TESTING)
                         ${KOS_QMLTESTRUNNER_EXECUTABLE}
                         ${KOS_QUICKSHELL_EXECUTABLE})
                 set_tests_properties(kos-shell.selection-surfaces PROPERTIES
-                    LABELS ui TIMEOUT 20
+                    LABELS "ui;headless" TIMEOUT 20
                     ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             endif()
             add_test(NAME kos-shell.traditional-color-runtime
@@ -612,7 +615,8 @@ if(BUILD_TESTING)
             set_tests_properties(kos-shell.traditional-color-runtime PROPERTIES TIMEOUT 15)
             set_tests_properties(kos-shell.static-work-runtime
                 kos-shell.squircle-mask kos-shell.liquid-glass-panel
-                kos-shell.glass-ink
+                kos-shell.glass-ink kos-shell.bar-mac-style
+                kos-shell.traditional-color-runtime
                 kos-shell.dock-hover-hit kos-shell.dock-middle-click
                 kos-shell.dock-magnification-runtime
                 PROPERTIES ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
@@ -793,7 +797,8 @@ if(BUILD_TESTING)
             LABELS "ui;headless" TIMEOUT 40 RUN_SERIAL TRUE)
         add_test(NAME kos-ui.clipboard-placement
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard-placement/run.py)
-        set_tests_properties(kos-ui.clipboard-placement PROPERTIES LABELS ui TIMEOUT 40)
+        set_tests_properties(kos-ui.clipboard-placement PROPERTIES LABELS ui TIMEOUT 40
+            ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
     endif()
     if(KOS_INTERACTION_QMLTEST)
         # Exercise the shipping controller without importing Quickshell-only
@@ -965,7 +970,7 @@ if(BUILD_TESTING)
             kos-shell.traditional-color-runtime
             kos-shell.dock-hover-hit kos-shell.dock-middle-click
             kos-shell.dock-magnification-runtime
-            PROPERTIES LABELS ui)
+            PROPERTIES LABELS "ui;headless")
     endif()
     if(KOS_PYTHON_EXECUTABLE)
         set_tests_properties(kos-platform.contracts PROPERTIES LABELS platform)

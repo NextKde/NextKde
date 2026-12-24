@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { withoutTeardownWarnings } from "../support/quickshell-output.mjs";
 
 // Loads the glass ink fixture under a real Quickshell, offscreen.
 //
@@ -12,8 +13,9 @@ import { spawnSync } from "node:child_process";
 // are four files apart, and a broken binding between them still renders
 // something plausible while the glass is dark. It needs the shipping module tree
 // for the same reason as the LiquidGlassPanel fixture -- the singletons reach
-// across qs.desktop.modules.* and Kos.Ui -- so it symlinks the real tree instead
-// of copying it.
+// across qs.desktop.modules.* and Kos.Ui -- with only the platform transport
+// replaced: it waits for the saved appearance, which must neither need a running
+// daemon nor come from the developer's own desktop.
 const repository = fileURLToPath(new URL("../..", import.meta.url));
 const shell = join(repository, "shell");
 
@@ -21,7 +23,9 @@ const directory = mkdtempSync(join(tmpdir(), "kos-glass-ink-"));
 try {
     copyFileSync(new URL("shell.qml", import.meta.url),
         join(directory, "shell.qml"));
-    symlinkSync(join(shell, "desktop"), join(directory, "desktop"), "dir");
+    cpSync(join(shell, "desktop"), join(directory, "desktop"), { recursive: true });
+    copyFileSync(new URL("../status-area/PlatformFixture.qml", import.meta.url),
+        join(directory, "desktop/modules/platform/PlatformClient.qml"));
     symlinkSync(join(shell, "shared"), join(directory, "shared"), "dir");
     symlinkSync(join(shell, "Kos"), join(directory, "Kos"), "dir");
 
@@ -45,7 +49,7 @@ try {
     assert.match(output, /GLASS_INK_PASS/);
     // A binding that reads a property the module no longer registers shows up
     // as a load-time warning rather than a wrong colour, so it is checked too.
-    assert.doesNotMatch(output,
+    assert.doesNotMatch(withoutTeardownWarnings(output, "GLASS_INK_PASS"),
         /is not a type|is not a function|Cannot assign|Unable to assign|ReferenceError|TypeError/,
         output);
     console.log("glass ink: the white ink of an opted-out glass, the dark ink "

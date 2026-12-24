@@ -183,8 +183,8 @@ Run desktop integration checks in a virtual machine.
 | `data` | service and application core tests | compiler, Go, optional application dependencies | registered tests; optional suites are not guaranteed |
 | `platform` | daemon startup, isolated D-Bus integration and protocol contracts | node, python, private D-Bus sessions | yes |
 | `logic` | shell computations, source contracts and translation catalogs | node, python, some offscreen QML | yes |
-| `ui` | QML behavior and desktop flows | QML runtime; desktop flows need a compositor | only tests also labelled `headless` |
-| `headless` | Settings, shared controls, lyrics and lockscreen regressions | offscreen Qt, KDE QML modules and private D-Bus sessions | yes |
+| `ui` | QML behavior and desktop flows | QML runtime; desktop flows need a compositor | only tests also labelled `headless`; add that label to every suite that runs without a compositor |
+| `headless` | Settings, shared controls, Dock, notification, glass, lyrics and lockscreen regressions | offscreen Qt, KDE QML modules and private D-Bus sessions | yes |
 
 ```sh
 # Run these in the test VM:
