@@ -56,6 +56,7 @@ Item {
         property bool kwinRebuildRunning: false
         property string kwinRebuildLog: ""
         property string kwinRebuildSummary: ""
+        property bool kwinRebuildFailed: false
         property var calls: []
         signal integrationSnapshotChanged(var state)
         function integrationSnapshot() {}
@@ -73,6 +74,7 @@ Item {
         property bool kwinRebuildRunning: false
         property string kwinRebuildLog: ""
         property string kwinRebuildSummary: ""
+        property bool kwinRebuildFailed: false
         property var calls: []
         signal integrationSnapshotChanged(var state)
         function integrationSnapshot() {}
@@ -215,10 +217,20 @@ Item {
 
             // Finished: the summary row replaces the progress.
             rebuildBridge.kwinRebuildRunning = false
-            rebuildBridge.kwinRebuildSummary = "Rebuilt."
+            rebuildBridge.kwinRebuildSummary = "Rebuild cancelled."
+            const log = findChild(page, "kwinAbiRebuildLog")
+            verify(log !== null)
             verify(!progress.visible)
             verify(result.visible)
-            compare(result.description, "Rebuilt.")
+            compare(result.description, I18n.tr("Rebuild cancelled."))
+            verify(!log.visible)
+
+            // After a failure the log is the only place that says why.
+            rebuildBridge.kwinRebuildLog = "x".repeat(5000) + " KWin headers are missing\n"
+            rebuildBridge.kwinRebuildFailed = true
+            verify(log.visible)
+            verify(log.description.endsWith("KWin headers are missing"))
+            verify(log.description.length < 4100)
         }
         function test_isolated_load(data) {
             const page = makePage(data.name)

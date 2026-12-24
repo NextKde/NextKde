@@ -479,6 +479,11 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/wallpaper/bridge.mjs
                 $<TARGET_FILE:kos-settings>)
         set_tests_properties(kos-settings.wallpaper-colors PROPERTIES LABELS ui TIMEOUT 20)
+        add_test(NAME kos-settings.kwin-rebuild
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/kwin-rebuild/bridge.mjs
+                $<TARGET_FILE:kos-settings>)
+        set_tests_properties(kos-settings.kwin-rebuild PROPERTIES LABELS ui TIMEOUT 60)
         add_test(NAME kos-settings.wallpaper-palettes
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wallpaper/palette.mjs)
         set_tests_properties(kos-settings.wallpaper-palettes PROPERTIES LABELS logic TIMEOUT 20)

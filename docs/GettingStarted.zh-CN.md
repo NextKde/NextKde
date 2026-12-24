@@ -282,7 +282,7 @@ KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<versi
 ./tools/kosctl kwin-rebuild    # 只重建 KWin 特效，再安装到 /usr
 ```
 
-`kwin-rebuild` 是针对性修复：只为当前 KWin ABI 编译特效插件与玻璃效果并安装（会提示管理员权限），不重建或重部署 KOS 的其他组件。在开发会话中，**设置 → 集成状态 → 立即重建** 会代为执行同一命令并流式显示进度；手动执行完整的 `./tools/kosctl install` 也可以，但会额外重建并重部署 KOS 其余部分。
+`kwin-rebuild` 是针对性修复：只为当前 KWin ABI 编译特效插件与玻璃效果并安装（会提示管理员权限），不重建或重部署 KOS 的其他组件。在开发会话中，**设置 → 集成状态 → 立即重建** 会代为执行同一命令并流式显示进度，失败时日志会留在页面上。取消会停止编译；如果已经开始安装，则会先装完，避免会话失去插件。手动执行完整的 `./tools/kosctl install` 也可以，但会额外重建并重部署 KOS 其余部分。
 
 NixOS 的 KWin 插件由系统 profile 声明式管理，`kosctl kwin-rebuild` 在该环境只提示声明式路径。请更新 flake 输入并重建系统：
 

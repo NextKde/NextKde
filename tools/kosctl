@@ -1666,6 +1666,10 @@ install_kwin_plugins() {
             return 1
         fi
     fi
+    # The next session has no effects if this stops between removing the old
+    # files and copying the new ones, so Ctrl+C or Cancel in Settings has to
+    # wait until the copy is done.
+    trap '' HUP INT TERM
     if (( ${#system_entries[@]} > 0 || ${#stale_entries[@]} > 0 )); then
         kos_sudo rm -f -- "${system_entries[@]}" "${stale_entries[@]}"
     fi
@@ -1712,6 +1716,7 @@ install_kwin_plugins() {
     # its 0755 here is exactly the manual recovery -- cheap, and it makes the
     # system-wide lockout impossible even if a future staging step slips.
     kos_sudo chmod 755 "$kwin_system_prefix"
+    trap - HUP INT TERM
     # Directories the stale files lived in are pruned only when they end up
     # empty, so a shared directory such as the plugin dir is never touched.
     if (( ${#stale_entries[@]} > 0 )); then

@@ -114,6 +114,52 @@ class KosctlQdbusAndKWinAbiTests(unittest.TestCase):
         self.assertEqual(res.returncode, 1)
         self.assertIn('KWin plugin building is disabled', res.stderr)
 
+    def test_cancelling_waits_until_the_plugins_are_replaced(self):
+        # Ctrl+C and Cancel in Settings signal the whole process group. Stopping
+        # between `rm` and `cp` would leave the next session without effects.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            system = root / 'usr'
+            plugin = system / 'lib/qt6/plugins/kwin/effects/plugins/kos_bridge.so'
+            plugin.parent.mkdir(parents=True)
+            plugin.write_text('old')
+            manifest = root / 'manifest'
+            manifest.write_text(f'{plugin}\n')
+            for name, body in {
+                'cmake': f'mkdir -p "$DESTDIR{plugin.parent}"; '
+                         f'printf new > "$DESTDIR{plugin}"',
+                # The signal arrives while the old files are being removed.
+                'sudo': '"$@"; [[ $1 != rm ]] || { kill -TERM 0; sleep 0.2; }',
+            }.items():
+                path = bin_dir / name
+                path.write_text(f'#!/usr/bin/env bash\n{body}\n')
+                path.chmod(0o755)
+            script = '\n'.join([
+                'kwin_plugins_enabled() { :; }',
+                'is_nixos() { return 1; }',
+                'enable_kwin_effects() { :; }',
+                'warn_replaced_decoration_selected() { :; }',
+                function('kos_sudo'),
+                function('install_kwin_plugins'),
+                'install_kwin_plugins',
+                'kill -TERM 0; sleep 5',
+            ])
+            res = subprocess.run(
+                ['bash', '-euc', script], text=True, capture_output=True,
+                start_new_session=True,
+                env={**os.environ, 'PATH': f'{bin_dir}:{os.environ["PATH"]}',
+                     'build_dir': str(root / 'build'),
+                     'glass_build_dir': str(root / 'build/glass'),
+                     'kwin_system_prefix': str(system),
+                     'kwin_manifest': str(manifest)})
+            self.assertTrue(plugin.exists(), res.stderr)
+            self.assertEqual(plugin.read_text(), 'new')
+            self.assertIn('Installed and enabled', res.stdout)
+            # Afterwards the same signal ends the script again.
+            self.assertEqual(res.returncode, -15, res.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

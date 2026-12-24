@@ -42,6 +42,8 @@ class SettingsBridge final : public QObject {
             kwinRebuildLogChanged)
     Q_PROPERTY(QString kwinRebuildSummary READ kwinRebuildSummary NOTIFY
             kwinRebuildSummaryChanged)
+    Q_PROPERTY(bool kwinRebuildFailed READ kwinRebuildFailed NOTIFY
+            kwinRebuildSummaryChanged)
 
 public:
     Q_INVOKABLE void launchSystemSettings();
@@ -294,6 +296,8 @@ private:
     bool kwinRebuildRunning() const;
     QString kwinRebuildLog() const;
     QString kwinRebuildSummary() const;
+    bool kwinRebuildFailed() const;
+    void stopKwinRebuildOnClose();
 
     void sendShellRequest(const QString& target, const QStringList& arguments,
         const QString& fallbackError, RequestKind kind);
@@ -342,6 +346,8 @@ private:
     // Set by cancelKwinRebuild() so the finish summary says "cancelled" rather
     // than "failed" for a kill.
     bool m_kwinRebuildCancelled = false;
+    // The page keeps the log in view after a failure.
+    bool m_kwinRebuildFailed = false;
 
     // Last-good stage config snapshot. Void IPCs routed through this request
     // kind (stage-sidebar enable/disable) and failed set() replies produce no
