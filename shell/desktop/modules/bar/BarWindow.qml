@@ -5,6 +5,7 @@ import qs.desktop.modules.dock
 import qs.desktop.modules.common
 import qs.desktop.modules.applauncher
 import qs.desktop.modules.platform
+import "BarLayout.mjs" as BarLayout
 
 // One concrete top Bar surface. Its content is shared with the optional
 // unified Dock host; this file owns layer-shell geometry and auto-hide.
@@ -41,6 +42,7 @@ PanelWindow {
         edgeMargin: 15
         pointerInsideBar: contentHoverHandler.hovered
         popupOpen: (barContentLoader.item?.statusArea?.keepBarOpen ?? false)
+            || (barContentLoader.item?.clockDragging ?? false)
             || (barContentLoader.item?.globalMenu?.menuOpen ?? false)
             || (barContentLoader.item?.systemMenu?.menuOpen ?? false)
         launcherOpen: AppLauncherService.open
@@ -184,6 +186,13 @@ PanelWindow {
                     readonly property alias statusArea: barStatusArea
                     readonly property alias globalMenu: barGlobalMenu
                     readonly property alias systemMenu: barSystemMenu
+                    readonly property bool clockDragging: barDateStatus.dragging
+                    readonly property var sizes: BarLayout.measure(width, barSystemMenu.width,
+                        barDateStatus.implicitWidth, barDateStatus.timeWidth, barStatusArea.width)
+                    readonly property real clockPosition: clockDragging
+                        ? BarLayout.dropPosition(sizes, barDateStatus.dragCenter)
+                        : SysTrayOrderService.clockPosition
+                    readonly property var layout: BarLayout.layout(sizes, clockPosition)
 
                     SystemMenu {
                         id: barSystemMenu
@@ -193,11 +202,11 @@ PanelWindow {
 
                     BarDateStatus {
                         id: barDateStatus
-                        anchors {
-                            left: barSystemMenu.right
-                            leftMargin: 8
-                            verticalCenter: parent.verticalCenter
-                        }
+                        x: barContentItem.layout.clockX
+                        width: barContentItem.layout.clockWidth
+                        anchors.verticalCenter: parent.verticalCenter
+                        movable: SysTrayOrderService.ready
+                        onDropped: SysTrayOrderService.setClockPosition(barContentItem.clockPosition)
                     }
 
                     // This loader only exists in the standalone top Bar.
@@ -206,18 +215,15 @@ PanelWindow {
                     // fetches an application menu.
                     GlobalMenu {
                         id: barGlobalMenu
-                        anchors.left: barDateStatus.right
-                        anchors.leftMargin: 12
+                        x: barContentItem.layout.menuX
                         anchors.verticalCenter: parent.verticalCenter
-                        maximumWidth: Math.max(0, barStatusArea.x - x - 18)
+                        maximumWidth: barContentItem.layout.menuWidth
                     }
 
                     BarStatusArea {
                         id: barStatusArea
-                        anchors {
-                            right: parent.right
-                            verticalCenter: parent.verticalCenter
-                        }
+                        x: barContentItem.layout.statusX
+                        anchors.verticalCenter: parent.verticalCenter
                         // The popup surfaces anchored to this cluster must know
                         // when the Bar has stopped sliding, because a popup's
                         // anchor rectangle is measured only when its window is
