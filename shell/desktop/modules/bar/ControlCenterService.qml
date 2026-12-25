@@ -47,6 +47,9 @@ QtObject {
     property bool bluetoothDevicesRefreshInProgress: false
     property bool bluetoothDeviceChangeInProgress: false
     property string bluetoothChangingAddress: ""
+    property string bluetoothFailedAddress: ""
+    // What the last connect or disconnect was meant to reach.
+    property bool _bluetoothDeviceTarget: false
     readonly property bool doNotDisturbEnabled: NotificationPolicyService.doNotDisturbEnabled
     property bool screenshotInProgress: false
     property bool sessionActionInProgress: false
@@ -83,7 +86,12 @@ QtObject {
     function notePanelOpen(open) {
         _openPanelCount = Math.max(0, _openPanelCount + (open ? 1 : -1))
     }
-    onAnyPanelOpenChanged: if (anyPanelOpen) refresh()
+    onAnyPanelOpenChanged: {
+        if (anyPanelOpen)
+            refresh()
+        else
+            bluetoothFailedAddress = ""
+    }
 
     function refreshUserProfile() {
         PlatformClient.request("session.user", {}, function(response) {
@@ -462,15 +470,38 @@ QtObject {
     function setBluetoothDeviceConnected(device, connected) {
         if (!device?.address || bluetoothDeviceChangeInProgress)
             return false
+        const address = device.address
         bluetoothDeviceChangeInProgress = true
-        bluetoothChangingAddress = device.address
+        bluetoothChangingAddress = address
+        bluetoothFailedAddress = ""
+        _bluetoothDeviceTarget = connected
         PlatformClient.request(connected ? "bluetooth.connect" : "bluetooth.disconnect",
-            { address: device.address }, function() {
+            { address: address }, function(response) {
             bluetoothDeviceChangeInProgress = false
             bluetoothChangingAddress = ""
+            if (!response?.ok)
+                bluetoothFailedAddress = address
             refreshBluetoothDevices()
         })
         return true
+    }
+
+    // One line about a device for the lists that show them.
+    function bluetoothDeviceStatus(device) {
+        if (!device?.address)
+            return ""
+        if (device.address === bluetoothChangingAddress)
+            return _bluetoothDeviceTarget ? I18n.tr("Connecting…") : I18n.tr("Disconnecting…")
+        if (bluetoothDeviceFailed(device))
+            return _bluetoothDeviceTarget ? I18n.tr("Could not connect. Is it on and nearby?")
+                                          : I18n.tr("Could not disconnect")
+        return device.connected ? I18n.tr("Connected") : I18n.tr("Not connected")
+    }
+
+    // The device can still get there after the request gave up.
+    function bluetoothDeviceFailed(device) {
+        return !!device?.address && device.address === bluetoothFailedAddress
+            && !!device.connected !== _bluetoothDeviceTarget
     }
 
     function captureInteractiveScreenshot() {

@@ -143,7 +143,7 @@ AnimatedPopupWindow {
     Region { id: panelInputRegion; item: panelSurface }
     Region { id: panelEmptyRegion }
     color: "transparent"
-    grabFocus: interactive
+    grabFocus: true
     PopupAnchorBinding { popupAnchor: panel.anchor; sourceItem: panel.anchorItem }
     anchor {
         edges: Edges.Bottom

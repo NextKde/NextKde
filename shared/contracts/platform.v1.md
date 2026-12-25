@@ -283,6 +283,14 @@ Shell instance (dev `-p` or installed `-c kos`).
 `shortcuts.uninstall` unregisters the actions and removes leftover files
 from superseded layouts.
 
+The configured Show Desktop key belongs to one KOS action. Only its matching
+KWin Show Desktop binding is released. Rebinding or uninstalling returns the
+previous key if the remaining native bindings are unchanged. Ordinary mode
+sends the `toggle-show-desktop` action through `kwin.command` to KWin. The
+`desktops` event includes `showingDesktop` so Stage can suspend automatic
+collection during a native peek. Stage uses its own card animation and stores
+the restoration group and focus per virtual desktop.
+
 `kwin.animation.*` accepts a JSON string payload produced by the Dock animation
 model and forwards it only to the project-owned KWin effect. `theme.apply-system`,
 `theme.sync-glass`, and `theme.sync-dock-animation` accept bounded values and

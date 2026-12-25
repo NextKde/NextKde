@@ -16,7 +16,7 @@ Item {
     }
     QtObject {
         id: backend
-        property var state: ({enabled:true, radius:20, shadow:true, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:[], independentButtonBackground:false, windowButtonRules:[]})
+        property var state: ({enabled:true, radius:20, shadowLevel:"medium", customShadow:false, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:[], independentButtonBackground:false, windowButtonRules:[]})
         property bool animationBusy: false
         property string error: ""
         property var calls: []
@@ -27,7 +27,7 @@ Item {
         }
         function setRadius(value) { change("radius", value); return true }
         function setSquareMaximized(value) { change("squareMaximized", value); return true }
-        function setShadow(value) { change("shadow", value); return true }
+        function setShadowLevel(value) { change("shadowLevel", value); return true }
         function setTakeover(value) { change("enabled", value); return true }
         function requestAnimation(kind, value) { change(kind + "Animation", value); return true }
         function setIndependentButtonBackground(value) { change("independentButtonBackground", value); return true }
@@ -65,7 +65,7 @@ Item {
         property var app: null
         function init() {
             backend.calls = []
-            backend.state = {enabled:true, radius:20, shadow:true, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:[], independentButtonBackground:false, windowButtonRules:[]}
+            backend.state = {enabled:true, radius:20, shadowLevel:"medium", customShadow:false, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:[], independentButtonBackground:false, windowButtonRules:[]}
             bridgeBackend.apps = [{name:"Firefox", appId:"firefox", windowClasses:["firefox"]}, {name:"Obsidian", appId:"md.obsidian.Obsidian", windowClasses:["obsidian"]}]
             bridgeBackend.runningAppsRequests = 0
             const component = Qt.createComponent("../../main.qml")
@@ -101,9 +101,6 @@ Item {
             mouseClick(item, x, y)
         }
         function test_switches() {
-            const shadow = control("windowShadowSwitch")
-            clickControl(shadow, shadow.width/2, shadow.height/2)
-            compare(backend.state.shadow, false)
             const takeover = control("windowTakeoverSwitch")
             clickControl(takeover, takeover.width/2, takeover.height/2)
             compare(backend.state.enabled, false)
@@ -122,6 +119,27 @@ Item {
             compare(backend.calls.length, count, "preview does not save")
             slider.canceled()
             compare(backend.state.radius, 36, "cancel preserves saved radius")
+        }
+        function test_shadow_level() {
+            const picker = control("windowShadowLevel")
+            const custom = control("windowShadowCustom")
+            const levels = ["off", "subtle", "medium", "strong"]
+            compare(picker.currentIndex, 2, "shows the saved level")
+            for (let i = 0; i < 4; ++i) {
+                clickControl(picker, picker.width / 2, picker.height / 2)
+                tryVerify(() => picker.popupOpened)
+                keyClick(Qt.Key_Home)
+                for (let next = 0; next < i; ++next) keyClick(Qt.Key_Down)
+                keyClick(Qt.Key_Return)
+                tryVerify(() => !picker.popupOpened)
+                compare(backend.state.shadowLevel, levels[i])
+                compare(picker.currentIndex, i)
+            }
+            verify(!custom.visible)
+            backend.state = Object.assign({}, backend.state, {customShadow:true})
+            verify(custom.visible, "values written by hand are marked")
+            backend.setTakeover(false)
+            verify(!picker.enabled, "KOS draws no shadow while it is off")
         }
         function test_square_maximized() {
             const toggle = control("windowSquareMaximizedSwitch")
@@ -190,7 +208,7 @@ Item {
         // implicitWidth collapses to its content, so SettingsItem
         // right-aligns the row and never recovers.
         function test_exclusion_rows_span_full_width() {
-            backend.state = {enabled:true, radius:20, shadow:true, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:["firefox", "chromium"], independentButtonBackground:false, windowButtonRules:[]}
+            backend.state = {enabled:true, radius:20, shadowLevel:"medium", customShadow:false, hideAnimation:"scale", closeAnimation:"scale", buttonGlyphMode:"always", buttonExclusions:["firefox", "chromium"], independentButtonBackground:false, windowButtonRules:[]}
             const component = Qt.createComponent("../../pages/WindowAnimationSettingsPage.qml")
             compare(component.status, Component.Ready, component.errorString())
             const page = component.createObject(harness, {

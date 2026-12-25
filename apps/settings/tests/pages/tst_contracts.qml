@@ -50,6 +50,17 @@ Item {
         function installCustomThemeFile(path) { calls = calls.concat([{file: path}]) }
     }
 
+    Component {
+        id: shortcutsBridgeComponent
+        QtObject {
+            property string lastError: ""
+            property var saved: []
+            signal shortcutsSnapshotChanged(var state)
+            function shortcutsSnapshot() {}
+            function updateShortcut(id, combo) { saved = saved.concat([combo]) }
+        }
+    }
+
     QtObject {
         id: candidateBridge
         property string lastError: ""
@@ -685,6 +696,39 @@ Item {
             const initial = createTemporaryObject(component, harness, {currentPage: 11})
             verify(initial !== null)
             verify(!initial.canGoBack, "a directly opened page starts its own history")
+        }
+        // A bare letter as a global shortcut could no longer be typed anywhere.
+        function test_shortcut_needs_a_modifier() {
+            const bridge = createTemporaryObject(shortcutsBridgeComponent, harness)
+            const page = makePage("ShortcutsSettingsPage")
+            page.bridge = bridge
+            page.applyState({shortcuts: [{id: "test", description: "A shortcut",
+                                           combo: "Meta+Space", custom: false}]})
+            const pill = findChild(page, "shortcutCombo")
+            verify(pill !== null)
+            const press = (key, modifiers) => {
+                if (!pill.recording) pill.clicked()
+                verify(pill.recording)
+                keyClick(key, modifiers)
+            }
+            for (const [key, modifiers] of [[Qt.Key_A, Qt.NoModifier], [Qt.Key_A, Qt.ShiftModifier],
+                    [Qt.Key_7, Qt.NoModifier], [Qt.Key_Space, Qt.NoModifier],
+                    [Qt.Key_Return, Qt.NoModifier], [Qt.Key_Backspace, Qt.ShiftModifier],
+                    [Qt.Key_Left, Qt.NoModifier]]) {
+                press(key, modifiers)
+                compare(bridge.saved, [], "key " + key + " must not be saved on its own")
+                verify(pill.recording, "another key can be pressed right away")
+                verify(page.errorText.length > 0)
+            }
+            keyClick(Qt.Key_Escape)
+            verify(!pill.recording)
+            compare(page.errorText, "")
+            press(Qt.Key_A, Qt.MetaModifier)
+            verify(!pill.recording)
+            press(Qt.Key_Left, Qt.ControlModifier | Qt.AltModifier)
+            press(Qt.Key_F9, Qt.NoModifier)
+            press(Qt.Key_Print, Qt.ShiftModifier)
+            compare(bridge.saved, ["Meta+A", "Ctrl+Alt+Left", "F9", "Shift+Print"])
         }
         function test_navigation_releases_inactive_pages() {
             const component = Qt.createComponent("../../main.qml")

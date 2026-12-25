@@ -106,6 +106,10 @@ Settings → Window appearance exposes **Square corners when maximized** below C
 It writes `defaults.states.maximized` as `square` when enabled and `inherit` when disabled,
 preserving the normal-window radius and other appearance settings. Existing configurations
 keep their current behavior; fullscreen remains square regardless of this switch.
+**Window shadow** offers four levels in `defaults.shadow`. Off writes `enabled: false`. Subtle and Strong
+write `strength`, `activeBlur` and `inactiveBlur` (0.30/14/10 and 0.75/30/22); Medium removes these keys
+and so uses the built-in values (0.50/22/16). Other shadow fields are kept. Hand-written values show
+as **Custom** next to the level closest in strength.
 Clipping does not implement content-protection padding. Settings exposes selected appearance
 controls; the parser/example remains the reference for detailed rules. Palette-derived appearance and explicit per-app overrides do not
 sample wallpaper or recover content already removed by the client.
