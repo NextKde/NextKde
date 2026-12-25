@@ -47,8 +47,8 @@ QtObject {
     }
 
     // 应用在提示里附带的说明（音量、连接状态等），去掉标记后按纯文本显示
-    function description(item) {
-        return Identity.plainDescription(item?.tooltipDescription, friendlyName(item))
+    function description(item, name) {
+        return Identity.plainDescription(item?.tooltipDescription, name !== undefined ? name : friendlyName(item))
     }
 
     // 托盘项的变化很密集（聊天类应用每条消息都会改 tooltip），而 daemon 侧的

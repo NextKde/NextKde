@@ -534,7 +534,7 @@ Item {
                 Drag.proposedAction: Qt.MoveAction
                 Drag.onDragFinished: function(action) { root.nativeDragFinished(trayItem.trayKey, action) }
                 readonly property string tooltip: modelData ? SysTrayIdentityService.friendlyName(modelData) : ""
-                readonly property string tooltipDetail: modelData ? SysTrayIdentityService.description(modelData) : ""
+                readonly property string tooltipDetail: modelData ? SysTrayIdentityService.description(modelData, tooltip) : ""
 
                 function openMenu() {
                     if (!modelData.hasMenu)
