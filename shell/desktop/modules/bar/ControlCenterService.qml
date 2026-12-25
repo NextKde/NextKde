@@ -444,6 +444,8 @@ QtObject {
 
     // One line about a device for the lists that show them.
     function bluetoothDeviceStatus(device) {
+        if (!device?.address)
+            return ""
         if (device.address === bluetoothChangingAddress)
             return _bluetoothDeviceTarget ? I18n.tr("Connecting…") : I18n.tr("Disconnecting…")
         if (bluetoothDeviceFailed(device))
@@ -454,7 +456,7 @@ QtObject {
 
     // The device can still get there after the request gave up.
     function bluetoothDeviceFailed(device) {
-        return device.address === bluetoothFailedAddress
+        return !!device?.address && device.address === bluetoothFailedAddress
             && !!device.connected !== _bluetoothDeviceTarget
     }
 
