@@ -29,6 +29,35 @@ QString dataPath(const QString &name) {
 QString ruleMatchKey(const QJsonObject &match) {
     return QString::fromUtf8(QJsonDocument(match).toJson(QJsonDocument::Compact));
 }
+// The window shadow levels besides "off". Medium repeats the defaults of ShadowSettings in the
+// KWin bridge. Blurs are gaussian sigmas in logical pixels.
+struct ShadowPreset {
+    QLatin1String id;
+    double strength;
+    double activeBlur;
+    double inactiveBlur;
+};
+constexpr ShadowPreset shadowPresets[] = {
+    {QLatin1String("subtle"), 0.30, 14, 10},
+    {QLatin1String("medium"), 0.50, 22, 16},
+    {QLatin1String("strong"), 0.75, 30, 22},
+};
+constexpr const ShadowPreset &mediumShadow = shadowPresets[1];
+// The level a configuration shows as. Values written by hand count as the level closest in
+// strength, and `custom` tells them apart.
+QString shadowLevel(const QJsonObject &shadow, bool &custom) {
+    custom = false;
+    if (!shadow.value(QStringLiteral("enabled")).toBool(true)) return QStringLiteral("off");
+    const double strength = shadow.value(QStringLiteral("strength")).toDouble(mediumShadow.strength);
+    const double active = shadow.value(QStringLiteral("activeBlur")).toDouble(mediumShadow.activeBlur);
+    const double inactive = shadow.value(QStringLiteral("inactiveBlur")).toDouble(mediumShadow.inactiveBlur);
+    const ShadowPreset *closest = &mediumShadow;
+    for (const auto &preset : shadowPresets)
+        if (qAbs(preset.strength - strength) < qAbs(closest->strength - strength)) closest = &preset;
+    custom = !qFuzzyCompare(closest->strength, strength) || !qFuzzyCompare(closest->activeBlur, active)
+        || !qFuzzyCompare(closest->inactiveBlur, inactive);
+    return closest->id;
+}
 QString normalizedOverlayMode(const QString &mode) {
     if (mode == QLatin1String("transparent") || mode == QLatin1String("hidden")) {
         return mode;
@@ -130,6 +159,8 @@ QVariantMap WindowSettings::state() const {
     const QString hide = KOS::WindowAnimation::selection(config);
     const auto buttonsDoc = read(path(QStringLiteral("window-buttons.json")));
     const auto buttonsDefault = buttonsDoc.value(QStringLiteral("default")).toObject();
+    bool customShadow = false;
+    const QString shadow = shadowLevel(defaults.value(QStringLiteral("shadow")).toObject(), customShadow);
     const QString buttonGlyphMode = buttonsDefault.value(QStringLiteral("glyphMode")).toString(QStringLiteral("always"));
     QStringList buttonExclusions;
     const auto buttonApps = buttonsDoc.value(QStringLiteral("apps")).toObject();
@@ -167,7 +198,8 @@ QVariantMap WindowSettings::state() const {
     return {{"enabled", doc.value("enabled").toBool(true)},
             {"radius", defaults.value("corners").toObject().value("radius").toInt(20)},
             {"squareMaximized", defaults.value("states").toObject().value("maximized").toString() == QLatin1String("square")},
-            {"shadow", defaults.value("shadow").toObject().value("enabled").toBool(true)},
+            {"shadowLevel", shadow},
+            {"customShadow", customShadow},
             {"hideAnimation", hide},
             {"nativeGenieFallback", animation.readEntry("NativeGenieFallback", QString())},
             {"closeAnimation", animation.readEntry("CloseAnimation", QStringLiteral("scale"))},
@@ -178,8 +210,7 @@ QVariantMap WindowSettings::state() const {
             {"windowButtonRules", windowButtonRules}};
 }
 
-bool WindowSettings::patchAppearance(const QString &section, const QString &key,
-                                     const QJsonValue &value) {
+bool WindowSettings::patchAppearance(const QString &section, const QJsonObject &values) {
     m_error.clear();
     const QString filename = path(QStringLiteral("window-appearance.json"));
     QDir().mkpath(QFileInfo(filename).absolutePath());
@@ -194,11 +225,17 @@ bool WindowSettings::patchAppearance(const QString &section, const QString &key,
     if (doc.contains("defaults") && !doc.value("defaults").isObject()) {
         m_error = QStringLiteral("defaults must be a configuration object"); emit changed(); return false;
     }
-    if (section.isEmpty()) doc.insert(key, value);
+    const auto patch = [&values](QJsonObject &target) {
+        for (auto it = values.begin(); it != values.end(); ++it) {
+            if (it.value().isNull()) target.remove(it.key());
+            else target.insert(it.key(), it.value());
+        }
+    };
+    if (section.isEmpty()) patch(doc);
     else {
         auto defaults = doc.value("defaults").toObject();
         auto part = defaults.value(section).toObject();
-        part.insert(key, value);
+        patch(part);
         defaults.insert(section, part);
         doc.insert("defaults", defaults);
     }
@@ -209,14 +246,27 @@ bool WindowSettings::patchAppearance(const QString &section, const QString &key,
 }
 bool WindowSettings::setRadius(int radius) {
     if (radius < 0 || radius > 200) return false;
-    return patchAppearance("corners", "radius", radius);
+    return patchAppearance("corners", {{"radius", radius}});
 }
-bool WindowSettings::setShadow(bool enabled) {
-    return patchAppearance("shadow", "enabled", enabled);
+bool WindowSettings::setShadowLevel(const QString &level) {
+    if (level == QLatin1String("off"))
+        return patchAppearance("shadow", {{"enabled", false}});
+    for (const auto &preset : shadowPresets) {
+        if (level != preset.id) continue;
+        // KWin draws medium without these keys, so they are removed and the level keeps
+        // following the built-in look.
+        const bool builtIn = &preset == &mediumShadow;
+        const auto value = [builtIn](double number) {
+            return builtIn ? QJsonValue() : QJsonValue(number);
+        };
+        return patchAppearance("shadow", {{"enabled", true}, {"strength", value(preset.strength)},
+            {"activeBlur", value(preset.activeBlur)}, {"inactiveBlur", value(preset.inactiveBlur)}});
+    }
+    return false;
 }
 bool WindowSettings::setSquareMaximized(bool enabled) {
-    return patchAppearance("states", "maximized",
-        enabled ? QStringLiteral("square") : QStringLiteral("inherit"));
+    return patchAppearance("states",
+        {{"maximized", enabled ? QStringLiteral("square") : QStringLiteral("inherit")}});
 }
 bool WindowSettings::setTakeover(bool enabled) {
     m_error.clear();
@@ -243,7 +293,7 @@ bool WindowSettings::setTakeover(bool enabled) {
         && selected == QLatin1String("kos_decoration");
     const QString glyphMode = previous.value("buttonGlyphMode").toString();
     if (!syncGtkControls(enabled, glyphMode, m_error)) { emit changed(); return false; }
-    if (!patchAppearance({}, "enabled", enabled)) {
+    if (!patchAppearance({}, {{"enabled", enabled}})) {
         QString ignored;
         syncGtkControls(gtkWasEnabled, glyphMode, ignored);
         return false;
