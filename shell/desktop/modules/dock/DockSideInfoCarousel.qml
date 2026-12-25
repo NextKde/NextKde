@@ -192,14 +192,22 @@ Item {
         onWheel: function(wheel) {
             if (carousel.expanded)
                 return
-            const pixels = wheel.angleDelta.y === 0
-            const delta = pixels ? wheel.pixelDelta.y : wheel.angleDelta.y
+            const ax = wheel.angleDelta.x
+            const ay = wheel.angleDelta.y
+            const px = wheel.pixelDelta.x
+            const py = wheel.pixelDelta.y
+            const hasAngle = ax !== 0 || ay !== 0
+            const realPixels = (px !== 0 || py !== 0) && !(px === ax && py === ay)
+            const pixels = !hasAngle
+            const delta = hasAngle
+                ? (Math.abs(ax) > Math.abs(ay) ? ax : ay)
+                : (Math.abs(px) > Math.abs(py) ? px : py)
             if (delta === 0) return
             if (carousel.wheelSteps * delta < 0) carousel.wheelSteps = 0
             if (pixels !== carousel.wheelUsesPixels || carousel.wheelRemainder * delta < 0)
                 carousel.wheelRemainder = 0
             carousel.wheelUsesPixels = pixels
-            carousel.wheelRemainder += delta / (pixels ? 40 : 120)
+            carousel.wheelRemainder += delta / (pixels ? 40 : (realPixels ? 160 : 120))
             const steps = carousel.wheelRemainder >= 0
                 ? Math.floor(carousel.wheelRemainder) : Math.ceil(carousel.wheelRemainder)
             carousel.wheelRemainder -= steps

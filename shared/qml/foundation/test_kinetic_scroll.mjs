@@ -271,9 +271,12 @@ advance(reversingFollow, 1 / 144, OPEN);
 check(reversingFollow.position < beforeReversal,
     "reversal cancels the queued forward distance before moving backward");
 
-// Continuous input follows KDE's angle fallback and short native-animation
-// duration policy; event gaps never multiply the requested distance.
-check(continuousStep(-120, -3) === -72, "continuous input prefers the angle channel when both exist");
+// Like Kirigami on Wayland, continuous input prioritizes scaled angleDelta when
+// both channels exist and keeps exact distance for pixel-only events.
+check(continuousStep(-120, -3) === -72, "continuous input prioritizes angleDelta when both exist");
+check(continuousStep(-120, -10) === -72, "Wayland touchpad matches Kirigami angle scaling");
+check(continuousStep(-120, -120) === -72, "mirrored pixelDelta falls back to angle scaling");
+check(continuousStep(-15, 0) === -9, "fine angle-only input scales linearly");
 check(continuousStep(0, -7) === -7, "pixel-only input keeps its exact distance");
 check(continuousStep(0, 0) === 0, "empty continuous input moves nothing");
 check(continuousDuration(1) === 0, "subtle two-pixel movements need no added latency");
