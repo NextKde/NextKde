@@ -445,7 +445,9 @@ ApplicationWindow {
         property bool launchOnly: false
         signal launch()
         width: parent ? parent.width : 0
-        readonly property int rowHeight: 30 + Foundation.AppTheme.extra(13)
+        readonly property bool wrapLabel: Foundation.AppTheme.textScale > 1
+        readonly property int rowHeight: Math.max(30 + Foundation.AppTheme.extra(13),
+                                                  wrapLabel ? Math.ceil(sidebarLabel.implicitHeight) + 8 : 0)
         Layout.minimumHeight: rowHeight
         Layout.preferredHeight: rowHeight
         Layout.maximumHeight: rowHeight
@@ -500,6 +502,8 @@ ApplicationWindow {
                     ? theme.selectedForeground : theme.primaryText
                 font.pixelSize: Foundation.AppTheme.px(13)
                 font.weight: Font.Normal
+                wrapMode: sidebarEntry.wrapLabel ? Text.Wrap : Text.NoWrap
+                maximumLineCount: sidebarEntry.wrapLabel ? 2 : 1
                 elide: Text.ElideRight
             }
         }
