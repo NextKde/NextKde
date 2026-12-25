@@ -70,6 +70,18 @@ Scope {
             } else if (test.stage === 6) {
                 test.assert(list.count === 1 && list.itemAtIndex(0).cardItem.enabled, "collapse restores interactive preview")
                 test.assert(list.contentY <= list.originY + Math.max(0, list.contentHeight - list.height) + 1, "shrinking history clamps scroll position")
+                const card = list.itemAtIndex(0).cardItem
+                const age = (language, minutes) => {
+                    I18n.language = language
+                    card.clockNow = card.timestamp + minutes * 60000
+                    return test.find(card, "notification-age").text
+                }
+                const language = I18n.language
+                const ages = [0, 1, 2, 60, 119, 120, 1440, 2879, 2880]
+                test.assert(ages.map(minutes => age("en", minutes)).join() === "now,1 minute ago,2 minutes ago,"
+                    + "1 hour ago,1 hour ago,2 hours ago,1 day ago,1 day ago,2 days ago", "English ages use the singular for one")
+                test.assert(age("pt-BR", 1) === "há 1 minuto" && age("zh-CN", 1) === "1 分钟前", "translated ages")
+                I18n.language = language
                 NotificationPolicyService.showPreview = false
                 test.assert(!list.itemAtIndex(0).cardItem.showPreview && !list.itemAtIndex(0).cardItem.canExpand,
                     "hidden previews cannot expose content through expansion")
