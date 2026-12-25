@@ -708,11 +708,16 @@ QtObject {
     // record.desktopIds against these ids to place windows on desktops.
     property var desktops: []
     property string currentDesktopId: ""
+    property bool showingDesktop: false
     property bool desktopTransitionActive: false
 
     // Switch to a virtual desktop by id (KWin performs the actual switch).
     function switchDesktop(id) {
         _sendKwinCommand({ action: "switch-desktop", id: id })
+    }
+
+    function toggleNativeDesktop() {
+        _sendKwinCommand({ action: "toggle-show-desktop" })
     }
 
     function setOverviewVisible(visible) {
@@ -995,45 +1000,6 @@ QtObject {
         try { record.toplevel.close(); } catch (e) {}
     }
 
-    property var _minimizedByShowDesktop: []
-
-    function toggleShowDesktop() {
-        const currentId = svc.currentDesktopId;
-        const records = svc.records || [];
-        const currentDeskWindows = [];
-
-        for (let i = 0; i < records.length; i++) {
-            const r = records[i];
-            const toplevelDesktops = PayloadArray.toArray(r.toplevel?.desktopIds) || [];
-            const recordDesktops = PayloadArray.toArray(r.desktopIds) || [];
-            const onDesktop = r.toplevel?.onAllDesktops
-                || (toplevelDesktops.length > 0 && toplevelDesktops.indexOf(currentId) >= 0)
-                || (recordDesktops.length > 0 && recordDesktops.indexOf(currentId) >= 0);
-            if (onDesktop) {
-                currentDeskWindows.push(r);
-            }
-        }
-
-        // Windows hidden on another virtual desktop wait for their own turn, and
-        // ids whose window has closed are dropped (the bridge would only warn).
-        const here = currentDeskWindows.map(r => r.windowId);
-        const elsewhere = _minimizedByShowDesktop.filter(id =>
-            here.indexOf(id) < 0 && !!windowById(id));
-        const unminimized = currentDeskWindows.filter(r => !r.toplevel?.minimized);
-
-        if (unminimized.length > 0) {
-            // There are visible open windows on current desktop: minimize all of them
-            const hidden = unminimized.map(r => r.windowId);
-            _minimizedByShowDesktop = elsewhere.concat(hidden);
-            minimizeGroup(hidden, true);
-        } else {
-            // All windows on current desktop are minimized: restore previously minimized or all
-            const remembered = _minimizedByShowDesktop.filter(id => here.indexOf(id) >= 0);
-            _minimizedByShowDesktop = elsewhere;
-            minimizeGroup(remembered.length > 0 ? remembered : here, false);
-        }
-    }
-
     function _consumeKwinEvent(event) {
             try {
                 // Qt 6.12 converts nested arrays carried by a `var` signal to
@@ -1124,6 +1090,7 @@ QtObject {
                             svc.thumbnailFailed(event.id, String(event.error));
                         }
                 } else if (event.type === "desktops") {
+                        svc.showingDesktop = !!event.showingDesktop;
                         svc.desktops = PayloadArray.toArray(event.desktops) || [];
                         // Set the gate before the id: Stage may synchronously
                         // rebuild its model as soon as currentDesktopId changes.
@@ -1169,7 +1136,7 @@ QtObject {
         // A later focus/visibility action supersedes any queued single-window
         // activation; never let an old click undo a minimize or group action.
         if (["activate-group", "minimize", "minimize-group", "close", "engage-swap",
-                "switch-desktop", "show-overview", "toggle-overview"].includes(command.action)) {
+                "switch-desktop", "toggle-show-desktop", "show-overview", "toggle-overview"].includes(command.action)) {
             svc._pendingKwinActivation = null;
             svc._lastKwinActivationId = null;
             svc._kwinActivationTimer.stop();

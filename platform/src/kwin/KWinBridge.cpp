@@ -94,6 +94,19 @@ class Bridge final : public QObject {
     Q_CLASSINFO("D-Bus Interface", "org.kos.Platform")
 
 public slots:
+    // KWin's scripting API exposes the toggle, but the state lives on /KWin.
+    // Keep it in the replayable desktop snapshot, including external peeks.
+    void showingDesktopChanged(bool showing)
+    {
+        if (m_showingDesktop == showing)
+            return;
+        m_showingDesktop = showing;
+        if (!m_lastDesktopEvent.isEmpty()) {
+            m_lastDesktopEvent.insert(QStringLiteral("showingDesktop"), showing);
+            publishEvent(m_lastDesktopEvent);
+        }
+    }
+
     // KWin effects expose animationStarted as a D-Bus signal. Keep the
     // subscription inside the resident platform process so Shell does not
     // need to spawn a gdbus monitor of its own.
@@ -133,6 +146,7 @@ public slots:
         if (event.value(QStringLiteral("type")) == QStringLiteral("desktops")) {
             event.insert(QStringLiteral("transitionActive"),
                 m_desktopTransition.observeDesktop(event.value(QStringLiteral("current")).toString()));
+            event.insert(QStringLiteral("showingDesktop"), m_showingDesktop);
             m_lastDesktopEvent = event;
         }
         publishEvent(event);
@@ -785,6 +799,7 @@ private:
 
     QQueue<QString> m_commands;
     DesktopTransitionMonitor m_desktopTransition;
+    bool m_showingDesktop = false;
     QJsonObject m_lastDesktopEvent;
     QHash<QString, QString> m_desktopIcons;
     QHash<QString, QString> m_appIconName;
@@ -827,6 +842,10 @@ bool startKWinBridge(const KWinEventHandler &handler)
         g_bridge = nullptr;
         return false;
     }
+
+    bus.connect(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                QStringLiteral("org.kde.KWin"), QStringLiteral("showingDesktopChanged"),
+                g_bridge, SLOT(showingDesktopChanged(bool)));
 
     // Forward the private effect signal into the platform JSONL event stream.
     // The connection is harmless while the optional effect is not installed;
@@ -887,6 +906,10 @@ bool startKWinBridge(const KWinEventHandler &handler)
             reportFailure(scripting.lastError().message());
             return;
         }
+        QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                            QStringLiteral("org.kde.KWin"), QDBusConnection::sessionBus());
+        kwin.setTimeout(1500);
+        g_bridge->showingDesktopChanged(kwin.property("showingDesktop").toBool());
         const QString script = qEnvironmentVariable("KOS_PLATFORM_KWIN_SCRIPT");
         scripting.setTimeout(1500);
         if (script.isEmpty() || !QFileInfo(script).isReadable()) {
