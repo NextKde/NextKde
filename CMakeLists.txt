@@ -452,6 +452,13 @@ if(BUILD_TESTING)
             set_tests_properties(kos-shell.dock-builtins PROPERTIES
                 LABELS ui TIMEOUT 25
                 ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
+            add_test(NAME kos-shell.control-center-bluetooth
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/control-center/service.mjs bluetooth
+                    ${KOS_QUICKSHELL_EXECUTABLE})
+            set_tests_properties(kos-shell.control-center-bluetooth PROPERTIES
+                LABELS "ui;headless" TIMEOUT 40
+                ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;LC_ALL=C.UTF-8")
             # A live DesktopEntry stored in a descriptor or an identity result
             # crashed the shell on every catalogue rescan. Nothing may carry one
             # now, and every launch resolves the entry from its desktop id.
