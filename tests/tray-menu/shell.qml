@@ -30,6 +30,11 @@ ShellRoot {
         check(item !== undefined, "missing tray delegate " + name)
         events.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton, Qt.NoModifier, 5)
     }
+    function scroll(name, x, y) {
+        const item = icon(name)
+        check(item !== undefined, "missing tray delegate " + name)
+        events.mouseWheel(item, item.width / 2, item.height / 2, Qt.NoButton, Qt.NoModifier, x, y, 5)
+    }
     function label() { return menu.page.items[0]?.entry?.text ?? "" }
     function tooltip(name) { return icon(name).data.find(item => item.objectName === "systray-tooltip") }
     function tooltipText(name) {
@@ -63,6 +68,9 @@ ShellRoot {
                     test.stage = 1
                 } else if (test.stage === 1) {
                     if (!test.collection.visible) return
+                    test.scroll("fast", 0, 120)
+                    test.scroll("fast", 0, -240)
+                    test.scroll("slow", 120, 0)
                     test.open("fast"); test.stage = 2
                 } else if (test.stage === 2) {
                     if (!test.menu.visible || test.label() !== "fast") return
