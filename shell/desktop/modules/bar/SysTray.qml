@@ -902,15 +902,6 @@ Item {
         return item
     }
 
-    function _sameEntryList(items, entries) {
-        if (items.length !== entries.length)
-            return false
-        for (let i = 0; i < items.length; ++i)
-            if (items[i].entry !== entries[i])
-                return false
-        return true
-    }
-
     function rebuildTrayMenu() {
         if (root._rebuildingTrayMenu)
             return
@@ -920,13 +911,6 @@ Item {
         root._rebuildingTrayMenu = true
 
         try {
-            // Snapshot the current navigation so a live layout update
-            // re-enters the same submenu instead of kicking the user back
-            // to page one.
-            const oldPages = trayMenu.page.parents.concat([trayMenu.page.items])
-            const oldEntryLists = oldPages.map(list => (list || [])
-                .map(item => item ? item.entry : null))
-
             const rootItems = root._trayMenuValues(trayMenuOpener)
                 .map(root._trayMenuItemFor)
 
@@ -949,22 +933,9 @@ Item {
                 return false
             })
 
-            let level = rootItems
-            const parents = []
-            for (let k = 1; k < oldEntryLists.length; ++k) {
-                const wanted = oldEntryLists[k]
-                const parentItem = level.find(item => item.children
-                    && root._sameEntryList(item.children, wanted))
-                if (!parentItem)
-                    break
-                parents.push(level)
-                level = parentItem.children
-            }
-
-            if (rootItems.length === 0)
-                level = [{ label: I18n.tr("No menu actions available"), enabled: false }]
-            trayMenu.rootItems = rootItems.length === 0 ? level : rootItems
-            trayMenu.page = ({ items: level, parents: parents })
+            // Keep the page stack and keyboard selection together across live updates.
+            trayMenu.replaceItems(rootItems.length ? rootItems
+                : [{ label: I18n.tr("No menu actions available"), enabled: false }])
         } finally {
             root._rebuildingTrayMenu = false
         }

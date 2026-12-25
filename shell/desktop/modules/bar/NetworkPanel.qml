@@ -39,7 +39,7 @@ AnimatedPopupWindow {
     // A password field lives in this separate Wayland popup surface. It must
     // explicitly own keyboard focus; otherwise the Bar's prior focus target
     // can keep receiving text even after the modal appears.
-    grabFocus: interactive
+    grabFocus: true
     motionOrigin: !dockHosted ? Item.Top
         : dockEdge === "left" ? Item.Left
         : dockEdge === "right" ? Item.Right : Item.Bottom
@@ -116,9 +116,9 @@ AnimatedPopupWindow {
     }
 
     // ── Outside-press and focus-loss dismissal ───────────────────────
-    // An AnimatedPopupWindow anchored to the layer-shell Bar cannot take a Wayland
-    // popup grab, so an explicit full-screen transparent catcher covers presses
-    // on the desktop or the Bar itself when the network list is open.
+    // The popup grab ends with a press on another application, but a press on one
+    // of the Shell's own surfaces leaves it alone. An explicit full-screen
+    // transparent catcher covers the desktop and the Bar while the list is open.
     PanelWindow {
         id: dismissalCatcher
         screen: panel.targetScreen

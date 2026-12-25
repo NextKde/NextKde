@@ -863,6 +863,12 @@ function handleCommand(serialized) {
         publishAction(command, updateLayout(command));
         return;
     }
+    if (command.action === "toggle-show-desktop") {
+        // Toggle atomically in KWin, including its native focus restoration.
+        workspace.slotToggleShowDesktop();
+        publishAction(command, true);
+        return;
+    }
     if (command.action === "switch-desktop") {
         const desktop = findDesktop(command.id);
         if (!desktop) {

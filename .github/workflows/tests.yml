@@ -496,6 +496,16 @@ jobs:
             --output-log "$GITHUB_WORKSPACE/.build/tests/test-results/status-panels.log" \
             --output-junit "$GITHUB_WORKSPACE/.build/tests/test-results/status-panels.xml"
 
+      - name: Drive popups with real clicks and keys on a private compositor
+        id: real_input
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        run: |
+          mkdir -p .build/tests/test-results
+          ctest --test-dir .build/tests --output-on-failure --no-tests=error \
+            -L '^real-input$' \
+            --output-log "$GITHUB_WORKSPACE/.build/tests/test-results/real-input.log" \
+            --output-junit "$GITHUB_WORKSPACE/.build/tests/test-results/real-input.xml"
+
       - name: Run offscreen UI regressions
         id: headless
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}

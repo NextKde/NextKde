@@ -57,6 +57,8 @@ ShellRoot {
                     for (const key of tray.allKeys) SysTrayOrderService.setCollected(key, true)
                     test.menu = tray.data.find(item => item.objectName === "status-tray-context-menu")
                     test.collection = tray.data.find(item => item.objectName === "status-collection-popup")
+                    // No real input here, and Qt grants no popup grab without it; see tests/popup-input.
+                    test.menu.grabFocus = test.collection.grabFocus = false
                     tray.collectionExpanded = true
                     test.stage = 1
                 } else if (test.stage === 1) {
@@ -65,6 +67,11 @@ ShellRoot {
                 } else if (test.stage === 2) {
                     if (!test.menu.visible || test.label() !== "fast") return
                     test.check(tray.collectionExpanded, "first menu collapsed its collection")
+                    test.menu.handleKey(Qt.Key_Down)
+                    const selected = test.menu.page.items[test.menu.currentIndex]?.entry
+                    tray.rebuildTrayMenu()
+                    test.check(selected && test.menu.page.items[test.menu.currentIndex]?.entry === selected,
+                        "tray rebuild lost the selected live entry")
                     test.open("slow"); test.loading()
                     test.check(test.menu.anchorItem === test.icon("slow"), "menu did not re-anchor")
                     test.started = test.ticks; test.stage = 3
