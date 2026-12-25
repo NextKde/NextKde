@@ -34,6 +34,7 @@ SettingsBridge::SettingsBridge(QObject* parent)
     // Taken before the window loads so its first frame can use the saved
     // language; the Shell's own i18n snapshot then confirms the value.
     m_savedLanguage = Kos::I18n::persistedChoice();
+    initializeTextScale();
 }
 
 SettingsBridge::~SettingsBridge() = default;

@@ -5,8 +5,10 @@
 #include "ShellIpcClient.h"
 #include "WallpaperLibrary.h"
 
+#include <QFileSystemWatcher>
 #include <QJsonObject>
 #include <QObject>
+#include <QTimer>
 #include <QVariantMap>
 #include <functional>
 
@@ -23,6 +25,8 @@ class SettingsBridge final : public QObject {
     Q_PROPERTY(bool developmentBannerDismissed READ isDevelopmentBannerDismissed WRITE
             setDevelopmentBannerDismissed NOTIFY bannerDismissedChanged)
     Q_PROPERTY(QString savedLanguage READ savedLanguage CONSTANT)
+    Q_PROPERTY(double textScale READ textScale NOTIFY textScaleChanged)
+    Q_PROPERTY(bool textScaleAvailable READ textScaleAvailable NOTIFY textScaleChanged)
     // Whether applying a global theme keeps KOS's own window controls and
     // built-in effects (default true). Persisted so the CustomThemeSection
     // toggle survives restarts.
@@ -120,6 +124,9 @@ public:
     Q_INVOKABLE void updateDockAutoHideApp(const QString& appId, bool enabled);
     Q_INVOKABLE void updateDockWindowGrouping(const QString& mode);
     Q_INVOKABLE void appearanceSnapshot();
+    double textScale() const { return m_textScale; }
+    bool textScaleAvailable() const { return m_textScaleAvailable; }
+    Q_INVOKABLE void updateTextScale(double value);
     Q_INVOKABLE void updateBlurStrength(double strength);
     Q_INVOKABLE void updateLiquidStrength(double strength);
     Q_INVOKABLE void updateGlobalBlurStrength(double strength);
@@ -201,6 +208,7 @@ signals:
     void dockNotificationBadgeVisibilityChanged(const QVariantMap& snapshot);
     void dockRevealIndicatorVisibilityChanged(const QVariantMap& snapshot);
     void dockAutoHideAppChanged(const QVariantMap& snapshot);
+    void textScaleChanged();
     void appearanceSnapshotChanged(const QVariantMap& snapshot);
     void launcherSnapshotChanged(const QVariantMap& snapshot);
     void shortcutsSnapshotChanged(const QVariantMap& snapshot);
@@ -281,6 +289,8 @@ private:
     void callWallpaper(const QStringList& arguments);
     void pumpWallpaperRequests();
     void callAppearance(const QStringList& arguments);
+    void initializeTextScale();
+    void requestAppearanceState(const QStringList& arguments);
     void callLauncher(const QStringList& arguments);
     void callShortcuts(const QStringList& arguments);
     void callI18n(const QStringList& arguments);
@@ -328,6 +338,16 @@ private:
     // reads the active preset out of it, and refreshed on every glass debug
     // snapshot so the style it names is the one being edited right now.
     QJsonObject m_appearanceSnapshot;
+    // Serialize reads with scale writes. Other appearance replies may arrive
+    // out of order and must never roll back the last confirmed text size.
+    double m_textScale = 1.0;
+    bool m_textScaleAvailable = false;
+    bool m_appearanceReadBusy = false;
+    bool m_scaleFileChanged = false;
+    QStringList m_nextScale;
+    QFileSystemWatcher m_scaleWatcher;
+    QTimer m_scaleRetry;
+    int m_scaleAttempts = 0;
     // The integration probe is a worker thread: while one is running the 5s
     // page poll must not pile up another.
     bool m_integrationPending = false;

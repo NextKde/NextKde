@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.desktop.modules.platform
 import "VisibilityPolicy.mjs" as VisibilityPolicy
+import "../../../shared/qml/foundation/TextScalePolicy.mjs" as TextScalePolicy
 // The shared background rules live in shared/qml so the desktop service, the
 // standalone splash and the Settings page can all resolve them.
 import "../../../shared/qml/foundation/SplashBackgroundPolicy.mjs" as SplashBackgroundPolicy
@@ -184,6 +185,17 @@ QtObject {
     property string dockWindowAnimationStyle: "scale"
     // Empty means follow KDE General font; this override changes only family.
     property string desktopFontFamily: ""
+    property real textScale: 1
+    readonly property bool textScaleReady: ready && !_readFailed
+    property bool _readFailed: false
+    property bool _loading: false
+    property int _readAttempts: 0
+    property Timer readRetry: Timer {
+        repeat: false
+        onTriggered: service._load()
+    }
+    property bool _savePending: false
+    property int _saveGeneration: 0
     // The login splash runs in its own Quickshell instance before this service
     // exists, so it reads these two fields straight from config.json. They
     // still belong here: one appearance file, one Settings IPC path and one
@@ -256,7 +268,7 @@ QtObject {
     // v29 takes a one-time copy of the old icon-driven appearance. Wait for
     // both asynchronous loads so startup order cannot change the migration.
     function _migrateWidgetStyle() {
-        if (!ready || _widgetStyleResolved || !IconAppearanceService.ready)
+        if (!ready || _readFailed || _widgetStyleResolved || !IconAppearanceService.ready)
             return
         updateWidgetStyle(IconAppearanceService.mode === "color" ? "color" : "glass")
     }
@@ -639,6 +651,14 @@ QtObject {
         return true
     }
 
+    function updateTextScale(value) {
+        if (!textScaleReady || !TextScalePolicy.steps.includes(value) || value === textScale)
+            return false
+        textScale = value
+        saveTimer.restart()
+        return true
+    }
+
     function updateDesktopFontFamily(rawFamily) {
         const family = String(rawFamily ?? "").trim()
         if (family !== "" && Qt.fontFamilies().indexOf(family) < 0)
@@ -728,6 +748,12 @@ QtObject {
         target: PlatformClient
         function onTransportChanged(connected) {
             if (connected) {
+                // A failed read is not an empty profile. Never write defaults
+                // over it. Retry the read or the latest unsaved state only.
+                if (service._readFailed)
+                    service._load()
+                else if (service._savePending)
+                    service.saveTimer.restart()
                 service.effectSyncTimer.restart()
                 service.dockAnimationEffectSyncTimer.restart()
             }
@@ -735,10 +761,10 @@ QtObject {
     }
 
     function _save() {
-        if (!service._widgetStyleResolved)
+        if (service._readFailed || !service._widgetStyleResolved)
             return // Migration will restart the save timer once icons are loaded.
         const payload = JSON.stringify({
-            version: 36,
+            version: 37,
             globalBlurStrength: service.globalBlurStrength,
             globalLiquidStrength: service.globalLiquidStrength,
             materialPresetBlurStrength: service.materialPresetBlurStrength,
@@ -788,6 +814,7 @@ QtObject {
             startupRevealDuration: service.startupRevealDuration,
             dockWindowAnimationStyle: service.dockWindowAnimationStyle,
             desktopFontFamily: service.desktopFontFamily,
+            textScale: service.textScale,
             splashBackgroundMode: service.splashBackgroundMode,
             splashBackgroundImage: service.splashBackgroundImage,
             // Sorted before writing so a reorder in the UI never produces a
@@ -796,7 +823,12 @@ QtObject {
             hiddenStatusCells: service.hiddenStatusCells.slice().sort(),
             pointerEffectsSurfaces: service.pointerEffectsSurfaces.slice().sort(),
         }, null, 2)
-        JsonConfigStore.writePath(service.configPath, payload)
+        const generation = ++service._saveGeneration
+        service._savePending = true
+        JsonConfigStore.writePath(service.configPath, payload, function(ok) {
+            if (generation === service._saveGeneration)
+                service._savePending = !ok
+        })
     }
 
     function _syncGlassEffect() {
@@ -850,7 +882,22 @@ QtObject {
     }
 
     function _load() {
-        JsonConfigStore.readPath(service.configPath, function(data, exists) {
+        if (service._loading) return
+        service.readRetry.stop()
+        service._loading = true
+        JsonConfigStore.readPath(service.configPath, function(data, exists, ok) {
+            service._loading = false
+            service._readFailed = ok === false
+            if (service._readFailed) {
+                // Let startup finish with defaults while the daemon is down.
+                service.ready = true
+                if (service._readAttempts < 3) {
+                    service.readRetry.interval = 500 << service._readAttempts++
+                    service.readRetry.start()
+                }
+                return
+            }
+            service._readAttempts = 0
             if (exists && data) {
                 try {
                     const object = JSON.parse(data)
@@ -880,6 +927,8 @@ QtObject {
                     // override; older profiles still follow KDE General font.
                     service.desktopFontFamily = typeof object.desktopFontFamily === "string"
                         ? object.desktopFontFamily.trim() : ""
+                    // v37: a missing or malformed ratio retains the design sizes.
+                    service.textScale = TextScalePolicy.normalize(object.textScale)
                     // v36 adds the login splash's optional background picture.
                     // Files written before it carry neither key and keep the
                     // solid surface; the validation pass below writes the two
@@ -1079,7 +1128,8 @@ QtObject {
                     service.globalLiquidStrength = service.activePresetLiquidStrength
                     service.liquidStrength = service.activePresetLiquidStrength
 
-                    if (Number(object.version) !== 36
+                    if (Number(object.version) !== 37
+                            || object.textScale !== service.textScale
                             || !service.isValidWidgetStyle(widgetStyle)
                             || !service.isValidShellStyle(style)
                             || !service.isValidThemeMode(themeMode)

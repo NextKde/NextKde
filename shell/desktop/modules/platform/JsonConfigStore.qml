@@ -35,7 +35,7 @@ QtObject {
         return path.indexOf(prefix) === 0 ? path.slice(prefix.length) : path
     }
 
-    // onDone(data, exists): a missing file is reported as exists=false with an
+    // onDone(data, exists, ok): a missing file is reported as exists=false with an
     // empty data string — "no persisted state yet", same as the first run.
     // A transport or daemon failure lands here too (with a console.warn), so
     // callers keep a single "fall back to defaults" path.
@@ -48,7 +48,7 @@ QtObject {
                     console.warn("[JsonConfigStore] read failed: "
                         + (response?.error?.message || "platform unavailable"))
                 onDone(result.exists ? String(result.data ?? "") : "",
-                       result.exists === true)
+                       result.exists === true, !!response?.ok)
             })
     }
 
