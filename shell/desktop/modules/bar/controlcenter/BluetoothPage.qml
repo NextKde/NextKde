@@ -129,8 +129,12 @@ Item {
                     }
 
                     GlassText {
-                        text: modelData.connected ? I18n.tr("Connected") : I18n.tr("Not connected")
-                        color: AppearanceTokens.content.glassInk()
+                        objectName: "bluetoothDeviceStatus"
+                        width: parent.width
+                        text: bluetoothSubmenuView.service.bluetoothDeviceStatus(modelData)
+                        elide: Text.ElideRight
+                        color: bluetoothSubmenuView.service.bluetoothDeviceFailed(modelData)
+                            ? "#ff6b61" : AppearanceTokens.content.glassInk()
                         font { pixelSize: 9; family: AppearanceTokens.typography.textFamily }
                     }
                 }

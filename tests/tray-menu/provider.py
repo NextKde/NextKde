@@ -62,10 +62,17 @@ class Item(dbus.service.Object):
         except dbus.DBusException:
             return True
 
+    @dbus.service.method('org.kde.StatusNotifierItem', in_signature='is', out_signature='')
+    def Scroll(self, delta, orientation):
+        with EVENTS.open('a') as output:
+            output.write(f'scroll {self.name} {int(delta)} {str(orientation).lower()}\n')
+
     @dbus.service.method('org.freedesktop.DBus.Properties', in_signature='s', out_signature='a{sv}')
     def GetAll(self, interface):
         return {'Category': 'ApplicationStatus', 'Id': 'qa-' + self.name,
                 'Title': self.name, 'Status': 'Active', 'IconName': 'dialog-information',
+                'ToolTip': dbus.Struct(('', dbus.Array([], signature='(iiay)'), self.name,
+                    '<b>Volume</b> 45%<br/>Home &amp; Garden' if self.name == 'fast' else ''), signature='sa(iiay)ss'),
                 'ItemIsMenu': True, 'Menu': dbus.ObjectPath('/Menu')}
 
     @dbus.service.method('org.freedesktop.DBus.Properties', in_signature='ss', out_signature='v')

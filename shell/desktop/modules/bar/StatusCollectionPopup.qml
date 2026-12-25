@@ -17,6 +17,7 @@ AnimatedPopupWindow {
     readonly property var targetScreen: popup.anchorItem ? (popup.anchorItem.QsWindow.window?.screen ?? ScreenLifecycle.activeScreen) : ScreenLifecycle.activeScreen
     readonly property var layoutMetrics: StatusCollection.popupGeometry(coordinator.previewCollectionKeys.length,
         (targetScreen?.height ?? 900) - 120)
+    readonly property bool scrollable: layoutMetrics.contentHeight > layoutMetrics.viewportHeight
     readonly property alias grid: collectionGrid
     requestedOpen: coordinator.collectionExpanded
     implicitWidth: 300
@@ -24,7 +25,7 @@ AnimatedPopupWindow {
     color: "transparent"
     // Native DnD owns its pointer grab; opening the destination must not
     // acquire keyboard focus or scale the drop coordinates beneath it.
-    grabFocus: interactive && coordinator.draggedKey === ""
+    grabFocus: coordinator.draggedKey === ""
     contentItem.scale: 1
     motionOrigin: !dockHosted ? Item.Top
         : dockEdge === "left" ? Item.Left
@@ -43,7 +44,9 @@ AnimatedPopupWindow {
         margins.left: popup.dockHosted && popup.dockEdge === "right" ? -8 : 0
         margins.right: popup.dockHosted && popup.dockEdge === "left" ? -8 : 0
     }
-    onClosed: coordinator.closeCollection()
+    // The window is already gone, so nothing that would keep the collection open
+    // applies any more; staying expanded would only cost an extra click later.
+    onClosed: coordinator.collectionExpanded = false
     BackgroundEffect.blurRegion: popup.visible && popup.revealProgress > 0
         && AppearanceTokens.surface.usesKwinBlur ? surface.blurRegion : null
 
@@ -77,7 +80,7 @@ AnimatedPopupWindow {
         contentHeight: popup.layoutMetrics.contentHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        interactive: contentHeight > height && popup.coordinator.draggedKey === ""
+        interactive: popup.scrollable && popup.coordinator.draggedKey === ""
         onVisibleChanged: if (visible) contentY = 0
         ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
         Item {

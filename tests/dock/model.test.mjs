@@ -244,6 +244,87 @@ test("window record index", async () => {
     console.log("window record index: passed");
 });
 
+test("Show Desktop routes the configured action to KWin or Stage", () => {
+    const environment = readFileSync(new URL("../../shell/desktop/DesktopEnvironment.qml", import.meta.url), "utf8");
+    const calls = [];
+    const context = vm.createContext({
+        StageModeService: { enabled: false },
+        WindowService: { showingDesktop: false, toggleNativeDesktop: () => calls.push("native") },
+        stageSidebar: { toggleDesktopShortcut: () => calls.push("stage") },
+    });
+    vm.runInContext(environment.match(/^    function toggleDesktop\([^]*?^    }/m)[0], context);
+    context.toggleDesktop();
+    context.StageModeService.enabled = true;
+    context.toggleDesktop();
+    context.WindowService.showingDesktop = true;
+    context.toggleDesktop();
+    assert.deepEqual(calls, ["native", "stage", "native"], "finish an existing native peek before collecting");
+});
+
+test("show desktop per virtual desktop", async () => {
+    const source = readFileSync(new URL("../../shell/desktop/modules/stage/StageSidebarWindow.qml", import.meta.url), "utf8");
+    const StageGroups = await import("../../shell/desktop/modules/stage/stage-groups.mjs");
+    const start = (...list) => {
+        const records = list.map(([windowId, desk, minimized], i) => ({
+            windowId, pid: i + 1, desktopIds: desk ? [desk] : [], onAllDesktops: !desk,
+            toplevel: { minimized }
+        }));
+        const svc = { currentDesktopId: "one", records, windowById: id => records.find(r => r.windowId === id) };
+        const setMinimized = (ids, value) => ids.forEach(id => { svc.windowById(id).toplevel.minimized = value; });
+        const timer = { stop() {}, restart() {} };
+        const c = vm.createContext({ StageGroups, WindowService: svc, StageModeService: { enabled: true },
+            StageConfigService: { demoteCaptureDelay: 120 }, open: true, stageActiveId: "mail",
+            _deskReveals: {}, _deskToggleDebounceMs: 0, _deskUndoWatchTimer: timer,
+            _deskReleaseEngageReset: timer, _cancelPendingDemote() {}, _markEngagingByIds() {},
+            captureAndDemote: ids => setMinimized(ids, true),
+            _activateGroupGuarded(ids, focus) {
+                assert.ok(ids.includes(focus), "focus belongs to the restored group");
+                setMinimized(ids, false);
+            }
+        });
+        c.root = c;
+        for (const name of ["_liveDeskIds", "_updateDeskReveal", "_desktopWindowIds", "_anyMinimized",
+                            "_collectDesktopToStrip", "toggleDeskReveal"]) {
+            vm.runInContext(source.match(new RegExp("^    function " + name + "\\([^]*?^    }", "m"))[0], c);
+        }
+        // Evaluate the actual derived properties each time, as QML would.
+        for (const name of ["_deskReveal", "deskCollectedIds", "deskCollectedFocusId", "_lastDeskToggleAt"]) {
+            const expr = source.match(new RegExp("readonly property \\w+ " + name + ": ([^\\n]+(?:\\n +\\? [^\\n]+)?)"))[1];
+            Object.defineProperty(c, name, { get: vm.runInContext("() => (" + expr + ")", c) });
+        }
+        return { svc, press(desktop, shortcut = true) {
+            svc.currentDesktopId = desktop;
+            c.toggleDeskReveal(shortcut);
+            return records.filter(r => !r.toplevel.minimized).map(r => r.windowId).join(" ");
+        } };
+    };
+
+    let model = start(["mail", "one", false], ["notes", "one", true], ["web", "two", false], ["chat", "two", true]);
+    assert.equal(model.press("one"), "web");
+    assert.equal(model.press("two"), "");
+    assert.equal(model.press("one"), "mail", "the second desktop does not forget the first");
+    assert.equal(model.press("two"), "mail web", "leave manually minimized windows alone");
+
+    model = start(["mail", "one", false], ["web", "two", true]);
+    model.press("one");
+    assert.equal(model.press("two", false), "", "blank clicks do not restore unrelated cards");
+    assert.equal(model.press("two"), "web", "shortcut on a minimized desktop restores only its own windows");
+    assert.equal(model.press("one"), "mail web");
+
+    model = start(["mail", "one", false], ["notes", "one", true]);
+    model.press("one");
+    model.svc.records.splice(0, 1);
+    assert.equal(model.press("one"), "notes", "closing a hidden window does not swallow the next press");
+
+    model = start(["mail", "one", false], ["pinned", "", false], ["web", "two", false]);
+    model.press("one");
+    model.press("two");
+    assert.equal(model.press("two"), "web");
+    assert.equal(model.press("one"), "mail pinned web", "the original desktop retains the pinned window");
+    model.svc.showingDesktop = true;
+    assert.equal(model.press("one"), "mail pinned web", "native peek blocks Stage collection");
+});
+
 test("window placement updates", async () => {
     // Execute the production QML functions, mocking only provider and ListModel.
     const source = readFileSync(new URL("../../shell/desktop/modules/dock/WindowService.qml", import.meta.url), "utf8");
@@ -269,7 +350,7 @@ test("window placement updates", async () => {
         "_enqueueKwinCommand", "_sendKwinCommand", "_subscribeKwin",
         "switchDesktop", "windowById", "windowsForApp", "thumbnailUrl",
         "requestThumbnail", "activateWindow", "minimizeWindow", "closeWindow",
-        "toggleShowDesktop"];
+        "toggleNativeDesktop"];
     const names = [...source.matchAll(/^    function (\w+)\(/gm)]
         .map(m => m[1]).filter(name => !skip.includes(name));
     assert.ok(names.includes("_rebuild"), "_rebuild must exist in WindowService.qml");
