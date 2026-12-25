@@ -14,7 +14,7 @@ Item {
     // Width follows the content: left pad + label + gap + glyph + right pad.
     // The floor keeps a placeholder-only field from collapsing.
     implicitWidth: Math.max(72, 13 + label.implicitWidth + 9 + chevron.implicitWidth + 12)
-    implicitHeight: 34
+    implicitHeight: 34 + Foundation.AppTheme.extra(13)
 
     property var model: []
     property string textRole: ""
@@ -199,11 +199,13 @@ Item {
         Text {
             id: label
             x: 13
+            width: Math.max(0, chevron.x - x - 9)
+            elide: Text.ElideRight
             anchors.verticalCenter: parent.verticalCenter
             text: root.labelAt(root._visualIndex) || root.placeholder
             color: root.labelAt(root._visualIndex).length > 0
                 ? root.textColor : root.mutedTextColor
-            font.pixelSize: 13
+            font.pixelSize: Foundation.AppTheme.px(13)
             font.weight: Font.Medium
         }
 
@@ -295,7 +297,7 @@ Item {
                         required property var modelData
                         required property int index
                         width: menu.width - 12
-                        height: 28
+                        height: 28 + Foundation.AppTheme.extra(13)
                         enabled: root.enabled
                         activeFocusOnTab: false
 
@@ -359,7 +361,7 @@ Item {
                             text: root.labelAt(parent.index)
                             color: choiceDelegate.index === root._visualIndex
                                 ? root.accentColor : root.textColor
-                            font.pixelSize: 13
+                            font.pixelSize: Foundation.AppTheme.px(13)
                             font.weight: choiceDelegate.index === root._visualIndex
                                 ? Font.DemiBold : Font.Normal
                         }

@@ -243,17 +243,17 @@ ColumnLayout {
 
     Component.onCompleted: refresh()
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Size and position")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Dock height")
 
             Text {
                 text: Math.round(dockPage.dockHeight) + " pt"
                 color: colors.secondaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
             }
             Controls.SettingsSlider {
                 id: dockHeightSlider
@@ -277,19 +277,19 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: hoverColumn
         title: I18n.tr("Hover effects")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Hover to zoom")
             description: I18n.tr("Scales up and lifts together; 100% disables, up to 300%")
 
             Text {
                 text: Math.round(dockPage.dockHoverScalePct) + "%"
                 color: colors.secondaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
             }
             Controls.SettingsSlider {
                 id: hoverScaleSlider
@@ -310,7 +310,7 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: builtinRows
         title: I18n.tr("Built-in icons")
         backgroundColor: colors.card
@@ -330,7 +330,7 @@ ColumnLayout {
                 }
             ]
 
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: builtinRow
                 required property var modelData
                 required property int index
@@ -383,11 +383,11 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Window")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Merge windows by app")
 
             Controls.SettingsSwitch {
@@ -406,12 +406,12 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: dockLayoutColumn
         title: I18n.tr("DOCK APP BAR")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Dock position")
 
             Controls.SettingsSelect {
@@ -443,7 +443,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Content style")
             description: dockPage.dockContentStyleIndex === 0 ? I18n.tr("Apps, windows and widgets laid out compactly") : I18n.tr("Apps and windows come first, other components behind")
 
@@ -469,7 +469,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Dock style")
             description: dockPage.dockStyleIndex === 0 ? I18n.tr("Adapt to content and keep theme spacing") : (dockPage.dockStyleIndex === 1 ? I18n.tr("Hugs the screen edge and extends into a taskbar") : I18n.tr("Hide the Dock background but keep the widget background"))
 
@@ -500,7 +500,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Dock display")
 
             Controls.SettingsSelect {
@@ -530,7 +530,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Auto-hide for selected apps")
             description: I18n.tr("Hide while a listed app has a visible window on this screen and desktop. Move to the edge to reveal the Dock.")
             separator: false
@@ -539,7 +539,7 @@ ColumnLayout {
 
         Repeater {
             model: dockPage.autoHideApps
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: autoHideRow
                 required property string modelData
                 objectName: "dockAutoHideAppRow_" + modelData
@@ -563,7 +563,7 @@ ColumnLayout {
                         Layout.minimumWidth: 0
                         text: autoHideRow.modelData
                         textFormat: Text.PlainText
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         color: dockPage.colors.primaryText
                         elide: Text.ElideRight
                     }
@@ -578,7 +578,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             separator: false
             verticalPadding: 4
             description: dockPage.availableAutoHideApps.length === 0
@@ -620,7 +620,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             Demo.LiquidTextField {
                 id: manualAutoHideInput
                 objectName: "dockAutoHideAppInput"
@@ -641,7 +641,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Show the hide hint bar")
             description: I18n.tr("After turning it off, moving to the screen edge still summons the Dock")
 
@@ -665,6 +665,6 @@ ColumnLayout {
         text: dockPage.errorText
         color: colors.role("error", "#ff453a")
         wrapMode: Text.Wrap
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
     }
 }

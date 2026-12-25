@@ -1,5 +1,6 @@
 import "../../../shared/qml/i18n"
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Dialogs as Platform
@@ -240,7 +241,7 @@ GridLayout {
             textFormat: Text.PlainText
             text: categoryTab.text
             color: categoryTab.checked ? page.accentColor : page.colors.secondaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             font.weight: categoryTab.checked ? Font.DemiBold : Font.Normal
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -290,7 +291,7 @@ GridLayout {
             text: I18n.tr("Developer mode")
             textFormat: Text.PlainText
             color: page.accentColor
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             font.weight: Font.DemiBold
             wrapMode: Text.Wrap
         }
@@ -317,7 +318,7 @@ GridLayout {
                     text: I18n.tr("Developer mode apps")
                     textFormat: Text.PlainText
                     color: page.colors.primaryText
-                    font.pixelSize: 13
+                    font.pixelSize: Foundation.AppTheme.px(13)
                     font.weight: Font.DemiBold
                     wrapMode: Text.Wrap
                 }
@@ -343,7 +344,7 @@ GridLayout {
                 text: I18n.tr("No developer apps added.")
                 textFormat: Text.PlainText
                 color: page.secondaryColor
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
             }
             Repeater {
                 model: page.developmentApps.map(app => app.id)
@@ -383,7 +384,7 @@ GridLayout {
             text: page.appUpdateCount === 1 ? I18n.tr("1 app has an update")
                 : page.appUpdateCount ? I18n.tr("%1 apps have updates").arg(page.appUpdateCount) : I18n.tr("Applications")
             color: page.colors.primaryText
-            font.pixelSize: 13
+            font.pixelSize: Foundation.AppTheme.px(13)
             font.weight: Font.DemiBold
         }
         Text {
@@ -391,7 +392,7 @@ GridLayout {
             visible: page.appsUpToDateFlash
             text: I18n.tr("Up to date")
             color: page.colors.secondaryText
-            font.pixelSize: 11
+            font.pixelSize: Foundation.AppTheme.px(11)
         }
         Controls.SettingsTextButton {
             objectName: "appsCheckAllUpdates"
@@ -428,7 +429,7 @@ GridLayout {
             text: page.widgetUpdateCount === 1 ? I18n.tr("1 plugin has an update")
                 : page.widgetUpdateCount ? I18n.tr("%1 plugins have updates").arg(page.widgetUpdateCount) : I18n.tr("Plugins")
             color: page.colors.primaryText
-            font.pixelSize: 13
+            font.pixelSize: Foundation.AppTheme.px(13)
             font.weight: Font.DemiBold
         }
         Controls.SettingsTextButton {
@@ -494,7 +495,7 @@ GridLayout {
             textFormat: Text.PlainText
             text: banner.message
             color: page.errorColor
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             font.weight: Font.Medium
             wrapMode: Text.Wrap
         }
@@ -609,7 +610,7 @@ GridLayout {
                 ? I18n.tr("%1 AI updates available").arg(page.aiUpdateCount)
                 : I18n.tr("On-device AI services")
             color: page.colors.primaryText
-            font.pixelSize: 13
+            font.pixelSize: Foundation.AppTheme.px(13)
             font.weight: Font.DemiBold
         }
         Controls.SettingsTextButton {
@@ -674,7 +675,7 @@ GridLayout {
                 text: I18n.tr("3D wallpaper plugin installed. Restart the desktop shell to take effect.")
                 textFormat: Text.PlainText
                 color: page.colors.primaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
             }
             Controls.SettingsTextButton {
@@ -883,7 +884,7 @@ GridLayout {
             text: spatialCard.combinedErrorText
             wrapMode: Text.Wrap
             color: page.errorColor
-            font.pixelSize: 11
+            font.pixelSize: Foundation.AppTheme.px(11)
         }
     }
 
@@ -1011,7 +1012,7 @@ GridLayout {
             Layout.fillWidth: true
             text: I18n.tr("No applications are available in the configured sources yet.")
             color: page.colors.secondaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             wrapMode: Text.Wrap
         }
     }
@@ -1085,7 +1086,7 @@ GridLayout {
             Layout.fillWidth: true
             text: I18n.tr("No plugins are available in the configured sources yet.")
             color: page.colors.secondaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             wrapMode: Text.Wrap
         }
     }
@@ -1296,7 +1297,7 @@ GridLayout {
             textFormat: Text.PlainText
             text: I18n.tr("Only the Flatpak version will be uninstalled. Your personal data, preferences and any native version will be kept.")
             color: page.colors.primaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             wrapMode: Text.Wrap
         }
     }
@@ -1366,7 +1367,7 @@ GridLayout {
                     ? I18n.tr("The plugin, its desktop placements, and its settings will be removed.")
                     : I18n.tr("The plugin will be removed from your user widget directory. Your desktop layout records remain safe.")
                 color: page.colors.primaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
             }
             Basic.CheckBox {
@@ -1445,7 +1446,7 @@ GridLayout {
                         ? I18n.tr("Downloaded model files will also be deleted and must be downloaded again if reinstalled.")
                         : I18n.tr("Downloaded model files will be kept on disk for faster reinstallation."))
                 color: page.colors.primaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
             }
             Basic.CheckBox {
@@ -1514,7 +1515,7 @@ GridLayout {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 color: page.colors.primaryText
                 text: {
                     if (page.aiEngineInfo.qtRebuildNeeded)
@@ -1582,7 +1583,7 @@ GridLayout {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 color: page.colors.primaryText
                 text: {
                     if (!page.aiServices || !page.aiEngineInstalled) return I18n.tr("Install the On-device AI engine first");
@@ -1605,7 +1606,7 @@ GridLayout {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 color: page.colors.secondaryText
                 text: I18n.tr("3D parallax and foreground layering pause while application windows are visible and resume after 5 seconds on an empty desktop.")
             }
@@ -1653,7 +1654,7 @@ GridLayout {
             text: page.localText(extraServiceDetailsDialog.serviceData.descriptionLocales,
                 I18n.tr(extraServiceDetailsDialog.serviceData.description || ""))
             color: page.colors.primaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             wrapMode: Text.Wrap
         }
     }
@@ -1695,7 +1696,7 @@ GridLayout {
             textFormat: Text.PlainText
             text: I18n.tr("The 3D spatial wallpaper plugin has been installed. Restart the desktop shell now to enable 3D mesh rendering and foreground layering.")
             color: page.colors.primaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             wrapMode: Text.Wrap
         }
     }

@@ -69,12 +69,12 @@ ColumnLayout {
     }
 
     readonly property var visibleSections: [...new Set(visibleControls.map(control => control.section))]
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: I18n.tr("The Material group IS the current material style (") + glassDebugPage.presetStyleLabel + I18n.tr(" ) preset: changes are written to that preset, apply immediately, survive restarts, and switching material styles swaps in the other set.") + I18n.tr("Refraction strength is multiplied by Liquid strength above; effective value = liquid strength × this value.") + I18n.tr("Other groups write straight to kwinrc [Effect-blurplus]; the appearance theme does not manage them and the changes persist;") + I18n.tr("Rows marked Designed value come from the appearance theme and are read-only.")
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Advanced parameters")
             description: glassDebugPage.showAdvanced ? I18n.tr("Showing all KWin parameters") : I18n.tr("Shows only the core parameters that affect the glass look")
             Controls.SettingsSwitch {
@@ -85,14 +85,14 @@ ColumnLayout {
     }
     Repeater {
         model: glassDebugPage.visibleSections
-        delegate: Demo.SettingsGroup {
+        delegate: Controls.SettingsGroup {
             id: debugGroup
             required property string modelData
             title: I18n.tr(modelData)
             backgroundColor: colors.card
             Repeater {
                 model: glassDebugPage.visibleControls.filter(control => control.section === debugGroup.modelData)
-                delegate: Demo.SettingsItem {
+                delegate: Controls.SettingsItem {
                     id: debugRow
                     required property var modelData
                     readonly property var debugItem: modelData
@@ -105,7 +105,7 @@ ColumnLayout {
                         visible: modelData.type !== "bool" && modelData.type !== "string" && modelData.key !== "TintMode"
                         text: modelData.type === "int" ? String(Math.round(currentNumber)) : currentNumber.toFixed(2)
                         color: colors.secondaryText
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         horizontalAlignment: Text.AlignRight
                     }
                     Controls.SettingsSlider {
@@ -181,6 +181,6 @@ ColumnLayout {
         visible: glassDebugPage.errorText.length > 0
         text: glassDebugPage.errorText
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
     }
 }

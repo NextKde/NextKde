@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Layouts
 import Kos.Demo as Demo
@@ -104,7 +105,7 @@ Demo.LiquidDialog {
                     picker.updateSelection();
                 }
             }
-            Demo.SettingsTextField {
+            Controls.SettingsTextField {
                 id: search
                 objectName: "font-family-search"
                 Layout.fillWidth: true
@@ -144,7 +145,7 @@ Demo.LiquidDialog {
                         required property string modelData
                         required property int index
                         width: ListView.view.width - 12
-                        height: 30
+                        height: 30 + Foundation.AppTheme.extra(13)
                         text: modelData
                         highlighted: !picker.followSystem && picker.selectedFamily === modelData
                         onClicked: {
@@ -155,7 +156,7 @@ Demo.LiquidDialog {
                             id: familyLabel
                             text: familyRow.modelData
                             font.family: familyRow.modelData
-                            font.pixelSize: 13
+                            font.pixelSize: Foundation.AppTheme.px(13)
                             color: familyRow.highlighted ? "white" : picker.colors.primaryText
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
@@ -173,16 +174,16 @@ Demo.LiquidDialog {
                         visible: familyList.count === 0
                         text: I18n.tr("No matching fonts")
                         color: picker.colors.secondaryText
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         Controls.SettingsTextRendering { target: emptyFontsLabel }
                     }
                 }
             }
-            Demo.SettingsGroup {
+            Controls.SettingsGroup {
                 Layout.fillWidth: true
                 visible: !picker.familyOnly
                 backgroundColor: picker.colors.card
-                Demo.SettingsItem {
+                Controls.SettingsItem {
                     title: I18n.tr("Font style")
                     titleColor: picker.colors.primaryText
                     Controls.SettingsSelect {
@@ -196,10 +197,10 @@ Demo.LiquidDialog {
                         }
                     }
                 }
-                Demo.SettingsItem {
+                Controls.SettingsItem {
                     title: I18n.tr("Font size")
                     titleColor: picker.colors.primaryText
-                    Demo.SettingsTextField {
+                    Controls.SettingsTextField {
                         id: sizeInput
                         objectName: "font-size-input"
                         implicitWidth: 72
@@ -214,7 +215,7 @@ Demo.LiquidDialog {
                         id: sizeUnitLabel
                         text: "pt"
                         color: picker.colors.secondaryText
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         Controls.SettingsTextRendering { target: sizeUnitLabel }
                     }
                 }
@@ -239,7 +240,7 @@ Demo.LiquidDialog {
                     Controls.SettingsTextRendering { target: previewLabel }
                 }
             }
-            Demo.SettingsGroup {
+            Controls.SettingsGroup {
                 Layout.fillWidth: true
                 visible: picker.category === "all"
                 backgroundColor: picker.colors.card
@@ -249,7 +250,7 @@ Demo.LiquidDialog {
                         {label: I18n.tr("Font style"), key: "applyStyle"},
                         {label: I18n.tr("Font size"), key: "applySize"}
                     ]
-                    delegate: Demo.SettingsItem {
+                    delegate: Controls.SettingsItem {
                         required property var modelData
                         title: modelData.label
                         titleColor: picker.colors.primaryText

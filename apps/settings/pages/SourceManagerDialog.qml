@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../../shared/qml/i18n"
@@ -70,7 +71,7 @@ SettingsDialogBase {
                             textFormat: Text.PlainText
                             text: I18n.tr("Automatically check for updates")
                             color: sourceDialog.primaryTextColor
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             wrapMode: Text.Wrap
                         }
                         Controls.SettingsSwitch {
@@ -89,7 +90,7 @@ SettingsDialogBase {
                             textFormat: Text.PlainText
                             text: I18n.tr("Show update notifications")
                             color: sourceDialog.primaryTextColor
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             wrapMode: Text.Wrap
                         }
                         Controls.SettingsSwitch {
@@ -108,7 +109,7 @@ SettingsDialogBase {
                             text: I18n.tr("Local development mode")
                             textFormat: Text.PlainText
                             color: sourceDialog.primaryTextColor
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             wrapMode: Text.Wrap
                         }
                         Controls.SettingsTextButton {
@@ -128,7 +129,7 @@ SettingsDialogBase {
                 text: page ? page.developmentError(sourceDialog.modeError) : ""
                 textFormat: Text.PlainText
                 color: sourceDialog.isDark ? "#ff6961" : "#d92d20"
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
             }
         }

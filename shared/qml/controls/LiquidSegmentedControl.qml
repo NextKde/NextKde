@@ -204,7 +204,7 @@ Item {
                 text: segmentDelegate.modelData
                 color: segmentDelegate.index === root._visualIndex
                     ? root.textColor : root.mutedTextColor
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 font.weight: segmentDelegate.index === root._visualIndex
                     ? Font.DemiBold : Font.Normal
                 scale: labelPressSpring.value

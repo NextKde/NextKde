@@ -1,5 +1,6 @@
 import "../../../shared/qml/controls" as SharedControls
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Effects
 import "../../../shared/qml/wallpapers" as ThemeVisuals
 
@@ -24,7 +25,7 @@ Rectangle {
     Loader {
         id: previewScene
         x: 5; y: 5
-        width: parent.width - 10; height: parent.height - 62
+        width: parent.width - 10; height: parent.height - 62 - Foundation.AppTheme.extra(13)
         sourceComponent: root.previewPath ? packPreview : builtinPreview
         // The PNG supplies its texture directly to the rounded mask below.
         visible: false
@@ -46,20 +47,22 @@ Rectangle {
     }
     Rectangle {
         id: previewMask
-        x: 5; y: 5; width: root.width-10; height: root.height-62
+        x: 5; y: 5; width: root.width-10; height: root.height - 62 - Foundation.AppTheme.extra(13)
         radius: 10; layer.enabled: true; visible: false
     }
     MultiEffect {
-        x: 5; y: 5; width: root.width-10; height: root.height-62
+        x: 5; y: 5; width: root.width-10; height: root.height - 62 - Foundation.AppTheme.extra(13)
         source: previewScene
         maskEnabled: true
         maskSource: previewMask
     }
     Text {
-        x: 12; y: parent.height - 49
+        x: 12; y: parent.height - 49 - Foundation.AppTheme.extra(13)
+        width: parent.width - 24
+        elide: Text.ElideRight
         text: root.title
         color: root.textColor
-        font.pixelSize: 13; font.weight: Font.DemiBold
+        font.pixelSize: Foundation.AppTheme.px(13); font.weight: Font.DemiBold
     }
     Text {
         x: 12; y: parent.height - 28
@@ -67,7 +70,7 @@ Rectangle {
         elide: Text.ElideRight
         text: root.detail
         color: root.secondaryColor
-        font.pixelSize: 10
+        font.pixelSize: Foundation.AppTheme.px(10)
     }
     MouseArea {
         anchors.fill: parent

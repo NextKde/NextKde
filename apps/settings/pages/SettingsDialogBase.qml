@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 
@@ -43,7 +44,7 @@ Basic.Dialog {
             }
             text: dialog.title
             color: dialog.primaryTextColor
-            font.pixelSize: 15
+            font.pixelSize: Foundation.AppTheme.px(15)
             font.weight: Font.DemiBold
             elide: Text.ElideRight
         }
