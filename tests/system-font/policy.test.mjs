@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
+import { normalize, pixels, steps } from "../../shared/qml/foundation/TextScalePolicy.mjs";
 import { fontSpecFromConfig, parseFontSpec, resolveFamily } from
     "../../shell/desktop/modules/common/SystemFontPolicy.mjs";
+
+assert.deepEqual(steps, [0.9, 1, 1.1, 1.25, 1.5]);
+assert.deepEqual(steps.map(scale => pixels(13, scale)), [12, 13, 14, 16, 20]);
+assert.deepEqual(steps.map(scale => pixels(10, scale)), [9, 10, 11, 13, 15]);
+for (const invalid of [undefined, null, "1.5", true, [], {}, -1, 0, 1.24, 100, NaN, Infinity]) {
+    assert.equal(normalize(invalid), 1);
+    assert.equal(pixels(13, invalid), 13);
+}
+assert.equal(pixels(0.1, 0.9), 1);
+assert.equal(pixels(999, 1.5), 512);
+assert.equal(pixels(NaN, 1), 13);
 
 // kdeglobals' [General] font= is the only thing 使用系统字体 borrows from KDE, and
 // it is written by KDE, by hand, and by older Qt versions. These are the shapes

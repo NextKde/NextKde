@@ -30,6 +30,13 @@ Item {
     // reading the token even though the token itself still resolves.
     UsageRing { id: ring; value: 0.5; label: "CPU" }
 
+    ShellText {
+        id: scaled
+        text: "测试 Aa 日本語"
+        font.pixelSize: AppearanceTokens.typography.px(13)
+        font.family: AppearanceTokens.typography.textFamily
+    }
+
     Timer {
         interval: 150
         repeat: true
@@ -58,11 +65,15 @@ Item {
             if (root.stage === 3) {
                 root.check("removing font clears the stale family", SystemFontService.fontSpec === "")
                 root.check("missing font uses Qt fallback", textRole.font.family === Qt.application.font.family, textRole.font.family)
+                root.check("default logical pixels", scaled.font.pixelSize === 13)
+                AppearanceConfigService.textScale = 1.5
                 AppearanceConfigService.desktopFontFamily = root.customFamily
                 return
             }
             if (root.stage === 4) {
                 root.check("desktop override is applied", textRole.font.family === root.customFamily, textRole.font.family)
+                root.check("logical pixels rounded once", scaled.font.pixelSize === 20)
+                root.check("changing size keeps native rendering", scaled.renderType === Text.NativeRendering)
                 root.check("override preserves size", textRole.font.pixelSize === 13)
                 root.check("override preserves weight", textRole.font.weight === Font.DemiBold)
                 SystemFontService.applyConfig("[General]\nfont=Inter,18\n")
@@ -70,10 +81,13 @@ Item {
             }
             if (root.stage === 5) {
                 root.check("system changes do not replace a desktop override", textRole.font.family === root.customFamily)
+                root.check("system pt stays independent", scaled.font.pixelSize === 20)
+                AppearanceConfigService.textScale = 1
                 AppearanceConfigService.desktopFontFamily = ""
                 return
             }
             if (root.stage === 6) {
+                root.check("reset restores logical pixels", scaled.font.pixelSize === 13)
                 root.check("clearing override follows the latest General font", textRole.font.family === "Inter")
                 AppearanceConfigService.desktopFontFamily = "NextKde definitely missing font 987654"
                 return

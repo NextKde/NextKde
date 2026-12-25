@@ -127,6 +127,7 @@
     "kos-lockscreen.wake-authentication",
     "kos-settings.window-page",
     "kos-settings.qml-smoke",
+    "kos-settings.text-scale",
     "kos-settings.page-contracts",
     "kos-settings.window-interactions",
     "kos-settings.wallpaper-page",

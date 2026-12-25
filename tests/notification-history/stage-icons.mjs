@@ -11,6 +11,11 @@ export function stageIcons(directory) {
 import QtQuick
 QtObject {
     readonly property bool isDarkTheme: true
+    readonly property QtObject typography: QtObject {
+        readonly property real textScale: 1
+        function px(base) { return base }
+        function extra(base) { return 0 }
+    }
     readonly property MotionTokens motion: MotionTokens {}
 }
 `);

@@ -187,8 +187,13 @@ assert.match(settingsDialog, /Accessible\.RadioButton[\s\S]*Accessible\.checked/
 const settingsApp = read("../../apps/settings/main.qml");
 const displaySettingsPage = read("../../apps/settings/pages/DisplaySettingsPage.qml");
 const themeSettingsPage = read("../../apps/settings/pages/ThemeSettingsPage.qml");
+for (const name of ["SettingsGroup", "SettingsItem"]) {
+    const adapter = read("../../apps/settings/components/" + name + ".qml");
+    assert.ok(adapter.includes("Demo." + name + " {"), name + " uses the canonical Demo form");
+    assert.match(adapter, /titleFont\.pixelSize: Foundation\.AppTheme\.px\(/);
+}
 assert.match(displaySettingsPage,
-    /Demo\.SettingsGroup\s*\{[\s\S]{0,3000}?Demo\.SettingsItem\s*\{[\s\S]{0,400}?visible:\s*!displayPage\.isMaterialDesign/,
+    /Controls\.SettingsGroup\s*\{[\s\S]{0,3000}?Controls\.SettingsItem\s*\{[\s\S]{0,400}?visible:\s*!displayPage\.isMaterialDesign/,
     "the glass-follows-mode row is a conditional item in a content-sized group");
 assert.match(displaySettingsPage, /function saveGlassFollowsAppearanceMode/,
     "the glass-follows-mode preference stays wired for non-Material styles");
@@ -196,7 +201,7 @@ assert.doesNotMatch(displaySettingsPage,
     /implicitHeight:\s*[\w.]*[Pp]age\.isMaterialDesign\s*\?/,
     "the appearance cards no longer hardcode a Material-conditional height");
 assert.match(themeSettingsPage,
-    /Demo\.SettingsGroup\s*\{[\s\S]{0,4000}?Demo\.SettingsAppearancePreview/,
+    /Controls\.SettingsGroup\s*\{[\s\S]{0,4000}?Demo\.SettingsAppearancePreview/,
     "the theme shape gallery lives in a content-sized settings group");
 assert.doesNotMatch(themeSettingsPage, /Layout\.preferredHeight:\s*550\b/,
     "the theme card no longer hardcodes the macOS-only height");

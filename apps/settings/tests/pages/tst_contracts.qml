@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Kos.Demo as Demo
+import "../../../../shared/qml/foundation" as Foundation
 import "../../../../shared/qml/i18n"
 
 Item {
@@ -48,6 +49,16 @@ Item {
         function applyCustomTheme(kind, id) { calls = calls.concat([{apply: [kind, id]}]) }
         function installCustomThemeUrl(url) { calls = calls.concat([{url: url}]) }
         function installCustomThemeFile(path) { calls = calls.concat([{file: path}]) }
+    }
+
+    QtObject {
+        id: scaleBridge
+        property real textScale: 1
+        property bool textScaleAvailable: false
+        property var writes: []
+        signal appearanceSnapshotChanged(var state)
+        function appearanceSnapshot() {}
+        function updateTextScale(value) { writes = writes.concat([value]) }
     }
 
     Component {
@@ -582,6 +593,42 @@ Item {
             compare(seedSpy.signalArguments[0][0], "#123456")
             page.applyState({shellStyle: "macos", materialColorSwatches: "broken-json"})
             compare(seedSpy.signalArguments[1][0], "")
+        }
+        function test_text_scale_uses_confirmed_values_without_a_kcm() {
+            const page = makePage("FontSettingsPage")
+            const select = findChild(page, "text-scale-select")
+            verify(select !== null)
+            verify(!select.enabled)
+            scaleBridge.writes = []
+            scaleBridge.textScale = 1
+            scaleBridge.textScaleAvailable = true
+            page.bridge = scaleBridge
+            verify(select.enabled)
+            compare(select.currentIndex, 1)
+            const oldScale = Foundation.AppTheme.textScale
+            const density = Foundation.AppTheme.densityScale
+            const desktop = findChild(page, "choose-desktop-font")
+            try {
+                const sizes = [11, 12, 13, 15, 18]
+                for (let index = 0; index < sizes.length; ++index) {
+                    select.selectionChanged(index)
+                    const requested = [0.9, 1, 1.1, 1.25, 1.5][index]
+                    compare(scaleBridge.writes[index], requested)
+                    scaleBridge.textScale = requested
+                    Foundation.AppTheme.textScale = requested
+                    compare(select.currentIndex, index)
+                    compare(desktop.titleFont.pixelSize, sizes[index])
+                    compare(Foundation.AppTheme.densityScale, density)
+                }
+                scaleBridge.textScaleAvailable = false
+                select.selectionChanged(1)
+                compare(scaleBridge.writes.length, 5)
+                compare(select.currentIndex, 4)
+                scaleBridge.textScale = 42
+                compare(select.currentIndex, 1)
+            } finally {
+                Foundation.AppTheme.textScale = oldScale
+            }
         }
         function test_fonts_are_a_theme_subpage() {
             const component = Qt.createComponent("../../main.qml")

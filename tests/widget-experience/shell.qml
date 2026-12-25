@@ -117,7 +117,7 @@ ShellRoot {
         repeat: true
         onTriggered: {
             try {
-                if (!AppearanceConfigService.ready || !IconAppearanceService.ready
+                if (!AppearanceConfigService.textScaleReady || !IconAppearanceService.ready
                         || !SystemFontService.loaded || desktop.widgetCatalog.length === 0)
                     return
                 switch (test.stage++) {
@@ -125,9 +125,13 @@ ShellRoot {
                     if (Quickshell.env("EXPECTED_WIDGET_STYLE") === "glass") {
                         check(AppearanceTokens.typography.textFamily === "Inter", "legacy font opt-out is ignored")
                         check(AppearanceConfigService.desktopFontFamily === "", "old profile follows system")
+                        check(AppearanceConfigService.textScale === 1, "legacy profile uses design sizes")
                     } else {
                         check(AppearanceConfigService.desktopFontFamily === Qt.fontFamilies()[0], "desktop family survives restart")
                         check(AppearanceTokens.typography.textFamily === Qt.fontFamilies()[0], "restored family reaches desktop")
+                        check(AppearanceTokens.typography.px(13) === 16, "restored scale reaches desktop")
+                        check(WidgetHostService.widgetAppearance.textScale === 1.25, "restored scale reaches widgets")
+                        AppearanceConfigService.updateTextScale(1)
                     }
                     check(AppearanceConfigService.widgetStyle === Quickshell.env("EXPECTED_WIDGET_STYLE"),
                         "persisted or migrated widget style")
@@ -240,6 +244,11 @@ ShellRoot {
                     }
                     AppearanceConfigService.updateWidgetStyle("color")
                     AppearanceConfigService.updateDesktopFontFamily(Qt.fontFamilies()[0])
+                    check(AppearanceConfigService.updateTextScale(1.25), "scale accepted")
+                    check(!AppearanceConfigService.updateTextScale(1.25), "unchanged scale is a no-op")
+                    for (const invalid of [1.2, 0, "1.5", null, true, NaN])
+                        check(!AppearanceConfigService.updateTextScale(invalid), "invalid mutation rejected")
+                    check(AppearanceConfigService.textScale === 1.25, "rejected updates preserve scale")
                     // The sandbox splash image is not opened here; these checks
                     // cover the persisted path rules that its own process shares.
                     AppearanceConfigService.updateSplashBackgroundMode("solid")
