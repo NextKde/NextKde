@@ -655,7 +655,7 @@ Item {
                 color: "white"
                 style: Text.Outline
                 styleColor: Qt.rgba(0, 0, 0, 0.55)
-                font { pixelSize: 11; weight: Font.Bold }
+                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Bold }
                 elide: Text.ElideRight
             }
 
@@ -893,7 +893,7 @@ Item {
                 width: Math.min(parent.width - 16, contentWidth)
                 text: card.title || I18n.tr("Window")
                 color: Qt.rgba(1, 1, 1, 0.40)
-                font.pixelSize: 10
+                font.pixelSize: AppearanceTokens.typography.px(10)
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
             }
@@ -1186,7 +1186,7 @@ Item {
             x: card.rightSide ? -width - 5 : parent.width + 5
             text: "+" + (card.iconPairs.length - iconRow.visibleCount)
             color: Qt.rgba(1, 1, 1, 0.65)
-            font { pixelSize: 10; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
         }
     }
 }

@@ -56,7 +56,7 @@ Item {
             text: root.text
             elide: Text.ElideRight
             color: AppearanceTokens.content.glassInk()
-            font { pixelSize: 11; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
         }
 
         BundledIcon {

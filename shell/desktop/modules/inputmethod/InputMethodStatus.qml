@@ -137,7 +137,7 @@ Item {
             id: badgeText
             anchors.centerIn: parent
             text: root.displayLabel
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
             font.bold: true
             font.family: "Noto Sans CJK SC, sans-serif"
             color: ThemeService.barInk
@@ -262,7 +262,7 @@ Item {
                         anchors.left: parent.left
                         anchors.leftMargin: 6
                         text: InputMethodService.imName || "中州韵 (Rime)"
-                        font.pixelSize: 12
+                        font.pixelSize: AppearanceTokens.typography.px(12)
                         font.weight: Font.DemiBold
                         opacity: 0.70
                     }
@@ -364,7 +364,7 @@ Item {
             anchors.left: parent.left
             anchors.leftMargin: 8
             text: mi.text
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
         }
 
         MouseArea {

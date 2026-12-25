@@ -220,7 +220,7 @@ PanelWindow {
                                     id: desktopLabel
                                     text: modelData.name || I18n.tr("Desktop %1").arg(index + 1)
                                     color: isCurrent ? "#ffffff" : Qt.rgba(1, 1, 1, 0.78)
-                                    font { pixelSize: 12; weight: isCurrent ? Font.Bold : Font.DemiBold }
+                                    font { pixelSize: AppearanceTokens.typography.px(12); weight: isCurrent ? Font.Bold : Font.DemiBold }
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
                             }
@@ -337,7 +337,7 @@ PanelWindow {
                                             Text {
                                                 text: modelData.identity?.name || modelData.title || I18n.tr("App")
                                                 color: "white"
-                                                font { pixelSize: 12; weight: Font.Bold }
+                                                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Bold }
                                                 elide: Text.ElideRight
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
@@ -346,7 +346,7 @@ PanelWindow {
                                                 visible: text.length > 0
                                                 text: "— " + (modelData.title || "")
                                                 color: Qt.rgba(1, 1, 1, 0.58)
-                                                font { pixelSize: 11; weight: Font.Normal }
+                                                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Normal }
                                                 elide: Text.ElideRight
                                                 anchors.verticalCenter: parent.verticalCenter
                                             }
@@ -436,7 +436,7 @@ PanelWindow {
                                                     anchors.horizontalCenter: parent.horizontalCenter
                                                     text: modelData.title || I18n.tr("Window preview")
                                                     color: Qt.rgba(1, 1, 1, 0.40)
-                                                    font.pixelSize: 11
+                                                    font.pixelSize: AppearanceTokens.typography.px(11)
                                                     elide: Text.ElideRight
                                                 }
                                             }
@@ -484,7 +484,7 @@ PanelWindow {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: I18n.tr("No open app windows on this desktop")
                         color: Qt.rgba(1, 1, 1, 0.45)
-                        font { pixelSize: 13; weight: Font.Medium }
+                        font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.Medium }
                     }
                 }
             }

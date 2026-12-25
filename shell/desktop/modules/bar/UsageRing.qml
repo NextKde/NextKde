@@ -61,7 +61,7 @@ Item {
             text: root.label
             elide: Text.ElideRight
             color: ThemeService.foregroundColor
-            font { family: AppearanceTokens.typography.textFamily; pixelSize: 13; weight: Font.DemiBold }
+            font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
         }
         Text {
             width: parent.width
@@ -72,7 +72,7 @@ Item {
             maximumLineCount: 2
             elide: Text.ElideRight
             color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.62)
-            font { family: AppearanceTokens.typography.displayFamily; pixelSize: 10 }
+            font { family: AppearanceTokens.typography.displayFamily; pixelSize: AppearanceTokens.typography.px(10) }
         }
     }
 }

@@ -1,4 +1,5 @@
 import QtQuick
+import qs.desktop.modules.common
 
 // 22 px status row: muted 12 px label, 50x14 pill on the trailing edge.
 // The pill keeps white text in every appearance and falls back to a 16 %
@@ -16,7 +17,7 @@ Item {
     property color downColor: "#ff3b40"
     property string pillObjectName: ""
 
-    implicitHeight: 22
+    implicitHeight: 22 + AppearanceTokens.typography.extra(12)
 
     readonly property string label: state === "up" ? upText
         : state === "down" ? downText : "—"
@@ -27,7 +28,7 @@ Item {
         width: parent.width - 54
         text: root.title
         color: root.mutedInk
-        font.pixelSize: 12
+        font.pixelSize: AppearanceTokens.typography.px(12)
         elide: Text.ElideRight
         textFormat: Text.PlainText
     }
@@ -44,7 +45,7 @@ Item {
             anchors.centerIn: parent
             text: root.label
             color: "white"
-            font.pixelSize: 10
+            font.pixelSize: AppearanceTokens.typography.px(10)
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
             textFormat: Text.PlainText

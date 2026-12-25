@@ -34,7 +34,7 @@ Controls.Popup {
             text: WidgetRegistry.title(root.widgetId)
             textFormat: Text.PlainText
             color: ThemeService.foregroundColor
-            font { pixelSize: 17; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(17); weight: Font.DemiBold }
             elide: Text.ElideRight
         }
         Flickable {
@@ -62,7 +62,7 @@ Controls.Popup {
                     text: I18n.tr("Choose locations, calendars and reminders in the application.")
                     color: ThemeService.foregroundColor
                     wrapMode: Text.WordWrap
-                    font.pixelSize: 12
+                    font.pixelSize: AppearanceTokens.typography.px(12)
                 }
                 Controls.Button {
                     visible: ["weather", "calendar", "todo"].indexOf(root.widgetId) >= 0

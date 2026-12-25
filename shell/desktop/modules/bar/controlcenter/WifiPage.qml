@@ -23,13 +23,13 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.tr("Wi‑Fi is off")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 14; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(14); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
             }
             GlassText {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.tr("Turn on the switch above to see nearby networks")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 12; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }
         }
     }
@@ -54,7 +54,7 @@ Item {
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 text: I18n.tr("Nearby Networks")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 11; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
             }
 
             GlassText {
@@ -62,7 +62,7 @@ Item {
                 visible: wifiSubmenuView.network.wifiScanInProgress
                 text: I18n.tr("Scanning…")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }
         }
 
@@ -138,7 +138,7 @@ Item {
                     elide: Text.ElideRight
                     color: AppearanceTokens.content.glassInk()
                     font {
-                        pixelSize: 12
+                        pixelSize: AppearanceTokens.typography.px(12)
                         weight: modelData.active ? Font.Bold : Font.DemiBold
                         family: AppearanceTokens.typography.textFamily
                     }
@@ -174,7 +174,7 @@ Item {
                             anchors.centerIn: parent
                             text: I18n.tr("Disconnect")
                             color: AppearanceTokens.content.glassInk()
-                            font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+                            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
                         }
                         MouseArea {
                             id: disconnectMouse
@@ -223,7 +223,7 @@ Item {
                 visible: submenuWifiList.count === 0 && !wifiSubmenuView.network.wifiScanInProgress
                 text: I18n.tr("No Wi‑Fi networks detected")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 12; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }
 
             KosKineticScroll { flickable: submenuWifiList }

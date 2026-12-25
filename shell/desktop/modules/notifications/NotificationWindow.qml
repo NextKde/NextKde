@@ -620,7 +620,7 @@ PanelWindow {
                         ? card.displayAppName.slice(0, 1).toUpperCase()
                         : "•"
                     color: card.foregroundColor
-                    font { pixelSize: 16; bold: true }
+                    font { pixelSize: AppearanceTokens.typography.px(16); bold: true }
                 }
                 Rectangle {
                     id: iconMask
@@ -669,7 +669,7 @@ PanelWindow {
                 id: countBadge
                 visible: card.groupCount > 1
                 width: badgeText.implicitWidth + 12
-                height: 18; radius: 9
+                height: 18 + AppearanceTokens.typography.extra(11); radius: height / 2
                 anchors { right: closeButton.left; rightMargin: 8; top: parent.top; topMargin: 15 }
                 color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(0, 0, 0, 0.08)
                 GlassText {
@@ -677,7 +677,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     text: card.groupCount
                     color: card.foregroundColor
-                    font { pixelSize: 11; bold: true }
+                    font { pixelSize: AppearanceTokens.typography.px(11); bold: true }
                 }
             }
 
@@ -710,7 +710,7 @@ PanelWindow {
                         ? (modelData.appName.length > 0 ? modelData.appName : "Notifications")
                         : card.displaySummary
                     color: card.foregroundColor
-                    font { pixelSize: 14; bold: true }
+                    font { pixelSize: AppearanceTokens.typography.px(14); bold: true }
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
@@ -721,7 +721,7 @@ PanelWindow {
                     text: card.displayBody
                     color: card.foregroundColor
                     opacity: 1
-                    font.pixelSize: 13
+                    font.pixelSize: AppearanceTokens.typography.px(13)
                     wrapMode: Text.Wrap
                     maximumLineCount: 4
                     elide: Text.ElideRight
@@ -752,7 +752,7 @@ PanelWindow {
                                 ? modelData.summary
                                 : (modelData.appName || "")
                             color: card.foregroundColor
-                            font { pixelSize: 13; bold: true }
+                            font { pixelSize: AppearanceTokens.typography.px(13); bold: true }
                             elide: Text.ElideRight
                             maximumLineCount: 1
                         }
@@ -863,7 +863,7 @@ PanelWindow {
 
                     TextMetrics {
                         id: labelMetrics
-                        font.pixelSize: 12
+                        font.pixelSize: AppearanceTokens.typography.px(12)
                     }
 
                     Row {
@@ -903,7 +903,7 @@ PanelWindow {
                                         return I18n.tr(raw) || raw
                                     }
                                     color: card.foregroundColor
-                                    font.pixelSize: 12
+                                    font.pixelSize: AppearanceTokens.typography.px(12)
                                     elide: Text.ElideRight
                                 }
                                 MouseArea {
@@ -952,7 +952,7 @@ PanelWindow {
                                     ? I18n.tr("Collapse")
                                     : I18n.tr("More")
                                 color: card.foregroundColor
-                                font.pixelSize: 12
+                                font.pixelSize: AppearanceTokens.typography.px(12)
                                 elide: Text.ElideRight
                             }
                             MouseArea {
@@ -1002,7 +1002,7 @@ PanelWindow {
                 // Inline reply (collapsed: latest notification).
                 Rectangle {
                     width: parent.width
-                    height: 34
+                    height: 34 + AppearanceTokens.typography.extra(13)
                     radius: 8
                     visible: !card.expanded
                         && card.notification && card.notification.hasInlineReply
@@ -1012,7 +1012,7 @@ PanelWindow {
                         anchors { fill: parent; margins: 6 }
                         verticalAlignment: Text.AlignVCenter
                         color: card.foregroundColor
-                        font.pixelSize: 13
+                        font.pixelSize: AppearanceTokens.typography.px(13)
                         text: ""
                         GlassText {
                             visible: !replyInput.text && !replyInput.activeFocus
@@ -1020,9 +1020,10 @@ PanelWindow {
                                 ? (card.notification.inlineReplyPlaceholder || "Reply…")
                                 : "Reply…"
                             color: ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.40) : Qt.rgba(0, 0, 0, 0.40)
-                            font.pixelSize: 13
+                            font.pixelSize: AppearanceTokens.typography.px(13)
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
                         }
                         onAccepted: {
                             if (text.length > 0 && card.notification) {

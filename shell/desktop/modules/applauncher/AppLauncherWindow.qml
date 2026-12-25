@@ -54,7 +54,8 @@ PanelWindow {
     readonly property string displayMode: AppLauncherConfigService.displayMode
     readonly property var layoutProfile: AppLauncherConfigService.profileForMode(displayMode)
     readonly property real configIconSize: AppLauncherConfigService.iconPixelSize(displayMode)
-    readonly property real configFontSize: AppLauncherConfigService.fontPixelSize(displayMode)
+    readonly property real baseFontSize: AppLauncherConfigService.fontPixelSize(displayMode)
+    readonly property int configFontSize: AppearanceTokens.typography.px(baseFontSize)
     readonly property real gridGap: AppLauncherConfigService.gridGap(displayMode)
     readonly property int resolvedFontWeight: {
         const w = layoutProfile.fontWeight
@@ -1554,7 +1555,7 @@ PanelWindow {
                                         mutedTextColor: Qt.rgba(root.launcherForegroundColor.r,
                                             root.launcherForegroundColor.g,
                                             root.launcherForegroundColor.b, 0.45)
-                                        font.pixelSize: 12
+                                        font.pixelSize: AppearanceTokens.typography.px(12)
                                         leftPadding: 32
                                         rightPadding: text.length > 0 ? 32 : 12
                                         selectionColor: Qt.rgba(1, 1, 1, 0.30)
@@ -1734,7 +1735,7 @@ PanelWindow {
                                     text: I18n.tr("Done")
                                     color: "white"
                                     font {
-                                        pixelSize: 13
+                                        pixelSize: AppearanceTokens.typography.px(13)
                                         weight: Font.Bold
                                     }
                                 }
@@ -2080,7 +2081,7 @@ PanelWindow {
                                         wrapMode: Text.NoWrap
                                         font {
                                             pixelSize: root.isFullscreenMode
-                                                ? Math.max(11, root.configFontSize + 1)
+                                                ? AppearanceTokens.typography.px(Math.max(11, root.baseFontSize + 1))
                                                 : root.configFontSize
                                             weight: root.resolvedFontWeight
                                             letterSpacing: 0.3
@@ -2315,7 +2316,7 @@ PanelWindow {
                             ? I18n.tr("Loading applications…") : I18n.tr("No matching apps")
                         color: root.launcherForegroundColor
                         opacity: 0.55
-                        font.pixelSize: 14
+                        font.pixelSize: AppearanceTokens.typography.px(14)
                     }
 
                     // Launchpad-style page dots replace the long scrolling
@@ -2483,7 +2484,7 @@ PanelWindow {
                                     style: Text.Outline
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
-                                        pixelSize: 16
+                                        pixelSize: AppearanceTokens.typography.px(16)
                                         weight: Font.DemiBold
                                     }
                                     MouseArea {
@@ -2508,7 +2509,7 @@ PanelWindow {
                                     selectedTextColor: AppLauncherService.dockForegroundColor
                                     text: root.folderRenameText
                                     font {
-                                        pixelSize: 16
+                                        pixelSize: AppearanceTokens.typography.px(16)
                                         weight: Font.DemiBold
                                     }
                                     onTextEdited: root.folderRenameText = text
@@ -2564,7 +2565,7 @@ PanelWindow {
                                     style: Text.Outline
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
-                                        pixelSize: 13
+                                        pixelSize: AppearanceTokens.typography.px(13)
                                         weight: Font.Bold
                                     }
                                     MouseArea {
@@ -2930,7 +2931,7 @@ PanelWindow {
                                     style: Text.Outline
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
-                                        pixelSize: 17
+                                        pixelSize: AppearanceTokens.typography.px(17)
                                         weight: Font.DemiBold
                                     }
                                 }
@@ -3003,7 +3004,7 @@ PanelWindow {
                                         color: AppLauncherService.dockForegroundColor
                                         elide: Text.ElideRight
                                         font {
-                                            pixelSize: 13
+                                            pixelSize: AppearanceTokens.typography.px(13)
                                             weight: Font.Medium
                                         }
                                     }
@@ -3031,7 +3032,7 @@ PanelWindow {
                                             text: I18n.tr("Restore")
                                             color: AppLauncherService.dockForegroundColor
                                             font {
-                                                pixelSize: 11
+                                                pixelSize: AppearanceTokens.typography.px(11)
                                                 weight: Font.Medium
                                             }
                                         }
@@ -3105,7 +3106,7 @@ PanelWindow {
                                         style: Text.Outline
                                         styleColor: Qt.rgba(0, 0, 0, 0.38)
                                         font {
-                                            pixelSize: 17
+                                            pixelSize: AppearanceTokens.typography.px(17)
                                             weight: Font.DemiBold
                                         }
                                     }
@@ -3152,7 +3153,7 @@ PanelWindow {
                                         color: AppLauncherService.dockForegroundColor
                                         opacity: 0.52
                                         elide: Text.ElideRight
-                                        font.pixelSize: 11
+                                        font.pixelSize: AppearanceTokens.typography.px(11)
                                     }
                                 }
 
@@ -3190,7 +3191,7 @@ PanelWindow {
                                                 anchors.centerIn: parent
                                                 text: modelData.label
                                                 color: AppLauncherService.dockForegroundColor
-                                                font.pixelSize: 10
+                                                font.pixelSize: AppearanceTokens.typography.px(10)
                                             }
                                             MouseArea {
                                                 id: iconActionMouse
@@ -3216,14 +3217,14 @@ PanelWindow {
                                     color: AppLauncherService.dockForegroundColor
                                     opacity: 0.62
                                     elide: Text.ElideRight
-                                    font.pixelSize: 10
+                                    font.pixelSize: AppearanceTokens.typography.px(10)
                                 }
 
                                 GlassText {
                                     text: I18n.tr("Display name")
                                     color: AppLauncherService.dockForegroundColor
                                     opacity: 0.72
-                                    font.pixelSize: 11
+                                    font.pixelSize: AppearanceTokens.typography.px(11)
                                 }
                                 Rectangle {
                                     width: parent.width
@@ -3258,7 +3259,7 @@ PanelWindow {
                                     text: I18n.tr("Icon name or local path")
                                     color: AppLauncherService.dockForegroundColor
                                     opacity: 0.72
-                                    font.pixelSize: 11
+                                    font.pixelSize: AppearanceTokens.typography.px(11)
                                 }
                                 Rectangle {
                                     width: parent.width
@@ -3329,7 +3330,7 @@ PanelWindow {
                                                 text: modelData.label
                                                 color: AppLauncherService.dockForegroundColor
                                                 font {
-                                                    pixelSize: 12
+                                                    pixelSize: AppearanceTokens.typography.px(12)
                                                     weight: Font.Medium
                                                 }
                                             }

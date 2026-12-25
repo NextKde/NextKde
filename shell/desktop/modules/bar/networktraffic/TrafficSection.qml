@@ -1,4 +1,5 @@
 import QtQuick
+import qs.desktop.modules.common
 import QtQuick.Window
 
 // 30 px section heading: hairline rules reaching both card edges, a 10 px
@@ -37,7 +38,7 @@ Item {
         anchors.centerIn: parent
         text: root.title.toUpperCase()
         color: Qt.rgba(root.ink.r, root.ink.g, root.ink.b, root.dark ? 0.3 : 0.38)
-        font.pixelSize: 10
+        font.pixelSize: AppearanceTokens.typography.px(10)
         font.weight: Font.DemiBold
         font.letterSpacing: 1
         textFormat: Text.PlainText

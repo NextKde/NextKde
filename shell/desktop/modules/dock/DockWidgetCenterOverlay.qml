@@ -209,7 +209,7 @@ KosFloatPanel {
                         anchors.centerIn: parent
                         text: root.badgeText
                         color: root.toneColor
-                        font { pixelSize: 11; weight: Font.Bold }
+                        font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Bold }
                     }
                 }
 
@@ -237,7 +237,7 @@ KosFloatPanel {
                     anchors { right: hideBtn.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
                     text: (Math.min(root.roundTotal, root.roundCompleted + 1)) + "/" + root.roundTotal
                     color: root.contentSecondaryColor
-                    font { pixelSize: 11; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                 }
 
                 Rectangle {
@@ -343,7 +343,7 @@ KosFloatPanel {
                                 : (root.isZh ? "准备远眺" : "Break Due")
                         }
                         color: root.toneColor
-                        font { pixelSize: 12; weight: Font.DemiBold }
+                        font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                     }
                 }
             }
@@ -359,7 +359,7 @@ KosFloatPanel {
                     text: root.titleText
                     color: root.contentForegroundColor
                     wrapMode: Text.WordWrap
-                    font { pixelSize: 19; weight: Font.Bold }
+                    font { pixelSize: AppearanceTokens.typography.px(19); weight: Font.Bold }
                 }
 
                 Text {
@@ -372,7 +372,7 @@ KosFloatPanel {
                     lineHeight: 1.42
                     maximumLineCount: 4
                     elide: Text.ElideRight
-                    font.pixelSize: 14
+                    font.pixelSize: AppearanceTokens.typography.px(14)
                 }
             }
 
@@ -392,7 +392,7 @@ KosFloatPanel {
                     anchors.centerIn: parent
                     text: root.isZh ? "↻ 换一条护眼/活动提示" : "↻ Another tip"
                     color: root.contentSecondaryColor
-                    font { pixelSize: 11; weight: Font.Medium }
+                    font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Medium }
                 }
 
                 MouseArea {
@@ -438,7 +438,7 @@ KosFloatPanel {
                             anchors.centerIn: parent
                             text: String(modelData.label ?? "")
                             color: isColored ? "#ffffff" : root.contentForegroundColor
-                            font { pixelSize: 13; weight: Font.DemiBold }
+                            font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                         }
 
                         MouseArea {

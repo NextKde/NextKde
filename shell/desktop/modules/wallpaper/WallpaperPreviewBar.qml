@@ -191,7 +191,7 @@ PanelWindow {
                             ? I18n.tr(WallpaperCatalog.theme(modelData.slice(6)).label) : "")
                             || ThemePackService.pack(modelData.slice(6))?.name || ""
                         color: "white"
-                        font.pixelSize: 11
+                        font.pixelSize: AppearanceTokens.typography.px(11)
                     }
                     Rectangle {
                         id: thumbnailMask
@@ -469,7 +469,7 @@ PanelWindow {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: option.modelData
                                 color: option.iconColor
-                                font.pixelSize: 11
+                                font.pixelSize: AppearanceTokens.typography.px(11)
                                 font.weight: surface.selectedIndex === option.index ? Font.DemiBold : Font.Medium
                             }
                         }

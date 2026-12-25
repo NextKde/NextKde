@@ -23,9 +23,10 @@ Item {
     // without overflowing, while a 40 px icon fits more columns.
     property int iconSize: 56
     readonly property int iconTopMargin: Math.max(4, Math.round(iconSize * 0.1))
-    readonly property int cellHeight: Math.max(64, iconSize + 46)
+    readonly property int cellHeight: Math.max(64, iconSize + 46) + 2 * AppearanceTokens.typography.extra(baseLabelSize)
     readonly property int columnWidth: Math.max(48, iconSize + 36)
-    readonly property int labelFontSize: iconSize >= 72 ? 14
+    readonly property int labelFontSize: AppearanceTokens.typography.px(baseLabelSize)
+    readonly property int baseLabelSize: iconSize >= 72 ? 14
         : iconSize >= 56 ? 11 : 9
     readonly property int labelFontWeight: iconSize >= 72 ? Font.Bold
         : iconSize >= 56 ? Font.DemiBold : Font.Medium
@@ -263,7 +264,7 @@ Item {
             color: AppearanceTokens.surface.widgetForeground
             font {
                 family: AppearanceTokens.typography.textFamily
-                pixelSize: 14
+                pixelSize: AppearanceTokens.typography.px(14)
                 weight: Font.DemiBold
             }
         }
@@ -279,7 +280,7 @@ Item {
             opacity: 0.6
             font {
                 family: AppearanceTokens.typography.textFamily
-                pixelSize: 11
+                pixelSize: AppearanceTokens.typography.px(11)
             }
         }
 
@@ -431,7 +432,7 @@ Item {
                             elide: Text.ElideRight
                             font {
                                 family: AppearanceTokens.typography.textFamily
-                                pixelSize: 11
+                                pixelSize: AppearanceTokens.typography.px(11)
                                 weight: tab.selected ? Font.DemiBold : Font.Medium
                             }
                         }
@@ -452,7 +453,7 @@ Item {
                             opacity: 0.65
                             font {
                                 family: AppearanceTokens.typography.textFamily
-                                pixelSize: 10
+                                pixelSize: AppearanceTokens.typography.px(10)
                             }
                         }
                     }
@@ -708,7 +709,7 @@ Item {
             opacity: 0.6
             font {
                 family: AppearanceTokens.typography.textFamily
-                pixelSize: 12
+                pixelSize: AppearanceTokens.typography.px(12)
             }
         }
     }
@@ -790,7 +791,7 @@ Item {
                     AppearanceTokens.colors.primaryContainerForeground, "white")
                 font {
                     family: AppearanceTokens.typography.textFamily
-                    pixelSize: 12
+                    pixelSize: AppearanceTokens.typography.px(12)
                 }
                 selectByMouse: true
                 onTextChanged: root.searchQuery = text

@@ -40,7 +40,7 @@ ControlCenterCard {
         text: I18n.tr("Do Not Disturb")
         elide: Text.ElideRight
         color: ThemeService.foregroundColor
-        font { pixelSize: 12; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+        font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
     }
     GlassText {
         anchors { left: dndDisc.right; leftMargin: 8; right: parent.right; rightMargin: 8; bottom: parent.bottom; bottomMargin: 7 }
@@ -48,7 +48,7 @@ ControlCenterCard {
         text: dndCard.active ? I18n.tr("On") : I18n.tr("Off")
         color: dndCard.active ? ThemeService.tileActiveGlyph : ThemeService.foregroundColor
         opacity: dndCard.active ? 0.9 : 0.5
-        font { pixelSize: 11; family: AppearanceTokens.typography.textFamily }
+        font { pixelSize: AppearanceTokens.typography.px(11); family: AppearanceTokens.typography.textFamily }
     }
     ToolTip.visible: dndPointer.containsMouse
     ToolTip.delay: 500

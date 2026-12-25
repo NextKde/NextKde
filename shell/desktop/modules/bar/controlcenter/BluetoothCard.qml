@@ -98,8 +98,9 @@ ControlCenterCard {
         GlassText {
             width: parent.width
             text: "Bluetooth"
+            elide: Text.ElideRight
             color: bluetoothCard.materialForegroundColor
-            font { pixelSize: 12; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
         GlassText {
             width: parent.width
@@ -107,7 +108,7 @@ ControlCenterCard {
                 ? I18n.tr("On") : I18n.tr("Off")
             color: bluetoothCard.materialSecondaryForegroundColor
             opacity: 1.0
-            font { pixelSize: 10; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(10); family: AppearanceTokens.typography.textFamily }
         }
     }
     BundledIcon {

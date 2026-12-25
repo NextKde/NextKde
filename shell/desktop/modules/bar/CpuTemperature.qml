@@ -20,7 +20,7 @@ Item {
         MetricsService.maximum5MinuteMilliC / 1000)
 
     implicitWidth: available ? content.implicitWidth : 0
-    implicitHeight: 20
+    implicitHeight: 20 + 2 * AppearanceTokens.typography.extra(9)
     width: implicitWidth
     height: implicitHeight
     visible: available
@@ -57,7 +57,7 @@ Item {
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
                     family: AppearanceTokens.typography.textChain
-                    pixelSize: 9
+                    pixelSize: AppearanceTokens.typography.px(9)
                     weight: Font.Normal
                 }
             }
@@ -70,7 +70,7 @@ Item {
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
                     family: AppearanceTokens.typography.textChain
-                    pixelSize: 9
+                    pixelSize: AppearanceTokens.typography.px(9)
                     weight: Font.Normal
                 }
             }

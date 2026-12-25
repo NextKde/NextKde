@@ -478,7 +478,7 @@ Item {
             width: Math.max(1, parent.width - 20)
             text: root.packageId + "\n" + (root.errorMessage || "QML load error")
             color: root.appearance?.foreground ?? "#ffffff"
-            font.pixelSize: 11
+            font.pixelSize: AppearanceTokens.typography.px(11)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             maximumLineCount: 6

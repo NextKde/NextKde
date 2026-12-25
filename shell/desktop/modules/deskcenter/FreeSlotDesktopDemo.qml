@@ -31,7 +31,15 @@ Item {
     readonly property real labelTop: iconVisualTop + iconVisualSize + gridMetrics.labelGap
     readonly property real contentWidth: Math.min(108, cellWidth - 8)
     readonly property real contentHeight: cellHeight - 4
+    // This label inherited Qt's default font. Keep that font at 100%
+    // and feed the same font to grid measurement and painting.
     FontMetrics { id: titleFontMetrics }
+    Binding {
+        target: titleFontMetrics
+        property: "font.pixelSize"
+        when: AppearanceTokens.typography.textScale !== 1
+        value: AppearanceTokens.typography.px(13)
+    }
     readonly property real columnPitch: cellWidth + cellGap
     readonly property var rowGeometry: DesktopGridMetrics.rowLayout(
         validHeight, cellHeight, cellGap)
