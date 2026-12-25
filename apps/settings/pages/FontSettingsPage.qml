@@ -128,10 +128,14 @@ ColumnLayout {
                 onClicked: page.chooseDesktopFont()
             }
             Text {
+                objectName: "desktop-font-value"
                 text: page.desktopFontFamily || I18n.tr("Follow system (%1)").arg(page.currentSystemFamily)
                 color: page.colors.secondaryText
                 font.pixelSize: Foundation.AppTheme.px(12)
-                Layout.maximumWidth: Math.min(280, desktopFontRow.availableWidth * 0.5)
+                // Leave room for the full family when the controls move below the label.
+                // Do not depend on stacked, which itself reads the controls’ implicit width.
+                Layout.maximumWidth: Foundation.AppTheme.textScale > 1 ? desktopFontRow.availableWidth
+                    : Math.min(280, desktopFontRow.availableWidth * 0.5)
                 elide: Text.ElideRight
             }
             Demo.VectorIcon {

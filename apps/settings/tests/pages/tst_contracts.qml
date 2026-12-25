@@ -620,6 +620,11 @@ Item {
                     compare(desktop.titleFont.pixelSize, sizes[index])
                     compare(Foundation.AppTheme.densityScale, density)
                 }
+                const family = findChild(page, "desktop-font-value")
+                page.desktopFontFamily = "Noto Sans Regular 123"
+                // Leave enough room on its own line, but not alongside the label.
+                page.width = Math.ceil(family.implicitWidth) + 96
+                tryVerify(() => desktop.stacked && family.width > 0 && !family.truncated)
                 scaleBridge.textScaleAvailable = false
                 select.selectionChanged(1)
                 compare(scaleBridge.writes.length, 5)
