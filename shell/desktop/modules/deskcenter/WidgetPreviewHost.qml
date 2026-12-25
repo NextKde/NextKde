@@ -386,7 +386,9 @@ Item {
             width: Math.max(1, parent.width - 32)
             text: root.packageId + "\n" + (root.errorMessage || "Preview load error")
             color: "#ffffff"
-            font.pixelSize: 18
+            font.pixelSize: Math.round(18 * (root.appearance?.textScale ?? 1))
+            height: Math.max(0, parent.height - 12)
+            verticalAlignment: Text.AlignVCenter
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             maximumLineCount: 6
