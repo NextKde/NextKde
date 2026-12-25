@@ -44,7 +44,7 @@ Item {
     property bool _pressCloses: false
     implicitHeight: 28
     implicitWidth: available && items.length > 0
-        ? Math.min(maximumWidth, menuRow.implicitWidth + (overflowItems.length > 0 ? 34 : 0)) : 0
+        ? Math.min(maximumWidth, menuRow.implicitWidth) : 0
     width: implicitWidth
     visible: true
 
@@ -67,7 +67,7 @@ Item {
             visibleCount = widths.length
             return
         }
-        const reserve = 34
+        const reserve = 34 // 33 px for the button and 1 px for Row spacing
         let used = 0
         let count = 0
         while (count < widths.length) {
