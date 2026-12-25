@@ -603,6 +603,8 @@ Item {
                             wheel.accepted = false
                             return
                         }
+                        if (!trayItem.modelData)
+                            return
                         // Some applications misread a zero delta, so only send the turned axis.
                         if (wheel.angleDelta.y !== 0)
                             trayItem.modelData.scroll(wheel.angleDelta.y, false)
