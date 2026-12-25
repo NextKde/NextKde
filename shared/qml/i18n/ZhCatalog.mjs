@@ -1574,6 +1574,7 @@ export const catalog = {
     "Custom shortcut": "自定义快捷键",
     "Default shortcut": "默认快捷键",
     "Press a new key combination…": "按下新的组合键…",
+    "Press it together with Meta, Ctrl or Alt. On its own, this key would stop working everywhere else.": "请和 Meta、Ctrl 或 Alt 一起按。单独占用这个键后，它在其他地方都会失灵。",
     "Tap to configure": "点击设置",
     "Display shape": "显示形态",
     "Launcher shape": "启动台形态",
