@@ -95,11 +95,20 @@ Item {
             if (root.stage >= 7) {
                 root.check("uninstalled override falls back", textRole.font.family === "Inter", textRole.font.family)
                 root.check("emoji stays independent of overrides", emojiRole.font.family === "Noto Color Emoji")
+                root.scale = 0.95
+                root.check("ancestor scaling enables distance fields", scaled.renderType === Text.QtRendering)
+                root.scale = 1
+                root.rotation = 1
+                root.check("ancestor rotation enables distance fields", scaled.renderType === Text.QtRendering)
+                // Detach while the engine is still running. Quickshell interrupts
+                // JavaScript before it tears down the root's children.
+                scaled.parent = null
+                root.check("detached text returns to native rendering", scaled.renderType === Text.NativeRendering)
                 if (root.failures.length > 0)
                     console.error("FONT_FAIL: " + root.failures.join("; "))
                 else
                     console.error("FONT_PASS")
-                Qt.quit()
+                Qt.callLater(Qt.quit)
             }
         }
     }
