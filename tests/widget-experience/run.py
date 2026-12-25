@@ -164,6 +164,7 @@ class Platform(socketserver.StreamRequestHandler):
 
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
+    fail_appearance_read = False
 
 
 def run(base_env=None):
