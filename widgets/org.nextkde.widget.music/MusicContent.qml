@@ -5,6 +5,10 @@ Item {
 
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     required property var mediaData
     property var host: null
     property bool wavyProgress: false
@@ -195,7 +199,7 @@ Item {
                         text: root.displayTitle
                         color: root.primaryInk
                         font {
-                            pixelSize: root.compactSquare ? 12 : (root.largeCard ? 17 : 14)
+                            pixelSize: Math.round((root.compactSquare ? 12 : (root.largeCard ? 17 : 14)) * root.compactScale)
                             weight: Font.DemiBold
                         }
                         elide: Text.ElideRight
@@ -208,7 +212,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: root.displayArtist
                         color: root.subtleInk
-                        font.pixelSize: root.largeCard ? 13 : 11
+                        font.pixelSize: Math.round((root.largeCard ? 13 : 11) * root.compactScale)
                         elide: Text.ElideRight
                         style: root.textStyle
                         styleColor: root.textStyleColor
@@ -219,7 +223,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: root.displayLyric
                         color: Qt.rgba(root.primaryInk.r, root.primaryInk.g, root.primaryInk.b, 0.84)
-                        font { pixelSize: 11; weight: Font.Medium }
+                        font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                         elide: Text.ElideRight
                         style: root.textStyle
                         styleColor: root.textStyleColor
@@ -319,14 +323,14 @@ Item {
                     anchors { left: parent.left; bottom: parent.bottom }
                     text: root.formatSeconds(root.mediaData?.positionSeconds)
                     color: root.subtleInk
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * root.compactScale)
                 }
                 Text {
                     visible: !root.compactRow
                     anchors { right: parent.right; bottom: parent.bottom }
                     text: root.formatSeconds(root.mediaData?.lengthSeconds)
                     color: root.subtleInk
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * root.compactScale)
                 }
             }
 
@@ -381,7 +385,7 @@ Item {
                 anchors.centerIn: parent
                 text: root._feedbackText
                 color: "white"
-                font { pixelSize: 10; weight: Font.DemiBold }
+                font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
             }
         }
     }

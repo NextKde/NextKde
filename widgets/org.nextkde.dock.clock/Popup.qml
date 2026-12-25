@@ -8,6 +8,8 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
     property var host: null
 
     readonly property bool liveMode: Boolean(host && !host.isPreview)
@@ -52,7 +54,7 @@ Item {
         Text {
             text: root.isZh ? "时钟" : "Clock"
             color: root.ink
-            font { pixelSize: 14; weight: Font.DemiBold }
+            font { pixelSize: Math.round(14 * root.textScale); weight: Font.DemiBold }
         }
         Rectangle { width: parent.width; height: 1; color: root.ink; opacity: 0.12 }
 
@@ -61,19 +63,26 @@ Item {
             delegate: Item {
                 required property var modelData
                 width: col.width
-                height: 20
+                readonly property bool stacked: label.implicitWidth + value.implicitWidth + 8 > width
+                height: stacked ? label.implicitHeight + value.implicitHeight + 2
+                    : Math.max(20, label.implicitHeight, value.implicitHeight)
                 Text {
-                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                    id: label
+                    y: parent.stacked ? 0 : (parent.height - height) / 2
                     text: modelData.label
                     color: root.ink
                     opacity: 0.72
-                    font { pixelSize: 12; weight: Font.Medium }
+                    font { pixelSize: Math.round(12 * root.textScale); weight: Font.Medium }
                 }
                 Text {
-                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    id: value
+                    anchors.right: parent.right
+                    y: parent.stacked ? label.height + 2 : (parent.height - height) / 2
+                    width: Math.min(implicitWidth, parent.width)
+                    elide: Text.ElideRight
                     text: modelData.value
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.DemiBold }
                 }
             }
         }

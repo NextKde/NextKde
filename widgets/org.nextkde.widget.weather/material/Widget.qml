@@ -7,6 +7,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
 
     readonly property int spanCols: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[0]) : 2
@@ -73,7 +77,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: String(root.weatherData?.locationName || (root.isZh ? "本地" : "Local"))
                 color: root.onSurface
-                font { pixelSize: 13; weight: Font.DemiBold }
+                font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
             }
             Text {
@@ -81,7 +85,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: String(root.weatherData?.conditionText || "")
                 color: root.onSurfaceVariant
-                font { pixelSize: 12; weight: Font.Medium }
+                font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Medium }
                 elide: Text.ElideRight
             }
         }
@@ -94,7 +98,7 @@ Item {
             wrapMode: Text.Wrap
             text: root.loading ? (root.isZh ? "更新中…" : "Updating…") : (root.isZh ? "不可用" : "Unavailable")
             color: root.onSurface
-            font { pixelSize: 13; weight: Font.DemiBold }
+            font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
         }
     }
 

@@ -14,6 +14,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
     property var lastActionResult: null
 
@@ -297,7 +301,7 @@ Item {
                     color: (root.breakDue || root.breakActive)
                         ? root.phaseColor
                         : (root.lastChatterEaster && root.hasActiveChatter ? "#fbbf24" : root.subInk)
-                    font { pixelSize: 10; weight: Font.DemiBold }
+                    font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                 }
             }
 
@@ -318,7 +322,7 @@ Item {
                             ? ("CPU " + root.cpuPct + "% · " + root.tempC + "°C")
                             : ("CPU " + root.cpuPct + "%")
                         color: "#ef4444"
-                        font { pixelSize: 10; weight: Font.Bold }
+                        font { pixelSize: Math.round(10 * root.compactScale); weight: Font.Bold }
                     }
                 }
 
@@ -333,7 +337,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.isZh ? "静音中" : "Muted"
                         color: "#f59e0b"
-                        font { pixelSize: 10; weight: Font.DemiBold }
+                        font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                     }
                 }
             }
@@ -344,7 +348,7 @@ Item {
             width: parent.width
             text: root.displayedTip
             color: root.ink
-            font { pixelSize: 15; weight: Font.Medium }
+            font { pixelSize: Math.round(15 * root.textScale); weight: Font.Medium }
             lineHeight: 1.38
             wrapMode: Text.WordWrap
             maximumLineCount: 4
@@ -389,7 +393,7 @@ Item {
                     color: (root.breakDue || root.breakActive)
                         ? root.accentInk
                         : (root.timerPhase !== "idle" ? root.accent : root.ink)
-                    font { pixelSize: 11; weight: Font.DemiBold }
+                    font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                 }
 
                 MouseArea {
@@ -429,7 +433,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.isZh ? "投喂" : "Feed"
                             color: root.isDark ? "#fde68a" : "#b45309"
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                         }
                     }
                     MouseArea {
@@ -452,7 +456,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.isZh ? "换一句" : "Tip"
                         color: root.accent
-                        font { pixelSize: 11; weight: Font.DemiBold }
+                        font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                     }
                     MouseArea {
                         id: compactTipMouse
@@ -476,7 +480,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.isZh ? "展开 ▾" : "More ▾"
                         color: root.ink
-                        font { pixelSize: 11; weight: Font.Medium }
+                        font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                     }
                     MouseArea {
                         id: expandMouse
@@ -537,7 +541,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.isZh ? "灵动小伴" : "Dock Buddy"
                     color: root.ink
-                    font { pixelSize: 15; weight: Font.Bold }
+                    font { pixelSize: Math.round(15 * root.compactScale); weight: Font.Bold }
                 }
 
                 Rectangle {
@@ -553,7 +557,7 @@ Item {
                             ? ("CPU " + root.cpuPct + "% · " + root.tempC + "°C")
                             : ("CPU " + root.cpuPct + "%")
                         color: root.hotState ? "#ef4444" : root.subInk
-                        font { pixelSize: 10; weight: Font.DemiBold }
+                        font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                     }
                 }
             }
@@ -573,7 +577,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.muted ? (root.isZh ? "静音中" : "Muted") : (root.isZh ? "播报" : "Alert")
                         color: root.muted ? "#f59e0b" : root.subInk
-                        font { pixelSize: 10; weight: Font.DemiBold }
+                        font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -599,7 +603,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.isZh ? "收起 ▴" : "Less ▴"
                         color: root.ink
-                        font { pixelSize: 10; weight: Font.Medium }
+                        font { pixelSize: Math.round(10 * root.compactScale); weight: Font.Medium }
                     }
                     MouseArea {
                         id: collapseMouse
@@ -655,7 +659,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.displayedTip
                     color: root.ink
-                    font { pixelSize: 14; weight: Font.Medium }
+                    font { pixelSize: Math.round(14 * root.textScale); weight: Font.Medium }
                     lineHeight: 1.32
                     wrapMode: Text.WordWrap
                     maximumLineCount: 4
@@ -674,7 +678,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.isZh ? "换一句" : "Tip"
                         color: root.accent
-                        font { pixelSize: 10; weight: Font.DemiBold }
+                        font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -714,7 +718,7 @@ Item {
                             Text {
                                 text: root.isZh ? "护眼节律" : "Eye-Care Rhythm"
                                 color: root.ink
-                                font { pixelSize: 12; weight: Font.DemiBold }
+                                font { pixelSize: Math.round(12 * root.compactScale); weight: Font.DemiBold }
                             }
                             Text {
                                 visible: root.roundInfo.total > 0
@@ -725,7 +729,7 @@ Item {
                                     : ("Round " + root.roundInfo.currentRound + "/" + root.roundInfo.total
                                         + (root.roundInfo.nextIsLong ? " · Long" : ""))
                                 color: root.isLongBreak ? "#f59e0b" : root.subInk
-                                font { pixelSize: 10; weight: Font.Medium }
+                                font { pixelSize: Math.round(10 * root.textScale); weight: Font.Medium }
                             }
                         }
 
@@ -750,7 +754,7 @@ Item {
                                     : (root.timerConfig.focusMinutes + "m focus · " + root.timerConfig.shortBreakSeconds + "s rest")
                             }
                             color: (root.breakDue || root.breakActive) ? root.phaseColor : root.subInk
-                            font { pixelSize: 11; weight: Font.Medium }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                         }
                     }
 
@@ -759,7 +763,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.formatClock(root.remainingSeconds)
                         color: (root.breakDue || root.breakActive) ? root.phaseColor : root.ink
-                        font { pixelSize: 16; weight: Font.Bold }
+                        font { pixelSize: Math.round(16 * root.compactScale); weight: Font.Bold }
                     }
                 }
 
@@ -790,7 +794,7 @@ Item {
                                 return root.isZh ? "暂停" : "Pause"
                             }
                             color: root.accentInk
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: Math.round(11 * root.textScale); weight: Font.DemiBold }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -825,7 +829,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "大卡片" : "Overlay"
                             color: root.phaseColor
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -847,7 +851,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? ("延后 " + root.timerConfig.snoozeMinutes + "m") : ("+" + root.timerConfig.snoozeMinutes + "m")
                             color: root.ink
-                            font { pixelSize: 11; weight: Font.Medium }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -873,7 +877,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "跳过" : "Skip"
                             color: root.ink
-                            font { pixelSize: 11; weight: Font.Medium }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -899,7 +903,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "结束" : "Stop"
                             color: "#ef4444"
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -925,7 +929,7 @@ Item {
                     anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     text: root.isZh ? "角色造型" : "Companion"
                     color: root.subInk
-                    font { pixelSize: 11; weight: Font.DemiBold }
+                    font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                 }
 
                 Rectangle {
@@ -953,7 +957,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.snackActionLabel
                             color: root.isDark ? "#fde68a" : "#b45309"
-                            font { pixelSize: 10; weight: Font.DemiBold }
+                            font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                         }
                     }
 
@@ -995,7 +999,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? modelData.zh : modelData.en
                             color: selected ? root.accentInk : root.ink
-                            font { pixelSize: 11; weight: selected ? Font.Bold : Font.Medium }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: selected ? Font.Bold : Font.Medium }
                         }
 
                         MouseArea {
@@ -1017,7 +1021,7 @@ Item {
             Text {
                 text: root.isZh ? "联动组件播报" : "Linked Dock Sources"
                 color: root.subInk
-                font { pixelSize: 11; weight: Font.DemiBold }
+                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
             }
 
             Row {
@@ -1045,7 +1049,7 @@ Item {
                             anchors.centerIn: parent
                             text: (on ? "● " : "○ ") + (root.isZh ? modelData.zh : modelData.en)
                             color: on ? root.ink : root.subInk
-                            font { pixelSize: 10; weight: on ? Font.DemiBold : Font.Normal }
+                            font { pixelSize: Math.round(10 * root.compactScale); weight: on ? Font.DemiBold : Font.Normal }
                         }
 
                         MouseArea {

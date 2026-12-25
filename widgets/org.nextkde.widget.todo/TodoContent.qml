@@ -5,6 +5,8 @@ Item {
 
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
     required property var pimData
     property var host: null
 
@@ -45,7 +47,7 @@ Item {
         return list
     }
     readonly property int pendingCount: allPending.length
-    readonly property int itemLimit: compact ? 2 : (tall ? 6 : 3)
+    readonly property int itemLimit: compact ? 2 : (tall ? 6 : (textScale > 1.1 ? 2 : 3))
     readonly property var visibleTasks: allPending.slice(0, itemLimit)
     readonly property string titleText: isZh ? "提醒事项" : "Reminders"
 
@@ -129,7 +131,7 @@ Item {
                 text: root.titleText
                 color: root.outlineText ? root.primaryInk : root.accentColor
                 elide: Text.ElideRight
-                font { pixelSize: 12; weight: Font.Bold }
+                font { pixelSize: Math.round(12 * root.textScale); weight: Font.Bold }
                 style: root.textStyle
                 styleColor: root.textStyleColor
             }
@@ -140,7 +142,7 @@ Item {
             id: wideHeader
             visible: !root.compact
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: root.tall ? 32 : 26
+            height: (root.tall ? 32 : 26) + Math.max(0, Math.round(14 * (root.textScale - 1)))
 
             Row {
                 anchors { left: parent.left; right: wideCount.left; verticalCenter: parent.verticalCenter; rightMargin: 8 }
@@ -157,7 +159,7 @@ Item {
                     text: root.titleText
                     color: root.outlineText ? root.primaryInk : root.accentColor
                     elide: Text.ElideRight
-                    font { pixelSize: root.tall ? 16 : 14; weight: Font.Bold }
+                    font { pixelSize: Math.round((root.tall ? 16 : 14) * root.textScale); weight: Font.Bold }
                     style: root.textStyle
                     styleColor: root.textStyleColor
                 }
@@ -235,7 +237,7 @@ Item {
                         text: String(taskRow.modelData?.title || (root.isZh ? "未命名待办" : "Untitled task"))
                         color: root.primaryInk
                         elide: Text.ElideRight
-                        font { pixelSize: root.compact ? 10 : (root.tall ? 13 : 12); weight: Font.Normal }
+                        font { pixelSize: Math.round((root.compact ? 10 : (root.tall ? 13 : 12)) * root.textScale); weight: Font.Normal }
                         style: root.textStyle
                         styleColor: root.textStyleColor
                     }
@@ -246,7 +248,7 @@ Item {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                         text: taskRow.dueDate
                         color: taskRow.isOverdue && !root.outlineText ? root.overdueInk : root.subtleInk
-                        font.pixelSize: root.tall ? 11 : 10
+                        font.pixelSize: Math.round((root.tall ? 11 : 10) * root.textScale)
                         style: root.textStyle
                         styleColor: root.textStyleColor
                     }
@@ -294,7 +296,7 @@ Item {
                         ? (root.isZh ? "没有待办事项" : "No Reminders")
                         : (root.errorMessage || (root.isZh ? "待办服务未连接" : "Todo service not connected"))
                     color: root.subtleInk
-                    font.pixelSize: root.compact ? 10 : 12
+                    font.pixelSize: Math.round((root.compact ? 10 : 12) * root.textScale)
                     style: root.textStyle
                     styleColor: root.textStyleColor
                 }
