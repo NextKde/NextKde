@@ -268,6 +268,8 @@ PanelWindow {
     property bool _pendingMinimizeAutomatic: true
 
     function _validatedPendingMinimize() {
+        if (WindowService.showingDesktop)
+            return []
         if (!root._pendingMinimizeAutomatic)
             return root._pendingMinimize
         const active = WindowService.windowById(WindowService.stageActiveWindowId)
@@ -345,7 +347,7 @@ PanelWindow {
     // ── 自动收编：激活切换后，非同应用的非活动窗口全部最小化收进侧栏 ──
     // 同组窗口不动（对话框/同应用弹窗安全）。
     function applyAutoMinimize() {
-        if (!StageModeService.enabled || !open
+        if (!StageModeService.enabled || !open || WindowService.showingDesktop
                 || !StageConfigService.autoMinimize)
             return
         const activeId = WindowService.stageActiveWindowId
@@ -400,6 +402,29 @@ PanelWindow {
 
     Connections {
         target: WindowService
+        function onShowingDesktopChanged() {
+            if (WindowService.showingDesktop) {
+                root._desktopFocusTimer.stop()
+                root._cancelPendingDemote()
+            }
+        }
+        function onCurrentDesktopIdChanged() {
+            // A timer scheduled by the old desktop must never collect or
+            // activate windows on the incoming one.
+            root._desktopFocusTimer.stop()
+            root._deskUndoWatchTimer.stop()
+            root._deskUndoWatch = null
+            if (!root._pendingMinimizeAutomatic && root._pendingMinimize.length)
+                root._dispatchPendingMinimize()
+            root._cancelPendingDemote()
+        }
+        function onDesktopsChanged() {
+            const live = WindowService.desktops.map(d => d.id)
+            for (const id of Object.keys(root._deskReveals)) {
+                if (!live.includes(id))
+                    delete root._deskReveals[id]
+            }
+        }
         function onRevisionChanged() {
             // Process evidence may arrive without a focus change. Reconsider
             // automatic collection once the relation has settled.
@@ -455,7 +480,8 @@ PanelWindow {
                 if (root.deskCollectedIds.length > 0
                         && root.deskCollectedIds.indexOf(current) < 0) {
                     const cr = WindowService.windowById(current)
-                    if (cr && !cr.toplevel?.minimized) {
+                    if (cr && !cr.toplevel?.minimized
+                            && StageGroups.isOnDesktop(cr, WindowService.currentDesktopId)) {
                         root._exitDeskReveal()
                         root._cancelPendingDemote()
                         console.info("[StageSidebar] desk reveal: exit on"
@@ -546,7 +572,7 @@ PanelWindow {
     function activateWithSwap(windowId) {
         if (_engagingDispatch)
             return
-        if (!StageModeService.enabled || !open
+        if (!StageModeService.enabled || !open || WindowService.showingDesktop
                 || !StageConfigService.autoMinimize)
             return
         const demotedId = WindowService.stageActiveWindowId
@@ -571,7 +597,7 @@ PanelWindow {
     // 与 engageCard 同构：切换瞬间锁定退位窗、趁可见拍快照、发布预测卡位，
     // 与新活动窗的展开动画同一节拍最小化——而不是等 autoMinTimer。
     function engageFromActivation() {
-        if (!StageModeService.enabled || !open
+        if (!StageModeService.enabled || !open || WindowService.showingDesktop
                 || !StageConfigService.autoMinimize)
             return
         const activeId = WindowService.stageActiveWindowId
@@ -606,7 +632,7 @@ PanelWindow {
     // 期内＝有属主管状态，收集让路。此前三家守卫强度不一（boot 定时器
     // 完全裸奔＝换主后误收编的另一扇门、desktopFocus 不看覆盖层）
     function _deskCollectYielded(): bool {
-        if (root.shellOverlayActive)
+        if (WindowService.showingDesktop || root.shellOverlayActive)
             return true
         if (Date.now() - root._lastDeskToggleAt < _deskFocusYieldMs)
             return true
@@ -628,7 +654,7 @@ PanelWindow {
             if (WindowService.stageActiveWindowId === ""
                     && root._desktopFocused()
                     && StageConfigService.autoMinimize)
-                root._collectDesktopToStrip(true)
+                root._collectDesktopToStrip()
         }
     }
 
@@ -710,17 +736,28 @@ PanelWindow {
     // 显示桌面开关：DeskCenter 空区左键（经 StageModeService 信号转发）
     // 触发。第一次＝全部应用窗带动画收进卡；再点一次＝整组放出来、
     // 最后激活先前的活动窗。点击某张卡＝退出开关态（选了那个应用）。
-    property var deskCollectedIds: []
-    property string deskCollectedFocusId: ""
-    // 最近一次真正发起的收编批次（recordSet 路径）：开关集丢失/管线被
-    // 打断时的复活只认这一批——不能扫"当前所有最小化窗口"，否则用户
-    // 手动最小化的窗会在桌面空点两下后被整批放回桌面（2026-10-18 实测）
-    property var _deskCollectBatch: null
-    // 最近一次 toggle 的时刻：①双击防抖——第一次的收编管线 330ms 才
-    // 落地，紧接的第二击会在"窗口还没进卡"时反向恢复（用户看到的就是
-    // "卡出现了、程序没收回去"）；②焦点定时器的收编在 toggle 后让路
-    // 1.2s——同一次点击不该走两条收编路（互相 cancelPendingDemote 打架）。
-    property real _lastDeskToggleAt: 0
+    // One reveal per virtual desktop. Shared windows stay with the batch
+    // that hid them. Never reactivate a closed window or one moved away.
+    property var _deskReveals: ({})
+    readonly property var _deskReveal: _deskReveals[WindowService.currentDesktopId] || ({})
+    readonly property var deskCollectedIds: _liveDeskIds(_deskReveal.ids)
+    readonly property string deskCollectedFocusId: deskCollectedIds.includes(_deskReveal.focus)
+        ? _deskReveal.focus : (deskCollectedIds[0] || "")
+    readonly property real _lastDeskToggleAt: _deskReveal.at || 0
+
+    function _liveDeskIds(ids) {
+        return (ids || []).filter(id => {
+            const record = WindowService.windowById(id)
+            return record && StageGroups.isOnDesktop(record, WindowService.currentDesktopId)
+        })
+    }
+
+    function _updateDeskReveal(changes) {
+        const next = Object.assign({}, root._deskReveals)
+        next[WindowService.currentDesktopId] = Object.assign({}, root._deskReveal, changes)
+        root._deskReveals = next
+    }
+
     // ── 桌面开关时序链（顺序不变式：防抖 < 管线 < 撤销看门狗 < 焦点让
     // 路 < heal 静默窗——任何一项调到前一项之下都会制造新的竞态窗口）──
     readonly property int _deskToggleDebounceMs: 400  // 双击防抖
@@ -757,8 +794,8 @@ PanelWindow {
         return false
     }
 
-    function toggleDeskReveal() {
-        if (!StageModeService.enabled || !open)
+    function toggleDeskReveal(fromShortcut) {
+        if (!StageModeService.enabled || !open || WindowService.showingDesktop)
             return
         const now = Date.now()
         if (now - root._lastDeskToggleAt < _deskToggleDebounceMs)
@@ -777,9 +814,7 @@ PanelWindow {
             // 撤销取消不掉已入桥队列的原子命令（FIFO），迟到落地由
             // _deskUndoWatchTimer 兜住。
             const anyMin = _anyMinimized(ids)
-            _exitDeskReveal()
-            root._deskCollectBatch = null
-            root._lastDeskToggleAt = now
+            _updateDeskReveal({ ids: [], focus: "", batch: [], at: now })
             // 杀掉在途最小化批次：迟到的派发会把刚放出来的窗口又收走
             _cancelPendingDemote()
             if (!anyMin) {
@@ -797,8 +832,8 @@ PanelWindow {
                 + ids.length + " window(s)")
             return
         }
-        if (_collectDesktopToStrip(true)) {
-            root._lastDeskToggleAt = now
+        if (_collectDesktopToStrip()) {
+            _updateDeskReveal({ at: now })
             return
         }
         // 死角兜底（审计 🔴）：只在**近期真的发生过桌面开关**（默认 15s
@@ -811,33 +846,26 @@ PanelWindow {
         // "当前所有最小化窗口"会把用户手动最小化进台前的卡片也当成
         // 遗孤整批放回桌面（2026-10-18 实测）。
         const recentToggle = now - prevToggleAt < 15000
-        const revived = recentToggle ? _revivableCollectBatch() : []
-        if (revived.length > 0) {
-            root._lastDeskToggleAt = now
-            root._deskCollectBatch = null
-            deskCollectedIds = revived
-            deskCollectedFocusId = root.stageActiveId || revived[0]
+        let revived = recentToggle ? _liveDeskIds(root._deskReveal.batch)
+            .filter(id => WindowService.windowById(id).toplevel?.minimized) : []
+        // The keyboard shortcut historically restores an already minimized
+        // desktop. A blank click must never expand unrelated side cards.
+        if (fromShortcut && !revived.length) {
+            const reserved = new Set()
+            for (const desk of Object.keys(root._deskReveals)) {
+                if (desk !== WindowService.currentDesktopId) {
+                    for (const id of root._deskReveals[desk].ids || [])
+                        reserved.add(id)
+                }
+            }
+            revived = _desktopWindowIds(true).filter(id => !reserved.has(id))
+        }
+        if (revived.length) {
+            _updateDeskReveal({ ids: [], focus: "", batch: [], at: now })
             _markEngagingByIds(revived)
             root._deskReleaseEngageReset.restart()
-            _activateGroupGuarded(revived, deskCollectedFocusId)
-            console.warn("[StageSidebar] desk reveal: revived orphaned"
-                + " collect batch (" + revived.length + " window(s))")
+            _activateGroupGuarded(revived, revived[0])
         }
-    }
-
-    // 复活候选：最近一次收编批次中此刻仍最小化的窗（管线打断后可能
-    // 只落地了一部分，未落地的窗从未离开桌面，不能再"还原"）
-    function _revivableCollectBatch() {
-        const batch = root._deskCollectBatch
-        const out = []
-        if (!batch)
-            return out
-        for (let i = 0; i < batch.length; i++) {
-            const r = WindowService.windowById(batch[i])
-            if (r && r.toplevel?.minimized)
-                out.push(batch[i])
-        }
-        return out
     }
 
     // 撤销看门狗：undo 时原子最小化命令可能已在桥队列里（取消不了），
@@ -850,8 +878,9 @@ PanelWindow {
         onTriggered: {
             const w = root._deskUndoWatch
             root._deskUndoWatch = null
-            if (!w)
+            if (!w || WindowService.showingDesktop)
                 return
+            w.ids = _liveDeskIds(w.ids)
             // 落地核对：undo 后迟到的最小化可能从未落地（批次被后续
             // 操作取消/窗口已被旁路还原）——此刻不能再"还原"：activateGroup
             // 会给无辜窗口抢焦点，卡侧的展开注入更会对"从未离开桌面的窗"
@@ -883,12 +912,11 @@ PanelWindow {
     }
 
     function _exitDeskReveal() {
-        deskCollectedIds = []
-        deskCollectedFocusId = ""
+        _updateDeskReveal({ ids: [], focus: "" })
     }
 
-    function _collectDesktopToStrip(recordSet) {
-        if (!StageModeService.enabled || !open)
+    function _collectDesktopToStrip() {
+        if (!StageModeService.enabled || !open || WindowService.showingDesktop)
             return false
         _cancelPendingDemote() // 作废在途批次（round35 NEW-6：属主归一）
         const ids = _desktopWindowIds(false)
@@ -899,11 +927,7 @@ PanelWindow {
             return false
         root._deskUndoWatch = null
         root._deskUndoWatchTimer.stop()
-        if (recordSet) {
-            deskCollectedIds = ids
-            deskCollectedFocusId = root.stageActiveId || ids[0]
-            root._deskCollectBatch = ids
-        }
+        _updateDeskReveal({ ids: ids, focus: root.stageActiveId, batch: ids })
         // 哨兵键：桌面收编要让**每个组**的矩形都发布（含被扣卡冻结的
         // 活动组）——publishSimulatedLayout 的空键=自动排除活动组，会把
         // 刚要收编的组排除掉，特效回落陈旧矩形。快照等待取 min(设置值,
@@ -3361,6 +3385,7 @@ PanelWindow {
         } else {
             _thumbRequestPacer.stop()
             root._thumbRequestQueue = []
+            root._deskReveals = ({})
             root._clearLiveOwnership()
             // 关闭时取消在途收编（v87 审查）：_dispatchNextEngage 有
             // enabled/open 守卫，唯独收编派发链裸奔——用户点桌面后 ~150ms
@@ -3448,7 +3473,7 @@ PanelWindow {
             if (WindowService.stageActiveWindowId === ""
                     && root._desktopFocused()
                     && StageConfigService.autoMinimize)
-                root._collectDesktopToStrip(true)
+                root._collectDesktopToStrip()
         }
     }
 
@@ -3462,7 +3487,7 @@ PanelWindow {
         repeat: true
         running: root.open && StageModeService.enabled
         onTriggered: {
-            if (!StageModeService.enabled || !root.open
+            if (!StageModeService.enabled || !root.open || WindowService.showingDesktop
                     || root.shellOverlayActive)
                 return
             // 残局清理：开关态挂着但集内一条都没最小化、管线也已停摆＝
@@ -3514,7 +3539,7 @@ PanelWindow {
                 return
             if (!root._desktopFocused())
                 return
-            if (root._collectDesktopToStrip(true))
+            if (root._collectDesktopToStrip())
                 console.warn("[StageSidebar] desk heal: re-collected"
                     + " (interrupted pipeline residue)")
         }

@@ -32,6 +32,7 @@ STAGES = [
     ("tray_menu", "Tray menu integration"),
     ("tray_color", "Tray rendering"),
     ("status_panels", "Status panel rendering"),
+    ("real_input", "Real pointer and keyboard input"),
     ("headless", "Offscreen UI tests"),
     ("widgets", "Widget rendering"),
     ("installed", "Installed Shell tests"),
@@ -39,7 +40,7 @@ STAGES = [
 STAGE_REPORTS = {
     "data_platform": "data-platform", "logic": "logic", "headless": "headless",
     "widgets": "widgets", "installed": "installed", "tray_color": "tray-color",
-    "status_panels": "status-panels",
+    "status_panels": "status-panels", "real_input": "real-input",
 }
 
 

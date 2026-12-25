@@ -51,3 +51,20 @@ export function friendlyName(item, resolvedNames = {}, aliases = {}, siblings = 
     const resolved = anonymous.length > 1 ? "" : resolvedNames[id];
     return resolved || item.tooltipTitle || item.title || id;
 }
+
+const entities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+// StatusNotifierItem descriptions may carry simple markup. The tooltip shows
+// outside text as plain text, so reduce the markup to its line breaks.
+export function plainDescription(markup, name = "") {
+    const text = String(markup || "")
+        .replace(/<br\s*\/?>|<\/(?:p|div|li|tr|h[1-6])>/gi, "\n")
+        .replace(/<\/?[a-z][^<>]*>/gi, "")
+        .replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#x([\da-f]{1,6}));/gi, (match, named, decimal, hex) => {
+            if (named) return entities[named.toLowerCase()];
+            const code = decimal ? parseInt(decimal, 10) : parseInt(hex, 16);
+            return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+        })
+        .split(/\r\n?|\n/).map(line => line.trim()).filter(line => line).join("\n");
+    return text === String(name).trim() ? "" : text;
+}

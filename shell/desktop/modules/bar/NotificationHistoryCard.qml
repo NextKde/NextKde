@@ -253,11 +253,16 @@ Item {
     }
     GlassText {
         id: timeText
+        objectName: "notification-age"
         anchors { right: closeButton.left; rightMargin: 3; top: parent.top; topMargin: 15 }
         text: {
             const minutes = Math.max(0, Math.floor((card.clockNow - card.timestamp) / 60000))
-            return minutes < 1 ? I18n.tr("now") : minutes < 60 ? I18n.tr("%1 minutes ago").arg(minutes)
-                : minutes < 1440 ? I18n.tr("%1 hours ago").arg(Math.floor(minutes / 60)) : I18n.tr("%1 days ago").arg(Math.floor(minutes / 1440))
+            if (minutes < 1) return I18n.tr("now")
+            if (minutes < 60) return minutes === 1 ? I18n.tr("1 minute ago") : I18n.tr("%1 minutes ago").arg(minutes)
+            const hours = Math.floor(minutes / 60)
+            if (hours < 24) return hours === 1 ? I18n.tr("1 hour ago") : I18n.tr("%1 hours ago").arg(hours)
+            const days = Math.floor(hours / 24)
+            return days === 1 ? I18n.tr("1 day ago") : I18n.tr("%1 days ago").arg(days)
         }
         color: card.ink
         opacity: 0.85

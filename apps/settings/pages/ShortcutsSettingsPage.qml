@@ -116,6 +116,14 @@ ColumnLayout {
         return "";
     }
 
+    // A global shortcut takes its key away from every application, so a key
+    // for typing or moving around needs a modifier. Shift does not count: with
+    // it these keys still type and select.
+    function needsModifier(name, modifiers) {
+        return !(modifiers & (Qt.MetaModifier | Qt.ControlModifier | Qt.AltModifier))
+            && !/^(F\d+|Print|Pause)$/.test(name);
+    }
+
     Component.onCompleted: refresh()
 
     Text {
@@ -148,7 +156,9 @@ ColumnLayout {
                 }
                 Demo.LiquidActionButton {
                     id: comboPill
+                    objectName: "shortcutCombo"
                     property bool recording: false
+                    onRecordingChanged: shortcutsPage.errorText = ""
                     implicitWidth: 158
                     implicitHeight: 24
                     materialForm: true
@@ -170,6 +180,10 @@ ColumnLayout {
                         const name = shortcutsPage.keyDisplayName(event);
                         if (name === "")
                             return;
+                        if (shortcutsPage.needsModifier(name, event.modifiers)) {
+                            shortcutsPage.errorText = I18n.tr("Press it together with Meta, Ctrl or Alt. On its own, this key would stop working everywhere else.");
+                            return;
+                        }
                         const parts = [];
                         if (event.modifiers & Qt.MetaModifier)
                             parts.push("Meta");

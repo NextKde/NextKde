@@ -20,7 +20,7 @@ AnimatedPopupWindow {
     implicitWidth: 300
     implicitHeight: 340
     color: "transparent"
-    grabFocus: interactive
+    grabFocus: true
     motionOrigin: !dockHosted ? Item.Top
         : dockEdge === "left" ? Item.Left
         : dockEdge === "right" ? Item.Right : Item.Bottom
@@ -63,12 +63,20 @@ AnimatedPopupWindow {
         hide()
     }
 
+    onClosed: if (requestedOpen) close()
+
     Connections {
         target: ScreenLifecycle
         function onOutputAvailableChanged() {
             if (!ScreenLifecycle.outputAvailable)
                 panel.close()
         }
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: panel.requestedOpen
+        onActivated: panel.close()
     }
 
     function openBluetoothSettings() {
