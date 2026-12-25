@@ -283,6 +283,14 @@ Shell instance (dev `-p` or installed `-c kos`).
 `shortcuts.uninstall` unregisters the actions and removes leftover files
 from superseded layouts.
 
+The configured Show Desktop key belongs to one KOS action. Only its matching
+KWin Show Desktop binding is released. Rebinding or uninstalling returns the
+previous key if the remaining native bindings are unchanged. Ordinary mode
+sends the `toggle-show-desktop` action through `kwin.command` to KWin. The
+`desktops` event includes `showingDesktop` so Stage can suspend automatic
+collection during a native peek. Stage uses its own card animation and stores
+the restoration group and focus per virtual desktop.
+
 `kwin.animation.*` accepts a JSON string payload produced by the Dock animation
 model and forwards it only to the project-owned KWin effect. `theme.apply-system`,
 `theme.sync-glass`, and `theme.sync-dock-animation` accept bounded values and
@@ -318,7 +326,7 @@ configuration and runtime state; rollback failure is reported explicitly.
 - The visible output list refreshes while the control centre is open, including
   device hotplug. Errors remain visible with a click-to-retry action.
 
-`application.launch` takes `{desktopId, urls?, newWindow?}`. `desktopId` names
+`application.launch` takes `{desktopId, urls?, newWindow?, action?}`. `desktopId` names
 an installed application entry and `urls` is an optional list the entry opens.
 `newWindow: true` asks for an additional window instead of focusing the one the
 application already has. Entries that declare
@@ -332,10 +340,14 @@ entry's Exec line through `KIO::DesktopExecParser` and
 `KIO::CommandLauncherJob`, because plain D-Bus `Activate` would only raise the
 existing window. All other cases keep the normal
 `KIO::ApplicationLauncherJob` path. URL requests never select an action; the
-Exec fallback still passes the URLs through the parser. The reply reports
+Exec fallback still passes the URLs through the parser. `action` is the id of a
+desktop action the entry declares, such as `new-private-window`, and runs that
+action instead of the application; it cannot be combined with `urls` or
+`newWindow: true`. The reply reports
 launch acceptance (`started`, `pids`), never window creation. Errors are
 `invalid-desktop-id`, `application-not-found`, `invalid-urls`, `too-many-urls`,
-`invalid-new-window`, and `application-launch-failed`.
+`invalid-new-window`, `invalid-action`, `action-not-found`, and
+`application-launch-failed`.
 
 `file.launch` and `file.open-kde` always use an ordinary
 `KIO::ApplicationLauncherJob`; they never request `newWindow`. A desktop-file

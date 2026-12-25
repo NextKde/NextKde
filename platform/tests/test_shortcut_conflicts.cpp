@@ -17,6 +17,7 @@
 #include <QDebug>
 #include <QKeyCombination>
 #include <QKeySequence>
+#include <QTemporaryDir>
 #include <stdexcept>
 
 // One entry of the a(ssssssaiai) reply, shaped like the real daemon's
@@ -170,6 +171,10 @@ public slots:
 
 int main(int argc, char **argv)
 {
+    QTemporaryDir state;
+    if (!state.isValid())
+        return 1;
+    qputenv("XDG_STATE_HOME", state.path().toUtf8());
     QCoreApplication app(argc, argv);
     try {
         qDBusRegisterMetaType<ShortcutInfo>();
@@ -252,8 +257,7 @@ int main(int argc, char **argv)
         require(fake.releases.first().flags == 0x6u, "SetPresent and NoAutoloading flags");
         require(fake.held.first().present, "the inactive action must be revived");
 
-        // 3. A single-key action whose only key KOS takes is fully replaced;
-        //    the repair stays out of it (standard conflict handling owns it).
+        // 3. Only the explicit Show Desktop action can take its KWin counterpart.
         fake.held = {
             {QStringLiteral("Show Desktop"), QStringLiteral("暂时显示桌面"),
              QStringLiteral("kwin"), QStringLiteral("KWin"), {key("Meta+D")},
@@ -266,6 +270,32 @@ int main(int argc, char **argv)
         require(repaired.isEmpty(), "nothing to report for a full replacement");
         require(fake.releases.isEmpty(),
                 "a fully replaced action must be left alone");
+
+        const QString show = QStringLiteral("Meta+D");
+        const QString custom = QStringLiteral("Meta+Shift+D");
+        const int metaD = key("Meta+D");
+        const int customKey = key("Meta+Shift+D");
+        repaired = KosPlatform::repairKWinKeyConflicts({show}, &error, show);
+        require(error.isEmpty() && repaired.size() == 1 && fake.held.first().keys.isEmpty(),
+                "Show Desktop must release even its only key");
+        repaired = KosPlatform::repairKWinKeyConflicts({show}, &error, show);
+        require(repaired.isEmpty(), "a repeated apply must retain the saved shortcut");
+        KosPlatform::repairKWinKeyConflicts({custom}, &error, custom);
+        require(fake.held.first().keys == QList<int>{metaD}, "rebinding gives back the old key");
+        fake.held.first().keys = {metaD, customKey};
+        KosPlatform::repairKWinKeyConflicts({custom}, &error, custom);
+        require(fake.held.first().keys == QList<int>{metaD}, "keep unrelated KWin alternatives");
+        KosPlatform::repairKWinKeyConflicts({}, &error);
+        require(fake.held.first().keys == QList<int>{metaD, customKey}, "uninstall restores the borrowed key");
+        KosPlatform::repairKWinKeyConflicts({show}, &error, show);
+        fake.held.first().keys = {altTab};
+        KosPlatform::repairKWinKeyConflicts({}, &error);
+        require(fake.held.first().keys == QList<int>{altTab}, "respect subsequent edits in KDE");
+        fake.held.first().keys = {metaD};
+        fake.refuseChanges = true;
+        repaired = KosPlatform::repairKWinKeyConflicts({show}, &error, show);
+        require(!error.isEmpty() && repaired.isEmpty(), "refused handoff must not be recorded");
+        fake.refuseChanges = false;
 
         // 4. Actions KOS never collides with — neither by active nor by
         //    default keys — are never touched, even when they hold other

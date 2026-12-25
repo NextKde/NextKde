@@ -420,6 +420,8 @@ PanelWindow {
         appContextMenu.anchorItem = anchorItem
         appContextMenu.clear()
         appContextMenu.addItem("application-open", I18n.tr("Open app"), "open")
+        for (const item of AppActionService.actionItems(app.id, false))
+            appContextMenu.addItem(item.icon, item.label, item.cmd)
         appContextMenu.addItem("launcher.menu.sendToDesktop",
             I18n.tr("Send to Desktop"), "send-to-desktop")
         appContextMenu.addItem("edit-rename", I18n.tr("Edit app"), "edit")
@@ -981,7 +983,10 @@ PanelWindow {
             dismissApplicationMenu();
             editMode = false;
             folderEditMode = false;
-            // A panel left open must not survive into the next launcher open.
+            // The window stays alive while hidden, so whatever is left open or
+            // typed would greet the user the next time.
+            clearSearch();
+            closeApplicationEditor();
             hiddenAppsOpen = false;
             openFolder = null;
             displayedFolder = null;
@@ -1108,7 +1113,9 @@ PanelWindow {
             const app = application;
             if (!app)
                 return;
-            if (name === "open")
+            if (AppActionService.runActionItem(app.id, name))
+                AppLauncherService.hide();
+            else if (name === "open")
                 root.launchApplication(app);
             else if (name === "send-to-desktop")
                 AppActionService.sendToDesktop(app.id);

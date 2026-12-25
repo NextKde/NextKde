@@ -30,6 +30,10 @@ QtObject {
     property string _audioOutputChangeError: ""
     readonly property string audioOutputError: _audioOutputChangeError || _audioOutputReadError
     property bool volumeChangeInProgress: false
+    // A slider can be let go again before its last change is applied. The
+    // newest value waits here and is sent next.
+    property int _queuedVolume: -1
+    property var _queuedBrightness: null
     property bool brightnessAvailable: false
     property int brightnessPercent: 0
     property var brightnessDisplays: []
@@ -43,6 +47,9 @@ QtObject {
     property bool bluetoothDevicesRefreshInProgress: false
     property bool bluetoothDeviceChangeInProgress: false
     property string bluetoothChangingAddress: ""
+    property string bluetoothFailedAddress: ""
+    // What the last connect or disconnect was meant to reach.
+    property bool _bluetoothDeviceTarget: false
     readonly property bool doNotDisturbEnabled: NotificationPolicyService.doNotDisturbEnabled
     property bool screenshotInProgress: false
     property bool sessionActionInProgress: false
@@ -79,7 +86,12 @@ QtObject {
     function notePanelOpen(open) {
         _openPanelCount = Math.max(0, _openPanelCount + (open ? 1 : -1))
     }
-    onAnyPanelOpenChanged: if (anyPanelOpen) refresh()
+    onAnyPanelOpenChanged: {
+        if (anyPanelOpen)
+            refresh()
+        else
+            bluetoothFailedAddress = ""
+    }
 
     function refreshUserProfile() {
         PlatformClient.request("session.user", {}, function(response) {
@@ -251,16 +263,34 @@ QtObject {
 
     function setVolume(percent) {
         const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
-        if (!audioAvailable || volumeChangeInProgress)
+        if (!audioAvailable)
             return false
+        if (volumeChangeInProgress) {
+            _queuedVolume = value
+            return true
+        }
         volumeChangeInProgress = true
         PlatformClient.request("audio.set-volume", { percent: value }, function(response) {
-            volumeChangeInProgress = false
+            if (_finishVolumeChange())
+                return
             if (response?.ok)
                 volumePercent = value
-            refresh()
+            else
+                volumePercentChanged() // Sliders still show the refused value.
         })
         return true
+    }
+
+    // Returns whether another change follows, so the caller does not report
+    // a value the slider has already left.
+    function _finishVolumeChange() {
+        volumeChangeInProgress = false
+        const next = _queuedVolume
+        _queuedVolume = -1
+        if (next >= 0 && setVolume(next))
+            return true
+        refresh()
+        return false
     }
 
     function setMuted(muted) {
@@ -269,10 +299,9 @@ QtObject {
             return false
         volumeChangeInProgress = true
         PlatformClient.request("audio.set-mute", { muted: desired }, function(response) {
-            volumeChangeInProgress = false
             if (response?.ok)
                 audioMuted = desired
-            refresh()
+            _finishVolumeChange()
         })
         return true
     }
@@ -298,26 +327,48 @@ QtObject {
         if (brightnessPrimaryDisplayId)
             return setDisplayBrightness(brightnessPrimaryDisplayId, percent)
         const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
-        if (!brightnessAvailable || brightnessChangeInProgress)
+        if (!brightnessAvailable)
             return false
+        if (brightnessChangeInProgress) {
+            _queuedBrightness = { displayId: "", percent: value }
+            return true
+        }
         brightnessChangeInProgress = true
         PlatformClient.request("display.brightness.set", { percent: value }, function(response) {
-            brightnessChangeInProgress = false
+            if (_finishBrightnessChange())
+                return
             if (response?.ok)
                 brightnessPercent = value
-            refresh()
+            else
+                brightnessPercentChanged()
         })
         return true
+    }
+
+    function _finishBrightnessChange() {
+        brightnessChangeInProgress = false
+        const next = _queuedBrightness
+        _queuedBrightness = null
+        if (next && (next.displayId ? setDisplayBrightness(next.displayId, next.percent)
+                                    : setBrightness(next.percent)))
+            return true
+        refresh()
+        return false
     }
 
     function setDisplayBrightness(displayId, percent) {
         const id = String(displayId || "")
         const value = Math.round(Math.max(0, Math.min(100, Number(percent) || 0)))
-        if (!id || !brightnessAvailable || brightnessChangeInProgress)
+        if (!id || !brightnessAvailable)
             return false
+        if (brightnessChangeInProgress) {
+            _queuedBrightness = { displayId: id, percent: value }
+            return true
+        }
         brightnessChangeInProgress = true
         PlatformClient.request("display.brightness.set", { displayId: id, percent: value }, function(response) {
-            brightnessChangeInProgress = false
+            if (_finishBrightnessChange())
+                return
             if (response?.ok) {
                 const updated = brightnessDisplays.map(function(display) {
                     if (display.id !== id)
@@ -338,8 +389,9 @@ QtObject {
                     brightnessPercent = Number(primary.percent || 0)
                     brightnessBacklightName = primary.label || primary.id || ""
                 }
+            } else {
+                brightnessPercentChanged()
             }
-            refresh()
         })
         return true
     }
@@ -418,15 +470,38 @@ QtObject {
     function setBluetoothDeviceConnected(device, connected) {
         if (!device?.address || bluetoothDeviceChangeInProgress)
             return false
+        const address = device.address
         bluetoothDeviceChangeInProgress = true
-        bluetoothChangingAddress = device.address
+        bluetoothChangingAddress = address
+        bluetoothFailedAddress = ""
+        _bluetoothDeviceTarget = connected
         PlatformClient.request(connected ? "bluetooth.connect" : "bluetooth.disconnect",
-            { address: device.address }, function() {
+            { address: address }, function(response) {
             bluetoothDeviceChangeInProgress = false
             bluetoothChangingAddress = ""
+            if (!response?.ok)
+                bluetoothFailedAddress = address
             refreshBluetoothDevices()
         })
         return true
+    }
+
+    // One line about a device for the lists that show them.
+    function bluetoothDeviceStatus(device) {
+        if (!device?.address)
+            return ""
+        if (device.address === bluetoothChangingAddress)
+            return _bluetoothDeviceTarget ? I18n.tr("Connecting…") : I18n.tr("Disconnecting…")
+        if (bluetoothDeviceFailed(device))
+            return _bluetoothDeviceTarget ? I18n.tr("Could not connect. Is it on and nearby?")
+                                          : I18n.tr("Could not disconnect")
+        return device.connected ? I18n.tr("Connected") : I18n.tr("Not connected")
+    }
+
+    // The device can still get there after the request gave up.
+    function bluetoothDeviceFailed(device) {
+        return !!device?.address && device.address === bluetoothFailedAddress
+            && !!device.connected !== _bluetoothDeviceTarget
     }
 
     function captureInteractiveScreenshot() {
@@ -552,7 +627,9 @@ QtObject {
                 _audioOutputReadError = I18n.tr("Audio service disconnected")
                 audioApplicationsRefreshInProgress = false
                 volumeChangeInProgress = false
+                _queuedVolume = -1
                 brightnessChangeInProgress = false
+                _queuedBrightness = null
                 bluetoothChangeInProgress = false
                 bluetoothDevicesRefreshInProgress = false
                 bluetoothDeviceChangeInProgress = false
