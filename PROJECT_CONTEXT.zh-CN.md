@@ -34,9 +34,10 @@ SELinux 启用时，`cp -a` 可能把家目录的 `user_home_t` 标签带进 `/u
 
 ## 外观边界
 
-Shell 外观存于固定状态目录；独立应用经 `ApplicationPreferences` 读取
-`QSettings("NextKde", "KosApplications")`。两者尚未自动同步。
-`KOS_APPEARANCE` / `KOS_MATERIAL` / `KOS_ACCENT` 环境覆盖是可用桥接点，不代表同步已实现。
+Shell 负责固定状态目录中的外观配置。Settings 通过外观桥接读取界面文字缩放，
+同步到本进程的 AppTheme。组件宿主提供 `appearance.textScale`。
+其他独立应用可通过 `ApplicationPreferences` 读取自己的 QSettings，无法自动获得该偏好。
+`KOS_APPEARANCE` / `KOS_MATERIAL` / `KOS_ACCENT` 仍为独立的环境覆盖。
 可移植应用使用 `KosTextField` 与 `AppTheme`。
 
 ## 发布边界

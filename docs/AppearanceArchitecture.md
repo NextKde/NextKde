@@ -27,13 +27,39 @@ Standalone app preferences remain separate; see [project context](../PROJECT_CON
 
 ## Persistence and IPC
 
-`Quickshell.stateDir/appearance/config.json` is currently written with schema **36**; source
-`serialize()`/load migrations are authoritative for the full field set. Do not copy a partial
+`Quickshell.stateDir/appearance/config.json` is currently written with schema **37**. Source
+`_save()` and load migrations are authoritative for the full field set. Do not copy a partial
 JSON example over a user's whole file. Keep old-version migration, per-preset optical values,
 validation and range clamping. Unsupported style values must not become unvalidated runtime state.
 Icon settings use separate `appearance/icon-appearance.json` (schema 1), including the one-time
 legacy Dock migration. Saving is debounced through `JsonConfigStore` → platform `state.write`
 → `QSaveFile`, rather than a QML shell command.
+
+Schema 37 adds `textScale` as a JSON number. Settings → Theme → Fonts offers 90%,
+100% (reset), 110%, 125% and 150%. Only 0.9, 1, 1.1, 1.25 and 1.5 are valid.
+Missing or malformed values load as 1. Invalid and redundant updates are ignored.
+The Shell remains the sole writer. A failed transport read defers saves until a
+successful read. Reconnection retries the read or schedules an unsaved snapshot.
+
+Settings seeds its first frame from the same file, then requests
+`appearance-settings.snapshot`. The response includes `textScaleReady`.
+The selector is independent of the KDE font KCM. It stays disabled until a
+capable Shell confirms readiness. An older Shell selects 100%. During a failed
+request the last confirmed value stays visible. The bridge serializes scale
+requests, keeps just the newest queued choice, and retries reads with bounded
+backoff. Directory replacement events and window activation request a fresh
+snapshot. `updateTextScale` confirms the in-memory value before the 350 ms
+storage debounce completes. There is no second Settings preference file.
+
+`TextScalePolicy.mjs` rounds logical design pixels once and bounds the result
+to 1–512. Pass unscaled sizes to `AppTheme.px(base)` in Settings and shared
+controls, or `AppearanceTokens.typography.px(base)` in the Shell. Match the
+font used for measurement to the one used for drawing. Allow extra line space
+with `extra(base)` or use content height. Keep KDE point sizes, application
+density, output DPR, icon glyphs, type specimens and clock faces independent.
+Widget packages receive `appearance.textScale` in live and preview contexts.
+Use 1 with older hosts. Fixed cells can cap individual labels to fit their grid.
+Keep synchronized Demo internals unchanged and use public font properties.
 
 Schema 36 adds the optional startup-splash background: `splashBackgroundMode` (`solid`/`image`)
 and `splashBackgroundImage` (an absolute local path). The login splash runs as its own Quickshell
@@ -226,6 +252,11 @@ glyphs are unavailable at fractional ratios. Scaled or rotated text is not
 shifted: the local correction would no longer be a device-pixel move.
 
 ## Verification and review
+
+Check all five text settings at 100%, 125% and 150% output scale, especially
+2560×1600 on Wayland at 125%. Compare the default to the same baseline. Exercise
+restart, disconnection, font-family changes, long labels and narrow forms in both
+languages and themes. Include the system-font, widget and Settings test groups.
 
 Run tests only in VM/CI per [Development](Development.md). Cover migrations, snapshot/IPC values,
 light/dark/system themes, dark glass on a light desktop, all glass/material/color schemes,

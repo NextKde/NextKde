@@ -4,6 +4,7 @@
 
 - **图库预览（`WidgetPreviewHost.qml`）**：动态加载包内的 `Snapshot.qml` 调用 `getSnapshot(size)`，将样例数据通过 `snapshot` 传给同一包的 `Widget.qml` 直接绘制预览，并注入只读预览桩 `host`（`isPreview: true`，快照为 `null`，反向动作禁用）。
 - **桌面落位（`WidgetPackageHost.qml`）**：动态加载包内的 `Widget.qml` 与可选 `Settings.qml`，在 `Component.onCompleted` 之前注入只读 `host` 对象，直调式提供响应式 R1 数据快照（`clock` / `media` / `weather` / `system` / `activity` / `pim`）、按实例持久化的 `settings` / `saveSettings()` / `patchSettings()`、能力探测 `hasAction()` / `apiRevision`、可见性 `active` 以及 R11 反向动作通道 `invokeAction()`——**新增组件包不需要修改 Shell 源码或手写 `*WidgetDataService.qml`**。
+- **文字缩放** 可从 `appearance.textScale` 读取。正文按设计字号乘比例取整一次，如 `Math.round(12 * (appearance?.textScale ?? 1))`。预览与实装共用比例。保留固定钟面、图标和网格尺寸，紧凑标签应检查长文本。
 - **外观与外罩**：`appearance` 提供 `isDark`、`foreground`、`transparent`、`style` 与完整的 Material 动态色板 `palette`；macOS 组件通过 `backgroundSpec` 声明面板底色，Material 组件的卡片背景色、透明度与合成器模糊均由宿主统一提供，组件可通过 `surfaceShape` 选择内置异形外罩轮廓。
 
 更多架构演进与 Review 记录见[图库预览计划](WidgetGalleryPreviewPlan.zh-CN.md)；若开发支持停靠栏槽位与悬停详细弹框的 Dock 组件，请一并阅读[第三方 Dock 组件开发指南](DockWidgetSDK.zh-CN.md)。
