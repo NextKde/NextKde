@@ -1,0 +1,42 @@
+name: Feature request
+description: Propose a change to the Shell, Settings, KWin integration or developer tooling.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. For vulnerabilities, ask for a private security contact without sharing details.
+        Search [existing issues](https://github.com/NextKde/NextKde/issues) and link related requests.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What is hard or missing today, and who is affected?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the user-visible outcome. Mockups or references are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and trade-offs
+      description: Existing workarounds, simpler options, or compatibility concerns.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Shell (bar, dock, launcher, notifications, widgets)
+        - Settings
+        - Lock screen or login screen
+        - KWin effect or window decoration
+        - Platform or data service
+        - Installer, update or packaging
+        - Documentation and contributor tooling
+        - Not sure
