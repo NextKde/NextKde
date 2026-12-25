@@ -469,6 +469,15 @@ if(BUILD_TESTING)
             set_tests_properties(kos-shell.app-launch-resolution PROPERTIES
                 LABELS ui TIMEOUT 45
                 ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
+            # Slider changes must reach the platform daemon also while muted or
+            # while the change before them is still being applied.
+            add_test(NAME kos-shell.control-center-commit
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/control-center/service.mjs commit
+                    ${KOS_QUICKSHELL_EXECUTABLE})
+            set_tests_properties(kos-shell.control-center-commit PROPERTIES
+                LABELS "ui;headless" TIMEOUT 40
+                ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             add_test(NAME kos-shell.dock-startup
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs startup
