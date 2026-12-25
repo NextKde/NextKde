@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QPointer>
 #include <QTimer>
+#include <functional>
 
 namespace KosPlatform {
 
@@ -61,6 +62,7 @@ public:
 
     bool isUserEnabled() const { return m_userEnabled; }
     bool isTakeoverActive() const { return m_takeoverActive; }
+    bool candidateActionsSupported() const { return m_takeoverActive && m_panelVersion >= 4; }
     bool setUserEnabled(bool enabled);
     void setShellConnected(bool connected);
     void syncTakeoverState();
@@ -74,6 +76,8 @@ public:
 
     // Control actions triggered by platform client
     void selectCandidate(int index);
+    void candidateActions(int index, std::function<void(const QJsonArray &actions, bool supported)> callback);
+    void triggerCandidateAction(int index, int actionId, std::function<void(bool ok)> callback = {});
     void pageUp();
     void pageDown();
     void triggerProperty(const QString &property);
@@ -137,6 +141,7 @@ private:
     bool m_transitioning = false;
     bool m_destroying = false;
     bool m_addonsChanged = false;
+    uint m_panelVersion = 0;
     QString m_error;
 
     quint64 m_kwinCaretSerial = 0;

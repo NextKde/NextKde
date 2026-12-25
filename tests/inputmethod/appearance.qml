@@ -13,6 +13,7 @@ Item {
         maximumHeight: 150
     }
     SignalSpy { id: selection; target: list; signalName: "candidateSelected" }
+    SignalSpy { id: contextMenu; target: list; signalName: "candidateContextMenuRequested" }
     TestCase {
         name: "InputMethodAppearance"
         when: windowShown
@@ -44,6 +45,7 @@ Item {
             list.highContrast = false
             list.dark = false
             selection.clear()
+            contextMenu.clear()
             wait(20)
             list.reduceMotion = false
         }
@@ -94,6 +96,16 @@ Item {
             compare(selection.count, 1)
             compare(selection.signalArguments[0][0], 1)
             compare(list.candidates[1].text, "hello world")
+        }
+        function test_right_click_requests_candidate_context_menu() {
+            const item = findChild(list, "horizontalCandidate-1")
+            verify(item !== null)
+            mouseClick(item, item.width/2, item.height/2, Qt.RightButton)
+            compare(selection.count, 0)
+            compare(contextMenu.count, 1)
+            compare(contextMenu.signalArguments[0][0], 1)
+            verify(contextMenu.signalArguments[0][3] > 0)
+            verify(contextMenu.signalArguments[0][4] > 0)
         }
         function test_annotations_font_and_contrast() {
             const item = findChild(list, "horizontalCandidate-0")

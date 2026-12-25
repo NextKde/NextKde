@@ -33,13 +33,26 @@ if '--serve' in sys.argv:
     class Panel(dbus.service.Object):
         @dbus.service.method('org.nextkde.FcitxPanel1', out_signature='u')
         def Version(self):
-            return 2 if (root / 'wrong-version').exists() else 3
+            if (root / 'wrong-version').exists():
+                return 2
+            if (root / 'legacy-v3').exists():
+                return 3
+            return 4
         @dbus.service.method('org.nextkde.FcitxPanel1', out_signature='b')
         def NativeUiAvailable(self):
             return True
         @dbus.service.method('org.nextkde.FcitxPanel1', out_signature='b')
         def Active(self):
             return connection.name_has_owner('org.nextkde.InputPanel')
+        @dbus.service.method('org.nextkde.FcitxPanel1', in_signature='i', out_signature='a(issbbb)')
+        def CandidateActions(self, index):
+            if int(index) == 1:
+                return [(0, '忘记词汇', '', False, False, False)]
+            return []
+        @dbus.service.method('org.nextkde.FcitxPanel1', in_signature='ii', out_signature='b')
+        def TriggerCandidateAction(self, index, action_id):
+            record({'action': [int(index), int(action_id)]})
+            return int(index) == 1 and int(action_id) == 0
     def start():
         global connection, owner, controller, panel_owner, panel
         connection = dbus.SessionBus(private=True)
@@ -129,6 +142,15 @@ with tempfile.TemporaryDirectory(prefix='kos-kimpanel-') as directory:
             assert trace() == [], 'lease takeover must not rewrite Fcitx addons'
             assert not (root / 'config/kos/inputmethod-recovery.json').exists()
             clear_choice()
+        (root / 'legacy-v3').touch()
+        run('actions-legacy')
+        assert trace() == [], 'legacy v3 negotiation must not call addons or actions'
+        (root / 'legacy-v3').unlink()
+        clear_choice()
+        run('actions')
+        assert trace() == [{'action': [1, 0]}], 'candidate action was not forwarded to panel adapter'
+        (root / 'trace').write_text('')
+        clear_choice()
         run('crash')
         assert not (root / 'config/kos/inputmethod-recovery.json').exists(), \
             'takeover must not persist addon state'

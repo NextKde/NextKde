@@ -177,4 +177,38 @@ TestCase {
         call.callback({ ok: true, result: { available: true, source: "caret", x: 2400, y: 1300 } })
         compare(InputMethodService._openingCaret.available, undefined)
     }
+
+    function test_service_candidate_actions_round_trip() {
+        InputMethodService._applyState(Object.assign(candidates(), { candidateActionsSupported: true }))
+        compare(InputMethodService.candidateActionsSupported, true)
+        PlatformClient.calls = []
+        let receivedActions = null
+        let receivedSupported = false
+        InputMethodService.candidateActions(2, function(actions, supported) {
+            receivedActions = actions
+            receivedSupported = supported
+        })
+        compare(PlatformClient.calls.length, 1)
+        compare(PlatformClient.calls[0].op, "inputmethod.candidate-actions")
+        compare(PlatformClient.calls[0].payload.index, 2)
+        PlatformClient.calls[0].callback({
+            ok: true,
+            result: {
+                supported: true,
+                actions: [{ id: 0, text: "忘记词汇", icon: "", isSeparator: false, isCheckable: false, isChecked: false }]
+            }
+        })
+        compare(receivedSupported, true)
+        compare(receivedActions.length, 1)
+        compare(receivedActions[0].text, "忘记词汇")
+
+        let triggered = false
+        InputMethodService.triggerCandidateAction(2, 0, function(ok) { triggered = ok })
+        compare(PlatformClient.calls.length, 2)
+        compare(PlatformClient.calls[1].op, "inputmethod.trigger-candidate-action")
+        compare(PlatformClient.calls[1].payload.index, 2)
+        compare(PlatformClient.calls[1].payload.actionId, 0)
+        PlatformClient.calls[1].callback({ ok: true, result: { triggered: true } })
+        compare(triggered, true)
+    }
 }

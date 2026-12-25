@@ -13,6 +13,7 @@ QtObject {
     property bool available: PlatformClient.supports("inputmethod.kimpanel")
     property bool userEnabled: false
     property bool takeoverActive: false
+    property bool candidateActionsSupported: false
     property bool changing: false
     property string error: ""
     property bool enabled: false
@@ -114,6 +115,7 @@ QtObject {
     function _applyState(state) {
         svc.userEnabled = !!state.userEnabled;
         svc.takeoverActive = !!state.takeoverActive;
+        svc.candidateActionsSupported = !!state.candidateActionsSupported;
         svc.changing = !!state.changing;
         svc.error = String(state.error || "");
         svc.enabled = !!state.enabled;
@@ -255,6 +257,26 @@ QtObject {
 
     function selectCandidate(index) {
         PlatformClient.request("inputmethod.select-candidate", { index: Number(index) || 0 });
+    }
+
+    function candidateActions(index, callback) {
+        PlatformClient.request("inputmethod.candidate-actions", { index: Number(index) || 0 }, function(response) {
+            if (typeof callback === "function") {
+                const actions = response?.ok ? copyList(response?.result?.actions) : [];
+                const supported = response?.ok ? !!response?.result?.supported : false;
+                callback(actions, supported);
+            }
+        });
+    }
+
+    function triggerCandidateAction(index, actionId, callback) {
+        PlatformClient.request("inputmethod.trigger-candidate-action", {
+            index: Number(index) || 0,
+            actionId: Number(actionId) || 0
+        }, function(response) {
+            if (typeof callback === "function")
+                callback(!!(response?.ok && response?.result?.triggered));
+        });
     }
 
     function pageUp() {

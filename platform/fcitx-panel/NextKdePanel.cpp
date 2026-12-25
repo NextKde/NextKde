@@ -59,6 +59,57 @@ std::string commentSeparator(const Candidate &, long) {
     return " ";
 }
 
+using CandidateActionWire = fcitx::dbus::DBusStruct<int32_t, std::string, std::string, bool, bool, bool>;
+
+// ActionableCandidateList arrived in Fcitx5 5.1.10; detect it at compile time
+// so the adapter keeps building against older Fcitx5Core headers.
+template<typename List>
+auto actionableList(const List &list, int) -> decltype(list.toActionable()) {
+    return list.toActionable();
+}
+template<typename List>
+std::nullptr_t actionableList(const List &, long) {
+    return nullptr;
+}
+
+template<typename Actionable>
+std::vector<CandidateActionWire> queryCandidateActions(
+    Actionable *actionable, const fcitx::CandidateWord &candidate) {
+    std::vector<CandidateActionWire> result;
+    if (!actionable || !actionable->hasAction(candidate)) return result;
+    for (const auto &action : actionable->candidateActions(candidate)) {
+        result.emplace_back(
+            static_cast<int32_t>(action.id()),
+            action.text(),
+            action.icon(),
+            action.isSeparator(),
+            action.isCheckable(),
+            action.isChecked());
+    }
+    return result;
+}
+std::vector<CandidateActionWire> queryCandidateActions(
+    std::nullptr_t, const fcitx::CandidateWord &) {
+    return {};
+}
+
+template<typename Actionable>
+bool invokeCandidateAction(
+    Actionable *actionable, const fcitx::CandidateWord &candidate, int32_t actionId) {
+    if (!actionable || !actionable->hasAction(candidate)) return false;
+    const auto actions = actionable->candidateActions(candidate);
+    const bool valid = std::any_of(actions.begin(), actions.end(),
+        [actionId](const auto &action) {
+            return !action.isSeparator() && action.id() == actionId;
+        });
+    if (!valid) return false;
+    actionable->triggerAction(candidate, actionId);
+    return true;
+}
+bool invokeCandidateAction(std::nullptr_t, const fcitx::CandidateWord &, int32_t) {
+    return false;
+}
+
 // This module leaves client input modules, engines, dictionaries and hotkeys
 // alone. Only the input-panel callback changes while NextKde owns its lease.
 class NextKdePanel final : public fcitx::AddonInstance,
@@ -107,7 +158,7 @@ public:
         if (registered_) bus_->releaseName(adapterService);
     }
 
-    uint32_t version() const { return 3; }
+    uint32_t version() const { return 4; }
     bool nativeUiAvailable() const {
         auto *ui = dynamic_cast<fcitx::UserInterface *>(
             instance_->addonManager().addon("classicui", true));
@@ -125,11 +176,26 @@ public:
         if (!active() || !context) return;
         auto list = context->inputPanel().candidateList();
         if (!list) return;
-        for (int i = 0; i < list->size(); ++i) {
-            const auto &candidate = list->candidate(i);
-            if (candidate.isPlaceHolder()) continue;
-            if (index-- == 0) { candidate.select(context); return; }
-        }
+        if (const auto *candidate = candidateAt(*list, index))
+            candidate->select(context);
+    }
+    std::vector<CandidateActionWire> candidateActions(int32_t index) {
+        auto *context = displayed_.get();
+        if (!active() || !context) return {};
+        auto list = context->inputPanel().candidateList();
+        if (!list) return {};
+        const auto *candidate = candidateAt(*list, index);
+        if (!candidate) return {};
+        return queryCandidateActions(actionableList(*list, 0), *candidate);
+    }
+    bool triggerCandidateAction(int32_t index, int32_t actionId) {
+        auto *context = displayed_.get();
+        if (!active() || !context) return false;
+        auto list = context->inputPanel().candidateList();
+        if (!list) return false;
+        const auto *candidate = candidateAt(*list, index);
+        if (!candidate) return false;
+        return invokeCandidateAction(actionableList(*list, 0), *candidate, actionId);
     }
     void page(bool next) {
         auto *context = displayed_.get();
@@ -146,6 +212,16 @@ public:
     void pageDown() { page(true); }
 
 private:
+    const fcitx::CandidateWord *candidateAt(const fcitx::CandidateList &list, int32_t index) const {
+        if (index < 0) return nullptr;
+        for (int i = 0; i < list.size(); ++i) {
+            const auto &candidate = list.candidate(i);
+            if (candidate.isPlaceHolder()) continue;
+            if (index-- == 0) return &candidate;
+        }
+        return nullptr;
+    }
+
     fcitx::UserInterface *panelUI() const {
         return dynamic_cast<fcitx::UserInterface *>(
             instance_->addonManager().addon("kimpanel", false));
@@ -286,6 +362,8 @@ private:
     FCITX_OBJECT_VTABLE_METHOD(nativeUiAvailable, "NativeUiAvailable", "", "b");
     FCITX_OBJECT_VTABLE_METHOD(contextCount, "ContextCount", "", "u");
     FCITX_OBJECT_VTABLE_METHOD(selectCandidate, "SelectCandidate", "i", "");
+    FCITX_OBJECT_VTABLE_METHOD(candidateActions, "CandidateActions", "i", "a(issbbb)");
+    FCITX_OBJECT_VTABLE_METHOD(triggerCandidateAction, "TriggerCandidateAction", "ii", "b");
     FCITX_OBJECT_VTABLE_METHOD(pageUp, "PageUp", "", "");
     FCITX_OBJECT_VTABLE_METHOD(pageDown, "PageDown", "", "");
     fcitx::TrackableObjectReference<fcitx::InputContext> displayed_;
