@@ -534,6 +534,7 @@ Item {
                 Drag.proposedAction: Qt.MoveAction
                 Drag.onDragFinished: function(action) { root.nativeDragFinished(trayItem.trayKey, action) }
                 readonly property string tooltip: modelData ? SysTrayIdentityService.friendlyName(modelData) : ""
+                readonly property string tooltipDetail: modelData ? SysTrayIdentityService.description(modelData, tooltip) : ""
 
                 function openMenu() {
                     if (!modelData.hasMenu)
@@ -626,7 +627,7 @@ Item {
                         : root.dockEdge === "right" ? Item.Right : Item.Bottom
                     requestedOpen: trayMouse.containsMouse && !trayMenu.visible && root.draggedKey === ""
                         && trayItem.tooltip.length > 0
-                    implicitWidth: tooltipText.implicitWidth + 16
+                    implicitWidth: tooltipText.width + 16
                     implicitHeight: tooltipText.implicitHeight + 10
                     color: "transparent"
 
@@ -654,10 +655,16 @@ Item {
                         Text {
                             id: tooltipText
                             anchors.centerIn: parent
+                            width: Math.min(implicitWidth, 360)
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 8
+                            elide: Text.ElideRight
                             text: trayItem.tooltip + (SysTrayOrderService.isCollected(trayItem.trayKey)
                                 ? " · " + I18n.tr("Alt-drag to the bar to keep visible") : "")
+                                + (trayItem.tooltipDetail ? "\n" + trayItem.tooltipDetail : "")
                             color: trayTooltipSurface.foregroundColor
                             font.pixelSize: 12
+                            textFormat: Text.PlainText
                         }
                     }
                 }

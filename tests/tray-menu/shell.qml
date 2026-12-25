@@ -31,6 +31,17 @@ ShellRoot {
         events.mouseClick(item, item.width / 2, item.height / 2, Qt.RightButton, Qt.NoModifier, 5)
     }
     function label() { return menu.page.items[0]?.entry?.text ?? "" }
+    function tooltip(name) { return icon(name).data.find(item => item.objectName === "systray-tooltip") }
+    function tooltipText(name) {
+        const find = item => item.text !== undefined ? item.text
+            : Array.from(item.children).map(find).find(text => text !== undefined)
+        return find(tooltip(name).contentItem)
+    }
+    function hover(name) {
+        const item = icon(name)
+        events.mouseMove(item, item.width / 2, item.height / 2, 5, Qt.NoButton, Qt.NoModifier)
+        return tooltip(name).visible
+    }
     function loading() {
         check(menu.page.items.length === 1 && !menu.page.items[0].entry
             && menu.page.items[0].enabled === false, "pending menu must show an inert placeholder")
@@ -90,6 +101,18 @@ ShellRoot {
                 } else if (test.stage === 7) {
                     if (test.label() !== "fast") return
                     test.check(tray.collectionExpanded, "reopening failed")
+                    tray.dismissTrayMenu(); test.stage = 8
+                } else if (test.stage === 8) {
+                    if (test.menu.visible) return
+                    // The application's description follows its name, without its markup.
+                    if (!test.hover("fast")) return
+                    test.check(test.tooltipText("fast").endsWith("\nVolume 45%\nHome & Garden"),
+                        "tooltip lost the description: " + test.tooltipText("fast"))
+                    test.stage = 9
+                } else if (test.stage === 9) {
+                    if (!test.hover("slow")) return
+                    test.check(!test.tooltipText("slow").includes("\n"),
+                        "tooltip has an empty description line: " + test.tooltipText("slow"))
                     console.log("TRAY_MENU_PASS")
                     Qt.quit()
                 }
