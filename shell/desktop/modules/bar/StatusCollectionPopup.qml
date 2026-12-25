@@ -25,7 +25,7 @@ AnimatedPopupWindow {
     color: "transparent"
     // Native DnD owns its pointer grab; opening the destination must not
     // acquire keyboard focus or scale the drop coordinates beneath it.
-    grabFocus: interactive && coordinator.draggedKey === ""
+    grabFocus: coordinator.draggedKey === ""
     contentItem.scale: 1
     motionOrigin: !dockHosted ? Item.Top
         : dockEdge === "left" ? Item.Left
@@ -44,7 +44,9 @@ AnimatedPopupWindow {
         margins.left: popup.dockHosted && popup.dockEdge === "right" ? -8 : 0
         margins.right: popup.dockHosted && popup.dockEdge === "left" ? -8 : 0
     }
-    onClosed: coordinator.closeCollection()
+    // The window is already gone, so nothing that would keep the collection open
+    // applies any more; staying expanded would only cost an extra click later.
+    onClosed: coordinator.collectionExpanded = false
     BackgroundEffect.blurRegion: popup.visible && popup.revealProgress > 0
         && AppearanceTokens.surface.usesKwinBlur ? surface.blurRegion : null
 

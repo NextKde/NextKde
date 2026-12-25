@@ -71,6 +71,8 @@ class Item(dbus.service.Object):
     def GetAll(self, interface):
         return {'Category': 'ApplicationStatus', 'Id': 'qa-' + self.name,
                 'Title': self.name, 'Status': 'Active', 'IconName': 'dialog-information',
+                'ToolTip': dbus.Struct(('', dbus.Array([], signature='(iiay)'), self.name,
+                    '<b>Volume</b> 45%<br/>Home &amp; Garden' if self.name == 'fast' else ''), signature='sa(iiay)ss'),
                 'ItemIsMenu': True, 'Menu': dbus.ObjectPath('/Menu')}
 
     @dbus.service.method('org.freedesktop.DBus.Properties', in_signature='ss', out_signature='v')
