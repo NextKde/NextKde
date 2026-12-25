@@ -1827,6 +1827,10 @@ PanelWindow {
                             readonly property int fullscreenPageSize: root.isFullscreenMode
                                 ? Math.max(1, columnCount * fullscreenRowCount) : 1
                             cellWidth: width > 0 ? width / columnCount : targetCellWidth
+                            // Enlarged captions must leave a gutter between adjacent cells.
+                            readonly property real labelWidth: root.configFontSize > root.baseFontSize
+                                ? Math.max(0, cellWidth - 10)
+                                : Math.round(root.gridIconSize + Math.max(24, root.configFontSize * 3))
                             cellHeight: root.isFullscreenMode
                                 ? Math.max(122, tileHeight + root.gridGap)
                                 : tileHeight + root.gridGap
@@ -2072,7 +2076,7 @@ PanelWindow {
                                             topMargin: root.gridIconSize + 13
                                             horizontalCenter: parent.horizontalCenter
                                         }
-                                        width: Math.min(Math.round(root.gridIconSize + Math.max(24, root.configFontSize * 3)), implicitWidth)
+                                        width: Math.min(appGrid.labelWidth, implicitWidth)
                                         text: modelData.type === "folder" ? modelData.name : modelData.app.name
                                         color: root.launcherForegroundColor
                                         horizontalAlignment: Text.AlignHCenter
@@ -2598,6 +2602,10 @@ PanelWindow {
                                     Math.floor((width + root.gridGap)
                                         / Math.max(68, folderTargetCellWidth)))
                                 cellWidth: width > 0 ? width / columnCount : folderTargetCellWidth
+                                // Enlarged captions must leave a gutter between adjacent cells.
+                                readonly property real labelWidth: root.configFontSize > root.baseFontSize
+                                    ? Math.max(0, cellWidth - 10)
+                                    : Math.round(root.configIconSize + Math.max(24, root.configFontSize * 3))
                                 cellHeight: Math.max(88, Math.round(root.configIconSize
                                     + root.configFontSize * 2 + 24)) + root.gridGap
                                 model: root.displayedFolder ? root.displayedFolder.apps : []
@@ -2730,7 +2738,7 @@ PanelWindow {
                                                 topMargin: root.configIconSize + 13
                                                 horizontalCenter: parent.horizontalCenter
                                             }
-                                            width: Math.min(Math.round(root.configIconSize + Math.max(24, root.configFontSize * 3)), implicitWidth)
+                                            width: Math.min(folderGrid.labelWidth, implicitWidth)
                                             text: modelData.name
                                             color: AppLauncherService.dockForegroundColor
                                             horizontalAlignment: Text.AlignHCenter

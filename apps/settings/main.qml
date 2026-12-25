@@ -418,6 +418,8 @@ ApplicationWindow {
             spacing: 3
 
             Text {
+                width: parent.width
+                wrapMode: Text.Wrap
                 text: I18n.tr("kos-settings developer hot-reload mode")
                 color: "#241700"
                 font.pixelSize: Foundation.AppTheme.px(17)
@@ -426,6 +428,7 @@ ApplicationWindow {
 
             Text {
                 width: parent.width
+                wrapMode: Text.Wrap
                 text: I18n.tr("differs from the install mode loaded by the launcher")
                 color: Qt.rgba(0.14, 0.09, 0, 0.78)
                 font.pixelSize: Foundation.AppTheme.px(13)
@@ -446,8 +449,11 @@ ApplicationWindow {
         signal launch()
         width: parent ? parent.width : 0
         readonly property bool wrapLabel: Foundation.AppTheme.textScale > 1
+        // Reading the label's implicit height from the delegate's own height
+        // creates a cycle when the content item is constructed at a large size.
+        property int labelHeight: 0
         readonly property int rowHeight: Math.max(30 + Foundation.AppTheme.extra(13),
-                                                  wrapLabel ? Math.ceil(sidebarLabel.implicitHeight) + 8 : 0)
+                                                  wrapLabel ? labelHeight + 8 : 0)
         Layout.minimumHeight: rowHeight
         Layout.preferredHeight: rowHeight
         Layout.maximumHeight: rowHeight
@@ -493,6 +499,7 @@ ApplicationWindow {
             }
             Text {
                 id: sidebarLabel
+                onImplicitHeightChanged: sidebarEntry.labelHeight = Math.ceil(implicitHeight)
                 anchors.left: sidebarIcon.right
                 anchors.leftMargin: 10
                 anchors.right: parent.right
