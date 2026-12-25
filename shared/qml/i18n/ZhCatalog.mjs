@@ -1748,6 +1748,8 @@ export const catalog = {
     "Square corners when maximized": "最大化时取消圆角",
     "Fullscreen uses square corners; restoring brings back the radius.": "全屏使用直角，还原后恢复圆角。",
     "Window shadow": "窗口阴影",
+    "Subtle": "轻",
+    "Strong": "重",
     "Illustration only": "效果演示 · 不会更改设置",
     "Next step": "下一步",
     "Pause demonstration": "暂停演示",

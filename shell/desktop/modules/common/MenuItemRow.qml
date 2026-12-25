@@ -4,7 +4,7 @@ import "../../../Kos/Ui"
 
 // A row in a ContextMenu: icon + label, with optional checkmark (checkable),
 // submenu chevron, and a thin separator variant. Hover only changes the row's
-// visual highlight; navigation is owned by ContextMenu's click handler.
+// visual highlight; ContextMenu handles navigation for both clicks and keys.
 //
 // `icon` 是 ShellIconMap.mjs 的功能名；外部菜单图片单独通过 iconSource 传入。
 // 界面图标通过共享字形库渲染，不查系统图标主题。
@@ -24,7 +24,14 @@ Item {
     property bool checkable: false
     property bool checked: false
     property bool separator: false
+    // The row chosen with the arrow keys. While the keyboard leads, the pointer
+    // resting on another row does not light that row up as well.
+    property bool current: false
+    property bool keyboardLeads: false
     signal clicked()
+    // Where the pointer is over this row, in window coordinates. A row that
+    // scrolls under a resting pointer reports the same place again.
+    signal pointerMoved(real sceneX, real sceneY)
 
     readonly property bool _hasIcon: BundledIcons.has(row.icon)
         || row.iconSource.length > 0
@@ -34,7 +41,7 @@ Item {
     // transient flag.  Delegates are replaced when entering a submenu, and a
     // flag set by onEntered/onExited can otherwise be stale or miss the first
     // hover event in a PopupWindow.
-    readonly property bool _hover: pointer.containsMouse
+    readonly property bool _hover: row.keyboardLeads ? row.current : pointer.containsMouse
     readonly property color _hi: AppearanceTokens.surface.pick((itemEnabled ? AppearanceTokens.state.hover
             : AppearanceTokens.state.disabled), Qt.rgba(row.foregroundColor.r, row.foregroundColor.g,
             row.foregroundColor.b,
@@ -152,6 +159,13 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         enabled: row.itemEnabled && !row.separator
+        function report() {
+            const point = pointer.mapToItem(null, pointer.mouseX, pointer.mouseY)
+            row.pointerMoved(point.x, point.y)
+        }
+        // ContextMenu ignores repeated reports at the same window position.
+        onEntered: report()
+        onPositionChanged: report()
         onClicked: row.clicked()
     }
 }
