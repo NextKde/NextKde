@@ -69,6 +69,22 @@ Item {
                 AppActionService.launch(identity)
                 AppActionService.launch({ desktopId: "kos-missing-entry.desktop" })
 
+                // An app's own actions become menu items. The Dock leaves out
+                // the one its "New window" entry already runs.
+                const fixture = "kos-actions-fixture"
+                const all = AppActionService.actionItems(fixture, false)
+                check(all.map(item => item.label).join("|") === "New Window|New Private Window",
+                    "the menu must list the declared actions")
+                const items = AppActionService.actionItems(fixture, true)
+                check(items.length === 1 && items[0].label === "New Private Window",
+                    "the Dock must not list the new-window action twice")
+                check(AppActionService.runActionItem(fixture, items[0].cmd),
+                    "an action item must be recognised")
+                check(!AppActionService.runActionItem(fixture, "open"),
+                    "the menu's own commands are not app actions")
+                check(AppActionService.actionItems("kos-missing-entry", true).length === 0,
+                    "a missing entry has no actions")
+
                 // The Dock's "new window" action used to branch on the entry it
                 // had cached on the identity. It must now resolve the entry
                 // itself and still reach the daemon with the canonical id.
