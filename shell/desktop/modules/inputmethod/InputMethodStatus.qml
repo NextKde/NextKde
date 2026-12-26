@@ -137,12 +137,13 @@ Item {
             id: badgeText
             anchors.centerIn: parent
             text: root.displayLabel
+            renderType: Text.NativeRendering
             font.pixelSize: 13
             font.bold: true
             font.family: "Noto Sans CJK SC, sans-serif"
             color: ThemeService.barInk
             style: (AppearanceTokens.isDarkTheme && !AppearanceTokens.bar.macStyle)
-                ? Text.Outline : Text.Normal
+                ? Text.Raised : Text.Normal
             styleColor: Qt.rgba(0, 0, 0, 0.40)
             scale: hoverArea.pressed ? 0.90 : hoverArea.containsMouse ? 1.05 : 1
             Behavior on scale {
