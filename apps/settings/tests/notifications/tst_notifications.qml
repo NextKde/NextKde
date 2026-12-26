@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../pages" as Settings
+import "../../../../shared/qml/i18n"
 Item {
     width: 700; height: 950
     QtObject {
@@ -45,6 +46,13 @@ Item {
             fakeBridge.notificationSnapshotChanged({})
             verify(!page.pending)
             compare(page.errorText, "断开连接")
+            // The backend reports source strings; the page translates them.
+            const language = I18n.language
+            I18n.language = "zh-CN"
+            fakeBridge.lastError = "Could not read the notification settings"
+            fakeBridge.notificationSnapshotChanged({})
+            compare(page.errorText, "无法读取通知设置")
+            I18n.language = language
             fakeBridge.lastError = ""
             fakeBridge.notificationSnapshotChanged({ready:true, sources:[], blockedKeys:[], saveError:"保存失败"})
             compare(page.errorText, "保存失败")
