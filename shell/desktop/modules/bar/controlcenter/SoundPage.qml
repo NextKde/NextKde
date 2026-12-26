@@ -280,7 +280,7 @@ Item {
                         top: parent.top
                         topMargin: 5
                     }
-                    text: appVolumeRow.modelData.name || I18n.tr("Audio application")
+                    text: soundSubmenuView.service.audioApplicationName(appVolumeRow.modelData)
                     elide: Text.ElideRight
                     color: ThemeService.foregroundColor
                     font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
