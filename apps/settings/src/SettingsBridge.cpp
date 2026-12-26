@@ -140,6 +140,7 @@ void SettingsBridge::handleReply(RequestKind kind, const QString& payload)
         finishDockRequest();
         break;
     case RequestKind::Appearance:
+        m_appearanceUpdatedDuringRead = m_appearanceReadBusy;
         emit appearanceSnapshotChanged(appearanceSnapshotFromReply(payload));
         break;
     case RequestKind::Launcher:
@@ -152,6 +153,7 @@ void SettingsBridge::handleReply(RequestKind kind, const QString& payload)
         startIntegrationProbe(integrationSnapshotFromReply(payload));
         break;
     case RequestKind::GlassDebug:
+        m_appearanceUpdatedDuringRead = m_appearanceReadBusy;
         appearanceSnapshotFromReply(payload);
         emit glassDebugSnapshotChanged(glassDebugSpecs(), glassPresetStyle());
         break;

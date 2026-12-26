@@ -45,13 +45,14 @@ ApplicationWindow {
     }
     onActiveChanged: {
         if (active && navigationReady && appearanceBridge)
-            appearanceBridge.appearanceSnapshot()
+            appearanceBridge.refreshTextScale()
     }
     Connections {
         target: window.appearanceBridge
         enabled: target !== null
         function onAppearanceSnapshotChanged(state) {
-            Foundation.AppTheme.reduceMotion = !!(state && state.reduceMotion);
+            if (state?.reduceMotion !== undefined && state.textScaleReady !== false)
+                Foundation.AppTheme.reduceMotion = !!state.reduceMotion;
         }
     }
     Connections {

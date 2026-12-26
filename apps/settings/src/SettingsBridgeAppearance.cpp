@@ -140,17 +140,36 @@ void SettingsBridge::initializeTextScale()
         watch();
         if (m_appearanceReadBusy)
             m_scaleFileChanged = true;
-        else if (savedScale() != m_textScale || !m_textScaleAvailable)
-            appearanceSnapshot();
+        else if (!m_scaleRetry.isActive() && (savedScale() != m_textScale || !m_textScaleAvailable))
+            refreshTextScale();
     });
     m_scaleRetry.setSingleShot(true);
-    connect(&m_scaleRetry, &QTimer::timeout, this, &SettingsBridge::appearanceSnapshot);
+    connect(&m_scaleRetry, &QTimer::timeout, this, [this] {
+        requestAppearanceState({ QStringLiteral("snapshot") });
+    });
 }
 
 void SettingsBridge::appearanceSnapshot()
 {
-    if (!m_appearanceReadBusy)
+    // A page opened during a background read also needs the full reply.
+    m_scaleOnly = false;
+    if (!m_appearanceReadBusy) {
+        if (!m_scaleRetry.isActive())
+            m_scaleAttempts = 0;
         requestAppearanceState({ QStringLiteral("snapshot") });
+    }
+}
+
+void SettingsBridge::refreshTextScale()
+{
+    if (m_appearanceReadBusy)
+        return;
+    // A file notification or reactivation must not reset an in-progress
+    // appearance preview. A recovering or older Shell still needs a full read.
+    m_scaleOnly = m_textScaleAvailable;
+    if (!m_scaleRetry.isActive())
+        m_scaleAttempts = 0;
+    requestAppearanceState({ QStringLiteral("snapshot") });
 }
 
 void SettingsBridge::updateTextScale(double value)
@@ -158,6 +177,7 @@ void SettingsBridge::updateTextScale(double value)
     if (!m_textScaleAvailable || !isTextScaleStep(value))
         return;
     m_scaleAttempts = 0;
+    m_scaleOnly = false;
     const QStringList args{ QStringLiteral("updateTextScale"), QString::number(value, 'g', 15) };
     if (m_appearanceReadBusy)
         m_nextScale = args;
@@ -171,10 +191,11 @@ void SettingsBridge::requestAppearanceState(const QStringList& arguments)
     m_scaleRetry.stop();
     m_shellClient.request("appearance-settings", arguments, "Appearance settings request failed",
         [this, arguments](const ShellIpcClient::Result& result) {
+            const bool crossed = std::exchange(m_appearanceUpdatedDuringRead, false);
             QVariantMap state;
             if (result.error.isEmpty()) {
                 setSessionShell(result.shellDirectory);
-                state = appearanceSnapshotFromReply(result.payload);
+                state = appearanceSnapshotFromReply(result.payload, !crossed && !m_scaleOnly);
             } else {
                 setLastError(result.error);
             }
@@ -199,7 +220,10 @@ void SettingsBridge::requestAppearanceState(const QStringList& arguments)
                 m_nextScale.clear();
             }
 
-            emit appearanceSnapshotChanged(state);
+            // A newer font or preset may have been confirmed while this
+            // request was in flight. Do not roll it back with an older reply.
+            if (!crossed && !m_scaleOnly)
+                emit appearanceSnapshotChanged(state);
             m_appearanceReadBusy = false;
             if (retry) {
                 m_scaleFileChanged = false;
@@ -211,8 +235,11 @@ void SettingsBridge::requestAppearanceState(const QStringList& arguments)
             } else {
                 // A successful read alone must not renew a failing write's retry budget.
                 m_scaleAttempts = 0;
-                if (std::exchange(m_scaleFileChanged, false))
+                const bool changed = std::exchange(m_scaleFileChanged, false);
+                if (crossed && !m_scaleOnly)
                     appearanceSnapshot();
+                else if (changed)
+                    refreshTextScale();
             }
         });
 }
@@ -436,7 +463,7 @@ void SettingsBridge::applySystemAppearance(bool dark)
         QStringLiteral("Appearance settings request failed"), RequestKind::ApplySystemAppearance);
 }
 
-QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
+QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload, bool cache)
 {
     if (payload.isEmpty())
         return { };
@@ -482,7 +509,8 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
     // Also the source glassDebugSpecs() reads the active preset from: this
     // object carries every preset field, while the map below hand-picks the
     // ones the appearance pages consume.
-    m_appearanceSnapshot = object;
+    if (cache)
+        m_appearanceSnapshot = object;
     QVariantMap state{
         { QStringLiteral("globalBlurStrength"), globalBlur },
         { QStringLiteral("globalLiquidStrength"), globalLiquid },

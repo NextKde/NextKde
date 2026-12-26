@@ -124,6 +124,7 @@ public:
     Q_INVOKABLE void updateDockAutoHideApp(const QString& appId, bool enabled);
     Q_INVOKABLE void updateDockWindowGrouping(const QString& mode);
     Q_INVOKABLE void appearanceSnapshot();
+    Q_INVOKABLE void refreshTextScale();
     double textScale() const { return m_textScale; }
     bool textScaleAvailable() const { return m_textScaleAvailable; }
     Q_INVOKABLE void updateTextScale(double value);
@@ -274,7 +275,7 @@ private:
     QVariantMap snapshotFromReply(const QString& payload);
     QVariantMap wallpaperSnapshotFromReply(const QString& payload);
     QVariantMap i18nSnapshotFromReply(const QString& payload);
-    QVariantMap appearanceSnapshotFromReply(const QString& payload);
+    QVariantMap appearanceSnapshotFromReply(const QString& payload, bool cache = true);
     QVariantMap launcherSnapshotFromReply(const QString& payload);
     QVariantMap integrationSnapshotFromReply(const QString& payload);
     QVariantMap shortcutsSnapshotFromReply(const QString& payload);
@@ -344,6 +345,8 @@ private:
     bool m_textScaleAvailable = false;
     bool m_appearanceReadBusy = false;
     bool m_scaleFileChanged = false;
+    bool m_scaleOnly = false;
+    bool m_appearanceUpdatedDuringRead = false;
     QStringList m_nextScale;
     QFileSystemWatcher m_scaleWatcher;
     QTimer m_scaleRetry;

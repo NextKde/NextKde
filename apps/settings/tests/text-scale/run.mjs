@@ -85,8 +85,18 @@ Window {
             case 17: test.expect(0.9, false); break // invalid scale in a "ready" reply
             case 18:
                 test.expect(0.9, true)
-                console.log("SCALE_PASS")
-                Qt.quit()
+                console.log("SCALE_BACKGROUND")
+                break
+            default: console.error("SCALE_FAIL", "background read reset appearance")
+            }
+        }
+        function onTextScaleChanged() {
+            if (test.step === 18 && settingsBridge.textScale === 1.5) {
+                Qt.callLater(function() {
+                    test.expect(1.5, true)
+                    console.log("SCALE_PASS")
+                    Qt.quit()
+                })
             }
         }
     }
@@ -95,7 +105,7 @@ Window {
     const snapshot = { globalBlurStrength: 0, globalLiquidStrength: 1, shellStyle: "macos",
         barIntegratedWithDock: false, dockWindowAnimationStyle: "genie" };
     const replies = [{ textScale: 1, textScaleReady: false }, 1, 1.25, 1.5, null, 0.9, {}, 1.1,
-        null, 1.1, 1.5, null, 1.25, { textScale: 1, textScaleReady: false }, 1.25, 0.9, 2.8, 0.9];
+        null, 1.1, 1.5, null, 1.25, { textScale: 1, textScaleReady: false }, 1.25, 0.9, 2.8, 0.9, 1.5];
     const fake = join(root, "quickshell");
     writeFileSync(fake, `#!/bin/sh
 [ "$5" = appearance-settings ] || exit 2
@@ -112,7 +122,8 @@ esac
     const calls = join(root, "calls");
     // Smoke mode suppresses background update checks. The screenshot timer
     // provides a deadline; the test window exits before it fires.
-    const child = spawn(process.argv[2], ["--smoke-test", "--screenshot", join(root, "timeout.png")], {
+    const args = ["--smoke-test", "--screenshot", join(root, "timeout.png")];
+    const options = {
         timeout: 18000,
         env: { ...process.env, PATH: root + ":" + process.env.PATH, KOS_SCALE_LOG: calls,
             KOS_SHELL_DIR: join(root, "shell"), KOS_SCREENSHOT_DELAY_MS: "15000",
@@ -120,9 +131,11 @@ esac
             XDG_CONFIG_HOME: join(root, "config"), XDG_CACHE_HOME: join(root, "cache"),
             XDG_DATA_HOME: join(root, "data"), QT_FORCE_STDERR_LOGGING: "1",
             QT_QPA_PLATFORM: "offscreen", QT_QUICK_BACKEND: "software" },
-    });
+    };
+    const child = spawn(process.argv[2], args, options);
     let log = "";
     let replaced = false;
+    let background = false;
     for (const stream of [child.stdout, child.stderr])
         stream.on("data", chunk => {
             log += chunk;
@@ -130,6 +143,12 @@ esac
                 replaced = true;
                 const replacement = join(root, "state/config.new");
                 writeFileSync(replacement, '{"textScale":1.1}');
+                renameSync(replacement, file);
+            }
+            if (!background && log.includes("SCALE_BACKGROUND")) {
+                background = true;
+                const replacement = join(root, "state/config.new");
+                writeFileSync(replacement, '{"textScale":1.5}');
                 renameSync(replacement, file);
             }
         });
@@ -141,7 +160,88 @@ esac
             "snapshot", "snapshot", "snapshot", "snapshot",
             "updateTextScale 1.25", "snapshot", "updateTextScale 1.5",
             "updateTextScale 1.25", "snapshot", "updateTextScale 0.9", "snapshot",
-            "updateTextScale 0.9", "snapshot", "snapshot"]);
+            "updateTextScale 0.9", "snapshot", "snapshot", "snapshot"]);
+
+    const good = { ...snapshot, textScaleReady: true };
+    const loading = { textScale: 1, textScaleReady: false };
+    writeFileSync(file, '{"version":38,"textScale":1.5}');
+    // Return the newer family before releasing the older scale snapshot.
+    // No file notification can help when the profile directory is read-only.
+    writeFileSync(calls, "");
+    writeFileSync(join(root, "apps/settings/main.qml"), `import QtQuick
+Window {
+    id: test
+    property int step: 0
+    Component.onCompleted: {
+        if (settingsBridge.textScale !== 1) console.error("BAD_SEED")
+        settingsBridge.appearanceSnapshot()
+    }
+    Connections {
+        target: settingsBridge
+        function onAppearanceSnapshotChanged(state) {
+            if (++test.step === 1) {
+                Qt.callLater(function() {
+                    settingsBridge.updateTextScale(1.25)
+                    settingsBridge.updateDesktopFontFamily("New")
+                })
+                return
+            }
+            if (state.desktopFontFamily !== "New") console.error("FONT_ROLLBACK")
+            if (test.step === 2) {
+                console.log("FAMILY_CONFIRMED")
+                return
+            }
+            if (settingsBridge.textScale === 1.25 && settingsBridge.textScaleAvailable)
+                console.log("FAMILY_PASS")
+            Qt.quit()
+        }
+    }
+}
+`);
+    const prior = { ...good, textScale: 1, desktopFontFamily: "Old" };
+    const current = { ...good, textScale: 1.25, desktopFontFamily: "New" };
+    writeFileSync(fake, `#!/bin/sh
+[ "$5" = appearance-settings ] || exit 2
+printf '%s %s\\n' "$6" "$7" >> "$KOS_SCALE_LOG"
+case "$6" in
+  updateTextScale)
+    tries=0
+    while [ ! -f "$KOS_SCALE_LOG.release" ]; do
+        tries=$((tries+1)); [ "$tries" -lt 150 ] || exit 4
+        sleep 0.02
+    done
+    if [ "$KOS_READY" = true ]; then echo '${JSON.stringify({ ...prior, textScale: 1.25 })}'
+    else echo '${JSON.stringify({ ...prior, ...loading })}'; fi ;;
+  updateDesktopFontFamily) echo '${JSON.stringify(current)}' ;;
+  snapshot)
+    if [ -f "$KOS_SCALE_LOG.release" ]; then echo '${JSON.stringify(current)}'
+    else echo '${JSON.stringify(prior)}'; fi ;;
+  *) exit 3 ;;
+esac
+`);
+    // Both a valid reply and a late loading snapshot can predate the
+    // setter that just confirmed the family. Neither can replace it.
+    for (const available of [true, false]) {
+        writeFileSync(calls, "");
+        rmSync(calls + ".release", { force: true });
+        const crossed = spawn(process.argv[2], args, {
+            ...options, env: { ...options.env, KOS_READY: String(available) },
+        });
+        let overlap = "";
+        for (const stream of [crossed.stdout, crossed.stderr])
+            stream.on("data", chunk => {
+                overlap += chunk;
+                if (overlap.includes("FAMILY_CONFIRMED"))
+                    writeFileSync(calls + ".release", "");
+            });
+        assert.equal(await new Promise(resolve => crossed.once("close", resolve)), 0, overlap);
+        assert.match(overlap, /FAMILY_PASS/);
+        assert.doesNotMatch(overlap, /FONT_ROLLBACK|BAD_SEED|ReferenceError|TypeError|Binding loop/);
+        const operations = readFileSync(calls, "utf8").trim().split("\n").map(s => s.trim());
+        assert.equal(operations[0], "snapshot");
+        assert.deepEqual(operations.slice(1, 3).sort(), ["updateDesktopFontFamily New", "updateTextScale 1.25"]);
+        assert.deepEqual(operations.slice(3), ["snapshot"]);
+    }
 } finally {
     rmSync(root, { recursive: true, force: true });
 }
