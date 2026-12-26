@@ -50,6 +50,36 @@ const PresetDebugKey* presetDebugKey(const QString& key)
     return nullptr;
 }
 
+constexpr int kScaleRetryLimit = 3;
+
+// Keep the IPC boundary in step with TextScalePolicy.mjs. A corrupt snapshot
+// must not enable the editor or replace a previously confirmed scale.
+bool isTextScaleStep(double value)
+{
+    return value == 0.9 || value == 1.0 || value == 1.1 || value == 1.25 || value == 1.5;
+}
+
+// Match the Shell migration guard before using an unconfirmed first-frame
+// value. The previous migration also accepted decimal version strings.
+bool supportedAppearanceVersion(const QJsonValue& version)
+{
+    if (version.isUndefined())
+        return true;
+    int revision = version.toInt(-1);
+    if (version.isString()) {
+        const auto digits = version.toString();
+        for (const QChar ch : digits) {
+            if (ch < QLatin1Char('0') || ch > QLatin1Char('9'))
+                return false;
+        }
+        bool ok = false;
+        revision = digits.toInt(&ok);
+        if (!ok)
+            return false;
+    }
+    return revision >= 0 && revision <= 37;
+}
+
 // Rows that belong to neither side of this window: the shell rewrites them from
 // a design value on every appearance sync, so a Settings edit would take effect
 // and then silently revert. CornerExponent is the one such key today -- the
@@ -68,12 +98,29 @@ void SettingsBridge::initializeTextScale()
     QString stateHome = qEnvironmentVariable("XDG_STATE_HOME");
     if (!QDir::isAbsolutePath(stateHome))
         stateHome = QDir::homePath() + QStringLiteral("/.local/state");
-    const QString dir = stateHome + QStringLiteral("/quickshell/kos/appearance");
-    auto savedScale = [dir] {
-        QFile file(dir + QStringLiteral("/config.json"));
-        if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024)
+    const QString root = stateHome + QStringLiteral("/quickshell");
+    const QString dir = root + QStringLiteral("/kos/appearance");
+    const QString path = dir + QStringLiteral("/config.json");
+    auto savedScale = [root, path] {
+        // Match state.read's root and size limits. Opening a FIFO for reading
+        // would otherwise block the GUI thread before the first IPC request.
+        constexpr qint64 limit = 1024 * 1024;
+        const QFileInfo info(path);
+        if (!info.isFile() || info.size() > limit)
             return 1.0;
-        return QJsonDocument::fromJson(file.readAll()).object().value("textScale").toDouble(1.0);
+        const QString canonicalRoot = QFileInfo(root).canonicalFilePath();
+        QFile file(info.canonicalFilePath());
+        if (canonicalRoot.isEmpty() || !file.fileName().startsWith(canonicalRoot + QLatin1Char('/'))
+            || !file.open(QIODevice::ReadOnly))
+            return 1.0;
+        const QByteArray data = file.read(limit + 1);
+        if (data.size() > limit || file.error() != QFileDevice::NoError)
+            return 1.0;
+        const auto profile = QJsonDocument::fromJson(data).object();
+        if (!supportedAppearanceVersion(profile.value("version")))
+            return 1.0;
+        const double value = profile.value("textScale").toDouble();
+        return isTextScaleStep(value) ? value : 1.0;
     };
     m_textScale = savedScale();
     auto watch = [this, dir] {
@@ -108,8 +155,9 @@ void SettingsBridge::appearanceSnapshot()
 
 void SettingsBridge::updateTextScale(double value)
 {
-    if (!m_textScaleAvailable || !qIsFinite(value) || value < 0.9 || value > 1.5)
+    if (!m_textScaleAvailable || !isTextScaleStep(value))
         return;
+    m_scaleAttempts = 0;
     const QStringList args{ QStringLiteral("updateTextScale"), QString::number(value, 'g', 15) };
     if (m_appearanceReadBusy)
         m_nextScale = args;
@@ -122,7 +170,7 @@ void SettingsBridge::requestAppearanceState(const QStringList& arguments)
     m_appearanceReadBusy = true;
     m_scaleRetry.stop();
     m_shellClient.request("appearance-settings", arguments, "Appearance settings request failed",
-        [this](const ShellIpcClient::Result& result) {
+        [this, arguments](const ShellIpcClient::Result& result) {
             QVariantMap state;
             if (result.error.isEmpty()) {
                 setSessionShell(result.shellDirectory);
@@ -141,18 +189,31 @@ void SettingsBridge::requestAppearanceState(const QStringList& arguments)
                 m_textScale = scale;
                 emit textScaleChanged();
             }
-            if (!retry)
-                m_scaleAttempts = 0;
-            else if (m_scaleAttempts < 3)
+            if (retry && m_scaleAttempts < kScaleRetryLimit) {
+                // A write may have succeeded even if its reply was lost. Read
+                // first, then replay only the newest unconfirmed choice.
+                if (m_nextScale.isEmpty() && arguments.first() == QLatin1String("updateTextScale"))
+                    m_nextScale = arguments;
                 m_scaleRetry.start(500 << m_scaleAttempts++);
+            } else if (retry) {
+                m_nextScale.clear();
+            }
 
             emit appearanceSnapshotChanged(state);
             m_appearanceReadBusy = false;
+            if (retry) {
+                m_scaleFileChanged = false;
+                return;
+            }
             const auto next = std::exchange(m_nextScale, QStringList{});
-            if (available && !next.isEmpty() && next.last().toDouble() != m_textScale)
+            if (available && !next.isEmpty() && next.last().toDouble() != m_textScale) {
                 requestAppearanceState(next);
-            else if (std::exchange(m_scaleFileChanged, false) && !retry)
-                appearanceSnapshot();
+            } else {
+                // A successful read alone must not renew a failing write's retry budget.
+                m_scaleAttempts = 0;
+                if (std::exchange(m_scaleFileChanged, false))
+                    appearanceSnapshot();
+            }
         });
 }
 
@@ -491,9 +552,10 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
             object.value(QStringLiteral("systemFontFamily")).toString() },
         { QStringLiteral("tokenVersion"), object.value(QStringLiteral("tokenVersion")).toInt() },
     };
-    if (object.contains("textScale")) {
-        state.insert("textScale", object.value("textScale").toDouble(1.0));
-        state.insert("textScaleReady", object.value("textScaleReady").toBool());
+    if (object.contains("textScale") || object.contains("textScaleReady")) {
+        const double scale = object.value("textScale").toDouble();
+        state.insert("textScale", scale);
+        state.insert("textScaleReady", isTextScaleStep(scale) && object.value("textScaleReady").toBool());
     }
     return state;
 }

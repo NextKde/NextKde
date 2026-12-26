@@ -11,7 +11,7 @@ try {
     for (const path of ["apps/settings", "shell", "state/quickshell/kos/appearance", "runtime"])
         mkdirSync(join(root, path), { recursive: true, mode: 0o700 });
     const file = join(root, "state/quickshell/kos/appearance/config.json");
-    writeFileSync(file, '{"textScale":1.25}');
+    writeFileSync(file, '{"version":"36","textScale":1.25}');
     writeFileSync(join(root, "shell/shell.qml"), "import QtQuick\nItem {}\n");
     writeFileSync(join(root, "apps/settings/main.qml"), `import QtQuick
 Window {
@@ -59,6 +59,32 @@ Window {
                 break
             case 8:
                 test.expect(1.1, true)
+                Qt.callLater(function() {
+                    settingsBridge.updateTextScale(1.25)
+                    settingsBridge.updateTextScale(0.9)
+                    settingsBridge.updateTextScale(1.5)
+                })
+                break
+            case 9: test.expect(1.1, false); break // write reply lost during a burst
+            case 10: test.expect(1.1, true); break // read before replaying 1.5
+            case 11:
+                test.expect(1.5, true)
+                Qt.callLater(function() { settingsBridge.updateTextScale(1.25) })
+                break
+            case 12: test.expect(1.5, false); break
+            case 13:
+                test.expect(1.25, true) // applied before disconnect, no second write
+                Qt.callLater(function() { settingsBridge.updateTextScale(0.9) })
+                break
+            case 14: test.expect(1.25, false); break // Shell is starting
+            case 15: test.expect(1.25, true); break
+            case 16:
+                test.expect(0.9, true)
+                Qt.callLater(function() { settingsBridge.appearanceSnapshot() })
+                break
+            case 17: test.expect(0.9, false); break // invalid scale in a "ready" reply
+            case 18:
+                test.expect(0.9, true)
                 console.log("SCALE_PASS")
                 Qt.quit()
             }
@@ -68,7 +94,8 @@ Window {
 `);
     const snapshot = { globalBlurStrength: 0, globalLiquidStrength: 1, shellStyle: "macos",
         barIntegratedWithDock: false, dockWindowAnimationStyle: "genie" };
-    const replies = [{ textScale: 1, textScaleReady: false }, 1, 1.25, 1.5, null, 0.9, {}, 1.1];
+    const replies = [{ textScale: 1, textScaleReady: false }, 1, 1.25, 1.5, null, 0.9, {}, 1.1,
+        null, 1.1, 1.5, null, 1.25, { textScale: 1, textScaleReady: false }, 1.25, 0.9, 2.8, 0.9];
     const fake = join(root, "quickshell");
     writeFileSync(fake, `#!/bin/sh
 [ "$5" = appearance-settings ] || exit 2
@@ -111,7 +138,10 @@ esac
     assert.doesNotMatch(log, /SCALE_FAIL|ReferenceError|TypeError|Binding loop/);
     assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n").map(s => s.trim()),
         ["snapshot", "snapshot", "updateTextScale 1.25", "updateTextScale 1.5",
-            "snapshot", "snapshot", "snapshot", "snapshot"]);
+            "snapshot", "snapshot", "snapshot", "snapshot",
+            "updateTextScale 1.25", "snapshot", "updateTextScale 1.5",
+            "updateTextScale 1.25", "snapshot", "updateTextScale 0.9", "snapshot",
+            "updateTextScale 0.9", "snapshot", "snapshot"]);
 } finally {
     rmSync(root, { recursive: true, force: true });
 }
