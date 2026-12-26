@@ -21,4 +21,6 @@ RestartSec=2
 LimitNOFILE=8192
 
 [Install]
-WantedBy=graphical-session.target
+# With systemd lingering enabled, graphical-session.target stays active across
+# logout/relogin while plasma-workspace.target is stopped and started again.
+WantedBy=graphical-session.target plasma-workspace.target
