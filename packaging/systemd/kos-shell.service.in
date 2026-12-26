@@ -13,7 +13,7 @@ After=plasma-kwin_wayland.service
 # after plasmashell keeps their initial stacking deterministic; DeskCenter also
 # uses the Bottom layer so later Plasma restarts cannot hide it again.
 After=plasma-plasmashell.service
-PartOf=graphical-session.target
+PartOf=graphical-session.target plasma-workspace-wayland.target
 
 [Service]
 Type=simple

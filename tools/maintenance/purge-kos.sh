@@ -32,6 +32,7 @@ runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 config_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
 unit_dir="$config_dir/systemd/user"
 wants_dir="$unit_dir/graphical-session.target.wants"
+wayland_wants_dir="$unit_dir/plasma-workspace-wayland.target.wants"
 kwinrc="$config_dir/kwinrc"
 
 # Never accept a root/home/source directory as a deletion root through overrides.
@@ -89,6 +90,9 @@ leftover_targets=(
     "$wants_dir/kos-platform.service"
     "$wants_dir/kos-data.service"
     "$wants_dir/shell-data-service.service"
+    "$wayland_wants_dir/kos-shell.service"
+    "$wayland_wants_dir/kos-platform.service"
+    "$wayland_wants_dir/kos-data.service"
     # optional surfaces (uninstall removes them if installed; sweep to be sure)
     "$prefix/share/plasma/shells/org.kos.desktop"
     "$prefix/share/plasma/look-and-feel/org.kos.desktop"

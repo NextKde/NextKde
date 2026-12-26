@@ -1,7 +1,7 @@
 [Unit]
 Description=KOS persistent data service
 After=graphical-session.target plasma-kwin_wayland.service
-PartOf=graphical-session.target
+PartOf=graphical-session.target plasma-workspace-wayland.target
 
 [Service]
 Type=simple
