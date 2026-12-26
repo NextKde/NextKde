@@ -125,6 +125,9 @@ QtObject {
     // transportChanged handler re-sends on reconnect — so a missing or stale
     // kglobalaccel entry self-heals on every Shell start.
     function applyToPlatform() {
+        // Do not briefly claim the default key before reading a custom binding.
+        if (!ready)
+            return
         const shortcuts = effectiveShortcuts().map(item => ({
             id: item.id,
             description: item.description,

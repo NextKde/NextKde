@@ -14,6 +14,9 @@ PopupWindow {
         && (!animationEnabled || motion.interactive)
     readonly property bool effectiveOpen: requestedOpen && ScreenLifecycle.outputAvailable
 
+    // Do not tie `grabFocus` to `interactive`: Quickshell reads it once, while it
+    // creates the window, and a value that turns true later never takes the
+    // keyboard.
     visible: motion.mapped
     contentItem.opacity: revealProgress
     contentItem.scale: AppearanceTokens.motion.popupStartScale
@@ -38,6 +41,10 @@ PopupWindow {
         else
             motion.close()
     }
+
+    // The compositor took the window away, as it does for a press elsewhere.
+    // There is nothing left to fade, and the next show() must map it again.
+    onClosed: motion.reset()
 
     PopupMotion {
         id: motion
