@@ -29,6 +29,7 @@ Item {
     readonly property bool tall: spanRows >= 2
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
@@ -54,12 +55,14 @@ Item {
     readonly property string headerText: year + "/" + (month + 1 < 10 ? "0" : "") + (month + 1)
     readonly property string weekdayLabel: {
         const zh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const pt = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
         const en = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-        return (isZh ? zh : en)[((weekday % 7) + 7) % 7]
+        return (isZh ? zh : isPt ? pt : en)[((weekday % 7) + 7) % 7]
     }
     readonly property string subtitleText: isZh
         ? (weekdayLabel + " · " + (month + 1) + "月" + dayOfMonth + "日")
-        : (weekdayLabel + " · " + (month + 1) + "/" + dayOfMonth)
+        : (weekdayLabel + " · " + (isPt ? dayOfMonth + "/" + (month + 1)
+            : (month + 1) + "/" + dayOfMonth))
 
     readonly property var todayEvents: {
         const raw = pimData?.todayEvents
@@ -74,7 +77,7 @@ Item {
         if (todayEvents.length > 0) return ""
         const err = String(pimData?.errorMessage ?? "").trim()
         if (!Boolean(pimData?.ready) && err.length > 0) return err
-        return root.isZh ? "今日无日程" : "No events today"
+        return root.isZh ? "今日无日程" : root.isPt ? "Sem eventos hoje" : "No events today"
     }
 
     MouseArea {
@@ -201,7 +204,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: root.todayEvents.length > 0
-                ? ("• " + String(root.todayEvents[0]?.title || (root.isZh ? "日程" : "Event")))
+                ? ("• " + String(root.todayEvents[0]?.title || (root.isZh ? "日程" : root.isPt ? "Evento" : "Event")))
                 : root.statusText
             color: root.todayEvents.length > 0 ? root.subtleInk : root.mutedInk
             font.pixelSize: 10
@@ -259,7 +262,7 @@ Item {
                         required property var modelData
                         width: parent.width
                         readonly property string evtTime: String(modelData?.time ?? "")
-                        readonly property string evtTitle: String(modelData?.title || (root.isZh ? "日程" : "Event"))
+                        readonly property string evtTitle: String(modelData?.title || (root.isZh ? "日程" : root.isPt ? "Evento" : "Event"))
                         text: "• " + (root.tall && evtTime.length > 0 ? (evtTime + " " + evtTitle) : evtTitle)
                         color: root.subtleInk
                         elide: Text.ElideRight
@@ -300,6 +303,7 @@ Item {
                 Repeater {
                     model: root.isZh
                         ? ["一", "二", "三", "四", "五", "六", "日"]
+                        : root.isPt ? ["S", "T", "Q", "Q", "S", "S", "D"]
                         : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
                     delegate: Text {
                         required property var modelData

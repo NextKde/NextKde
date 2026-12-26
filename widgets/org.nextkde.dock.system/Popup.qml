@@ -13,6 +13,7 @@ Item {
     readonly property var sys: liveMode ? (host.system ?? snapshot) : snapshot
     readonly property bool material: appearance?.style === "material"
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property var pal: material ? (appearance?.palette ?? ({})) : ({})
     readonly property color ink: material
         ? (pal.onSurface ?? appearance?.foreground ?? "#1e293b")
@@ -24,13 +25,13 @@ Item {
     }
 
     readonly property var rows: [
-        { label: isZh ? "平均温度" : "Avg temperature", value: deg(sys?.temperatureMilliC ?? -1) },
-        { label: isZh ? "最高温度" : "Max temperature", value: deg(sys?.temperatureMaxMilliC ?? -1) },
+        { label: isZh ? "平均温度" : isPt ? "Temperatura média" : "Avg temperature", value: deg(sys?.temperatureMilliC ?? -1) },
+        { label: isZh ? "最高温度" : isPt ? "Temperatura máxima" : "Max temperature", value: deg(sys?.temperatureMaxMilliC ?? -1) },
         { label: "CPU", value: pct(sys?.cpuUsage ?? 0) },
-        { label: isZh ? "内存" : "Memory",
+        { label: isZh ? "内存" : isPt ? "Memória" : "Memory",
             value: Number(sys?.memoryTotalBytes ?? 0) > 0
                 ? pct(Number(sys.memoryUsedBytes) / Number(sys.memoryTotalBytes)) : "--" },
-        { label: isZh ? "存储" : "Storage",
+        { label: isZh ? "存储" : isPt ? "Armazenamento" : "Storage",
             value: Number(sys?.diskTotalBytes ?? 0) > 0
                 ? pct(Number(sys.diskUsedBytes) / Number(sys.diskTotalBytes)) : "--" }
     ]
@@ -43,7 +44,7 @@ Item {
         spacing: 6
 
         Text {
-            text: root.isZh ? "资源占用" : "Resource Usage"
+            text: root.isZh ? "资源占用" : root.isPt ? "Uso de recursos" : "Resource Usage"
             color: root.ink
             font { pixelSize: 14; weight: Font.DemiBold }
         }
