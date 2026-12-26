@@ -13,7 +13,7 @@ After=plasma-kwin_wayland.service
 # after plasmashell keeps their initial stacking deterministic; DeskCenter also
 # uses the Bottom layer so later Plasma restarts cannot hide it again.
 After=plasma-plasmashell.service
-PartOf=graphical-session.target
+PartOf=graphical-session.target plasma-workspace-wayland.target
 
 [Service]
 Type=simple
@@ -52,4 +52,7 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-WantedBy=graphical-session.target
+# With systemd lingering enabled, graphical-session.target can stay active
+# across logout/relogin while plasma-workspace-wayland.target cycles with KWin
+# without introducing an ordering cycle against graphical-session.target.
+WantedBy=graphical-session.target plasma-workspace-wayland.target
