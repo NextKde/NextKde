@@ -1,0 +1,3 @@
+module qs.desktop.modules.common
+GlassText 1.0 GlassText.qml
+ShellText 1.0 ShellText.qml

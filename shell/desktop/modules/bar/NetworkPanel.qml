@@ -87,6 +87,8 @@ AnimatedPopupWindow {
     function open(item) {
         anchorItem = item
         show()
+        // A failed attempt from an earlier visit says nothing about this one.
+        NetworkService.wifiToggleError = ""
         // Refresh first so wifiDeviceName is populated before the scan runs;
         // without it the scan request carries no ifname on a cold open.
         NetworkService.refresh()
@@ -307,6 +309,10 @@ AnimatedPopupWindow {
                 left: parent.left; right: parent.right; top: parent.top; bottom: settingsFooter.top
                 leftMargin: 8; rightMargin: 8; topMargin: 8; bottomMargin: 0
             }
+            // The first scan waits a moment for the radio to power up. Until it
+            // has run, "nothing found" would be a guess.
+            readonly property bool scanning: NetworkService.wifiScanInProgress
+                || NetworkService.wifiEnableScanTimer.running
             clip: true
             spacing: 2
             model: NetworkService.wifiEnabled ? NetworkService.nearbyWifi : []
@@ -395,9 +401,16 @@ AnimatedPopupWindow {
                     onClicked: panel.showNetworkDialog(modelData)
                 }
             }
+            WifiOffNotice {
+                anchors.centerIn: parent
+                width: parent.width - 24
+                network: NetworkService
+                foregroundColor: panelSurface.foregroundColor
+                secondaryColor: panelSurface.secondaryForegroundColor
+            }
             GlassText {
                 anchors.centerIn: parent
-                visible: NetworkService.wifiEnabled && NetworkService.wifiScanInProgress
+                visible: NetworkService.wifiEnabled && wifiList.scanning
                     && NetworkService.nearbyWifi.length === 0
                 text: I18n.tr("Scanning…")
                 color: panelSurface.secondaryForegroundColor
@@ -406,7 +419,7 @@ AnimatedPopupWindow {
             }
             GlassText {
                 anchors.centerIn: parent
-                visible: NetworkService.wifiEnabled && !NetworkService.wifiScanInProgress
+                visible: NetworkService.wifiEnabled && !wifiList.scanning
                     && NetworkService.nearbyWifi.length === 0
                 text: I18n.tr("No Wi‑Fi networks found")
                 color: panelSurface.secondaryForegroundColor

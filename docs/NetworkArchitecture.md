@@ -55,7 +55,7 @@ does not overwrite an unrelated profile with the same SSID.
 
 TLS and CA-certificate policy remain a follow-up because they need a certificate
 picker and must not be guessed. `setWifiEnabled(enabled)` is the radio write
-method used by the Wi-Fi panel. `disconnectActiveWifi()` intentionally removes
+method used by the control center and, while the radio is off, by the Wi-Fi panel. `disconnectActiveWifi()` intentionally removes
 only the active device connection and preserves its saved NetworkManager
 profile. `forgetWifiProfile(ssid, profileUuid)` deletes only the UUID resolved
 from the selected scan row, after the panel's explicit confirmation.
