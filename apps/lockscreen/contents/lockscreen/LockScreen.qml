@@ -60,7 +60,7 @@ Item {
     // its own copy of the same curve and the controls below use this one, so
     // the screen arrives as a single movement instead of as a set of widgets
     // switching on one by one.
-    property real reveal: 0
+    property real reveal
 
     // 0 while locked, 1 once the password has been accepted and the screen is
     // fading out to the desktop. Both layers subtract it, so the entry
@@ -124,13 +124,13 @@ Item {
     // session and the screen would never open again. That is what a user sees
     // as "the correct password does nothing". Upstream restarts the
     // authenticators after the same delay; so does this theme.
+    //
+    // The field stays usable meanwhile and was already emptied on rejection,
+    // so whatever it holds now is the next attempt: leave it alone.
     Timer {
         id: graceLockTimer
         interval: 3000
-        onTriggered: {
-            root.entry = ""
-            authenticator.startAuthenticating()
-        }
+        onTriggered: authenticator.startAuthenticating()
     }
 
     WakeAuthentication {
