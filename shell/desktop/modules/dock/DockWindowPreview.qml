@@ -261,6 +261,7 @@ PopupWindow {
                         pixelSize: 12
                         weight: Font.DemiBold
                     }
+                    textFormat: Text.PlainText
                 }
 
                 Rectangle {
@@ -518,6 +519,7 @@ PopupWindow {
                                 }
                                 elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignHCenter
+                                textFormat: Text.PlainText
                             }
 
                             // Close button '×'

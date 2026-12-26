@@ -62,6 +62,7 @@ AnimatedPopupWindow {
                 text: root.primaryText
                 color: tooltipSurface.foregroundColor
                 font { family: AppearanceTokens.typography.textFamily; pixelSize: 12; weight: Font.DemiBold }
+                textFormat: Text.PlainText
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -69,6 +70,7 @@ AnimatedPopupWindow {
                 text: root.secondaryText
                 color: tooltipSurface.secondaryForegroundColor
                 font { family: AppearanceTokens.typography.textFamily; pixelSize: 10; weight: Font.Medium }
+                textFormat: Text.PlainText
             }
         }
     }
