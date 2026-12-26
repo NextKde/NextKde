@@ -25,10 +25,32 @@ Bar 融合/布局/显示及 Dock 配置相互独立。切换样式不重置 Dock
 
 ## 持久化与 IPC
 
-`Quickshell.stateDir/appearance/config.json` 当前写入 schema **36**；完整字段以源码
-`serialize()` 和加载迁移为准，不用不完整示例覆盖用户整份 JSON。保留旧版迁移、各预设光学值、校验及范围裁剪。
+`Quickshell.stateDir/appearance/config.json` 当前写入 schema **37**；完整字段以源码
+`_save()` 和加载迁移为准，不用不完整示例覆盖用户整份 JSON。保留旧版迁移、各预设光学值、校验及范围裁剪。
 图标另存 `appearance/icon-appearance.json`（schema 1），含旧 Dock 一次性迁移。
 经防抖、`JsonConfigStore` → 平台 `state.write` → `QSaveFile` 保存，不从 QML 执行 shell 命令。
+
+schema 37 新增数值字段 `textScale`。设置 → 主题 → 字体提供 90%、100%（恢复默认值）、
+110%、125%、150%，只接受 0.9、1、1.1、1.25 和 1.5。读取时缺失或异常回退到 1，
+更新时忽略非法值和重复值。仅 Shell 写文件，确认文件不存在后才初始化新档案。
+空文件、损坏的 JSON、非对象顶层或不支持的版本会阻止迁移、保存和效果同步，直至成功重读。
+可先修复档案，再重启 Shell。配套平台服务在此次读取时也拒绝非法 UTF-8。
+传输失败后有限次重试，重连后重读或补写最新状态。
+
+Settings 从同一文件读取首帧值，随后调用 `appearance-settings.snapshot`。
+选择器独立于 KDE 字体 KCM，收到 Shell 返回的 `textScaleReady` 后启用。
+旧 Shell 显示 100%，请求失败保留最后确认值。桥接层串行处理字号请求，
+只保留最后一次待确认的选择。回执丢失后先读回再按需补发，最多重试三次，间隔为 0.5、1、2 秒。
+Shell 已就绪时，替换配置文件或重新激活窗口会刷新字号，保留其他正在编辑的预览。
+Shell 立即提交首笔变更，随后 350 ms 内的连续选择合并保存。
+`updateTextScale` 确认的是内存状态，异常退出仍可能丢失未写完的变更。Settings 不另存配置。
+
+`TextScalePolicy.mjs` 对逻辑设计像素取整一次并限制到 1–512。Settings 和共享控件使用
+`AppTheme.px(base)`，Shell 使用 `AppearanceTokens.typography.px(base)`，均传原始字号。
+测量与绘制共用字体，按内容高度或 `extra(base)` 预留行高。保持 KDE 字号、应用密度、
+输出 DPR、图标字形、字体样张和钟面独立。组件实装与预览通过 `appearance.textScale`
+读取比例，老宿主回退到 1，固定网格可限制局部标签的最大比例。
+同步自 Demo 的内部实现保持原样，通过其公开字体属性对接。
 
 schema 36 新增可选的启动画面背景：`splashBackgroundMode`（`solid`/`image`）与
 `splashBackgroundImage`（本地绝对路径）。登录启动画面先于桌面树、以独立 Quickshell 实例运行，
@@ -161,6 +183,10 @@ Settings 有意保留原生渲染，并把静止文字平移不到一个逻辑�
 原生字形。缩放或旋转中的文字不对齐：局部平移不再对应设备像素。
 
 ## 验证与审阅
+
+五档文字逐一交叉验证 100%、125%、150% 输出缩放，重点覆盖 Wayland 2560×1600、125%。
+默认档与原版对照，检查重启、断连、切换字体家族、长标签、窄窗、中英文和明暗外观。
+包含系统字体、组件和 Settings 测试组。
 
 按[开发指南](Development.zh-CN.md)仅 VM/CI 验证。覆盖迁移、快照/IPC、浅/深/系统主题、浅桌面深玻璃、
 玻璃/Material/配色、Bar/Dock 融合、源码/安装模块路径、图标回退、减少动态效果。

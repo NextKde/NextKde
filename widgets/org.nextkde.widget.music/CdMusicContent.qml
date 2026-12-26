@@ -23,6 +23,11 @@ Item {
     readonly property int spanCols: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[0]) : 1
     readonly property int spanRows: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[1]) : 1
     readonly property real unit: Math.max(1, Math.min(width, height))
+    // The disc and the transport occupy the upper half of this fixed cell.
+    readonly property real compactScale: Math.min(1.2, appearance?.textScale ?? 1)
+    function captionSize(minimum, ratio) {
+        return Math.round(Math.max(minimum, Math.round(unit * ratio)) * compactScale)
+    }
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
@@ -408,6 +413,7 @@ Item {
             anchors.centerIn: parent
             width: parent.width
             spacing: Math.max(3, Math.round(root.unit * 0.022))
+                - Math.max(0, root.captionSize(9, 0.052) - Math.max(9, Math.round(root.unit * 0.052)))
 
             // 5-bar animated audio waveform icon.
             Row {
@@ -467,7 +473,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.displayArtist
                 color: root.subtleInk
-                font.pixelSize: Math.max(9, Math.round(root.unit * 0.050))
+                font.pixelSize: root.captionSize(9, 0.050)
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -480,7 +486,7 @@ Item {
                 text: root.displayTitle
                 color: root.primaryInk
                 font {
-                    pixelSize: Math.max(10, Math.round(root.unit * 0.056))
+                    pixelSize: root.captionSize(10, 0.056)
                     weight: Font.DemiBold
                 }
                 elide: Text.ElideRight
@@ -536,7 +542,7 @@ Item {
                     text: root.formatSeconds(root.positionSeconds)
                     color: root.primaryInk
                     font {
-                        pixelSize: Math.max(9, Math.round(root.unit * 0.052))
+                        pixelSize: root.captionSize(9, 0.052)
                         weight: Font.Medium
                     }
                     style: root.textStyle
@@ -545,7 +551,7 @@ Item {
                 Text {
                     text: " / " + root.formatSeconds(root.lengthSeconds)
                     color: root.subtleInk
-                    font.pixelSize: Math.max(9, Math.round(root.unit * 0.052))
+                    font.pixelSize: root.captionSize(9, 0.052)
                     style: root.textStyle
                     styleColor: root.textStyleColor
                 }
@@ -558,16 +564,18 @@ Item {
         visible: root._feedbackText.length > 0
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 8 }
         width: Math.min(parent.width - 16, feedbackLabel.implicitWidth + 16)
-        height: 22
-        radius: 11
+        height: 22 + Math.max(0, feedbackLabel.implicitHeight - 16)
+        radius: height / 2
         color: Qt.rgba(0.15, 0.12, 0.18, 0.85)
         z: 4
         Text {
             id: feedbackLabel
             anchors.centerIn: parent
+            width: Math.max(0, parent.width - 16)
+            elide: Text.ElideRight
             text: root._feedbackText
             color: "white"
-            font { pixelSize: 10; weight: Font.DemiBold }
+            font { pixelSize: Math.round(10 * (root.appearance?.textScale ?? 1)); weight: Font.DemiBold }
         }
     }
 }

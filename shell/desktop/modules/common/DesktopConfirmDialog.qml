@@ -84,7 +84,7 @@ KosFloatPanel {
                 text: popup.titleText
                 horizontalAlignment: Text.AlignHCenter
                 color: popup.contentForegroundColor
-                font { pixelSize: 17; weight: Font.Bold }
+                font { pixelSize: AppearanceTokens.typography.px(17); weight: Font.Bold }
             }
 
             Item { width: parent.width; height: 4 }
@@ -97,7 +97,7 @@ KosFloatPanel {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 color: popup.contentSecondaryColor
-                font.pixelSize: 13
+                font.pixelSize: AppearanceTokens.typography.px(13)
                 lineHeight: 1.16
             }
 
@@ -129,7 +129,7 @@ KosFloatPanel {
                             anchors.centerIn: parent
                             text: popup.cancelText
                             color: popup.contentForegroundColor
-                            font { pixelSize: 13; weight: Font.DemiBold }
+                            font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                         }
 
                         MouseArea {
@@ -158,7 +158,7 @@ KosFloatPanel {
                             color: popup.confirmBusy
                                 ? Qt.rgba(1.0, 0.23, 0.19, 0.55)
                                 : popup.destructive ? "#ff3b30" : popup.contentForegroundColor
-                            font { pixelSize: 13; weight: Font.DemiBold }
+                            font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                         }
 
                         MouseArea {

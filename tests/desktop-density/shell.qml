@@ -1,8 +1,20 @@
 import QtQuick
 import Quickshell
+import qs.desktop.modules.common
 import qs.desktop.modules.deskcenter
+import "desktop/modules/deskcenter/DesktopGridMetrics.mjs" as Grid
 
 ShellRoot {
+    FontMetrics { id: original }
+    FontMetrics { id: painted }
+    function fileTitle(item) {
+        if (item.maximumLineCount === 2 && item.text) return item
+        for (const child of item.children) {
+            const label = fileTitle(child)
+            if (label) return label
+        }
+        return null
+    }
     Item {
         width: 1707; height: 1067
         FreeSlotDesktopDemo {
@@ -73,6 +85,18 @@ ShellRoot {
                 check(surface.capacity === oldCapacity, "old spacing is restorable")
                 check(Object.keys(surface.slots).length === surface.capacity, "shrinking density keeps entries in bounds")
                 check(Object.values(surface.slots).every(s => s < surface.capacity), "no icons spill into widgets")
+                const label = fileTitle(surface)
+                check(label && label.font === original.font, "desktop label inherits the default font")
+                for (const scale of [0.9, 1.1, 1.25, 1.5, 1]) {
+                    AppearanceConfigService.textScale = scale
+                    painted.font = label.font
+                    check(Math.abs(label.font.pointSize - original.font.pointSize * scale) < 0.01,
+                        "scale the original file label once at " + scale)
+                    const cell = Grid.metrics(surface.baseCellWidth, surface.baseCellHeight,
+                        surface.iconVisualSize, surface.density, painted.height)
+                    check(surface.cellHeight === cell.cellHeight, "grid measures the painted label")
+                }
+                check(label.font === original.font, "restore the original font and its units")
                 console.log("DESKTOP_DENSITY_PASS")
                 Qt.quit()
             } catch (error) { console.log("FAIL " + error); Qt.quit() }

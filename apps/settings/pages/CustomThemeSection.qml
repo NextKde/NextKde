@@ -1,8 +1,8 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
-import Kos.Demo as Demo
 import "../../../shared/qml/i18n"
 import "../components" as Controls
 
@@ -163,7 +163,7 @@ ColumnLayout {
         refresh()
 
     // ── Global themes ───────────────────────────────────────────
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         objectName: "customThemeGlobalGroup"
         backgroundColor: customTheme.colors.card
 
@@ -176,7 +176,7 @@ ColumnLayout {
             Layout.bottomMargin: 2
             text: I18n.tr("Global themes")
             color: customTheme.colors.primaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             font.weight: Font.Bold
             Accessible.role: Accessible.Heading
         }
@@ -184,7 +184,7 @@ ColumnLayout {
         // Global themes rewrite the window decoration; this switch decides
         // whether KOS's own window buttons/effects win (default) or the
         // theme's do.
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "customThemePreserveEffects"
             title: I18n.tr("Preserve NextKDE built-in effects")
             description: I18n.tr(
@@ -213,7 +213,7 @@ ColumnLayout {
             text: I18n.tr(
                 "The checkmark marks the currently applied theme: one for the global theme, one for the icon theme and one for the cursor theme.")
             color: customTheme.colors.secondaryText
-            font.pixelSize: 10
+            font.pixelSize: Foundation.AppTheme.px(10)
             wrapMode: Text.Wrap
         }
 
@@ -263,13 +263,13 @@ ColumnLayout {
                     ? I18n.tr("No custom KDE themes installed yet.")
                     : I18n.tr("No global themes installed."))
             color: customTheme.colors.secondaryText
-            font.pixelSize: 10
+            font.pixelSize: Foundation.AppTheme.px(10)
             wrapMode: Text.Wrap
         }
     }
 
     // ── Icon themes ─────────────────────────────────────────────
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         objectName: "customThemeIconGroup"
         backgroundColor: customTheme.colors.card
 
@@ -282,7 +282,7 @@ ColumnLayout {
             Layout.bottomMargin: 2
             text: I18n.tr("Icon themes")
             color: customTheme.colors.primaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             font.weight: Font.Bold
             Accessible.role: Accessible.Heading
         }
@@ -334,13 +334,13 @@ ColumnLayout {
                 ? ""
                 : I18n.tr("No icon themes installed.")
             color: customTheme.colors.secondaryText
-            font.pixelSize: 10
+            font.pixelSize: Foundation.AppTheme.px(10)
             wrapMode: Text.Wrap
         }
     }
 
     // ── Cursor themes ───────────────────────────────────────────
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         objectName: "customThemeCursorGroup"
         backgroundColor: customTheme.colors.card
 
@@ -353,7 +353,7 @@ ColumnLayout {
             Layout.bottomMargin: 2
             text: I18n.tr("Cursor themes")
             color: customTheme.colors.primaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             font.weight: Font.Bold
             Accessible.role: Accessible.Heading
         }
@@ -410,13 +410,13 @@ ColumnLayout {
                 ? ""
                 : I18n.tr("No cursor themes installed.")
             color: customTheme.colors.secondaryText
-            font.pixelSize: 10
+            font.pixelSize: Foundation.AppTheme.px(10)
             wrapMode: Text.Wrap
         }
     }
 
     // ── Install themes ──────────────────────────────────────────
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         objectName: "customThemeInstallGroup"
         backgroundColor: customTheme.colors.card
 
@@ -429,13 +429,13 @@ ColumnLayout {
             Layout.bottomMargin: 2
             text: I18n.tr("Install themes")
             color: customTheme.colors.primaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             font.weight: Font.Bold
             Accessible.role: Accessible.Heading
         }
 
         // ── GitHub release import ──────────────────────────────────
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "customThemeUrlEntry"
             // The error text below must sit above this row's separator, so the
             // separator is drawn manually after it instead.
@@ -456,7 +456,7 @@ ColumnLayout {
             // is hidden (ColumnLayout then collapses it away).
             Layout.bottomMargin: 8
             spacing: 8
-            Demo.SettingsTextField {
+            Controls.SettingsTextField {
                 id: urlField
                 objectName: "customThemeUrlField"
                 filled: true
@@ -486,7 +486,7 @@ ColumnLayout {
             visible: customTheme.errorText.length > 0
             text: customTheme.errorText
             color: "#ff453a"
-            font.pixelSize: 10
+            font.pixelSize: Foundation.AppTheme.px(10)
             wrapMode: Text.Wrap
         }
 
@@ -501,7 +501,7 @@ ColumnLayout {
         }
 
         // ── Local file import ──────────────────────────────────────
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "customThemeFileEntry"
             title: I18n.tr("Install from local file")
             description: I18n.tr("Choose a downloaded .tar.gz/.zip theme archive.")

@@ -143,7 +143,13 @@ PersistentPanelWindow {
     // (386 + 57) and the 20px margin. The sound page needs its original
     // 420px card plus both 20px margins; keep that room through its outgoing
     // transition so neither the card nor its compositor blur is clipped.
-    readonly property int mainControlsHeight: 463
+    // The viewport already scrolls. Reserve two lines on status cards and
+    // one above each slider, keeping the morph targets on the same rows.
+    readonly property int statusExtra: 3 * AppearanceTokens.typography.extra(12)
+    readonly property int sliderExtra: 2 * AppearanceTokens.typography.extra(11)
+    readonly property int brightnessTop: 321 + 2 * statusExtra
+    readonly property int soundTop: brightnessTop + 65 + sliderExtra
+    readonly property int mainControlsHeight: soundTop + 77 + sliderExtra
     readonly property int soundPageHeight: 460
     readonly property int controlAreaHeight: requestedPage === "sound"
         || displayedSubmenu === "sound" || outgoingPage === "sound"
@@ -164,12 +170,12 @@ PersistentPanelWindow {
         + (historyShown ? notificationHistory.height + historyLayoutAdjustment : 0)
     readonly property int controlCenterHeight: Math.min(availableHeight,
         Math.max(mainControlsHeight, soundPageHeight) + 560 + 12)
-    readonly property int controlCenterWidth: Math.max(296, Math.min(336, (targetScreen?.width ?? 1920) - 24))
+    readonly property int controlCenterWidth: Math.max(296, Math.min(336 + 16 * AppearanceTokens.typography.extra(12), (targetScreen?.width ?? 1920) - 24))
     readonly property real controlsWidth: controlCenterWidth - 40
     readonly property real connectivityWidth: Math.round((controlsWidth - 8) * 137 / 288)
     readonly property real mediaWidth: controlsWidth - connectivityWidth - 8
     // Quick actions: four tiles across the row, as tall as the old squares.
-    readonly property real quickControlWidth: (controlsWidth - 36) / 5
+    readonly property real quickControlWidth: Math.min(52, (controlsWidth - 36) / 5)
     readonly property real quickTileWidth: (controlsWidth - 27) / 4
     readonly property real halfControlWidth: (controlsWidth - 8) / 2
     readonly property real canvasOffsetY: panelCanvas.y
@@ -354,8 +360,8 @@ PersistentPanelWindow {
     readonly property var submenuSourceRects: ({
         "wifi":       Qt.rect(20, 20 + mainControlsOffsetY, connectivityWidth, 59),
         "bluetooth":  Qt.rect(20, 87 + mainControlsOffsetY, connectivityWidth, 59),
-        "brightness": Qt.rect(20, 321 + mainControlsOffsetY, controlsWidth, 57),
-        "sound":      Qt.rect(20, 386 + mainControlsOffsetY, controlsWidth, 57),
+        "brightness": Qt.rect(20, brightnessTop + mainControlsOffsetY, controlsWidth, 57 + sliderExtra),
+        "sound":      Qt.rect(20, soundTop + mainControlsOffsetY, controlsWidth, 57 + sliderExtra),
         // Power/session sheet returns to the power-key capsule (slotCard3,
         // the third quick-action tile at offsetTop 155) so it morphs back into
         // the button it was opened from exactly like the Wi-Fi/BT pills.
@@ -937,7 +943,7 @@ PersistentPanelWindow {
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.controlsWidth
-        cardHeight: 44
+        cardHeight: 44 + panel.statusExtra
         blurStrength: panel.effectiveBlur
         liquidStrength: panel.effectiveLiquid
         service: ControlCenterService
@@ -988,11 +994,11 @@ PersistentPanelWindow {
     ControlParts.StageModeCard {
         id: stageModeCard
         coordinator: coordinator
-        offsetTop: 269 + panel.mainControlsOffsetY
+        offsetTop: 269 + panel.statusExtra + panel.mainControlsOffsetY
         offsetRight: 20 + panel.halfControlWidth + 8
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.halfControlWidth
-        cardHeight: 44
+        cardHeight: 44 + panel.statusExtra
         blurStrength: panel.effectiveBlur
         liquidStrength: panel.effectiveLiquid
         stageMode: StageModeService
@@ -1002,11 +1008,11 @@ PersistentPanelWindow {
     ControlParts.KeepAwakeCard {
         id: keepAwakeCard
         coordinator: coordinator
-        offsetTop: 269 + panel.mainControlsOffsetY
+        offsetTop: 269 + panel.statusExtra + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.halfControlWidth
-        cardHeight: 44
+        cardHeight: 44 + panel.statusExtra
         blurStrength: panel.effectiveBlur
         liquidStrength: panel.effectiveLiquid
         service: ControlCenterService
@@ -1016,11 +1022,11 @@ PersistentPanelWindow {
     ControlParts.BrightnessCard {
         id: slotCard6
         coordinator: coordinator
-        offsetTop: 321 + panel.mainControlsOffsetY
+        offsetTop: panel.brightnessTop + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.controlsWidth
-        cardHeight: 57
+        cardHeight: 57 + panel.sliderExtra
         blurStrength: panel.effectiveBlur
         liquidStrength: panel.effectiveLiquid
         service: ControlCenterService
@@ -1034,11 +1040,11 @@ PersistentPanelWindow {
     ControlParts.SoundCard {
         id: slotCard7
         coordinator: coordinator
-        offsetTop: 386 + panel.mainControlsOffsetY
+        offsetTop: panel.soundTop + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.controlsWidth
-        cardHeight: 57
+        cardHeight: 57 + panel.sliderExtra
         blurStrength: panel.effectiveBlur
         liquidStrength: panel.effectiveLiquid
         service: ControlCenterService

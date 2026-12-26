@@ -5,6 +5,10 @@ Item {
 
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     required property var pimData
     property string isoDate: ""
     property var host: null
@@ -135,7 +139,7 @@ Item {
         verticalAlignment: Text.AlignVCenter
         text: root.headerText
         color: root.outlineText ? root.primaryInk : root.headerInk
-        font { pixelSize: root.compact ? 14 : 15; weight: Font.Bold }
+        font { pixelSize: Math.round((root.compact ? 14 : 15) * root.compactScale); weight: Font.Bold }
         style: root.textStyle
         styleColor: root.textStyleColor
     }
@@ -190,7 +194,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.weekdayLabel
                 color: root.subtleInk
-                font { pixelSize: 11; weight: Font.DemiBold }
+                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                 style: root.textStyle
                 styleColor: root.textStyleColor
             }
@@ -204,7 +208,7 @@ Item {
                 ? ("• " + String(root.todayEvents[0]?.title || (root.isZh ? "日程" : "Event")))
                 : root.statusText
             color: root.todayEvents.length > 0 ? root.subtleInk : root.mutedInk
-            font.pixelSize: 10
+            font.pixelSize: Math.round(10 * root.compactScale)
             style: root.textStyle
             styleColor: root.textStyleColor
         }
@@ -240,7 +244,7 @@ Item {
                 }
                 text: root.subtitleText
                 color: root.subtleInk
-                font { pixelSize: root.tall ? 11 : 10; weight: Font.DemiBold }
+                font { pixelSize: Math.round((root.tall ? 11 : 10) * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -263,7 +267,7 @@ Item {
                         text: "• " + (root.tall && evtTime.length > 0 ? (evtTime + " " + evtTitle) : evtTitle)
                         color: root.subtleInk
                         elide: Text.ElideRight
-                        font.pixelSize: root.tall ? 11 : 9
+                        font.pixelSize: Math.round((root.tall ? 11 : 9) * root.compactScale)
                         style: root.textStyle
                         styleColor: root.textStyleColor
                     }
@@ -276,7 +280,7 @@ Item {
                     wrapMode: Text.WordWrap
                     color: root.mutedInk
                     elide: Text.ElideRight
-                    font.pixelSize: root.tall ? 10 : 9
+                    font.pixelSize: Math.round((root.tall ? 10 : 9) * root.compactScale)
                     style: root.textStyle
                     styleColor: root.textStyleColor
                 }

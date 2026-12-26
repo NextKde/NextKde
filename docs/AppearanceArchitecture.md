@@ -27,13 +27,46 @@ Standalone app preferences remain separate; see [project context](../PROJECT_CON
 
 ## Persistence and IPC
 
-`Quickshell.stateDir/appearance/config.json` is currently written with schema **36**; source
-`serialize()`/load migrations are authoritative for the full field set. Do not copy a partial
+`Quickshell.stateDir/appearance/config.json` is currently written with schema **37**. Source
+`_save()` and load migrations are authoritative for the full field set. Do not copy a partial
 JSON example over a user's whole file. Keep old-version migration, per-preset optical values,
 validation and range clamping. Unsupported style values must not become unvalidated runtime state.
 Icon settings use separate `appearance/icon-appearance.json` (schema 1), including the one-time
 legacy Dock migration. Saving is debounced through `JsonConfigStore` → platform `state.write`
 → `QSaveFile`, rather than a QML shell command.
+
+Schema 37 adds `textScale` as a JSON number. Settings → Theme → Fonts offers 90%,
+100% (reset), 110%, 125% and 150%. Only 0.9, 1, 1.1, 1.25 and 1.5 are valid.
+Missing or malformed values load as 1. Invalid and redundant updates are ignored.
+The Shell is the sole writer. Only a confirmed missing file starts a new profile.
+An empty file, malformed JSON, a non-object or an unsupported schema blocks
+migration, saves and effect synchronization until a successful reload. Repair
+the profile before restarting the Shell. The matching platform daemon also
+rejects invalid UTF-8 for this read. A transport failure triggers bounded
+retries. Reconnecting retries the read or schedules an unsaved snapshot.
+
+Settings seeds its first frame from the same file, then requests
+`appearance-settings.snapshot`. The response includes `textScaleReady`.
+The selector is independent of the KDE font KCM. It stays disabled until a
+capable Shell confirms readiness. An older Shell selects 100%. During a failed
+request the last confirmed value stays visible. The bridge serializes scale
+requests and retains just the newest pending choice. After a lost reply it
+reads before replaying a change, with up to three retries at 0.5, 1 and 2 s.
+While the Shell is ready, a profile replacement or window activation refreshes
+the scale without resetting unrelated previews. The Shell submits the first
+change immediately and coalesces subsequent choices for 350 ms. A reply from
+`updateTextScale` confirms the in-memory value. Exiting abruptly can still
+lose a pending write. Settings does not maintain a second preference file.
+
+`TextScalePolicy.mjs` rounds logical design pixels once and bounds the result
+to 1–512. Pass unscaled sizes to `AppTheme.px(base)` in Settings and shared
+controls, or `AppearanceTokens.typography.px(base)` in the Shell. Match the
+font used for measurement to the one used for drawing. Allow extra line space
+with `extra(base)` or use content height. Keep KDE point sizes, application
+density, output DPR, icon glyphs, type specimens and clock faces independent.
+Widget packages receive `appearance.textScale` in live and preview contexts.
+Use 1 with older hosts. Fixed cells can cap individual labels to fit their grid.
+Keep synchronized Demo internals unchanged and use public font properties.
 
 Schema 36 adds the optional startup-splash background: `splashBackgroundMode` (`solid`/`image`)
 and `splashBackgroundImage` (an absolute local path). The login splash runs as its own Quickshell
@@ -226,6 +259,11 @@ glyphs are unavailable at fractional ratios. Scaled or rotated text is not
 shifted: the local correction would no longer be a device-pixel move.
 
 ## Verification and review
+
+Check all five text settings at 100%, 125% and 150% output scale, especially
+2560×1600 on Wayland at 125%. Compare the default to the same baseline. Exercise
+restart, disconnection, font-family changes, long labels and narrow forms in both
+languages and themes. Include the system-font, widget and Settings test groups.
 
 Run tests only in VM/CI per [Development](Development.md). Cover migrations, snapshot/IPC values,
 light/dark/system themes, dark glass on a light desktop, all glass/material/color schemes,

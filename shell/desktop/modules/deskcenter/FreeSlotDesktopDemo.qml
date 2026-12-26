@@ -31,7 +31,7 @@ Item {
     readonly property real labelTop: iconVisualTop + iconVisualSize + gridMetrics.labelGap
     readonly property real contentWidth: Math.min(108, cellWidth - 8)
     readonly property real contentHeight: cellHeight - 4
-    FontMetrics { id: titleFontMetrics }
+    readonly property FontMetrics titleFontMetrics: DesktopFilesService.labelFontMetrics
     readonly property real columnPitch: cellWidth + cellGap
     readonly property var rowGeometry: DesktopGridMetrics.rowLayout(
         validHeight, cellHeight, cellGap)
@@ -1184,7 +1184,7 @@ Item {
                     }
                     Text {
                         id: fileTitleText
-                        font: titleFontMetrics.font
+                        font: root.titleFontMetrics.font
                         x: fileTitleIcon.visible
                             ? fileTitleIcon.implicitWidth + 2 : 0
                         width: parent.width - x

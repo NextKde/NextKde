@@ -1,4 +1,3 @@
-import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -130,12 +129,12 @@ ColumnLayout {
     Component.onCompleted: if (!suppressInitialRequest)
         refresh()
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: appearanceRows
         title: I18n.tr("Icon appearance")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Icon color")
 
             Controls.SettingsSelect {
@@ -163,14 +162,14 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: iconAppearance.modeIndex > 0
             title: I18n.tr("Opacity")
 
             Text {
                 text: Math.round(iconAppearance.iconOpacity * 100) + "%"
                 color: colors.secondaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
             }
             Controls.SettingsSlider {
                 value: iconAppearance.iconOpacity
@@ -191,7 +190,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: iconAppearance.modeIndex === 2
             title: I18n.tr("Color")
 
@@ -208,7 +207,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: iconAppearance.modeIndex === 2
             title: I18n.tr("Custom")
 
@@ -230,7 +229,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: iconAppearance.modeIndex === 2
             title: I18n.tr("Light and dark")
 

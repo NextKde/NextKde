@@ -503,16 +503,15 @@ PanelWindow {
         ? flowWidgetDefinitions.concat([groupsWidgetDefinition])
         : flowWidgetDefinitions
 
-    FontMetrics { id: desktopFileFontMetrics }
     readonly property var reservedFileMetrics: DesktopGridMetrics.metrics(
         desktopFiles.layout.iconSize + 72, desktopFiles.layout.iconSize + 58,
-        desktopFiles.layout.iconSize + 12, desktopFiles.layout.iconSpacing, desktopFileFontMetrics.height)
+        desktopFiles.layout.iconSize + 12, desktopFiles.layout.iconSpacing, desktopFiles.labelFontMetrics.height)
     readonly property int maximumWidgetColumns: WidgetLayout.widgetColumnLimit(
         width - leftInset - rightInset, cellSize, gap,
         reservedFileMetrics.cellWidth + reservedFileMetrics.gap,
         desktopFiles.entriesForOutput(desktopOutput).length,
-        Math.floor((height - topInset - bottomInset + reservedFileMetrics.gap)
-            / (reservedFileMetrics.cellHeight + reservedFileMetrics.gap)))
+        DesktopGridMetrics.rowLayout(height - topInset - bottomInset,
+            reservedFileMetrics.cellHeight, reservedFileMetrics.gap).count)
     readonly property string widgetGeometry: maximumWidgetColumns + ":" + usableRows
 
     readonly property var flowWidgetLayout: WidgetLayout.fitWidgets(
@@ -1097,7 +1096,7 @@ PanelWindow {
                     text: card.displayColumns + "×" + card.displayRows
                         + " · " + I18n.tr("Right-click to edit")
                     color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceForeground, "white")
-                    font { pixelSize: 9; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(9); weight: Font.DemiBold }
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                 }
@@ -1223,7 +1222,7 @@ PanelWindow {
                             visible: settingsContainer.errorMessage.length > 0
                             text: settingsContainer.errorMessage
                             color: AppearanceTokens.surface.widgetForeground
-                            font.pixelSize: 11
+                            font.pixelSize: AppearanceTokens.typography.px(11)
                             wrapMode: Text.Wrap
                         }
                     }
@@ -1277,7 +1276,7 @@ PanelWindow {
                 visible: resizeHandle.resizing
                 anchors.centerIn: parent
                 width: resizePreview.implicitWidth + 24
-                height: 32
+                height: 32 + AppearanceTokens.typography.extra(13)
                 radius: 12
                 color: resizeHandle.previewAllowed ? "#b0000000" : "#c0a02020"
                 // The readout lands with the grab instead of blinking on, so the
@@ -1288,7 +1287,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     text: resizeHandle.previewColumns + " × " + resizeHandle.previewRows
                     color: "white"
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
             }
 
@@ -2535,20 +2534,20 @@ PanelWindow {
                 anchors { left: parent.left; top: parent.top; leftMargin: 16; topMargin: 14 }
                 text: I18n.tr("Open With")
                 color: "white"
-                font { pixelSize: 13; weight: Font.DemiBold }
+                font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
             }
             Text {
                 anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 16; topMargin: 36 }
                 text: "“" + (openWithDialog.entry?.name ?? "") + "”"
                 color: Qt.rgba(1, 1, 1, 0.54)
                 elide: Text.ElideRight
-                font.pixelSize: 10
+                font.pixelSize: AppearanceTokens.typography.px(10)
             }
             Text {
                 anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 16; topMargin: 57 }
                 text: root.desktopFiles.openWith.mime || I18n.tr("Unrecognized file type")
                 color: Qt.rgba(1, 1, 1, 0.42)
-                font.pixelSize: 9
+                font.pixelSize: AppearanceTokens.typography.px(9)
             }
             Column {
                 anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 16; rightMargin: 16; topMargin: 78; bottomMargin: 46 }
@@ -2567,7 +2566,7 @@ PanelWindow {
                             text: openWithDialog.appName(modelData)
                             color: "white"
                             elide: Text.ElideRight
-                            font.pixelSize: 10
+                            font.pixelSize: AppearanceTokens.typography.px(10)
                         }
                         MouseArea { anchors.fill: parent; onClicked: openWithDialog.selectedHandler = modelData }
                     }
@@ -2576,7 +2575,7 @@ PanelWindow {
                     visible: root.desktopFiles.openWith.handlers.length === 0
                     text: I18n.tr("No associated applications found on the system.")
                     color: Qt.rgba(1, 1, 1, 0.52)
-                    font.pixelSize: 10
+                    font.pixelSize: AppearanceTokens.typography.px(10)
                 }
             }
             Row {
@@ -2595,7 +2594,7 @@ PanelWindow {
                         radius: 7
                         color: modelData.id === "default" ? "#4385dc" : Qt.rgba(1, 1, 1, 0.10)
                         opacity: modelData.id === "cancel" || openWithDialog.selectedHandler ? 1 : 0.45
-                        Text { anchors.centerIn: parent; text: modelData.label; color: "white"; font.pixelSize: 10 }
+                        Text { anchors.centerIn: parent; text: modelData.label; color: "white"; font.pixelSize: AppearanceTokens.typography.px(10) }
                         MouseArea {
                             anchors.fill: parent
                             onClicked: {

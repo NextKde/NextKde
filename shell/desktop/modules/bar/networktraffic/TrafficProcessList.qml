@@ -77,7 +77,8 @@ Item {
             required property real download
             required property real upload
             width: ListView.view.width
-            height: 22
+            height: 22 + AppearanceTokens.typography.extra(12)
+            readonly property real rateWidth: 54 + 5 * AppearanceTokens.typography.extra(11)
 
             AppIcon {
                 id: artwork
@@ -122,32 +123,32 @@ Item {
             Text {
                 x: 16
                 anchors.verticalCenter: parent.verticalCenter
-                width: 132
+                width: Math.max(0, parent.width - 24 - 2 * rowItem.rateWidth)
                 text: rowItem.name
                 color: root.ink
-                font.pixelSize: 12
+                font.pixelSize: AppearanceTokens.typography.px(12)
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
             }
             Text {
-                x: 152
+                x: parent.width - 2 * rowItem.rateWidth - 4
                 anchors.verticalCenter: parent.verticalCenter
-                width: 54
+                width: rowItem.rateWidth
                 text: RateFormat.format(rowItem.download)
                 color: root.ink
-                font.pixelSize: 11
+                font.pixelSize: AppearanceTokens.typography.px(11)
                 font.weight: Font.Medium
                 horizontalAlignment: Text.AlignRight
                 clip: true
                 textFormat: Text.PlainText
             }
             Text {
-                x: 210
+                x: parent.width - rowItem.rateWidth
                 anchors.verticalCenter: parent.verticalCenter
-                width: 54
+                width: rowItem.rateWidth
                 text: RateFormat.format(rowItem.upload)
                 color: root.ink
-                font.pixelSize: 11
+                font.pixelSize: AppearanceTokens.typography.px(11)
                 font.weight: Font.Medium
                 horizontalAlignment: Text.AlignRight
                 clip: true

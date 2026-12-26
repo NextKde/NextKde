@@ -16,6 +16,10 @@ Item {
 
     property var settings: ({})
     property var appearance: null
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
     signal apply(var next)
 
@@ -157,7 +161,7 @@ Item {
                 text: label
                 color: root.ink
                 wrapMode: Text.WordWrap
-                font { pixelSize: 12; weight: Font.Medium }
+                font { pixelSize: Math.round(12 * root.textScale); weight: Font.Medium }
             }
             Text {
                 visible: hint.length > 0
@@ -165,7 +169,7 @@ Item {
                 text: hint
                 color: root.subInk
                 wrapMode: Text.WordWrap
-                font.pixelSize: 10
+                font.pixelSize: Math.round(10 * root.textScale)
             }
         }
         Switch {
@@ -235,7 +239,7 @@ Item {
             text: stepperRow.label
             color: root.ink
             elide: Text.ElideRight
-            font { pixelSize: 12; weight: Font.Medium }
+            font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Medium }
         }
 
         Row {
@@ -280,7 +284,7 @@ Item {
                         ? stepperRow.zeroText
                         : (stepperRow.value + (stepperRow.unit.length > 0 ? (" " + stepperRow.unit) : ""))
                     color: root.ink
-                    font { pixelSize: 11; weight: Font.DemiBold }
+                    font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                 }
 
                 Row {
@@ -303,7 +307,7 @@ Item {
                         selectByMouse: true
                         activeFocusOnTab: true
                         inputMethodHints: stepperRow.minVal < 0 ? Qt.ImhFormattedNumbersOnly : Qt.ImhDigitsOnly
-                        font { pixelSize: 11; weight: Font.DemiBold }
+                        font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                         validator: RegularExpressionValidator {
                             regularExpression: stepperRow.minVal < 0 ? /^-?\d{0,4}$/ : /^\d{0,4}$/
                         }
@@ -348,7 +352,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: stepperRow.unit
                         color: root.subInk
-                        font { pixelSize: 10; weight: Font.Medium }
+                        font { pixelSize: Math.round(10 * root.compactScale); weight: Font.Medium }
                     }
                 }
 
@@ -415,7 +419,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.isZh ? modelData.zh : modelData.en
                         color: sel ? "#ffffff" : root.ink
-                        font { pixelSize: 12; weight: sel ? Font.Bold : Font.Medium }
+                        font { pixelSize: Math.round(12 * root.compactScale); weight: sel ? Font.Bold : Font.Medium }
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -438,7 +442,7 @@ Item {
                 Text {
                     text: root.isZh ? "时间间隔与大休息周期" : "Intervals & Long-Break Cycle"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 StepperRow {
                     label: root.isZh ? "专注用眼时长" : "Focus interval"
@@ -483,7 +487,7 @@ Item {
                 Text {
                     text: root.isZh ? "流转与提醒方式" : "Flow & Notifications"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
 
                 Column {
@@ -497,7 +501,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.isZh ? "护眼通知展示位置" : "Eye-care notification style"
                             color: root.ink
-                            font { pixelSize: 12; weight: Font.Medium }
+                            font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Medium }
                         }
                         Rectangle {
                             id: previewOverlayBtn
@@ -510,7 +514,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? "预览中央大卡片" : "Preview Center"
                                 color: root.accent
-                                font { pixelSize: 10; weight: Font.DemiBold }
+                                font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -543,7 +547,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: root.isZh ? modelData.zh : modelData.en
                                     color: sel ? "#ffffff" : root.ink
-                                    font { pixelSize: 11; weight: sel ? Font.Bold : Font.Medium }
+                                    font { pixelSize: Math.round(11 * root.compactScale); weight: sel ? Font.Bold : Font.Medium }
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -565,7 +569,7 @@ Item {
                                 : "Shows a lightweight bubble above the Dock, falling back to corner notifications when hidden.")
                         color: root.subInk
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 10
+                        font.pixelSize: Math.round(10 * root.compactScale)
                     }
                 }
 
@@ -613,7 +617,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "试听提示音" : "Test Chime"
                             color: root.accent
-                            font { pixelSize: 10; weight: Font.DemiBold }
+                            font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                         }
                         MouseArea {
                             id: testChimeMouse
@@ -669,7 +673,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? modelData.zh : modelData.en
                             color: sel ? root.accent : root.ink
-                            font { pixelSize: 11; weight: sel ? Font.Bold : Font.Medium }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: sel ? Font.Bold : Font.Medium }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -690,7 +694,7 @@ Item {
                     Text {
                         text: root.isZh ? "宠物对话与彩蛋机制" : "Pet Chatter & Easter Eggs"
                         color: root.ink
-                        font { pixelSize: 13; weight: Font.Bold }
+                        font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                     }
                     ToggleRow {
                         label: root.isZh ? "角色专属人设台词（小黑猫 / 机器人 / 眼镜仔 / 小幽灵）" : "Character-specific persona lines"
@@ -731,7 +735,7 @@ Item {
                                 ? ("自定义趣味台词 (" + root.chatterDoc.customLines.length + " 条)")
                                 : ("Custom Pet Lines (" + root.chatterDoc.customLines.length + ")")
                             color: root.ink
-                            font { pixelSize: 13; weight: Font.Bold }
+                            font { pixelSize: Math.round(13 * root.compactScale); weight: Font.Bold }
                         }
                         Rectangle {
                             id: testChatterBtn
@@ -743,7 +747,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? "试聊一句" : "Test Chat"
                                 color: root.accent
-                                font { pixelSize: 11; weight: Font.DemiBold }
+                                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -774,7 +778,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: root.isZh ? modelData.zh : modelData.en
                                     color: sel ? "#ffffff" : root.ink
-                                    font { pixelSize: 10; weight: Font.DemiBold }
+                                    font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                                 }
                                 MouseArea {
                                     anchors.fill: parent
@@ -796,7 +800,7 @@ Item {
                             color: root.ink
                             placeholderText: root.isZh ? "写一句宠物台词或梗，回车或点添加…" : "Add a fun pet line..."
                             placeholderTextColor: root.subInk
-                            font.pixelSize: 12
+                            font.pixelSize: Math.round(12 * root.compactScale)
                             leftPadding: 10
                             rightPadding: 10
                             background: Rectangle {
@@ -829,7 +833,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? "添加" : "Add"
                                 color: chatterInput.text.trim().length > 0 ? "#ffffff" : root.subInk
-                                font { pixelSize: 11; weight: Font.Bold }
+                                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Bold }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -865,7 +869,7 @@ Item {
                                             anchors.centerIn: parent
                                             text: modelData.skin
                                             color: root.accent
-                                            font { pixelSize: 9; weight: Font.Bold }
+                                            font { pixelSize: Math.round(9 * root.compactScale); weight: Font.Bold }
                                         }
                                     }
 
@@ -876,7 +880,7 @@ Item {
                                         text: modelData.text
                                         color: modelData.enabled ? root.ink : root.subInk
                                         wrapMode: Text.WordWrap
-                                        font.pixelSize: 11
+                                        font.pixelSize: Math.round(11 * root.compactScale)
                                     }
 
                                     Rectangle {
@@ -910,14 +914,14 @@ Item {
                     Text {
                         text: root.isZh ? "趣味词库 JSON 接口与热加载" : "Pet Chatter JSON Interface"
                         color: root.ink
-                        font { pixelSize: 13; weight: Font.Bold }
+                        font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                     }
                     Text {
                         width: parent.width
                         text: root.chatterFilePath
                         color: root.subInk
                         wrapMode: Text.WrapAnywhere
-                        font.pixelSize: 10
+                        font.pixelSize: Math.round(10 * root.compactScale)
                     }
                     Text {
                         visible: root.chatterJsonErrorText.length > 0
@@ -925,7 +929,7 @@ Item {
                         text: (root.isZh ? "JSON 解析错误（已保留上次有效词库）：" : "JSON parse error: ") + root.chatterJsonErrorText
                         color: "#ef4444"
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 11
+                        font.pixelSize: Math.round(11 * root.textScale)
                     }
                     Row {
                         width: parent.width
@@ -940,7 +944,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? "打开 JSON 编辑" : "Open JSON"
                                 color: root.accent
-                                font { pixelSize: 11; weight: Font.DemiBold }
+                                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -966,7 +970,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? "重新加载" : "Reload"
                                 color: root.ink
-                                font { pixelSize: 11; weight: Font.Medium }
+                                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -988,7 +992,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? "恢复默认" : "Reset"
                                 color: "#ef4444"
-                                font { pixelSize: 11; weight: Font.Medium }
+                                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -1010,7 +1014,7 @@ Item {
                 Text {
                     text: root.isZh ? "内置默认词库分类" : "Built-in Phrase Categories"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
 
                 Flow {
@@ -1037,7 +1041,7 @@ Item {
                                 anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
                                 text: (on ? "✓ " : "○ ") + (root.isZh ? modelData.zh : modelData.en)
                                 color: on ? root.ink : root.subInk
-                                font { pixelSize: 11; weight: on ? Font.DemiBold : Font.Normal }
+                                font { pixelSize: Math.round(11 * root.compactScale); weight: on ? Font.DemiBold : Font.Normal }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -1080,7 +1084,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.isZh ? ("自定义词条 (" + root.phraseDoc.customPhrases.length + " 条)") : ("Custom Phrases (" + root.phraseDoc.customPhrases.length + ")")
                         color: root.ink
-                        font { pixelSize: 13; weight: Font.Bold }
+                        font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                     }
                     Rectangle {
                         id: testTipBtn
@@ -1092,7 +1096,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "试播一句" : "Test Tip"
                             color: root.accent
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -1123,7 +1127,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? modelData.zh : modelData.en
                                 color: sel ? "#ffffff" : root.ink
-                                font { pixelSize: 10; weight: Font.DemiBold }
+                                font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -1146,7 +1150,7 @@ Item {
                         color: root.ink
                         placeholderText: root.isZh ? "输入自定义播报内容，回车或点添加…" : "Type a custom phrase..."
                         placeholderTextColor: root.subInk
-                        font.pixelSize: 12
+                        font.pixelSize: Math.round(12 * root.compactScale)
                         leftPadding: 10
                         rightPadding: 10
                         background: Rectangle {
@@ -1180,7 +1184,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "添加" : "Add"
                             color: phraseInput.text.trim().length > 0 ? "#ffffff" : root.subInk
-                            font { pixelSize: 11; weight: Font.Bold }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Bold }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -1217,7 +1221,7 @@ Item {
                                         anchors.centerIn: parent
                                         text: modelData.category
                                         color: root.accent
-                                        font { pixelSize: 9; weight: Font.Bold }
+                                        font { pixelSize: Math.round(9 * root.compactScale); weight: Font.Bold }
                                     }
                                 }
 
@@ -1228,7 +1232,7 @@ Item {
                                     text: modelData.text
                                     color: modelData.enabled ? root.ink : root.subInk
                                     wrapMode: Text.WordWrap
-                                    font.pixelSize: 11
+                                    font.pixelSize: Math.round(11 * root.compactScale)
                                 }
 
                                 Rectangle {
@@ -1263,14 +1267,14 @@ Item {
                 Text {
                     text: root.isZh ? "词库 JSON 接口与热加载" : "JSON Phrase File Interface"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 Text {
                     width: parent.width
                     text: root.phraseFilePath
                     color: root.subInk
                     wrapMode: Text.WrapAnywhere
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * root.compactScale)
                 }
                 Text {
                     visible: root.jsonErrorText.length > 0
@@ -1278,7 +1282,7 @@ Item {
                     text: (root.isZh ? "JSON 解析错误（已保留上次有效词库）：" : "JSON parse error: ") + root.jsonErrorText
                     color: "#ef4444"
                     wrapMode: Text.WordWrap
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * root.textScale)
                 }
                 Row {
                     width: parent.width
@@ -1293,7 +1297,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "打开 JSON 编辑" : "Open JSON"
                             color: root.accent
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -1319,7 +1323,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "重新加载" : "Reload"
                             color: root.ink
-                            font { pixelSize: 11; weight: Font.Medium }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -1341,7 +1345,7 @@ Item {
                             anchors.centerIn: parent
                             text: root.isZh ? "恢复默认" : "Reset"
                             color: "#ef4444"
-                            font { pixelSize: 11; weight: Font.Medium }
+                            font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -1366,7 +1370,7 @@ Item {
                 Text {
                     text: root.isZh ? "时钟与日程组件联动" : "Clock & Calendar"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 ToggleRow {
                     label: root.isZh ? "启用时钟与日程播报" : "Enable clock & calendar events"
@@ -1425,7 +1429,7 @@ Item {
                 Text {
                     text: root.isZh ? "音乐组件联动" : "Music"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 ToggleRow {
                     label: root.isZh ? "启用音乐互动（戴耳机与切歌感知）" : "Enable music reactions"
@@ -1456,7 +1460,7 @@ Item {
                 Text {
                     text: root.isZh ? "天气组件联动" : "Weather"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 ToggleRow {
                     label: root.isZh ? "启用天气联动（下雨撑伞等）" : "Enable weather reactions"
@@ -1503,7 +1507,7 @@ Item {
                 Text {
                     text: root.isZh ? "系统监控组件联动" : "System Monitor"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 ToggleRow {
                     label: root.isZh ? "启用系统状态播报" : "Enable system alerts"
@@ -1585,7 +1589,7 @@ Item {
                 Text {
                     text: root.isZh ? "选择角色" : "Choose Companion"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 Row {
                     width: parent.width
@@ -1607,7 +1611,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? modelData.zh : modelData.en
                                 color: sel ? "#ffffff" : root.ink
-                                font { pixelSize: 11; weight: sel ? Font.Bold : Font.Medium }
+                                font { pixelSize: Math.round(11 * root.compactScale); weight: sel ? Font.Bold : Font.Medium }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -1623,7 +1627,7 @@ Item {
                 Text {
                     text: root.isZh ? "互动手势" : "Interactions"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 Text {
                     width: parent.width
@@ -1633,12 +1637,12 @@ Item {
                     color: root.subInk
                     wrapMode: Text.WordWrap
                     lineHeight: 1.3
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * root.textScale)
                 }
                 Text {
                     text: root.isZh ? "双击小伴快捷动作" : "Double-click action"
                     color: root.ink
-                    font { pixelSize: 12; weight: Font.Medium }
+                    font { pixelSize: Math.round(12 * root.textScale); weight: Font.Medium }
                 }
                 Row {
                     width: parent.width
@@ -1659,7 +1663,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: root.isZh ? modelData.zh : modelData.en
                                 color: sel ? "#ffffff" : root.ink
-                                font { pixelSize: 11; weight: Font.Medium }
+                                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -1675,7 +1679,7 @@ Item {
                 Text {
                     text: root.isZh ? "免打扰与静音" : "Quiet Hours & Mute"
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.Bold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.Bold }
                 }
                 ToggleRow {
                     label: root.isZh ? "暂时静音所有小伴播报与提示音" : "Mute all buddy alerts & sounds"

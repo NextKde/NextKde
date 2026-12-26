@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <cerrno>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -179,8 +180,15 @@ bool PlatformServer::handleStateOperation(QLocalSocket *socket, const QJsonObjec
     if (op == QStringLiteral("state.read")) {
         const QFileInfo info(path);
         if (!info.exists()) {
-            // A missing file is not an error: consumers treat it as "no
-            // persisted state yet", same as a first-run config directory.
+            // First-run consumers may write defaults back. QFileInfo::exists()
+            // also returns false on lookup errors and dangling symlinks.
+            const QByteArray encoded = QFile::encodeName(path);
+            struct stat entry{};
+            if (::lstat(encoded.constData(), &entry) == 0 || errno != ENOENT) {
+                respond(socket, request, false, {}, QStringLiteral("state-read-failed"),
+                        QStringLiteral("无法读取状态文件"), true);
+                return true;
+            }
             respond(socket, request, true,
                     QJsonObject{{QStringLiteral("data"), QString()},
                                 {QStringLiteral("exists"), false}});
@@ -200,9 +208,21 @@ bool PlatformServer::handleStateOperation(QLocalSocket *socket, const QJsonObjec
         // Read at most cap+1 so a file grown between stat() and open() can't
         // exceed the documented bound.
         const QByteArray content = input.read(kMaxStateFileBytes + 1);
+        if (input.error() != QFileDevice::NoError) {
+            respond(socket, request, false, {}, QStringLiteral("state-read-failed"),
+                    QStringLiteral("无法读取状态文件"), true);
+            return true;
+        }
         if (content.size() > kMaxStateFileBytes) {
             respond(socket, request, false, {}, QStringLiteral("invalid-state-file"),
                     QStringLiteral("状态文件超过大小上限"), false);
+            return true;
+        }
+        // Once decoded, damaged bytes are indistinguishable from a real
+        // replacement character. Allow migrating readers to fail closed.
+        if (payload.value(QStringLiteral("strictUtf8")).toBool() && !content.isValidUtf8()) {
+            respond(socket, request, false, {}, QStringLiteral("invalid-state-file"),
+                    QStringLiteral("状态文件不是有效的 UTF-8"), false);
             return true;
         }
         respond(socket, request, true,

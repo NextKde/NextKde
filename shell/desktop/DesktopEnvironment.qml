@@ -22,6 +22,13 @@ import qs.desktop.modules.inputmethod
 Item {
     id: shell
 
+    Binding {
+        target: Foundation.AppTheme
+        property: "textScale"
+        value: AppearanceConfigService.textScale
+        restoreMode: Binding.RestoreNone
+    }
+
     // "Reduce animations" is a desktop-wide preference. Most shared controls
     // read it from AppTheme, which nothing else in the Shell process binds, so
     // those surfaces silently ignored the setting without this.
@@ -563,6 +570,8 @@ Item {
                 // This is kdeglobals' [General] font= family, resolved.
                 systemFontFamily: SystemFontService.family,
                 desktopFontFamily: AppearanceConfigService.desktopFontFamily,
+                textScale: AppearanceConfigService.textScale,
+                textScaleReady: AppearanceConfigService.textScaleReady,
                 // Same reason as materialColorSwatches above: these are arrays,
                 // and a plain JSON string crosses the hand-written C++ whitelist
                 // with no conversion left to get wrong. They carry the *hidden*
@@ -699,6 +708,11 @@ Item {
 
         function updateDockWindowAnimationStyle(style: string): string {
             AppearanceConfigService.updateDockWindowAnimationStyle(style)
+            return snapshot()
+        }
+
+        function updateTextScale(value: real): string {
+            AppearanceConfigService.updateTextScale(value)
             return snapshot()
         }
 

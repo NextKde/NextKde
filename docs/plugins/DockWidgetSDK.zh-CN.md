@@ -121,6 +121,7 @@ Dock 支持底部横向与左/右侧边竖向停靠，组件通过 `host` 区分
 ### 5.2 `Popup.qml` 可用属性与能力
 `Popup.qml` 由与 `Widget.qml` 完全相同的宿主包装器加载，可直接使用：
 - `property var snapshot: null`：图库预览弹出框时来自 `Snapshot.qml`。
+- 弹窗和设置页可从 `appearance.textScale` 读取文字比例，旧宿主回退到 1。按原始字号取整一次，检查换行和内容高度，保留 Dock 图标的几何尺寸。
 - `required property var appearance`：`isDark`、`foreground`、`transparent`、`style`、`locale`、`palette`。
 - `property var host: null`：
   - R1 数据快照（`host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim`）；

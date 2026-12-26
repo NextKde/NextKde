@@ -68,6 +68,23 @@ ShellRoot {
         const found = desktop.widgetInstances.find(item => item.packageId === packageId)
         return found ? found.id : ""
     }
+    function checkFileReservation() {
+        const area = find(desktop.contentItem, "desktop-file-grid")
+        const grid = area.children.find(item => item.visibleSlots !== undefined)
+        const count = grid.rowCount
+        const entries = DesktopFilesService.entries
+        DesktopFilesService.entries = Array.from({ length: count }, (_, i) =>
+            Object.assign({}, entries[0], { path: "/tmp/grid-" + i }))
+        for (const scale of [1, 1.5, 1]) {
+            AppearanceConfigService.textScale = scale
+            check(desktop.reservedFileMetrics.cellHeight === grid.cellHeight,
+                "widget boundary measures the painted file labels")
+            const limit = WidgetLayout.widgetColumnLimit(desktop.width - desktop.leftInset - desktop.rightInset,
+                desktop.cellSize, desktop.gap, grid.columnPitch, count, grid.rowCount)
+            check(desktop.maximumWidgetColumns === limit, "reserve columns using the actual file rows")
+        }
+        DesktopFilesService.entries = entries
+    }
     Timer {
         interval: 350; running: true; repeat: true
         onTriggered: {
@@ -95,6 +112,7 @@ ShellRoot {
                         Qt.quit()
                         return
                     }
+                    checkFileReservation()
                     DeskCenterConfigService.savePosition("projection-test", [], "music", 2, 6, "8:8")
                     DeskCenterConfigService.savePosition("projection-test",
                         [{id: "music", column: 2, row: 0}], "clock", 4, 0, "8:4")

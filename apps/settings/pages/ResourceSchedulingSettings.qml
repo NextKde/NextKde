@@ -30,10 +30,10 @@ ColumnLayout {
     }
 
     visible: snapshot.resourceSchedulingAvailable === true
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         visible: section.snapshot.resourceSchedulingAvailable === true
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Freeze minimized windows")
             description: I18n.tr("Suspends the whole tree after 3 minutes in the sidebar (saves CPU; restore may occasionally glitch).") + I18n.tr("Off by default: the background is only resource-limited; processes are never frozen.")
             Controls.SettingsSwitch {
@@ -45,7 +45,7 @@ ColumnLayout {
             }
         }
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         visible: section.snapshot.resourceSchedulingAvailable === true
         title: I18n.tr("Background memory saving")
         backgroundColor: colors.card
@@ -72,7 +72,7 @@ ColumnLayout {
                     detail: I18n.tr("Compresses continuously, then kills the app after 10 minutes in the background — memory goes to zero. Unsaved work is lost (browsers can restore sessions); add apps you want spared to the list below")
                 }
             ]
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: reclaimRow
                 required property var modelData
                 readonly property bool selected: section.snapshot.reclaimMode === modelData.id
@@ -95,11 +95,11 @@ ColumnLayout {
             }
         }
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         visible: section.snapshot.resourceSchedulingAvailable === true
         title: I18n.tr("Memory state")
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: {
                 const st = section.memStatus;
                 if (st.memAvailableKb === undefined)
@@ -121,20 +121,20 @@ ColumnLayout {
                 onClicked: section.bridge.fgSchedMemStatus()
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: section.snapshot.reclaimMode === "kill" ? I18n.tr("Extreme mode: background apps are compressed continuously, then killed after 10 minutes") + I18n.tr(" (memory zeroed). Data safety relies on the app's own session restore; ") + I18n.tr("Apps outside the exemption list are always killed — if it has unsaved work, add it to the ") + I18n.tr("list below.") : I18n.tr("Aggressive mode squeezes background apps' memory pages into the pool repeatedly: usage drops sharply, ") + I18n.tr("The cost is a brief stall when switching back (pages are swapped in from the compression pool).")
         }
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         visible: section.snapshot.resourceSchedulingAvailable === true
         title: I18n.tr("Full-resource background list")
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: I18n.tr("Apps on the list keep full priority and cores in the background (for resident services, ") + I18n.tr("for idle downloads or background agents). Fill in app class names") + I18n.tr(" (e.g. org.kde.konsole), or pick from the apps seen below.")
         }
         Repeater {
             model: section.snapshot.fullResources || []
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: appRow
                 required property string modelData
                 title: section.appNameFor(modelData)
@@ -148,11 +148,11 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: (section.snapshot.fullResources || []).length === 0
             description: I18n.tr("List is empty: every app gets resource-limited in the background")
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: section.runningApps.length === 0 ? I18n.tr("Tap refresh on the right to scan currently running apps") : ""
             Controls.SettingsSelect {
                 id: knownAppsBox
@@ -187,7 +187,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             Demo.LiquidTextField {
                 id: manualInput
                 implicitWidth: 180

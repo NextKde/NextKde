@@ -6,6 +6,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
 
     readonly property int spanCols: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[0]) : 2
@@ -83,7 +87,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: root.headerText
             color: root.accentCol
-            font { pixelSize: 13; weight: Font.Bold }
+            font { pixelSize: Math.round(13 * root.compactScale); weight: Font.Bold }
         }
 
         Column {
@@ -103,7 +107,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.weekdayLabel
                 color: root.accentCol
-                font { pixelSize: 12; weight: Font.DemiBold }
+                font { pixelSize: Math.round(12 * root.compactScale); weight: Font.DemiBold }
             }
         }
 
@@ -115,7 +119,7 @@ Item {
                 ? ("• " + String(root.todayEvents[0]?.title || ""))
                 : (root.isZh ? "今日无日程" : "No events")
             color: root.onSurfaceVariant
-            font.pixelSize: 10
+            font.pixelSize: Math.round(10 * root.compactScale)
         }
     }
 
@@ -135,7 +139,7 @@ Item {
                 anchors { left: parent.left; right: parent.right; top: parent.top }
                 text: root.headerText
                 color: root.accentCol
-                font { pixelSize: root.tall ? 14 : 12; weight: Font.Bold }
+                font { pixelSize: Math.round((root.tall ? 14 : 12) * root.compactScale); weight: Font.Bold }
             }
 
             Text {
@@ -151,7 +155,7 @@ Item {
                 text: root.subtitleText
                 color: root.onSurfaceVariant
                 elide: Text.ElideRight
-                font { pixelSize: root.tall ? 12 : 10; weight: Font.DemiBold }
+                font { pixelSize: Math.round((root.tall ? 12 : 10) * root.compactScale); weight: Font.DemiBold }
             }
 
             Column {
@@ -167,7 +171,7 @@ Item {
                         color: root.onSurface
                         opacity: 0.86
                         elide: Text.ElideRight
-                        font.pixelSize: root.tall ? 11 : 10
+                        font.pixelSize: Math.round((root.tall ? 11 : 10) * root.compactScale)
                     }
                 }
 
@@ -177,7 +181,7 @@ Item {
                     text: root.isZh ? "今日无日程" : "No events today"
                     color: root.onSurfaceVariant
                     elide: Text.ElideRight
-                    font.pixelSize: root.tall ? 11 : 10
+                    font.pixelSize: Math.round((root.tall ? 11 : 10) * root.compactScale)
                 }
             }
         }

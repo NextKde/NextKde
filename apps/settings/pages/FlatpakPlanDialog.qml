@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -67,7 +68,7 @@ SettingsDialogBase {
                         Layout.fillWidth: true
                         text: I18n.tr(planDialog.app.name || planDialog.planAppId)
                         color: planDialog.primaryTextColor
-                        font.pixelSize: 17
+                        font.pixelSize: Foundation.AppTheme.px(17)
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                     }
@@ -76,7 +77,7 @@ SettingsDialogBase {
                         Layout.fillWidth: true
                         text: I18n.tr("Version %1").arg(planDialog.plan.version || I18n.tr("Unknown version"))
                         color: planDialog.secondaryTextColor
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         wrapMode: Text.Wrap
                     }
                 }
@@ -101,7 +102,7 @@ SettingsDialogBase {
                             text: modelData.role === "application" ? I18n.tr("App download")
                                 : modelData.role === "runtime" ? I18n.tr("Shared app components") : I18n.tr("Additional app components")
                             color: planDialog.secondaryTextColor
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             wrapMode: Text.Wrap
                         }
                         Text {
@@ -110,7 +111,7 @@ SettingsDialogBase {
                             text: modelData.action === "reuse" ? I18n.tr("Already installed")
                                 : modelData.sizeKnown === false ? I18n.tr("Unknown") : (page ? page.formatBytes(modelData.downloadBytes) : "")
                             color: planDialog.primaryTextColor
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             horizontalAlignment: Text.AlignRight
                             wrapMode: Text.Wrap
                         }
@@ -131,13 +132,13 @@ SettingsDialogBase {
                         Layout.fillWidth: true
                         text: I18n.tr("Total download")
                         color: planDialog.primaryTextColor
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                     }
                     Text {
                         textFormat: Text.PlainText
                         text: page ? page.formatBytes(page.planDownloadBytes(planDialog.plan)) : ""
                         color: planDialog.primaryTextColor
-                        font.pixelSize: 15
+                        font.pixelSize: Foundation.AppTheme.px(15)
                         font.weight: Font.DemiBold
                     }
                 }
@@ -156,7 +157,7 @@ SettingsDialogBase {
                 Layout.fillWidth: true
                 text: I18n.tr("Installed components are reused. Only missing components are downloaded.")
                 color: planDialog.secondaryTextColor
-                font.pixelSize: 11
+                font.pixelSize: Foundation.AppTheme.px(11)
                 wrapMode: Text.Wrap
             }
         }

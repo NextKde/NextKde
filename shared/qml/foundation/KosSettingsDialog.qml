@@ -29,7 +29,7 @@ KosDialog {
         margins: 8
         x: parent ? (parent.width - width) / 2 : 0
         y: parent ? parent.height + 6 : 0
-        contentItem: Label { text: tip.text; color: AppTheme.mutedText; font.pixelSize: 11 }
+        contentItem: Label { text: tip.text; color: AppTheme.mutedText; font.pixelSize: AppTheme.px(11) }
         background: Loader { sourceComponent: root.toolTipBackground }
     }
 
@@ -122,13 +122,13 @@ KosDialog {
                 Label {
                     text: qsTr("%1 Settings").arg(root.applicationName)
                     color: AppTheme.text
-                    font.pixelSize: 20
+                    font.pixelSize: AppTheme.px(20)
                     font.weight: Font.DemiBold
                 }
                 Label {
                     text: qsTr("Appearance is shared across KOS applications")
                     color: AppTheme.mutedText
-                    font.pixelSize: 11
+                    font.pixelSize: AppTheme.px(11)
                 }
             }
 
@@ -174,7 +174,7 @@ KosDialog {
             Label {
                 text: qsTr("APPEARANCE")
                 color: AppTheme.mutedText
-                font.pixelSize: 11
+                font.pixelSize: AppTheme.px(11)
                 font.weight: Font.DemiBold
                 Layout.leftMargin: 4
             }
@@ -199,7 +199,7 @@ KosDialog {
                                 wrapMode: Text.WordWrap
                                 text: qsTr("Follow KDE or choose a fixed appearance")
                                 color: AppTheme.mutedText
-                                font.pixelSize: 11
+                                font.pixelSize: AppTheme.px(11)
                             }
                         }
 
@@ -245,7 +245,7 @@ KosDialog {
                                     : qsTr("Uses a readable solid fallback when blur is unavailable")
                                 color: !root.inWindowMaterials && root.settings && root.settings.nativeBlurAvailable
                                     ? AppTheme.positive : AppTheme.mutedText
-                                font.pixelSize: 11
+                                font.pixelSize: AppTheme.px(11)
                             }
                         }
 
@@ -288,7 +288,7 @@ KosDialog {
                                 text: root.inWindowMaterials ? qsTr("Higher values make liquid surfaces more opaque")
                                     : qsTr("Higher values improve contrast over detailed wallpapers")
                                 color: AppTheme.mutedText
-                                font.pixelSize: 11
+                                font.pixelSize: AppTheme.px(11)
                             }
                         }
 
@@ -320,7 +320,7 @@ KosDialog {
             Label {
                 text: qsTr("ACCENT COLOR")
                 color: AppTheme.mutedText
-                font.pixelSize: 11
+                font.pixelSize: AppTheme.px(11)
                 font.weight: Font.DemiBold
                 Layout.leftMargin: 4
             }
@@ -390,7 +390,7 @@ KosDialog {
                     Label {
                         text: qsTr("Applied instantly")
                         color: AppTheme.mutedText
-                        font.pixelSize: 11
+                        font.pixelSize: AppTheme.px(11)
                     }
                 }
             }
@@ -398,7 +398,7 @@ KosDialog {
             Label {
                 text: qsTr("ACCESSIBILITY")
                 color: AppTheme.mutedText
-                font.pixelSize: 11
+                font.pixelSize: AppTheme.px(11)
                 font.weight: Font.DemiBold
                 Layout.leftMargin: 4
             }
@@ -422,7 +422,7 @@ KosDialog {
                                 wrapMode: Text.WordWrap
                                 text: qsTr("Use fully opaque surfaces for maximum readability")
                                 color: AppTheme.mutedText
-                                font.pixelSize: 11
+                                font.pixelSize: AppTheme.px(11)
                             }
                         }
                         KosSwitch {
@@ -455,7 +455,7 @@ KosDialog {
                                 wrapMode: Text.WordWrap
                                 text: qsTr("Disable decorative color and movement transitions")
                                 color: AppTheme.mutedText
-                                font.pixelSize: 11
+                                font.pixelSize: AppTheme.px(11)
                             }
                         }
                         KosSwitch {

@@ -8,6 +8,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
     property var lastActionResult: null
     signal actionRequested(string action, var payload)
@@ -121,7 +125,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.displayTitle
                 color: root.onSurface
-                font { pixelSize: 13; weight: Font.DemiBold }
+                font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
             }
 
@@ -196,7 +200,7 @@ Item {
                         width: parent.width
                         text: root.displayTitle
                         color: root.onSurface
-                        font { pixelSize: 15; weight: Font.Bold }
+                        font { pixelSize: Math.round(15 * root.compactScale); weight: Font.Bold }
                         elide: Text.ElideRight
                     }
                     Text {
@@ -204,7 +208,7 @@ Item {
                         visible: root.displayArtist.length > 0
                         text: root.displayArtist
                         color: root.onSurfaceVariant
-                        font { pixelSize: 12; weight: Font.Medium }
+                        font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Medium }
                         elide: Text.ElideRight
                     }
                 }

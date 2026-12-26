@@ -65,7 +65,7 @@ PopupWindow {
             ? I18n.tr("%1 · %2 windows").arg(label).arg(windowCount) : label
     }
     readonly property real cardWidth: 174
-    readonly property real cardHeight: 124
+    readonly property real cardHeight: 124 + AppearanceTokens.typography.extra(11)
     readonly property real rowPadding: 7
     readonly property real rowSpacing: 6
 
@@ -81,7 +81,7 @@ PopupWindow {
 
     implicitWidth: Math.min(maxAllowedWidth, Math.max(cardWidth + rowPadding * 2, calculatedWidth))
     // The secondary action has its own toolbar row above the thumbnails.
-    implicitHeight: 166
+    implicitHeight: cardHeight + 42 + AppearanceTokens.typography.extra(12)
     color: "transparent"
     grabFocus: false
 
@@ -246,7 +246,7 @@ PopupWindow {
             Item {
                 id: previewToolbar
                 width: parent.width
-                height: 26
+                height: 26 + AppearanceTokens.typography.extra(12)
 
                 Text {
                     id: previewTitle
@@ -258,7 +258,7 @@ PopupWindow {
                     color: ThemeService.foregroundColor
                     elide: Text.ElideRight
                     font {
-                        pixelSize: 12
+                        pixelSize: AppearanceTokens.typography.px(12)
                         weight: Font.DemiBold
                     }
                 }
@@ -489,7 +489,7 @@ PopupWindow {
                                         styleColor: Qt.rgba(0, 0, 0, 0.40)
                                         opacity: 0.72
                                         font {
-                                            pixelSize: 10
+                                            pixelSize: AppearanceTokens.typography.px(10)
                                             weight: Font.Normal
                                         }
                                     }
@@ -513,7 +513,7 @@ PopupWindow {
                                 style: Text.Outline
                                 styleColor: Qt.rgba(0, 0, 0, 0.45)
                                 font {
-                                    pixelSize: 11
+                                    pixelSize: AppearanceTokens.typography.px(11)
                                     weight: Font.DemiBold
                                 }
                                 elide: Text.ElideRight

@@ -3,10 +3,15 @@
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QtNumeric>
+#include <utility>
 
 namespace {
 
@@ -45,6 +50,36 @@ const PresetDebugKey* presetDebugKey(const QString& key)
     return nullptr;
 }
 
+constexpr int kScaleRetryLimit = 3;
+
+// Keep the IPC boundary in step with TextScalePolicy.mjs. A corrupt snapshot
+// must not enable the editor or replace a previously confirmed scale.
+bool isTextScaleStep(double value)
+{
+    return value == 0.9 || value == 1.0 || value == 1.1 || value == 1.25 || value == 1.5;
+}
+
+// Match the Shell migration guard before using an unconfirmed first-frame
+// value. The previous migration also accepted decimal version strings.
+bool supportedAppearanceVersion(const QJsonValue& version)
+{
+    if (version.isUndefined())
+        return true;
+    int revision = version.toInt(-1);
+    if (version.isString()) {
+        const auto digits = version.toString();
+        for (const QChar ch : digits) {
+            if (ch < QLatin1Char('0') || ch > QLatin1Char('9'))
+                return false;
+        }
+        bool ok = false;
+        revision = digits.toInt(&ok);
+        if (!ok)
+            return false;
+    }
+    return revision >= 0 && revision <= 37;
+}
+
 // Rows that belong to neither side of this window: the shell rewrites them from
 // a design value on every appearance sync, so a Settings edit would take effect
 // and then silently revert. CornerExponent is the one such key today -- the
@@ -56,7 +91,166 @@ bool isReadOnlyDebugKey(const QString& key) { return key == QLatin1String("Corne
 
 } // namespace
 
-void SettingsBridge::appearanceSnapshot() { callAppearance({ QStringLiteral("snapshot") }); }
+void SettingsBridge::initializeTextScale()
+{
+    // The Shell is the sole writer. Seed the first frame like savedLanguage,
+    // then use directory changes as invalidations (QSaveFile replaces the inode).
+    QString stateHome = qEnvironmentVariable("XDG_STATE_HOME");
+    if (!QDir::isAbsolutePath(stateHome))
+        stateHome = QDir::homePath() + QStringLiteral("/.local/state");
+    const QString root = stateHome + QStringLiteral("/quickshell");
+    const QString dir = root + QStringLiteral("/kos/appearance");
+    const QString path = dir + QStringLiteral("/config.json");
+    auto savedScale = [root, path] {
+        // Match state.read's root and size limits. Opening a FIFO for reading
+        // would otherwise block the GUI thread before the first IPC request.
+        constexpr qint64 limit = 1024 * 1024;
+        const QFileInfo info(path);
+        if (!info.isFile() || info.size() > limit)
+            return 1.0;
+        const QString canonicalRoot = QFileInfo(root).canonicalFilePath();
+        QFile file(info.canonicalFilePath());
+        if (canonicalRoot.isEmpty() || !file.fileName().startsWith(canonicalRoot + QLatin1Char('/'))
+            || !file.open(QIODevice::ReadOnly))
+            return 1.0;
+        const QByteArray data = file.read(limit + 1);
+        if (data.size() > limit || file.error() != QFileDevice::NoError)
+            return 1.0;
+        const auto profile = QJsonDocument::fromJson(data).object();
+        if (!supportedAppearanceVersion(profile.value("version")))
+            return 1.0;
+        const double value = profile.value("textScale").toDouble();
+        return isTextScaleStep(value) ? value : 1.0;
+    };
+    m_textScale = savedScale();
+    auto watch = [this, dir] {
+        // New profiles may not have an appearance directory yet.
+        QDir parent(QDir::cleanPath(dir));
+        while (!parent.exists() && !parent.isRoot())
+            parent.setPath(QFileInfo(parent.path()).absolutePath());
+        const auto paths = m_scaleWatcher.directories();
+        if (paths.contains(parent.path()))
+            return;
+        if (!paths.isEmpty())
+            m_scaleWatcher.removePaths(paths);
+        m_scaleWatcher.addPath(parent.path());
+    };
+    watch();
+    connect(&m_scaleWatcher, &QFileSystemWatcher::directoryChanged, this, [this, watch, savedScale] {
+        watch();
+        if (m_appearanceReadBusy)
+            m_scaleFileChanged = true;
+        else if (!m_scaleRetry.isActive() && (savedScale() != m_textScale || !m_textScaleAvailable))
+            refreshTextScale();
+    });
+    m_scaleRetry.setSingleShot(true);
+    connect(&m_scaleRetry, &QTimer::timeout, this, [this] {
+        requestAppearanceState({ QStringLiteral("snapshot") });
+    });
+}
+
+void SettingsBridge::appearanceSnapshot()
+{
+    // A page opened during a background read also needs the full reply.
+    m_scaleOnly = false;
+    if (!m_appearanceReadBusy) {
+        if (!m_scaleRetry.isActive())
+            m_scaleAttempts = 0;
+        requestAppearanceState({ QStringLiteral("snapshot") });
+    }
+}
+
+void SettingsBridge::refreshTextScale()
+{
+    if (m_appearanceReadBusy)
+        return;
+    // Keep the scope of a pending retry. During recovery, availability
+    // is false even when the interrupted read was background-only.
+    if (!m_scaleRetry.isActive()) {
+        m_scaleOnly = m_textScaleAvailable;
+        m_scaleAttempts = 0;
+    }
+    requestAppearanceState({ QStringLiteral("snapshot") });
+}
+
+void SettingsBridge::updateTextScale(double value)
+{
+    if (!m_textScaleAvailable || !isTextScaleStep(value))
+        return;
+    m_scaleAttempts = 0;
+    m_scaleOnly = false;
+    const QStringList args{ QStringLiteral("updateTextScale"), QString::number(value, 'g', 15) };
+    if (m_appearanceReadBusy)
+        m_nextScale = args;
+    else if (m_textScale != value)
+        requestAppearanceState(args);
+}
+
+void SettingsBridge::requestAppearanceState(const QStringList& arguments)
+{
+    m_appearanceReadBusy = true;
+    m_scaleRetry.stop();
+    m_shellClient.request("appearance-settings", arguments, "Appearance settings request failed",
+        [this, arguments](const ShellIpcClient::Result& result) {
+            const bool crossed = std::exchange(m_appearanceUpdatedDuringRead, false);
+            QVariantMap state;
+            if (result.error.isEmpty()) {
+                setSessionShell(result.shellDirectory);
+                state = appearanceSnapshotFromReply(result.payload, !crossed && !m_scaleOnly);
+            } else {
+                setLastError(result.error);
+            }
+
+            const bool available = state.value("textScaleReady").toBool();
+            const bool retry = state.isEmpty() || (!available && state.contains("textScale"));
+            // Keep the last good value through a transient failure. An older
+            // Shell responds successfully but has no scale capability.
+            const double scale = retry ? m_textScale : state.value("textScale", 1.0).toDouble();
+            if (available != m_textScaleAvailable || scale != m_textScale) {
+                m_textScaleAvailable = available;
+                m_textScale = scale;
+                emit textScaleChanged();
+            }
+            if (retry && m_scaleAttempts < kScaleRetryLimit) {
+                // A write may have succeeded even if its reply was lost. Read
+                // first, then replay only the newest unconfirmed choice.
+                if (m_nextScale.isEmpty() && arguments.first() == QLatin1String("updateTextScale"))
+                    m_nextScale = arguments;
+                m_scaleRetry.start(500 << m_scaleAttempts++);
+            } else if (retry) {
+                m_nextScale.clear();
+            }
+
+            // A newer font or preset may have been confirmed while this
+            // request was in flight. Do not roll it back with an older reply.
+            if (!crossed) {
+                // A background read must still gate an open font picker,
+                // without replacing unrelated appearance previews.
+                if (m_scaleOnly)
+                    emit desktopFontAvailabilityReceived(
+                        !retry && state.value("desktopFontAvailable").toBool());
+                else
+                    emit appearanceSnapshotChanged(state);
+            }
+            m_appearanceReadBusy = false;
+            if (retry) {
+                m_scaleFileChanged = false;
+                return;
+            }
+            const auto next = std::exchange(m_nextScale, QStringList{});
+            if (available && !next.isEmpty() && next.last().toDouble() != m_textScale) {
+                requestAppearanceState(next);
+            } else {
+                // A successful read alone must not renew a failing write's retry budget.
+                m_scaleAttempts = 0;
+                const bool changed = std::exchange(m_scaleFileChanged, false);
+                if (crossed && !m_scaleOnly)
+                    appearanceSnapshot();
+                else if (changed)
+                    refreshTextScale();
+            }
+        });
+}
 
 void SettingsBridge::updateBlurStrength(double strength)
 {
@@ -277,7 +471,7 @@ void SettingsBridge::applySystemAppearance(bool dark)
         QStringLiteral("Appearance settings request failed"), RequestKind::ApplySystemAppearance);
 }
 
-QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
+QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload, bool cache)
 {
     if (payload.isEmpty())
         return { };
@@ -323,8 +517,9 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
     // Also the source glassDebugSpecs() reads the active preset from: this
     // object carries every preset field, while the map below hand-picks the
     // ones the appearance pages consume.
-    m_appearanceSnapshot = object;
-    return {
+    if (cache)
+        m_appearanceSnapshot = object;
+    QVariantMap state{
         { QStringLiteral("globalBlurStrength"), globalBlur },
         { QStringLiteral("globalLiquidStrength"), globalLiquid },
         { QStringLiteral("glassStyle"),
@@ -393,6 +588,12 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
             object.value(QStringLiteral("systemFontFamily")).toString() },
         { QStringLiteral("tokenVersion"), object.value(QStringLiteral("tokenVersion")).toInt() },
     };
+    if (object.contains("textScale") || object.contains("textScaleReady")) {
+        const double scale = object.value("textScale").toDouble();
+        state.insert("textScale", scale);
+        state.insert("textScaleReady", isTextScaleStep(scale) && object.value("textScaleReady").toBool());
+    }
+    return state;
 }
 
 QVariantList SettingsBridge::glassDebugSpecs() const

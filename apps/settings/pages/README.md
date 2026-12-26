@@ -75,6 +75,8 @@ No registry, dependency container or second IPC protocol is introduced.
   KDE edits automatically save after 350 ms without further input. The timer
   belongs to the long-lived adapter, so page navigation does not discard edits;
   application shutdown flushes a pending change. There is no apply/reset footer.
+  Text Scale uses the confirmed appearance bridge value even without a KCM.
+  Select 100% to reset. Keep the application font and KDE font settings intact.
   Desktop font defaults to General font, with an optional Shell-only family
   override via appearance IPC; its picker hides size and style. Empty resets
   to follow-system, and confirmed Shell snapshots update the displayed value.
@@ -100,7 +102,8 @@ or introduce dependencies on sibling page ids.
 
 ## Form composition
 
-Use `Kos.Demo.SettingsGroup` and `SettingsItem` for every settings form. The shared
+Use the local SettingsGroup, SettingsItem and SettingsTextField adapters. They
+bind the public font properties on the corresponding Kos.Demo controls. The shared
 components own the title/name/description hierarchy, borderless ordinary surface,
 compact spacing, separators and the right-aligned trailing slot. Never reconstruct
 those visuals in a feature page. `SettingsNavBar`, `SettingsSwitch` and
@@ -110,6 +113,7 @@ existing application state/signals. Narrow rows stack their controls with the sa
 
 ## Regression coverage
 
+`kos-settings.text-scale` exercises the bridge against an isolated CLI fixture.
 `kos-settings.page-contracts` creates every extracted page without main.qml or
 backend context properties, checks appearance observations and stage request
 semantics. Existing settings tests cover widget confirmation, built-in controls,

@@ -213,7 +213,7 @@ Item {
             }
 
             font {
-                pixelSize: 12
+                pixelSize: AppearanceTokens.typography.px(12)
                 weight: Font.DemiBold
             }
         }

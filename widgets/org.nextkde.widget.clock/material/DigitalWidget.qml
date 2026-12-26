@@ -7,6 +7,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
 
     readonly property bool inDock: host?.container === "dock"
@@ -58,7 +62,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: root.weekdayText
             color: root.accentCol
-            font { pixelSize: 12; weight: Font.Bold; letterSpacing: 1.2 }
+            font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Bold; letterSpacing: 1.2 }
         }
 
         Text {
@@ -86,7 +90,7 @@ Item {
                 text: root.utcOffsetText
                 color: root.inkCol
                 opacity: 0.90
-                font { pixelSize: 10; weight: Font.DemiBold }
+                font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
             }
         }
     }

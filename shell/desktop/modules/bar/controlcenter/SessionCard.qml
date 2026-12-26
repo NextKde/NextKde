@@ -75,7 +75,7 @@ ControlCenterCard {
                     anchors.verticalCenter: parent.verticalCenter
                     text: sessionCard.service.currentUserName
                     color: ThemeService.foregroundColor
-                    font { pixelSize: 12; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+                    font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
                 }
 
                 Rectangle {
@@ -221,7 +221,7 @@ ControlCenterCard {
                             text: modelData.label
                             color: modelData.danger
                                 ? "#ff3b30" : ThemeService.foregroundColor
-                            font { pixelSize: 13; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+                            font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                         }
                     }
 
@@ -252,7 +252,7 @@ ControlCenterCard {
             leftPadding: 16
             BundledIcon { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; name: "session.warning"; size: 12; color: "#ff453a" }
             color: "#ff453a"
-            font { pixelSize: 10; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
         }
     }
 }

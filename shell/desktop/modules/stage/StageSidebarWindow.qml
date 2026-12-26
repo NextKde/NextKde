@@ -2572,7 +2572,7 @@ PanelWindow {
             wrapMode: Text.WordWrap
             text: I18n.tr("No other windows\nCards appear here after switching windows")
             color: Qt.rgba(1, 1, 1, 0.30)
-            font.pixelSize: 11
+            font.pixelSize: AppearanceTokens.typography.px(11)
             topPadding: 18
         }
 
@@ -2610,7 +2610,7 @@ PanelWindow {
                 anchors.centerIn: parent
                 text: I18n.tr("+%1 windows").arg(root.totalWindows)
                 color: Qt.rgba(1, 1, 1, 0.82)
-                font { pixelSize: 10; weight: Font.DemiBold }
+                font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
             }
         }
 
