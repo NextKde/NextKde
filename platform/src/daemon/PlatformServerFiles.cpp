@@ -20,6 +20,7 @@
 #include <QList>
 #include <QMimeDatabase>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -518,6 +519,13 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
             auto *process = new QProcess(this);
             process->setProgram(QStringLiteral("gio"));
             process->setArguments({QStringLiteral("mime"), mime});
+            // The parser below reads the English text. Keep UTF-8, because a
+            // desktop id can contain any character, and drop LANGUAGE, which
+            // some C libraries still apply to C.UTF-8.
+            QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+            environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C.UTF-8"));
+            environment.remove(QStringLiteral("LANGUAGE"));
+            process->setProcessEnvironment(environment);
             armProcessWatchdog(process, 10000);
             connect(process, &QProcess::errorOccurred, this,
                     [this, guardedSocket, request, process](QProcess::ProcessError) {
