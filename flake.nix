@@ -134,6 +134,15 @@
                 Type = "simple";
                 KillMode = "process";
                 ExecStart = "${qs_bin} --no-duplicate -c kos";
+                # SIGTERM skips widget cleanup; Quickshell's IPC returns before teardown finishes.
+                ExecStop = pkgs.writeShellScript "kos-shell-stop" ''
+                  [ -n "$MAINPID" ] || exit 0
+                  ${qs_bin} kill --pid "$MAINPID" || true
+                  while kill -0 "$MAINPID" 2>/dev/null; do
+                    ${pkgs.coreutils}/bin/sleep 0.1
+                  done
+                '';
+                TimeoutStopSec = "10s";
                 Environment = [
                   "QS_DISABLE_FILE_WATCHER=1"
                   "MALLOC_ARENA_MAX=2"
