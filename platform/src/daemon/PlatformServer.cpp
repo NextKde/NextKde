@@ -416,7 +416,8 @@ void PlatformServer::runCommand(QLocalSocket *socket, const QJsonObject &request
                                 const QString &program, const QStringList &arguments,
                                 std::function<QJsonObject(const QByteArray &, int)> parser,
                                 int timeoutMs, const QString &cacheKey, int cacheTtlMs,
-                                std::function<void()> failedToStart)
+                                std::function<void()> failedToStart,
+                                std::function<bool(int, const QByteArray &)> neverRan)
 {
     // With a cacheKey the response is shared: a poll that lands while the
     // same operation is still running queues onto it instead of spawning a
@@ -451,13 +452,22 @@ void PlatformServer::runCommand(QLocalSocket *socket, const QJsonObject &request
     }
     connect(process, &QProcess::finished, this,
             [this, guardedSocket, request, process, parser, replied, timedOut,
-             cacheKey, cacheTtlMs](int exitCode, QProcess::ExitStatus exitStatus) {
+             cacheKey, cacheTtlMs, failedToStart, neverRan](int exitCode,
+                                                            QProcess::ExitStatus exitStatus) {
         if (*replied)
             return;
         *replied = true;
         const QByteArray output = process->readAllStandardOutput();
         const QByteArray error = process->readAllStandardError();
         const bool ok = exitStatus == QProcess::NormalExit && exitCode == 0;
+        // A script whose interpreter gives up first did start as a process, but
+        // the command itself did not.
+        if (exitStatus == QProcess::NormalExit && failedToStart && neverRan
+            && cacheKey.isEmpty() && neverRan(exitCode, error)) {
+            process->deleteLater();
+            failedToStart();
+            return;
+        }
         const QString code = *timedOut ? QStringLiteral("command-timeout")
                                        : QStringLiteral("command-failed");
         const QString message = *timedOut ? QStringLiteral("平台命令执行超时")
@@ -468,10 +478,8 @@ void PlatformServer::runCommand(QLocalSocket *socket, const QJsonObject &request
         if (cacheKey.isEmpty()) {
             if (ok)
                 respond(guardedSocket.data(), request, true, result);
-            else {
-                Q_UNUSED(error);
+            else
                 respond(guardedSocket.data(), request, false, {}, code, message, true);
-            }
         } else {
             completeInFlight(cacheKey, ok, result, code, message, true, cacheTtlMs);
         }

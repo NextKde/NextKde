@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QDBusConnection>
 #include <QJsonObject>
 #include <QString>
@@ -14,6 +15,12 @@ namespace KosPlatform {
 // are the fallback for daemons that implement the same API on D-Bus only,
 // notably Fedora's tuned-ppd.
 bool powerProfilesCommandAvailable();
+
+// The helper is a Python script started through "env python3". With a virtual
+// environment, conda or pyenv first in PATH it stops at its imports and never
+// reaches the service, which is the same as not starting at all. Every other
+// failure (no service, denied request) is an answer and must not be retried.
+bool powerProfilesCommandNeverRan(int exitCode, const QByteArray &errorOutput);
 
 struct PowerProfileSnapshot {
     bool ok = false;

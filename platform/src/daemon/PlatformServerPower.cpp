@@ -58,10 +58,11 @@ bool PlatformServer::handlePowerOperation(QLocalSocket *socket, const QJsonObjec
     } else if (reading) {
         runCommand(socket, request, QStringLiteral("powerprofilesctl"), {QStringLiteral("list")},
             [](const QByteArray &output, int) { return parsePowerProfiles(output); },
-            3000, {}, 0, fallback);
+            3000, {}, 0, fallback, powerProfilesCommandNeverRan);
     } else {
         runCommand(socket, request, QStringLiteral("powerprofilesctl"),
-                   {QStringLiteral("set"), profile}, {}, 10000, {}, 0, fallback);
+                   {QStringLiteral("set"), profile}, {}, 10000, {}, 0, fallback,
+                   powerProfilesCommandNeverRan);
     }
     return true;
 }

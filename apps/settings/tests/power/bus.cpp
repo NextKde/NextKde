@@ -169,6 +169,34 @@ int main(int argc, char **argv)
     settings.setProfile(QStringLiteral("invalid"));
     assert(!settings.state().value(QStringLiteral("busy")).toBool());
 
+    // With a virtual environment first in PATH the helper starts and then stops
+    // at its imports, before it reaches the service.
+    const auto replaceHelper = [&](const QByteArray &script) {
+        assert(helper.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        helper.write(script);
+        helper.close();
+    };
+    stopService(service);
+    environment.remove(QStringLiteral("KOS_FAKE_STICK"));
+    service = startService(environment);
+    replaceHelper("#!/bin/sh\necho \"ModuleNotFoundError: No module named 'gi'\" >&2\nexit 1\n");
+    settings.refresh();
+    wait();
+    assert(settings.state().value(QStringLiteral("profiles")).toStringList().size() == 3);
+    assert(settings.state().value(QStringLiteral("error")).toString().isEmpty());
+    settings.setProfile(QStringLiteral("balanced"));
+    wait();
+    assert(settings.state().value(QStringLiteral("activeProfile")).toString()
+           == QLatin1String("balanced"));
+    assert(settings.state().value(QStringLiteral("error")).toString().isEmpty());
+
+    // An error the helper reports itself is an answer; the bus is not asked.
+    replaceHelper("#!/bin/sh\necho 'Failed to communicate with power-profiles-daemon' >&2\nexit 1\n");
+    settings.refresh();
+    wait();
+    assert(settings.state().value(QStringLiteral("profiles")).toStringList().isEmpty());
+    assert(!settings.state().value(QStringLiteral("error")).toString().isEmpty());
+
     stopService(service);
     daemon.kill();
     daemon.waitForFinished(1000);

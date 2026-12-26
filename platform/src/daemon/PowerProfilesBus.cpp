@@ -70,6 +70,21 @@ bool powerProfilesCommandAvailable()
     return !QStandardPaths::findExecutable(QStringLiteral("powerprofilesctl")).isEmpty();
 }
 
+bool powerProfilesCommandNeverRan(int exitCode, const QByteArray &errorOutput)
+{
+    // env and the shell report a missing or unusable interpreter this way.
+    if (exitCode == 126 || exitCode == 127)
+        return true;
+    if (exitCode == 0)
+        return false;
+    const auto lines = errorOutput.split('\n');
+    for (const QByteArray &line : lines) {
+        if (line.startsWith("ModuleNotFoundError:") || line.startsWith("ImportError:"))
+            return true;
+    }
+    return false;
+}
+
 bool decodePowerProfileList(const QVariant &value, QStringList *profiles)
 {
     if (!profiles)

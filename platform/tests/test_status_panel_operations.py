@@ -91,6 +91,14 @@ printf '%s\\n' 'ESTAB 0 0 a b users:(("browser",pid=111,fd=2)) ino:222 bytes_sen
         assert time.monotonic() - started < .6, 'D-Bus lookup blocked the daemon'
         assert json.loads(slow.makefile('r').readline())['ok']
         slow.close()
+        # A virtual environment first in PATH stops the helper at its imports.
+        # It never reached the service, so the bus answers instead.
+        helper.write_text(f'#!{sys.executable}\nimport kos_test_missing_module\n')
+        modes = call('power.profiles')
+        assert modes['ok'] and modes['result']['activeProfile'] == 'power-saver', modes
+        assert call('power.profile.set', {'profile': 'balanced'})['ok']
+        assert call('power.profiles')['result']['activeProfile'] == 'balanced'
+        assert not call('power.profile.set', {'profile': 'performance'})['ok']
         # An ordinary nonzero helper exit must NOT fall back to the available bus.
         helper.write_text('#!/bin/sh\nexit 1\n')
         assert not call('power.profiles')['ok']
