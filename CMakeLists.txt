@@ -97,6 +97,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/tooltip-mutex.test.mjs)
         set_tests_properties(kos-dock.tooltip-mutex PROPERTIES LABELS logic TIMEOUT 10)
+        # Card ids are persisted, so both spellings have to keep resolving.
+        add_test(NAME kos-dock.info-card-order
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/dock/test_dock_info_card_order.mjs)
+        set_tests_properties(kos-dock.info-card-order PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: two roles named artwork that is not bundled, so those rows
         # rendered nothing and read as a deliberate blank.
         add_test(NAME kos-icons.roles
@@ -130,6 +135,15 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/activity-widget.test.mjs)
         set_tests_properties(kos-deskcenter.activity-widget PROPERTIES LABELS logic TIMEOUT 10)
+        # Desktop widget policies: crash quarantine, gallery diagnostics,
+        # per-instance settings, catalogue text and the preview cache.
+        foreach(suite crash-guard gallery-diagnostics instance-config localization preview-cache)
+            string(REPLACE "-" "_" suite_file ${suite})
+            add_test(NAME kos-deskcenter.widget-${suite}
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_widget_${suite_file}.mjs)
+            set_tests_properties(kos-deskcenter.widget-${suite} PROPERTIES LABELS logic TIMEOUT 10)
+        endforeach()
         # The shortcut-alignment menu must persist and reach the free-slot
         # grid; the column-order mirror itself is covered by the density test.
         add_test(NAME kos-deskcenter.shortcut-alignment
@@ -165,6 +179,15 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/common/test_panel_placement.mjs)
         set_tests_properties(kos-shell.panel-placement PROPERTIES LABELS logic TIMEOUT 10)
+        # The network list must close on an outside press, focus loss or Escape.
+        add_test(NAME kos-shell.network-panel-dismissal
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_network_panel_dismissal.mjs)
+        set_tests_properties(kos-shell.network-panel-dismissal PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-shell.spatial-pointer
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_spatial_pointer.mjs)
+        set_tests_properties(kos-shell.spatial-pointer PROPERTIES LABELS logic TIMEOUT 10)
         # The compositor material probe must not repaint every surface on a
         # transient startup reply. The suite covers confirmation, bounded
         # retry, recovery polling, stale replies and reconnect.
@@ -406,8 +429,24 @@ if(BUILD_TESTING)
             set_tests_properties(kos-shell.pim-refresh PROPERTIES
                 LABELS "ui;headless" TIMEOUT 20
                 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
+            add_test(NAME kos-shell.popup-anchor-lifecycle
+                COMMAND ${KOS_WEATHER_PYTHON_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/common/test_popup_anchor_lifecycle.py
+                    ${KOS_QUICKSHELL_EXECUTABLE})
+            set_tests_properties(kos-shell.popup-anchor-lifecycle PROPERTIES
+                LABELS "ui;headless" TIMEOUT 20)
         endif()
         if(KOS_QUICKSHELL_EXECUTABLE)
+            # Both set up their own offscreen environment and scratch state.
+            add_test(NAME kos-dock.buddy
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/dock-buddy.test.mjs)
+            set_tests_properties(kos-dock.buddy PROPERTIES LABELS "ui;headless" TIMEOUT 40)
+            add_test(NAME kos-shell.float-panel-output-loss
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/screen-lifecycle/float-panel-output-loss.test.mjs)
+            set_tests_properties(kos-shell.float-panel-output-loss PROPERTIES
+                LABELS "ui;headless" TIMEOUT 20)
             add_test(NAME kos-shell.window-family-runtime
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/window-family/runtime.mjs

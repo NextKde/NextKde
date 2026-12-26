@@ -197,7 +197,8 @@ Run desktop integration checks in a virtual machine.
 `.github/ci-tests.json` lists the tests that must register in the CI environment.
 `tools/ci/ci_tests.py inventory` compares that list with CTest discovery after the
 build. Missing dependencies, disabled tests, missing executables and incorrect
-labels fail the check. Newly registered tests with the selected labels also run
+labels fail the check, and so does a Node suite (`*.test.mjs`, `test_*.mjs`) that no
+registered test runs. Newly registered tests with the selected labels also run
 automatically; add mandatory tests to the manifest to guard their registration.
 
 Each group writes its own JUnit XML and log. `tools/ci/ci_tests.py report` compares
