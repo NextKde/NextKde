@@ -149,8 +149,9 @@ bool nmDeleteConnection(const QDBusConnection &bus, const QString &settingsPath)
 namespace Detail {
 
 // The settings dict for a WPA-PSK / open join. `key-mgmt` is omitted for open
-// networks -- NM treats a missing wireless-security section as open.
-NmSettings nmWifiSettings(const QString &ssid, const QString &password)
+// networks -- NM treats a missing wireless-security section as open. Enhanced
+// Open has no password either, but NM only joins it when the profile says so.
+NmSettings nmWifiSettings(const QString &ssid, const QString &password, bool owe)
 {
     QVariantMap wireless{{QStringLiteral("ssid"), ssid.toUtf8()},
                          {QStringLiteral("mode"), QStringLiteral("infrastructure")}};
@@ -163,6 +164,9 @@ NmSettings nmWifiSettings(const QString &ssid, const QString &password)
         sections.insert(QStringLiteral("802-11-wireless-security"),
                         QVariantMap{{QStringLiteral("key-mgmt"), QStringLiteral("wpa-psk")},
                                     {QStringLiteral("psk"), password}});
+    } else if (owe) {
+        sections.insert(QStringLiteral("802-11-wireless-security"),
+                        QVariantMap{{QStringLiteral("key-mgmt"), QStringLiteral("owe")}});
     }
     return nmConnectionSettings(ssid, QStringLiteral("802-11-wireless"), sections);
 }

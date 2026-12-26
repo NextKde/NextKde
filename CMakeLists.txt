@@ -260,6 +260,11 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_control_center_submenu_state.mjs
         )
         set_tests_properties(kos-shell.control-center-submenu-state PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-shell.wifi-connect-request
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_wifi_connect_request.mjs
+        )
+        set_tests_properties(kos-shell.wifi-connect-request PROPERTIES TIMEOUT 10)
         add_test(NAME kos-shell.status-collection
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_status_collection.mjs
@@ -967,6 +972,7 @@ if(BUILD_TESTING)
         set_tests_properties(kos-deskcenter.widget-layout kos-shell.date-buckets
             kos-shell.squircle kos-shell.tray-attention-match
             kos-shell.notification-count-match kos-shell.control-center-submenu-state
+            kos-shell.wifi-connect-request
             kos-shell.visibility-policy
             kos-shell.wallpaper-slideshow kos-shell.wallpaper-handoff
             kos-shell.wallpaper-transitions kos-shell.wallpaper-preview

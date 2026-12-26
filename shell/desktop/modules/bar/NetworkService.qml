@@ -230,8 +230,10 @@ QtObject {
         wifiConnectInProgress = true
         wifiConnectSsid = target
         wifiConnectError = ""
+        const scanned = nearbyWifi.find(network => network.ssid === target)
         PlatformClient.request("network.connect", { ssid: target, password: String(password || ""),
-            savedProfileUuid: String(savedProfileUuid || ""), device: wifiDeviceName }, function(response) {
+            savedProfileUuid: String(savedProfileUuid || ""), device: wifiDeviceName,
+            keyManagement: String(scanned?.keyManagement || "") }, function(response) {
             const success = !!response?.ok
             wifiConnectInProgress = false
             wifiConnectError = success ? ""

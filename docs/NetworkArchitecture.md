@@ -53,6 +53,9 @@ QML does not persist them; NetworkManager owns saved profile credentials. The en
 creates only a shell-owned `quickshell-8021x-…` NetworkManager profile, so it
 does not overwrite an unrelated profile with the same SSID.
 
+Enhanced Open (OWE) networks are encrypted but have no password. They appear as
+open networks; `connectWifi` passes the scanned `keyManagement` on by itself.
+
 TLS and CA-certificate policy remain a follow-up because they need a certificate
 picker and must not be guessed. `setWifiEnabled(enabled)` is the radio write
 method used by the Wi-Fi panel. `disconnectActiveWifi()` intentionally removes

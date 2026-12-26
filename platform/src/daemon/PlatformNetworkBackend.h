@@ -58,7 +58,7 @@ QVariantMap nmGetAll(const QDBusConnection &bus, const QString &path,
 
 QList<QDBusObjectPath> nmGetDevices(const QDBusConnection &bus);
 
-NmSettings nmWifiSettings(const QString &ssid, const QString &password);
+NmSettings nmWifiSettings(const QString &ssid, const QString &password, bool owe = false);
 
 } // namespace Detail
 } // namespace KosPlatform

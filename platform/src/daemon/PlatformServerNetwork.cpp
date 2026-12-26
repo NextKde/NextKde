@@ -69,11 +69,19 @@ QJsonObject parseNetworkScan(const QByteArray &output, int exitCode)
             if (ssid.isEmpty())
                 continue;
             const int signal = qBound(0, fields.value(2).toInt(), 100);
+            // Enhanced Open encrypts the link but has no password, so to the
+            // user it is an open network. OWE-TM is the access point's plain
+            // half for older devices and is joined like any open network.
+            QString security = fields.mid(3).join(QStringLiteral(":")).trimmed();
+            const bool owe = security == QStringLiteral("OWE");
+            if (owe || security == QStringLiteral("OWE-TM"))
+                security.clear();
             QJsonObject item{{QStringLiteral("ssid"), ssid},
                              {QStringLiteral("signalStrength"), signal},
-                             {QStringLiteral("security"), fields.mid(3).join(QStringLiteral(":"))},
-                             {QStringLiteral("secured"), !fields.mid(3).join(QStringLiteral(":")).trimmed().isEmpty()},
-                             {QStringLiteral("enterprise"), fields.mid(3).join(QStringLiteral(":")).contains(QStringLiteral("802.1x"), Qt::CaseInsensitive)},
+                             {QStringLiteral("security"), security},
+                             {QStringLiteral("secured"), !security.isEmpty()},
+                             {QStringLiteral("enterprise"), security.contains(QStringLiteral("802.1x"), Qt::CaseInsensitive)},
+                             {QStringLiteral("keyManagement"), owe ? QStringLiteral("owe") : QString()},
                              {QStringLiteral("active"), fields.value(0).trimmed() == QStringLiteral("*")}};
             const QJsonObject existing = bySsid.value(ssid);
             const int existingSignal = existing.value(QStringLiteral("signalStrength")).toInt();
@@ -353,7 +361,8 @@ bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObj
         connect.savedProfileUuid = uuid;
         // The saved-profile path reuses an existing connection so it needs no
         // password at all; open networks simply omit wireless-security.
-        connect.settings = nmWifiSettings(ssid, password);
+        connect.settings = nmWifiSettings(ssid, password,
+            payload.value(QStringLiteral("keyManagement")).toString() == QStringLiteral("owe"));
         runNetworkConnect(socket, request, connect);
         return true;
     }
