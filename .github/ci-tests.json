@@ -41,6 +41,7 @@
     "kos-deskcenter.widget-layout",
     "kos-deskcenter.desktop-outputs",
     "kos-deskcenter.desktop-stack",
+    "kos-shell.quicksearch-grid-keys",
     "kos-shell.date-buckets",
     "kos-shell.date-projection",
     "kos-shell.squircle",

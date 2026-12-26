@@ -190,6 +190,10 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard-placement/test_geometry.mjs)
         set_tests_properties(kos-shell.clipboard-placement PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-shell.quicksearch-grid-keys
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch/grid-keys.test.mjs)
+        set_tests_properties(kos-shell.quicksearch-grid-keys PROPERTIES LABELS logic TIMEOUT 10)
         add_test(NAME kos-deskcenter.density-metrics
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop-density/test_metrics.mjs)
