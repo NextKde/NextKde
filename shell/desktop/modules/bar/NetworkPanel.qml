@@ -498,10 +498,11 @@ AnimatedPopupWindow {
             // This is a system dialog now, independent of the narrow Wi-Fi
             // list that launched it.
             width: Math.min(420, networkDialogOverlay.width - 44)
-            height: Math.min(
+            height: Math.min(Math.max(
                 panel.selectedNetwork?.enterprise
                     ? (panel.showAnonymousIdentity ? 374 : 330)
                     : 292,
+                joinFields.y + joinFields.implicitHeight + 18),
                 networkDialogOverlay.height - 40
             )
             focus: networkDialogOverlay.visible
@@ -545,6 +546,7 @@ AnimatedPopupWindow {
             }
 
             Column {
+                id: joinFields
                 anchors { left: parent.left; right: parent.right; top: joinWifiGlyph.bottom; topMargin: 10; leftMargin: 22; rightMargin: 22 }
                 spacing: 9
                 Text {
@@ -714,20 +716,25 @@ AnimatedPopupWindow {
                         && (!panel.selectedNetwork.active || panel.confirmForgetNetwork)
                         && !panel.selectedNetwork.enterprise && panel.useSavedCredentials)
                     width: parent.width
-                    height: 38
+                    height: Math.max(38, savedHint.implicitHeight + 10)
                     radius: 14
                     color: Qt.rgba(0.15, 0.52, 1, 0.16)
                     border.width: 1
                     border.color: Qt.rgba(0.28, 0.64, 1, 0.36)
                     GlassText {
-                        anchors { left: parent.left; leftMargin: 13; verticalCenter: parent.verticalCenter }
+                        id: savedHint
+                        anchors { left: parent.left; leftMargin: 13; right: editAction.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        wrapMode: Text.Wrap
                         text: panel.confirmForgetNetwork
                             ? I18n.tr("Forget this network?") : I18n.tr("✓  Password saved")
                         color: networkDialogOverlay.contentForegroundColor
                         font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                     }
                     GlassText {
-                        anchors { right: parent.right; rightMargin: 60; verticalCenter: parent.verticalCenter }
+                        id: editAction
+                        // Keep the original spacing where possible. Each action
+                        // extends its pointer target 5 px beyond its text.
+                        anchors { right: forgetAction.left; rightMargin: Math.max(12, 47 - forgetAction.width); verticalCenter: parent.verticalCenter }
                         text: panel.confirmForgetNetwork ? I18n.tr("Cancel") : I18n.tr("Change")
                         color: networkDialogOverlay.contentSecondaryColor
                         font.pixelSize: AppearanceTokens.typography.px(11)
@@ -746,6 +753,7 @@ AnimatedPopupWindow {
                         }
                     }
                     GlassText {
+                        id: forgetAction
                         anchors { right: parent.right; rightMargin: 13; verticalCenter: parent.verticalCenter }
                         text: NetworkService.wifiForgetInProgress ? "…"
                             : (panel.confirmForgetNetwork ? I18n.tr("Confirm") : I18n.tr("Forget"))

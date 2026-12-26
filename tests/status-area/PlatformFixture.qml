@@ -14,6 +14,7 @@ QtObject {
     signal transportChanged(bool connected)
     property int applicationRequests: 0
     property int batteryRequests: 0
+    property var forgottenProfiles: []
     property string powerMode: "balanced"
     // Deliberately exceed a panel-test tick: profile assertions must wait for
     // write/readback completion instead of depending on one fast event loop.
@@ -45,6 +46,7 @@ QtObject {
         case "network.refresh": result={available:true,wifiEnabled:true,connectionType:"wifi",deviceState:"connected",
             connectivity:"full",deviceName:"wlan-sample",wifiDeviceName:"wlan-sample",ssid:"Home",connectionName:"Home"}; break
         case "network.details": result={ipv4:"192.0.2.1",signalStrength:88}; break
+        case "network.forget": forgottenProfiles.push(payload.uuid); result={}; break
         case "network.traffic": result={rxBytes:0,txBytes:0}; break
         case "nightlight.get": result={available:true,enabled:false}; break
         case "keepawake.get": result={available:true,enabled:false}; break

@@ -1,4 +1,5 @@
 import QtQuick
+import QtTest
 import Quickshell
 import Quickshell.Services.UPower
 import qs.shared.qml.i18n
@@ -73,14 +74,53 @@ ShellRoot {
         }
         return null
     }
+    function label(item, text) {
+        if (item.text === text) return item
+        for (const child of item.children || []) {
+            const found = label(child, text)
+            if (found) return found
+        }
+        return null
+    }
+
+    function checkForgetActions(network) {
+        fixture.check(Array.isArray(PlatformClient.forgottenProfiles) && PlatformClient.forgottenProfiles.length === 0,
+            "only the isolated platform fixture can handle forget requests")
+        const dialog = Array.from(network.contentItem.data).find(item => item instanceof KosFloatPanel).content[0]
+        const cancel = label(dialog, I18n.tr("Cancel"))
+        const confirm = label(dialog, I18n.tr("Confirm"))
+        const left = Array.from(cancel.children).find(item => item.clicked !== undefined)
+        const right = Array.from(confirm.children).find(item => item.clicked !== undefined)
+        const separated = left.mapToItem(dialog, left.width, 0).x <= right.mapToItem(dialog, 0, 0).x
+        // Dispatch through the window. The trailing part of Cancel used to hit
+        // the next action at 150% in Portuguese, even inside the text itself.
+        fixture.check(events.mouseClick(cancel, cancel.width * 0.75, cancel.height / 2, Qt.LeftButton, Qt.NoModifier, 5)
+            && !network.confirmForgetNetwork && network.useSavedCredentials
+            && PlatformClient.forgottenProfiles.length === 0, "Cancel preserves the saved network")
+        fixture.check(separated, "cancelling cannot hit forget-network confirmation")
+        const forget = label(dialog, I18n.tr("Forget"))
+        fixture.check(events.mouseClick(forget, forget.width / 2, forget.height / 2, Qt.LeftButton, Qt.NoModifier, 5)
+            && network.confirmForgetNetwork && PlatformClient.forgottenProfiles.length === 0,
+            "Forget only asks for confirmation")
+        fixture.check(events.mouseClick(confirm, confirm.width / 2, confirm.height / 2, Qt.LeftButton, Qt.NoModifier, 5)
+            && PlatformClient.forgottenProfiles.length === 1 && PlatformClient.forgottenProfiles[0] === "sample",
+            "Confirm forgets exactly the selected fixture profile")
+    }
+
     FloatingWindow {
         id: host
         screen: Quickshell.screens.length > 1 ? Quickshell.screens[1] : Quickshell.screens[0]
         implicitWidth: 500; implicitHeight: 700
         Item { id: entry; x: 80; y: 20; width: 40; height: 30 }
+        TestEvent { id: events }
+        Loader {
+            id: savedNetwork
+            active: false
+            sourceComponent: NetworkPanel { anchorItem: entry; grabFocus: false }
+        }
         BarStatusArea { id: statusArea; x: 40; y: 100; dockHosted: true }
     }
-    // No real input here, and Qt grants no popup grab without it; see tests/popup-input.
+    // QtTest dispatches directly. Real compositor grabs are covered by tests/popup-input.
     BatteryPanel { id: battery; battery: sampleBattery; batteryPowered: false; grabFocus: false }
     NetworkTrafficPanel { id: traffic; grabFocus: false }
     Timer {
@@ -103,6 +143,7 @@ ShellRoot {
             // wait for completion, then still assert the returned profile below.
             if ([6, 7, 11, 12].includes(fixture.stage)
                 && (PowerProfileService.changing || PowerProfileService.loading)) return
+            if (fixture.stage === 18 && NetworkService.wifiForgetInProgress) return
             fixture.stage++
             if (fixture.stage === 1) {
                 const previewStyle = Quickshell.env("KOS_STATUS_TEST_STYLE")
@@ -259,6 +300,23 @@ ShellRoot {
                 fixture.check(!traffic.detailsExpanded, "reopening starts with summary")
                 fixture.check(PlatformClient.applicationRequests === 2, "reopening summary does not sample processes")
                 traffic.close()
+                savedNetwork.active = true
+            } else if (fixture.stage === 16) {
+                fixture.check(savedNetwork.status === Loader.Ready, "network panel loaded")
+                I18n.language = "pt-BR"
+                AppearanceConfigService.textScale = 1
+                savedNetwork.item.showNetworkDialog({ ssid: "Fixture", savedProfileUuid: "sample", secured: true })
+                savedNetwork.item.confirmForgetNetwork = true
+            } else if (fixture.stage === 17) {
+                AppearanceConfigService.textScale = 1.5
+            } else if (fixture.stage === 18) {
+                // Input synthesis can dispatch the timer again before the clicks return.
+                stepTimer.stop()
+                fixture.checkForgetActions(savedNetwork.item)
+                stepTimer.start()
+            } else if (fixture.stage === 19) {
+                fixture.check(!savedNetwork.item.useSavedCredentials && PlatformClient.forgottenProfiles.length === 1,
+                    "the simulated forget operation completed once")
                 console.log("STATUS_PANELS_PASS " + fixture.checks + " checks")
                 Qt.quit()
             }
