@@ -10,6 +10,7 @@ Restart=on-failure
 RestartSec=2
 
 [Install]
-# With systemd lingering enabled, graphical-session.target stays active across
-# logout/relogin while plasma-workspace.target is stopped and started again.
-WantedBy=graphical-session.target plasma-workspace.target
+# With systemd lingering enabled, graphical-session.target can stay active
+# across logout/relogin while plasma-workspace-wayland.target cycles with KWin
+# without introducing an ordering cycle against graphical-session.target.
+WantedBy=graphical-session.target plasma-workspace-wayland.target
