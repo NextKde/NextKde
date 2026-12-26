@@ -220,7 +220,8 @@ void PlatformServer::runNetworkConnect(QLocalSocket *socket,
                                          connectRequest.device,
                                          connectRequest.savedProfileUuid,
                                          connectRequest.settings,
-                                         connectRequest.replaceProfileId));
+                                         connectRequest.replaceProfileId,
+                                         kNetworkConnectWaitMs));
 }
 
 bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObject &request)

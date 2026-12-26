@@ -43,8 +43,10 @@ orange warning badge instead of an offline icon.
 
 `connectWifi(ssid, password, savedProfileUuid)` connects normal WPA/open
 networks and can reactivate a known profile without asking for its password
-again. Enterprise networks use `connectEnterpriseWifi(ssid, identity,
-password, eapMethod, anonymousIdentity)`;
+again. A password sent for a known profile replaces the stored one and keeps
+its other settings. A profile created for an attempt that fails is removed, so
+a wrong password is never offered as a saved network. Enterprise networks use
+`connectEnterpriseWifi(ssid, identity, password, eapMethod, anonymousIdentity)`;
 currently the explicit supported choices are PEAP/MSCHAPv2 and TTLS/PAP. The
 service exposes `wifiConnectInProgress`, `wifiConnectError`, and
 `wifiConnectionFinished` for all UI surfaces. Connection credentials are sent
