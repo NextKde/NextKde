@@ -152,7 +152,19 @@ PanelWindow {
     readonly property var results: mode === "app" ? appResults : (mode === "clipboard" ? clipboardResults : windowResults)
     readonly property int resultCount: results.length
     readonly property int visibleResultCount: Math.min(6, resultCount)
-    readonly property int gridColumnCount: 5
+    // Keep the translated newest badge clear of the 28 px delete target,
+    // its 2 px inset, the badge padding and its 7 px trailing margin.
+    TextMetrics {
+        id: newestMetrics
+        text: I18n.tr("Newest")
+        font.pixelSize: AppearanceTokens.typography.px(8)
+        font.weight: Font.DemiBold
+    }
+    // Short translations still occupy a 34 px badge.
+    readonly property real clipboardCellMinimum: 38 + Math.max(34, newestMetrics.advanceWidth + 10)
+    readonly property int gridColumnCount: mode === "clipboard"
+        ? Math.max(1, Math.min(5, Math.floor(gridView.width / clipboardCellMinimum)))
+        : 5
     readonly property int visibleGridRowCount: Math.min(3, Math.ceil(resultCount / gridColumnCount))
 
     visible: popupMotion.mapped
@@ -1346,8 +1358,8 @@ PanelWindow {
                     visible: root.mode === "clipboard" && !root.clipboardPinnedOnly
                         && gridResultItem.index === 0
                     width: Math.max(34, gridNewestLabel.implicitWidth + 10)
-                    height: 17
-                    radius: 8.5
+                    height: Math.max(17, gridNewestLabel.implicitHeight + 4)
+                    radius: height / 2
                     anchors {
                         right: parent.right
                         rightMargin: 7
@@ -1359,10 +1371,9 @@ PanelWindow {
                     GlassText {
                         id: gridNewestLabel
                         anchors.centerIn: parent
-                        text: I18n.tr("Newest")
+                        text: newestMetrics.text
                         color: ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.96) : Qt.rgba(0.0, 0.45, 0.85, 1.0)
-                        font.pixelSize: AppearanceTokens.typography.px(8)
-                        font.weight: Font.DemiBold
+                        font: newestMetrics.font
                         style: ThemeService.isDark ? Text.Outline : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }

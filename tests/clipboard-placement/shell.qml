@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import qs.shared.qml.i18n
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import qs.desktop.modules.platform
@@ -56,6 +57,12 @@ ShellRoot {
             if (match) return match
         }
         return null
+    }
+    function checkBadge() {
+        const cell = find(card, "quicksearch-grid-selection-highlight").parent
+        const badge = Array.from(cell.children).find(child =>
+            Array.from(child.children).some(label => label.text === I18n.tr("Newest")))
+        check(badge && badge.visible && badge.x >= 30, "newest badge clears the clipboard delete target")
     }
     Timer {
         id: steps
@@ -155,6 +162,21 @@ ShellRoot {
                     break
                 case 13:
                     check(pasteCount === 1, "original target still receives guarded paste")
+                    I18n.language = "pt-BR"
+                    AppearanceConfigService.textScale = 1.5
+                    window.mode = "clipboard"
+                    window.viewMode = "grid"
+                    break
+                case 14:
+                    checkBadge()
+                    I18n.language = "zh-CN"
+                    AppearanceConfigService.textScale = 0.9
+                    window.clipboardAnchor = Object.assign({}, anchor(100, 100),
+                        {areaX: 0, areaY: 0, areaWidth: 360, areaHeight: 600})
+                    break
+                case 15:
+                    check(window.placementBounds.width === 360, "narrow clipboard work area")
+                    checkBadge()
                     console.log("CLIPBOARD_PLACEMENT_PASS")
                     Qt.quit()
                     break
