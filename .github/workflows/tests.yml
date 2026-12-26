@@ -339,6 +339,10 @@ jobs:
         run: python3 tools/tests/test_kosctl_opensuse.py
       - name: Check KMusic catalogue preparation
         run: python3 -m unittest discover -s tools/tests -p 'test_kmusic_catalog.py'
+      - name: Update agent tests
+        run: python3 -m unittest discover -s tools/tests -p 'test_update_agent.py'
+      - name: AI agent tests
+        run: python3 -m unittest discover -s tools/tests -p 'test_ai_agent.py'
       - name: Check project contracts and documentation
         run: |
           python3 tools/tests/test_ci_reliability.py
