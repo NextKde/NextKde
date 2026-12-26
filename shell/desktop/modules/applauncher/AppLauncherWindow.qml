@@ -11,6 +11,7 @@ import qs.desktop.modules.platform
 import "../../../Kos/Ui"
 import "../../../shared/qml/controls" as LiquidControls
 import "LauncherGeometry.mjs" as LauncherGeometry
+import "LauncherSearch.mjs" as LauncherSearch
 
 // Output-bound application-launcher surface. The panel itself spans the
 // output only to make centering reliable. The visible glass card follows Dock
@@ -195,7 +196,7 @@ PanelWindow {
     function rebuildApplications() {
         AppPresentationService.catalogRevision;
         AppPresentationService.revision;
-        const catalogue = AppPresentationService.catalog();
+        const catalogue = AppPresentationService.catalog(true);
         const apps = [];
         const hidden = [];
         for (let i = 0; i < catalogue.length; i++) {
@@ -216,7 +217,9 @@ PanelWindow {
                 name: presentation.displayName,
                 icon: presentation.iconSource,
                 defaultName: presentation.defaultName,
-                defaultIcon: presentation.defaultIcon
+                defaultIcon: presentation.defaultIcon,
+                genericName: presentation.genericName,
+                keywords: presentation.keywords
             });
         }
         applications = apps;
@@ -383,58 +386,14 @@ PanelWindow {
         onTriggered: root.fullscreenSwipeSuppressClick = false
     }
 
-    function searchScore(app, needle) {
-        const name = String(app.name || "").toLowerCase();
-        const appId = String(app.id || "").toLowerCase();
-        if (name === needle)
-            return 0;
-        if (name.startsWith(needle))
-            return 1;
-        // Treat spaces and common desktop-entry separators as word breaks.
-        // This lets e.g. "code" find "Visual Studio Code" before a loose
-        // substring while still behaving sensibly for non-Latin app names.
-        // ⚠️ 字符类必须单反斜杠：`[\\s]` 在 JS 正则里是"字面反斜杠+
-        // 字母 s"——空格不分割、每个小写 s 反而当分隔符（"Visual Studio
-        // Code" 被切成 Vi/ual…，词首匹配从未生效，实测踩过）
-        const words = name.split(/[\s._-]+/);
-        for (let i = 0; i < words.length; i++) {
-            if (words[i].startsWith(needle))
-                return 2;
-        }
-        if (appId.startsWith(needle))
-            return 3;
-        if (name.includes(needle))
-            return 4;
-        return appId.includes(needle) ? 5 : 6;
-    }
-
     readonly property var filteredApplications: {
         const needle = query.trim().toLowerCase();
         if (!needle)
             return rootGridItems;
-        const ranked = [];
-        for (let i = 0; i < orderedApplications.length; i++) {
-            const app = orderedApplications[i];
-            const score = searchScore(app, needle);
-            if (score < 6)
-                ranked.push({
-                    app: app,
-                    score: score,
-                    originalIndex: i
-                });
-        }
-        // Preserve the user's existing order whenever two results are equally
-        // relevant. Search ranking is therefore ephemeral presentation, not a
-        // hidden rewrite of the launcher layout.
-        ranked.sort(function (left, right) {
-            return left.score !== right.score ? left.score - right.score : left.originalIndex - right.originalIndex;
-        });
-        return ranked.map(function (result) {
-            return {
-                type: "app",
-                app: result.app
-            };
-        });
+        return LauncherSearch.search(orderedApplications, needle).map(app => ({
+            type: "app",
+            app: app
+        }));
     }
 
     function launchApplication(app, feedbackItem) {
