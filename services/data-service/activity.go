@@ -272,13 +272,24 @@ func (s *Service) seedJournalHistory() {
 }
 
 func addIntervalToMap(target map[string]float64, start, end float64) {
+	addIntervalInLocation(target, start, end, time.Local)
+}
+
+func addIntervalInLocation(target map[string]float64, start, end float64, loc *time.Location) {
 	if target == nil || end <= start {
 		return
 	}
 	for cursor := start; cursor < end; {
-		date := time.UnixMilli(int64(cursor))
-		tomorrow := time.Date(date.Year(), date.Month(), date.Day()+1, 0, 0, 0, 0, time.Local)
-		segmentEnd := math.Min(end, float64(tomorrow.UnixMilli()))
+		date := time.UnixMilli(int64(cursor)).In(loc)
+		// Local midnight can be skipped or repeated. Compute midnight at the
+		// current offset, then re-evaluate the date if the offset changes first.
+		_, offset := date.Zone()
+		boundary := time.Date(date.Year(), date.Month(), date.Day()+1, 0, 0, 0, 0, time.UTC).
+			Add(-time.Duration(offset) * time.Second)
+		if _, transition := date.ZoneBounds(); transition.After(date) && transition.Before(boundary) {
+			boundary = transition
+		}
+		segmentEnd := math.Min(end, float64(boundary.UnixMilli()))
 		seconds := (segmentEnd - cursor) / 1000
 		if seconds > 0 {
 			key := day(date)
