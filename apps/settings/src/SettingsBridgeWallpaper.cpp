@@ -295,6 +295,14 @@ void SettingsBridge::updateWallpaperSlideshow(
         ipcStringArgument(listJson), folder });
 }
 
+void SettingsBridge::updateWallpaperDayNight(bool enabled, const QString& day,
+    const QString& night, const QString& dayStart, const QString& nightStart)
+{
+    callWallpaper({ QStringLiteral("setDayNight"),
+        enabled ? QStringLiteral("true") : QStringLiteral("false"), day, night, dayStart,
+        nightStart });
+}
+
 void SettingsBridge::updateWallpaperSpatialEnabled(bool enabled)
 {
     callWallpaper({ QStringLiteral("setSpatialEnabled"),
@@ -510,6 +518,12 @@ QVariantMap SettingsBridge::wallpaperSnapshotFromReply(const QString& payload)
             object.value(QStringLiteral("slideshowIntervalMinutes")).toInt() },
         { QStringLiteral("slideshowFolder"),
             object.value(QStringLiteral("slideshowFolder")).toString() },
+        { QStringLiteral("dayNightEnabled"),
+            object.value(QStringLiteral("dayNightEnabled")).toBool() },
+        { QStringLiteral("dayImage"), object.value(QStringLiteral("dayImage")).toString() },
+        { QStringLiteral("nightImage"), object.value(QStringLiteral("nightImage")).toString() },
+        { QStringLiteral("dayStart"), object.value(QStringLiteral("dayStart")).toString() },
+        { QStringLiteral("nightStart"), object.value(QStringLiteral("nightStart")).toString() },
         { QStringLiteral("takeoverEnabled"),
             object.value(QStringLiteral("takeoverEnabled")).toBool() },
         { QStringLiteral("takeoverPending"),

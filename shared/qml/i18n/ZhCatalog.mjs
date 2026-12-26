@@ -1227,6 +1227,14 @@ export const catalog = {
     "Enable service": "开启服务",
     "Colors": "色彩",
     "Slideshow": "幻灯片",
+    "Day and night": "昼夜交替",
+    "Daytime": "白天",
+    "Nighttime": "夜晚",
+    "Starts at": "开始于",
+    "Choose an image below": "在下方选择图片",
+    "Day and night need different start times.": "白天和夜晚的开始时间不能相同。",
+    "The wallpaper changes at these times every day. Choosing another wallpaper type ends the schedule.": "每天到点自动更换壁纸，选择其他壁纸类型后停止。",
+    "Select daytime or nighttime, then pick its image. The schedule starts once both have one.": "先选中白天或夜晚，再为它挑选图片；两张都选好后开始自动切换。",
 
     // settings · 设置界面
     "KOS settings": "kos设置界面",

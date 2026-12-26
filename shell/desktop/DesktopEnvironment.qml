@@ -111,6 +111,11 @@ Item {
                 slideshowEnabled: WallpaperService.slideshowEnabled,
                 slideshowIntervalMinutes: WallpaperService.slideshowIntervalMinutes,
                 slideshowFolder: WallpaperService.slideshowFolder,
+                dayNightEnabled: WallpaperService.config.dayNightEnabled,
+                dayImage: WallpaperService.config.dayImage,
+                nightImage: WallpaperService.config.nightImage,
+                dayStart: WallpaperService.config.dayStart,
+                nightStart: WallpaperService.config.nightStart,
                 takeoverEnabled: WallpaperService.takeoverEnabled,
                 takeoverPending: WallpaperService.takeoverPending,
                 takeoverError: WallpaperService.errorMessage,
@@ -220,6 +225,14 @@ Item {
             if (WallpaperService.setSlideshow(enabled, minutes, images, folder)
                     && enabled)
                 AppearanceConfigService.updateSpatialWallpaperEnabled(false)
+            return snapshot()
+        }
+
+        // Unlike the slideshow this keeps spatial wallpaper on: the pictures
+        // change twice a day, so their depth assets are prepared once and reused.
+        function setDayNight(enabled: bool, day: string, night: string,
+                             dayStart: string, nightStart: string): string {
+            WallpaperService.setDayNight(enabled, day, night, dayStart, nightStart)
             return snapshot()
         }
 

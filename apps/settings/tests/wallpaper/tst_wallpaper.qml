@@ -57,6 +57,7 @@ TestCase {
         property bool themeEconomicalRequested: false
         property var sessionRequested: ({})
         property var playlistRequested: []
+        property var dayNightRequested: []
         property var gradientRequested: []
         property var gradientColorsRequested: []
         property var optionsRequested: ({})
@@ -93,6 +94,9 @@ TestCase {
             playlistRequested = images
             slideshowRequested = enabled
             intervalRequested = minutes
+        }
+        function updateWallpaperDayNight(enabled, day, night, dayStart, nightStart) {
+            dayNightRequested = [enabled, day, night, dayStart, nightStart]
         }
         function updateWallpaperSpatialEnabled(enabled) {}
         function prepareWallpaperSpatial() {}
@@ -186,6 +190,71 @@ TestCase {
         compare(bridgeMock.sessionRequested.selectedImages.length, 2)
         page.toggleSlideshowImage("/tmp/a.jpg")
         compare(bridgeMock.slideshowRequested, false)
+    }
+
+    function dayNightSnapshot(changes) {
+        return Object.assign({ fitMode: "crop", wallpaperMode: "image", image: "/gallery/day.png",
+            slideshowImages: [], dayNightEnabled: false, dayImage: "", nightImage: "",
+            dayStart: "07:00", nightStart: "19:00" }, changes)
+    }
+
+    function test_dayAndNightPicturesStartTheSchedule() {
+        bridgeMock.importedImages = ["/gallery/day.png", "/gallery/night.png"]
+        const page = createTemporaryObject(pageComponent, this, { bridge: bridgeMock })
+        verify(page !== null)
+        tryCompare(page, "dayNightCompatible", true)
+        page.applyState(dayNightSnapshot({}))
+        const section = findChild(page, "dayNightOptions")
+        compare(page.galleryCategory, "images")
+
+        // The current wallpaper becomes the day; the night is still missing.
+        page.chooseCategory(page.categories.indexOf("daynight"))
+        compare(page.galleryCategory, "daynight")
+        compare(bridgeMock.dayNightRequested, [false, "/gallery/day.png", "", "07:00", "19:00"])
+        compare(section.selectedSlot, "night")
+        page.applyState(dayNightSnapshot({ dayImage: "/gallery/day.png" }))
+        compare(page.galleryCategory, "daynight")
+
+        page.chooseDayNightImage("/gallery/night.png")
+        compare(bridgeMock.dayNightRequested,
+            [true, "/gallery/day.png", "/gallery/night.png", "07:00", "19:00"])
+        const running = { dayNightEnabled: true, dayImage: "/gallery/day.png",
+            nightImage: "/gallery/night.png" }
+        page.applyState(dayNightSnapshot(running))
+
+        // Half-hour steps; both changes at the same time make no schedule.
+        const start = findChild(page, "nightWallpaperStart")
+        verify(start !== null)
+        compare(start.model.length, 48)
+        compare(start.model[start.currentIndex], "19:00")
+        start.activated(start.model.indexOf("21:30"))
+        compare(bridgeMock.dayNightRequested[4], "21:30")
+        start.activated(start.model.indexOf("07:00"))
+        compare(bridgeMock.dayNightRequested[4], "21:30")
+        compare(page.errorText, I18n.tr("Day and night need different start times."))
+        compare(start.model[start.currentIndex], "21:30")
+
+        // Another type ends the schedule and keeps the pictures for next time.
+        page.chooseCategory(page.categories.indexOf("colors"))
+        compare(bridgeMock.dayNightRequested,
+            [false, "/gallery/day.png", "/gallery/night.png", "07:00", "21:30"])
+        bridgeMock.importedImages = []
+    }
+
+    function test_dayNightStateFollowsTheShell() {
+        const page = createTemporaryObject(pageComponent, this, { bridge: bridgeMock })
+        verify(page !== null)
+        const running = { dayNightEnabled: true, dayImage: "/gallery/day.png",
+            nightImage: "/gallery/night.png", dayStart: "06:30", nightStart: "18:00" }
+        page.applyState(dayNightSnapshot(running))
+        compare(page.galleryCategory, "daynight")
+        compare(page.dayStart, "06:30")
+        // Trying a picture on the desktop is not a new choice.
+        page.applyState(dayNightSnapshot(Object.assign({ previewActive: true, previewMode: "image" }, running)))
+        compare(page.galleryCategory, "daynight")
+        // A wallpaper chosen from the desktop menu is.
+        page.applyState(dayNightSnapshot(Object.assign({}, running, { dayNightEnabled: false })))
+        compare(page.galleryCategory, "images")
     }
 
     function test_colorCatalogAndCustomApply() {
@@ -353,7 +422,7 @@ TestCase {
         const page = createTemporaryObject(pageComponent, this, {bridge: bridgeMock})
         verify(page)
         page.previewAvailable = true
-        page.chooseCategory(3)
+        page.chooseCategory(page.categories.indexOf("themes"))
         compare(page.galleryCategory, "themes")
         compare(page.galleryItems.map(item => item.id).join(","),
                 "starfield,blackhole,weather,underwater,forest")

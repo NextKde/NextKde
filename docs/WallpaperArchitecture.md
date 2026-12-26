@@ -8,7 +8,8 @@ owns the theme host contract. This document owns runtime orchestration.
 
 ## Ownership
 
-- `WallpaperService.qml` owns original image, mode, transitions, recent images, slideshow and takeover.
+- `WallpaperService.qml` owns original image, mode, transitions, recent images, slideshow, day and
+  night schedule, and takeover.
   `WallpaperImageLayer.qml` draws normal images per output, with bounded transition textures and
   deferred cleanup. Do not force a global Qt render loop to hide a local animation issue.
 - `WallpaperPreviewService.qml` owns a cancellable draft across outputs: Enter confirms; Escape/close
@@ -60,6 +61,10 @@ Image, color, slideshow and theme modes share the catalog in `shared/qml/foundat
 Colors are internal cached images, not user gallery entries. Preview uses thumbnails but applies
 original paths. Serialize requests so late replies cannot overwrite newer choices. Slideshows have
 at most 2000 entries, pause during preview and stop below two images; outputs share the random seed.
+
+The day and night schedule shows one of two pictures by the local time. It keeps depth mode, checks
+once a minute (so sleep and time zone changes are caught up), pauses during preview, and ends when the
+user picks another wallpaper, a theme or a slideshow. If one picture is gone, the other one stays.
 
 Themes retain the original image for restoration/lockscreen, stop slideshow and depth mode, and
 need no AI model. `ThemeWallpaperScene` and the foreground layers use the shared host contract.

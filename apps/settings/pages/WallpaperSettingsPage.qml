@@ -41,6 +41,11 @@ ColumnLayout {
     property string slideshowFolder: ""
     property bool slideshowEnabled: false
     property int slideshowIntervalMinutes: 15
+    property bool dayNightEnabled: false
+    property string dayImage: ""
+    property string nightImage: ""
+    property string dayStart: "07:00"
+    property string nightStart: "19:00"
     property bool takeoverEnabled: false
     property bool takeoverAvailable: false
     property bool takeoverPending: false
@@ -80,6 +85,7 @@ ColumnLayout {
     signal desktopPreviewFinished
 
     readonly property bool bridgeCompatible: !!bridge && typeof bridge.wallpaperCatalog === "function" && typeof bridge.wallpaperSnapshot === "function" && typeof bridge.inspectWallpaperModels === "function" && typeof bridge.previewWallpaperImage === "function" && typeof bridge.chooseWallpaperImage === "function" && typeof bridge.wallpaperColorImage === "function" && typeof bridge.chooseWallpaperGradient === "function" && typeof bridge.previewWallpaperSession === "function" && typeof bridge.updateWallpaperSlideshow === "function" && typeof bridge.updateWallpaperSpatialEnabled === "function" && typeof bridge.prepareWallpaperSpatial === "function" && typeof bridge.galleryImages === "function" && typeof bridge.importGalleryImage === "function" && typeof bridge.importGalleryFolder === "function" && typeof bridge.deleteGalleryImage === "function" && typeof bridge.revealWallpaperImage === "function" && typeof bridge.chooseWallpaperColor === "function" && typeof bridge.updateWallpaperFitMode === "function" && typeof bridge.updateWallpaperTransition === "function" && typeof bridge.updateWallpaperTakeoverEnabled === "function"
+    readonly property bool dayNightCompatible: bridgeCompatible && typeof bridge.updateWallpaperDayNight === "function"
     readonly property int gridColumns: width >= 580 ? 3 : 2
     readonly property bool colorWallpaper: image.indexOf("/wallpaper-colors/") >= 0
     readonly property var intervals: WallpaperCatalog.intervals.map(item => Object.assign({}, item, {
@@ -198,13 +204,53 @@ ColumnLayout {
         });
     }
 
+    readonly property var categories: ["images", "colors", "slideshow", "daynight", "themes"]
     function chooseCategory(index) {
-        galleryCategory = ["images", "colors", "slideshow", "themes"][index];
+        galleryCategory = categories[index];
         categoryInitialized = true;
+        if (dayNightEnabled && galleryCategory !== "daynight")
+            setDayNight(false, dayImage, nightImage, dayStart, nightStart);
         if (galleryCategory === "slideshow")
             setSlideshow(selectedSlideshowImages.length >= 2, slideshowIntervalMinutes);
         else if (slideshowEnabled)
             setSlideshow(false, slideshowIntervalMinutes);
+        if (galleryCategory === "daynight")
+            beginDayNight();
+    }
+    // The current picture is the obvious first choice for the day; the night
+    // is the one that is still missing.
+    function beginDayNight() {
+        const day = dayImage || (wallpaperMode === "image" && !colorWallpaper ? localPath(image) : "");
+        dayNightSection.selectedSlot = day && !nightImage ? "night" : "day";
+        setDayNight(day.length > 0 && nightImage.length > 0, day, nightImage, dayStart, nightStart);
+    }
+    function chooseDayNightImage(path) {
+        const slot = dayNightSection.selectedSlot;
+        const day = slot === "day" ? path : dayImage;
+        const night = slot === "night" ? path : nightImage;
+        setDayNight(day.length > 0 && night.length > 0, day, night, dayStart, nightStart);
+        if (!day || !night)
+            dayNightSection.selectedSlot = day ? "night" : "day";
+    }
+    function setDayNight(enabled, day, night, dayTime, nightTime) {
+        if (!dayNightCompatible) {
+            errorText = I18n.tr("The settings app is too old; please update before using wallpaper features.");
+            return;
+        }
+        if (dayTime === nightTime) {
+            errorText = I18n.tr("Day and night need different start times.");
+            return;
+        }
+        errorText = "";
+        dayImage = day;
+        nightImage = night;
+        dayStart = dayTime;
+        nightStart = nightTime;
+        bridge.updateWallpaperDayNight(enabled, day, night, dayTime, nightTime);
+    }
+    function localPath(value) {
+        const path = String(value || "");
+        return path.startsWith("file://") ? decodeURIComponent(path.slice(7)) : path;
     }
     function toggleSlideshowImage(path) {
         selectedSlideshowImages = selectedSlideshowImages.indexOf(path) >= 0 ? selectedSlideshowImages.filter(value => value !== path) : selectedSlideshowImages.concat([path]);
@@ -418,17 +464,25 @@ ColumnLayout {
         transition = String(state.transition || "fade");
         previewImage = String(state.previewImage || "");
         selectedSlideshowImages = parseImages(state.slideshowImages);
+        // A wallpaper chosen outside this page ends the schedule.
+        if (galleryCategory === "daynight" && dayNightEnabled && !state.dayNightEnabled && state.dayImage && state.nightImage)
+            categoryInitialized = false;
         if (!categoryInitialized) {
-            galleryCategory = wallpaperMode === "theme" ? "themes" : state.slideshowEnabled ? "slideshow" : colorWallpaper ? "colors" : "images";
+            galleryCategory = wallpaperMode === "theme" ? "themes" : state.slideshowEnabled ? "slideshow" : state.dayNightEnabled ? "daynight" : colorWallpaper ? "colors" : "images";
             categoryInitialized = true;
         }
         if (previewActive) {
-            galleryCategory = state.previewMode === "theme" ? "themes" : state.previewMode === "color" ? "colors" : state.previewMode === "slideshow" ? "slideshow" : "images";
+            galleryCategory = state.previewMode === "theme" ? "themes" : state.previewMode === "color" ? "colors" : state.previewMode === "slideshow" ? "slideshow" : galleryCategory === "daynight" ? "daynight" : "images";
             selectedSlideshowImages = parseImages(state.previewSelection);
         }
         slideshowEnabled = !!state.slideshowEnabled;
         slideshowIntervalMinutes = Number(previewActive ? state.previewInterval || 15 : state.slideshowIntervalMinutes || 15);
         slideshowFolder = String(state.slideshowFolder || "");
+        dayNightEnabled = !!state.dayNightEnabled;
+        dayImage = String(state.dayImage || "");
+        nightImage = String(state.nightImage || "");
+        dayStart = String(state.dayStart || "07:00");
+        nightStart = String(state.nightStart || "19:00");
         takeoverEnabled = !!state.takeoverEnabled;
         takeoverAvailable = !!state.takeoverAvailable;
         takeoverPending = !!state.takeoverPending;
@@ -532,7 +586,8 @@ ColumnLayout {
         nameFilters: [I18n.tr("Images (*.jpg *.jpeg *.png *.webp *.bmp *.avif)")]
         // 导入=复制进托管图集;点瓦片才是应用。完成后本地刷新枚举。
         onAccepted: if (page.bridgeCompatible) {
-            page.galleryCategory = "images";
+            if (page.galleryCategory !== "daynight")
+                page.galleryCategory = "images";
             page.importGallery(selectedFiles);
         }
     }
@@ -545,7 +600,8 @@ ColumnLayout {
         onAccepted: {
             if (!page.bridgeCompatible)
                 return;
-            page.galleryCategory = "images";
+            if (page.galleryCategory !== "daynight")
+                page.galleryCategory = "images";
             page.importGalleryFromFolder(selectedFolder.toString());
         }
     }
@@ -780,8 +836,8 @@ ColumnLayout {
                     Layout.preferredHeight: 24
                     objectName: "wallpaperTypeMenu"
                     accentColor: page.colors.accent
-                    model: [I18n.tr("Image"), I18n.tr("Colors"), I18n.tr("Slideshow"), I18n.tr("Theme wallpaper")]
-                    currentIndex: ["images", "colors", "slideshow", "themes"].indexOf(page.galleryCategory)
+                    model: [I18n.tr("Image"), I18n.tr("Colors"), I18n.tr("Slideshow"), I18n.tr("Day and night"), I18n.tr("Theme wallpaper")]
+                    currentIndex: page.categories.indexOf(page.galleryCategory)
                     onActivated: function (index) {
                         page.chooseCategory(index);
                     }
@@ -819,6 +875,23 @@ ColumnLayout {
                 }
             }
 
+            DayNightWallpaperSection {
+                id: dayNightSection
+                objectName: "dayNightOptions"
+                visible: page.galleryCategory === "daynight"
+                height: visible ? implicitHeight : 0
+                width: parent.width - 32
+                anchors.horizontalCenter: parent.horizontalCenter
+                colors: page.colors
+                dayImage: page.dayImage
+                nightImage: page.nightImage
+                dayStart: page.dayStart
+                nightStart: page.nightStart
+                onTimeChosen: function (slot, time) {
+                    page.setDayNight(page.dayNightEnabled, page.dayImage, page.nightImage, slot === "day" ? time : page.dayStart, slot === "night" ? time : page.nightStart);
+                }
+            }
+
             Text {
                 id: wallpaperMotionHint
                 width: parent.width - 32
@@ -835,7 +908,7 @@ ColumnLayout {
             // 链接式文字（accent 色）而非按钮，表示可点击。
             Row {
                 id: importRow
-                visible: page.galleryCategory === "images" || page.galleryCategory === "slideshow"
+                visible: page.galleryCategory === "images" || page.galleryCategory === "slideshow" || page.galleryCategory === "daynight"
                 anchors.right: parent.right
                 anchors.rightMargin: 12
                 height: 42
@@ -933,13 +1006,15 @@ ColumnLayout {
                             // 让 PreserveAspectCrop 裁掉/错位烘焙的圆角。
                             readonly property size thumbPx: Qt.size(Math.ceil(galleryTile.width * Screen.devicePixelRatio), Math.ceil(galleryTile.height * Screen.devicePixelRatio))
                             thumbSource: page.thumbnailFor(modelData.path, thumbPx.width, thumbPx.height, Math.ceil(14 * Screen.devicePixelRatio))
-                            selected: page.galleryCategory === "slideshow" ? page.selectedSlideshowImages.indexOf(modelData.path) >= 0 : (page.previewActive ? page.previewImage : page.image) === modelData.path
+                            selected: page.galleryCategory === "slideshow" ? page.selectedSlideshowImages.indexOf(modelData.path) >= 0 : page.galleryCategory === "daynight" ? modelData.path === (dayNightSection.selectedSlot === "day" ? page.dayImage : page.nightImage) : (page.previewActive ? page.previewImage : page.image) === modelData.path
                             selectionMode: page.galleryCategory === "slideshow"
                             onActivated: {
                                 if (!page.bridgeCompatible)
                                     return;
                                 if (page.galleryCategory === "slideshow")
                                     page.toggleSlideshowImage(modelData.path);
+                                else if (page.galleryCategory === "daynight")
+                                    page.chooseDayNightImage(modelData.path);
                                 else if (modelData.palette)
                                     page.applyColorItem(modelData.palette);
                                 else
@@ -1001,7 +1076,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         Layout.leftMargin: 13
-        text: page.galleryCategory === "themes" ? I18n.tr("Select a theme to apply it, or use Desktop preview to try it first.") : page.galleryCategory === "slideshow" ? I18n.tr("Selected ") + page.selectedSlideshowImages.length + I18n.tr(" images · slideshow starts with at least two, preview on the desktop.") : page.galleryCategory === "colors" ? I18n.tr("Tap a color to apply a gradient wallpaper; custom colors stay in the list and can be removed on hover.") : page.galleryItems.length ? I18n.tr("Pick an image to apply it as the desktop wallpaper directly.") : I18n.tr("No images yet; add images or a folder.")
+        text: page.galleryCategory === "themes" ? I18n.tr("Select a theme to apply it, or use Desktop preview to try it first.") : page.galleryCategory === "slideshow" ? I18n.tr("Selected ") + page.selectedSlideshowImages.length + I18n.tr(" images · slideshow starts with at least two, preview on the desktop.") : page.galleryCategory === "daynight" ? (page.dayNightEnabled ? I18n.tr("The wallpaper changes at these times every day. Choosing another wallpaper type ends the schedule.") : I18n.tr("Select daytime or nighttime, then pick its image. The schedule starts once both have one.")) : page.galleryCategory === "colors" ? I18n.tr("Tap a color to apply a gradient wallpaper; custom colors stay in the list and can be removed on hover.") : page.galleryItems.length ? I18n.tr("Pick an image to apply it as the desktop wallpaper directly.") : I18n.tr("No images yet; add images or a folder.")
         color: page.colors.secondaryText
         font.pixelSize: 12
         wrapMode: Text.Wrap
