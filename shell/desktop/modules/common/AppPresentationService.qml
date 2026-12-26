@@ -13,6 +13,13 @@ QtObject {
     id: service
 
     property var _iconCache: ({})
+    // Negative cache entries expire quickly so icons installed while the shell
+    // is running are discovered without restarting Quickshell. Positive hits
+    // stay cached in _iconCache until the active icon theme changes.
+    property var _negativeIconCache: ({})
+    readonly property int negativeCacheTtlMs: 15000
+    readonly property int negativeRefreshMaxRetries: 8
+    property int _negativeRefreshAttempts: 0
     property var overrides: ({})
     property int revision: 0
     // Installed desktop entries can change independently of user overrides.
@@ -33,7 +40,16 @@ QtObject {
         // icon theme. Keep custom file/resource URLs untouched logically, but
         // clear the common cache so the next descriptor obtains the new path.
         _iconCache = ({})
+        clearNegativeIconCache()
         revision++
+    }
+
+    function clearNegativeIconCache() {
+        const hadEntries = Object.keys(_negativeIconCache).length > 0
+        _negativeIconCache = ({})
+        _negativeRefreshAttempts = 0
+        _negativeRefreshTimer.stop()
+        return hadEntries
     }
 
     function overrideFor(desktopId, rawId) {
@@ -134,20 +150,13 @@ QtObject {
         return apps
     }
 
-    function iconSource(candidate) {
-        const requestedValue = String(candidate ?? "").trim()
-        if (!requestedValue)
-            return ""
-        if (_iconCache[requestedValue] !== undefined)
-            return _iconCache[requestedValue]
+    function _resolveRawIcon(requestedValue) {
         // 项目自有应用（kos-calendar 等）的图标是我们自己的素材，直接走
         // BundledIcons，不受别人的图标主题影响；其余应用的图标由各自
         // .desktop 提供，物理上无法统一，仍走主题解析。
         const bundled = BundledIcons.appIconSource(requestedValue)
-        if (bundled.length > 0) {
-            _iconCache[requestedValue] = bundled
+        if (bundled.length > 0)
             return bundled
-        }
         // FairyWren's hwloc SVG contains path data that QtSvg rejects and the
         // Papirus variant can request an unbounded render buffer. lstopo is a
         // topology viewer, so a standard CPU icon is an accurate safe alias.
@@ -165,8 +174,73 @@ QtObject {
         if (!resolved && (value.startsWith(":/")
                           || /^[a-z][a-z0-9+.-]*:/i.test(value)))
             resolved = value
-        _iconCache[requestedValue] = resolved
         return resolved
+    }
+
+    function _probeNegativeCache() {
+        const now = Date.now()
+        const keys = Object.keys(_negativeIconCache)
+        if (!keys.length) {
+            _negativeRefreshAttempts = 0
+            return
+        }
+        let promoted = false
+        let remaining = 0
+        for (let i = 0; i < keys.length; i++) {
+            const key = keys[i]
+            if (_iconCache[key] !== undefined && _iconCache[key] !== "") {
+                delete _negativeIconCache[key]
+                continue
+            }
+            if (_negativeIconCache[key] > now) {
+                remaining++
+                continue
+            }
+            const resolved = _resolveRawIcon(key)
+            if (resolved) {
+                _iconCache[key] = resolved
+                delete _negativeIconCache[key]
+                promoted = true
+            } else {
+                _negativeIconCache[key] = now + negativeCacheTtlMs
+                remaining++
+            }
+        }
+        if (promoted) {
+            _negativeRefreshAttempts = 0
+            // Notify consumers (AppIdentityService, Dock, Launcher) so any
+            // window already displaying the placeholder icon re-resolves.
+            service.revision++
+        } else {
+            _negativeRefreshAttempts++
+        }
+        if (remaining > 0 && _negativeRefreshAttempts < negativeRefreshMaxRetries)
+            _negativeRefreshTimer.restart()
+    }
+
+    function iconSource(candidate) {
+        const requestedValue = String(candidate ?? "").trim()
+        if (!requestedValue)
+            return ""
+        const cached = _iconCache[requestedValue]
+        if (cached !== undefined && cached !== "")
+            return cached
+        const now = Date.now()
+        const negativeExpiry = _negativeIconCache[requestedValue]
+        if (negativeExpiry !== undefined && negativeExpiry > now)
+            return ""
+        const resolved = _resolveRawIcon(requestedValue)
+        if (resolved) {
+            _iconCache[requestedValue] = resolved
+            if (negativeExpiry !== undefined)
+                delete _negativeIconCache[requestedValue]
+            return resolved
+        }
+        _negativeIconCache[requestedValue] = now + negativeCacheTtlMs
+        _negativeRefreshAttempts = 0
+        if (!_negativeRefreshTimer.running)
+            _negativeRefreshTimer.restart()
+        return ""
     }
 
     function genericIconSource() {
@@ -186,13 +260,19 @@ QtObject {
 
     // QtObject has no default child property: keep this connection named so
     // the singleton loads on all Quickshell/QML versions.
+    property Timer _negativeRefreshTimer: Timer {
+        interval: service.negativeCacheTtlMs
+        repeat: false
+        onTriggered: service._probeNegativeCache()
+    }
+
     property Connections _desktopEntriesConnections: Connections {
         target: DesktopEntries
         function onApplicationsChanged() {
-            // Installed-app changes affect the catalogue only. They do not
-            // invalidate a themed icon path, and clearing this cache during
-            // Quickshell startup makes AppLauncher-triggered identity refresh
-            // repeatedly perform expensive icon lookups on the UI thread.
+            // Keep positive icon cache entries untouched to avoid redundant
+            // icon lookups and Dock flicker, but discard negative entries so
+            // newly installed icons resolve immediately on the next lookup.
+            service.clearNegativeIconCache()
             service.catalogRevision++
         }
     }

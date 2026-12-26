@@ -361,3 +361,87 @@ test("WidgetHostService uses the unified theme icon probe", () => {
     const source = readFileSync(join(repo, "shell/desktop/modules/deskcenter/WidgetHostService.qml"), "utf8");
     assert.match(source, /SystemIconResolver\.canResolveThemeIcon\(themeName\)/);
 });
+
+test("AppPresentationService expires negative icon cache entries without dropping positive hits", () => {
+    const source = readFileSync(join(
+        repo, "shell/desktop/modules/common/AppPresentationService.qml"), "utf8");
+    const methodBlock = source.slice(
+        source.indexOf("function clearNegativeIconCache()"),
+        source.indexOf("function genericIconSource()"),
+    );
+    assert.ok(methodBlock.includes("_negativeIconCache"), "expected negative cache implementation");
+    let now = 1000;
+    const calls = [];
+    const available = new Set(["existing-app"]);
+    const timer = {
+        running: false,
+        stop() { this.running = false; },
+        restart() { this.running = true; },
+    };
+    const service = {
+        _iconCache: {},
+        _negativeIconCache: {},
+        negativeCacheTtlMs: 15000,
+        negativeRefreshMaxRetries: 2,
+        _negativeRefreshAttempts: 0,
+        revision: 0,
+    };
+    const api = runInNewContext(methodBlock + `
+        ;({ clearNegativeIconCache, _probeNegativeCache, iconSource })
+    `, {
+        Date: { now: () => now },
+        service,
+        _negativeRefreshTimer: timer,
+        BundledIcons: { appIconSource: () => "" },
+        SystemIconResolver: {
+            themeIconSource(name) {
+                calls.push(name);
+                return available.has(name) ? `image://icon/${name}` : "";
+            },
+        },
+        get _iconCache() { return service._iconCache; },
+        set _iconCache(v) { service._iconCache = v; },
+        get _negativeIconCache() { return service._negativeIconCache; },
+        set _negativeIconCache(v) { service._negativeIconCache = v; },
+        get _negativeRefreshAttempts() { return service._negativeRefreshAttempts; },
+        set _negativeRefreshAttempts(v) { service._negativeRefreshAttempts = v; },
+        get negativeCacheTtlMs() { return service.negativeCacheTtlMs; },
+        get negativeRefreshMaxRetries() { return service.negativeRefreshMaxRetries; },
+    });
+
+    assert.equal(api.iconSource("existing-app"), "image://icon/existing-app");
+    assert.equal(api.iconSource("existing-app"), "image://icon/existing-app");
+    assert.deepEqual(calls.splice(0), ["existing-app"]);
+
+    assert.equal(api.iconSource("late-icon-app"), "");
+    assert.equal(api.iconSource("late-icon-app"), "");
+    assert.deepEqual(calls.splice(0), ["late-icon-app"]);
+    assert.equal(timer.running, true);
+
+    assert.equal(api.clearNegativeIconCache(), true);
+    assert.equal(timer.running, false);
+    assert.equal(api.iconSource("existing-app"), "image://icon/existing-app");
+    assert.deepEqual(calls, []);
+
+    assert.equal(api.iconSource("late-icon-app"), "");
+    calls.splice(0);
+    available.add("late-icon-app");
+    now += 15000;
+    timer.running = false;
+    api._probeNegativeCache();
+    assert.equal(service._iconCache["late-icon-app"], "image://icon/late-icon-app");
+    assert.equal(service.revision, 1);
+    assert.deepEqual(calls.splice(0), ["late-icon-app"]);
+
+    assert.equal(api.iconSource("never-exists"), "");
+    calls.splice(0);
+    now += 15000;
+    timer.running = false;
+    api._probeNegativeCache();
+    now += 15000;
+    timer.running = false;
+    api._probeNegativeCache();
+    assert.equal(service.revision, 1);
+    assert.equal(service._negativeRefreshAttempts, 2);
+    assert.equal(timer.running, false);
+});
