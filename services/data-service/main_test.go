@@ -598,3 +598,28 @@ IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
 		t.Fatalf("parseBootList = %#v, want 2 boot IDs", boots)
 	}
 }
+
+func TestCPUTimesCountGuestTimeOnce(t *testing.T) {
+	// user nice system idle iowait irq softirq steal guest guest_nice
+	const before = "cpu  1000 100 200 5000 50 10 20 0 400 60\ncpu0 1 2 3 4\n"
+	// 40 ticks of user time and 10 of nice time, all of it inside a virtual
+	// machine, against 45 idle and 5 waiting for the disk: half busy.
+	const after = "cpu  1040 110 200 5045 55 10 20 0 440 70\ncpu0 1 2 3 4\n"
+	firstTotal, firstIdle, ok := cpuTimes(before)
+	if !ok {
+		t.Fatal("counters were not read")
+	}
+	total, idle, _ := cpuTimes(after)
+	if busy := 1 - (idle-firstIdle)/(total-firstTotal); busy != 0.5 {
+		t.Fatalf("busy = %v, want 0.5", busy)
+	}
+	// Kernels without the later columns still work.
+	if total, idle, ok := cpuTimes("cpu  1 2 3 4\n"); !ok || total != 10 || idle != 4 {
+		t.Fatalf("short line: total %v, idle %v, ok %v", total, idle, ok)
+	}
+	for _, raw := range []string{"", "cpu  1 2 3\n"} {
+		if _, _, ok := cpuTimes(raw); ok {
+			t.Fatalf("%q was accepted", raw)
+		}
+	}
+}
