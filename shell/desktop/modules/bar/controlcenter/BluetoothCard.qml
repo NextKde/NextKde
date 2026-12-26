@@ -97,7 +97,7 @@ ControlCenterCard {
         spacing: 1
         GlassText {
             width: parent.width
-            text: "Bluetooth"
+            text: I18n.tr("Bluetooth")
             color: bluetoothCard.materialForegroundColor
             font { pixelSize: 12; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
