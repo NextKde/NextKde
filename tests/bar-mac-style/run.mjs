@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { withoutTeardownWarnings } from "../support/quickshell-output.mjs";
 
 // Loads the Bar mac-style fixture under a real Quickshell, offscreen.
 //
@@ -55,7 +56,7 @@ try {
     assert.match(output, /BAR_MAC_STYLE_PASS/);
     // A binding that reads a property the module no longer registers shows up
     // as a load-time warning rather than a wrong colour, so it is checked too.
-    assert.doesNotMatch(output,
+    assert.doesNotMatch(withoutTeardownWarnings(output, "BAR_MAC_STYLE_PASS"),
         /is not a type|is not a function|Cannot assign|Unable to assign|ReferenceError|TypeError/,
         output);
     console.log("bar mac style: the default style keeps the Bar untouched, the "
