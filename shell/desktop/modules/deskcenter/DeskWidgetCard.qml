@@ -203,7 +203,8 @@ Item {
         Text {
             visible: root.title.length > 0
             text: root.title
-            color: AppearanceTokens.surface.widgetForeground
+            color: root.preview ? AppearanceTokens.widget.previewForeground
+                : AppearanceTokens.widget.backdropForeground
 
             anchors {
                 left: parent.left

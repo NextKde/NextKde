@@ -46,6 +46,11 @@ Settings 调用 `appearance-settings` 快照/更新并取得完整快照。新�
 `glassFollowsAppearanceMode` 为 false 时浅色桌面仍可能有深色玻璃，需要浅色文字。
 材质填充透明度、scrim、背景模糊分开处理；染色/填充透明不意味着关闭模糊；协议材质透明度则衰减包括模糊在内的完整效果，协议见[窗口外观](WindowAppearance.zh-CN.md)。
 
+桌面和 Dock 的透明小组件通过 `WidgetHostService.backdropWidgetAppearance` 获取外观。
+宿主根据壁纸采样设置 `isDark` 和 `foreground`，还没有样本时跟随桌面外观。
+灰阶壁纸也能提供背景色，不影响强调色。图库预览使用自身的玻璃外观。
+透明小组件只在深色背景上为浅色文字加描边。浅色背景上的深色文字使用 `Text.Normal`，保留原字重。
+
 `shared/qml/colorize/` 本地生成 Material 配色：`monet` 用 CAM16/HCT，`chinese`、`japanese` 用传统色数据和共用对比策略。
 保持 sRGB 字节舍入、HCT 色域和对比度回归，不换成外部 `matugen` 或近似 Lab。
 从原壁纸取色，不采 Plasma 黑白占位图；通过 `plasmashellrc` 当前 ShellPackage 定位配置，不硬编码旧 appletsrc。

@@ -54,9 +54,9 @@ Item {
         return "UTC" + sign + Math.floor(absVal / 60)
             + (mins ? ":" + (mins < 10 ? "0" : "") + mins : "")
     }
-    readonly property int textStyle: monochrome ? Text.Outline : Text.Normal
-    readonly property color textStyleColor: appearance?.isDark
-        ? Qt.rgba(0, 0, 0, 0.58) : Qt.rgba(1, 1, 1, 0.68)
+    readonly property int textStyle: monochrome && Boolean(appearance?.isDark)
+        ? Text.Outline : Text.Normal
+    readonly property color textStyleColor: Qt.rgba(0, 0, 0, 0.58)
 
     function monoInk(value) {
         if (!monochrome) return value

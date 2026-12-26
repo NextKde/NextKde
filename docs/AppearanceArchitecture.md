@@ -58,6 +58,13 @@ Do not pick foreground ink directly from the system dark-mode flag. When
 light ink. Separate material fill opacity, scrim and background blur; zero tint/fill opacity does not
 imply zero blur. Protocol material opacity fades the complete finish, including blur. See protocol ownership in [window appearance](WindowAppearance.md).
 
+Transparent desktop and Dock widgets receive `WidgetHostService.backdropWidgetAppearance`.
+The host chooses `isDark` and `foreground` from the sampled wallpaper, falling back to the
+resolved desktop appearance until a sample is available. A grayscale sample can supply this
+background without changing the accent palette. Gallery previews use their own glass appearance.
+On transparent widgets, outline light text only on dark backgrounds. Dark text on light
+backgrounds uses `Text.Normal` to preserve the selected font weight.
+
 Material palettes are generated locally in `shared/qml/colorize/`: `monet` uses CAM16/HCT,
 while `chinese` and `japanese` select traditional-color data with the shared contrast policy.
 Keep sRGB byte rounding, HCT gamut handling and contrast regression tests together; do not replace

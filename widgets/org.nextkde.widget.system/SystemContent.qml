@@ -24,9 +24,9 @@ Item {
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool outlineText: Boolean(appearance?.transparent)
-    readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
-    readonly property color textStyleColor: appearance?.isDark
-        ? Qt.rgba(0, 0, 0, 0.58) : Qt.rgba(1, 1, 1, 0.68)
+    readonly property int textStyle: outlineText && Boolean(appearance?.isDark)
+        ? Text.Outline : Text.Normal
+    readonly property color textStyleColor: Qt.rgba(0, 0, 0, 0.58)
 
     readonly property real cpuValue: Math.max(0, Math.min(1, Number(systemData?.cpuUsage ?? 0)))
     readonly property real memUsed: Number(systemData?.memoryUsedBytes ?? 0)

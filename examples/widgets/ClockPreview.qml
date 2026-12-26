@@ -15,10 +15,17 @@ ApplicationWindow {
     readonly property var widgetSize: [1, 1]
     property date now: new Date()
     property bool format24h: true
+    readonly property bool glassIsDark: glassDarkMode.checked
+    readonly property bool effectiveDark: transparentMode.checked
+        ? root.glassIsDark : root.palette.window.hsvValue < 0.5
+    readonly property color effectiveForeground: transparentMode.checked
+        ? (root.glassIsDark ? "#ffffff" : "#111827")
+        : root.palette.windowText
     readonly property var appearance: ({
-        isDark: root.palette.window.hsvValue < 0.5,
-        foreground: root.palette.windowText,
-        transparent: transparentMode.checked
+        isDark: root.effectiveDark,
+        foreground: root.effectiveForeground,
+        transparent: transparentMode.checked,
+        style: "macos"
     })
     readonly property var clockData: live ? {
         time24h: Qt.formatTime(now, "HH:mm"),
@@ -48,20 +55,35 @@ ApplicationWindow {
             spacing: 12
             ComboBox { id: dataMode; model: ["样例", "实时"] }
             CheckBox { id: transparentMode; text: "透明模式" }
+            CheckBox {
+                id: glassDarkMode
+                text: "深色玻璃"
+                checked: true
+                enabled: transparentMode.checked
+            }
         }
     }
 
-    // A busy backdrop so the transparent-mode outline (Widget.qml) has
-    // something to prove itself against -- a flat window colour behind a
-    // transparent card would make the outline look pointless.
+    // A busy backdrop so the transparent-mode text treatment has something to
+    // prove itself against -- a flat window colour behind a transparent card
+    // would hide how the widget keeps its text readable on any wallpaper.
     Rectangle {
         anchors.fill: parent
         visible: transparentMode.checked
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: "#2d6a4f" }
-            GradientStop { position: 0.5; color: "#f4a300" }
-            GradientStop { position: 1; color: "#7209b7" }
+            GradientStop {
+                position: 0
+                color: root.glassIsDark ? "#0f172a" : "#dbeafe"
+            }
+            GradientStop {
+                position: 0.5
+                color: root.glassIsDark ? "#334155" : "#fde68a"
+            }
+            GradientStop {
+                position: 1
+                color: root.glassIsDark ? "#4c1d95" : "#fbcfe8"
+            }
         }
     }
 
