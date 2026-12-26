@@ -2753,12 +2753,20 @@ PanelWindow {
                                         hoverEnabled: true
                                         preventStealing: !root.folderEditMode
                                         cursorShape: Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         onPressed: folderAppDelegate.heldForEdit = false
-                                        onPressAndHold: {
+                                        onPressAndHold: (mouse) => {
+                                            if (mouse.button !== Qt.LeftButton)
+                                                return;
                                             folderAppDelegate.heldForEdit = true;
                                             root.folderEditMode = true;
                                         }
-                                        onClicked: {
+                                        onClicked: (mouse) => {
+                                            if (mouse.button === Qt.RightButton) {
+                                                if (!root.folderEditMode)
+                                                    root.showApplicationMenu(modelData, folderAppDelegate);
+                                                return;
+                                            }
                                             if (!root.folderEditMode && !folderAppDelegate.heldForEdit)
                                                 root.launchApplication(modelData, folderAppDelegate);
                                         }
