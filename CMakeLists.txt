@@ -190,6 +190,10 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/localization/widget-language.mjs)
         set_tests_properties(kos-shell.language PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-shell.search-ranking
+            COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch/ranking.test.mjs)
+        set_tests_properties(kos-shell.search-ranking PROPERTIES LABELS logic TIMEOUT 10)
+
         add_test(NAME kos-shell.clipboard-placement
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard-placement/test_geometry.mjs)
@@ -210,6 +214,10 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_groups.mjs
         )
         set_tests_properties(kos-deskcenter.group-by-type PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-deskcenter.file-properties
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop-properties/selection.test.mjs)
+        set_tests_properties(kos-deskcenter.file-properties PROPERTIES LABELS logic TIMEOUT 10)
         # Widget geometry must look identical at 60 and 240 Hz; the replaced
         # SpringAnimation advanced in fixed 16 ms steps.
         add_test(NAME kos-deskcenter.motion-spring
@@ -921,6 +929,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/widget-experience/run.py --private-compositor)
         add_test(NAME kos-ui.widget-resize
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/widget-resize/run.py --private-compositor)
+        add_test(NAME kos-ui.quicksearch
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch/run.py --private-compositor)
+        set_tests_properties(kos-ui.quicksearch PROPERTIES
+            LABELS "ui;widgets" TIMEOUT 60 RUN_SERIAL TRUE
+            ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
         add_test(NAME kos-ui.desktop-overview
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop-overview/run.py --private-compositor)
         add_test(NAME kos-ui.popup-motion

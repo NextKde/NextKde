@@ -52,7 +52,8 @@ Current operation groups are:
 - `file.open`, `file.copy`, `file.launch`, `file.rename`, `file.create-folder`,
   `file.create-file`, `file.create-desktop-shortcut`, `file.transfer`,
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
-  `file.open-with`, `file.set-default`, `file.open-kde`
+  `file.open-with`, `file.set-default`, `file.open-kde`, `file.properties`, `file.search`, `file.reveal`,
+  `file.search.settings.get`, `file.search.settings.set`
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.effects.status` (read-only compositor material probe. When both
   KWin calls return booleans, returns `{available:true, glassLoaded, glassSupported}`.
@@ -353,6 +354,70 @@ launch acceptance (`started`, `pids`), never window creation. Errors are
 `KIO::ApplicationLauncherJob`; they never request `newWindow`. A desktop-file
 path is resolved and parsed by `KService`; optional file arguments are passed as
 URLs. Launch failure is reported through the common response envelope.
+
+`file.search` accepts `{query, limit?}`. The query must be a string of at
+most 512 UTF-16 code units without NUL. The integer limit defaults to 40 and
+must be in 1–64. The asynchronous, uncached response contains `items`,
+`entries` (total indexed children), `limited` (capacity reached) and
+`watching` (all directory watches installed). Each item contains the absolute
+`path`, base `name`, `directory` flag, `size` in bytes (0 for directories),
+`modified` in Unix seconds, a theme `icon` name, and a relevance `score`.
+An empty query ranks recent entries. The daemon returns `invalid-payload` for
+malformed input and retryable `busy` at 12 outstanding requests. After the
+first search on a connection, `file.search-changed` events with an empty
+payload signal a batch of filesystem changes. Only visible searches refresh.
+
+Names and paths support case-insensitive words, quoted phrases and `~/`.
+Combine terms with `path:"My Folder"`, `ext:pdf`, `type:folder`, `type:file`,
+`size:>=1MiB` (binary units), `modified:today`, `modified:2026-01-31` (local
+day) or `modified:7d` (rolling days). The daemon indexes metadata in memory
+under the configured roots: standard XDG desktop, documents, download, pictures,
+music and movies folders by default, plus explicitly selected folders. A root may
+resolve through a link or live on another local filesystem. Descendant links,
+nested mounts, hidden entries and dependency/build directories are skipped.
+No document contents are indexed.
+
+Search responses also include `enabled`, `started`, `roots` (canonical indexed
+roots), `skippedRoots` (`{path, reason}` objects), `unreadableDirectories` and
+`incomplete`. Reasons are `unavailable`, `unreadable`, `excluded`, or
+`unsupported-kernel`. `limited` means capacity was reached; `incomplete` also
+covers access/root failures. `watching:false` means updates may require a later
+query to trigger the 30-second fallback rebuild. An empty configured scope
+returns `enabled:false`, not an error.
+
+`file.search.settings.get` accepts an empty payload and returns
+`{useDefaultRoots, folders, defaultFolders, configurationError, status}`.
+It does not start indexing. `status` is `{started:false}` before first use or the
+latest worker status without `items`; reading it is asynchronous and bounded.
+`file.search.settings.set` accepts `{useDefaultRoots:bool, folders:string[]}`;
+up to 32 non-hidden absolute folder paths are accepted. NUL, relative paths,
+HOME and `/` are rejected. Missing paths may be saved so disconnected disks can
+be configured. Duplicate paths are removed. Choices are atomically saved in
+`$XDG_CONFIG_HOME/NextKde/search.json` with `version:1`; an active worker receives
+new roots in order and emits `file.search-changed`. The reply returns the saved
+preferences. Invalid or unwritable settings return `search-settings-failed`.
+An unreadable/corrupt preference file disables file indexing and exposes
+`configurationError` until the user saves valid choices. Indexes and queries
+are never persisted.
+
+`file.reveal` accepts `{path, startupId?}` and sends the selected file or
+directory to `org.freedesktop.FileManager1.ShowItems`. Validation, URI escaping
+and dispatch acknowledgement follow `file.properties` below.
+
+`file.properties` takes `{paths, startupId?}`. `paths` is an array of 1–256
+absolute local paths; every entry must exist or be a symbolic link. Relative
+paths, URLs, NULs and invalid array entries are rejected before dispatch. Links
+are preserved, including dangling links, and duplicate paths are removed.
+`startupId` is an optional activation token of at most 1024 characters.
+The daemon asynchronously finds the session's `org.freedesktop.FileManager1`
+owner (3-second deadline), activating a provider if needed (5-second deadline),
+then sends `ShowItemProperties` with encoded file
+URLs. Success is `{queued: true}`: it acknowledges dispatch, not that the dialog
+is visible or closed. The daemon does not wait for a modal provider's reply and
+does not execute file contents or change default applications. The provider owns
+the native dialog and any edits the user makes there. Errors are
+`invalid-payload`, `invalid-path`, `properties-unavailable`, and
+`properties-failed`. `platform.ping` advertises the operation as a capability.
 
 `file.create-desktop-shortcut` takes `{desktopId}` and creates a symbolic link
 named after the installed entry in `QStandardPaths::DesktopLocation`. The

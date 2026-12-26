@@ -179,6 +179,13 @@ QtObject {
             entry.kind === "launcher" ? { desktopFile: entry.path } : { path: entry.path })
     }
 
+    function showProperties(paths) {
+        if (!paths || paths.length === 0)
+            return
+        lastError = ""
+        _platform("file.properties", { paths: paths.slice() })
+    }
+
     function emptyFileMimeFromSuffix(path) {
         const suffix = (path ?? "").split(".").pop().toLowerCase()
         const textSuffixes = ["txt", "text", "log", "md", "markdown", "rst",

@@ -26,6 +26,7 @@
 
 namespace KosPlatform {
 
+class FileSearch;
 class KeepAwakeLease;
 class KimpanelBridge;
 struct NmConnectRequest;
@@ -161,6 +162,7 @@ private:
     QSet<QString> m_widgetOpening;
     QSet<QString> m_widgetQueries;
     QSet<QString> m_widgetTimedOut;
+    FileSearch *m_fileSearch = nullptr;
     bool handleFileOperation(QLocalSocket *socket, const QJsonObject &request);
     // Copy/transfer admission: bounds the m_copyPool queue the way
     // queueIfInFlight bounds the reply cache, answering busy(retryable) over

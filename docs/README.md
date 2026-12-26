@@ -6,6 +6,8 @@ English is the default. Chinese companions are linked from each bilingual guide.
 The root README introduces the desktop in [English](../README.md), [简体中文](../README.zh-CN.md),
 [日本語](../README.ja.md), and [Español](../README.es.md); guides below own detailed instructions.
 
+- [Quick Search](QuickSearch.md) — file scope, ranking, privacy and diagnostics.
+
 ## Users and releases
 
 | Topic | Canonical guide |

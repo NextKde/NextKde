@@ -291,6 +291,12 @@ ColumnLayout {
         }
     }
 
+    SearchSettingsSection {
+        colors: launcherPage.colors
+        bridge: launcherPage.bridge
+        materialForm: launcherPage.materialForm
+    }
+
     Text {
         Layout.fillWidth: true
         Layout.leftMargin: 13

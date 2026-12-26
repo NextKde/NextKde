@@ -1,4 +1,6 @@
 #include "PlatformServer.h"
+#include "FileSearch.h"
+#include "FileSearchSettings.h"
 #include "PlatformDbus.h"
 #include "PlatformPaths.h"
 #include "PlatformProcess.h"
@@ -222,6 +224,65 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
 {
     const QString op = operation(request);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
+    if (op == QStringLiteral("file.search.settings.get")) {
+        auto snapshot = FileSearchSettings::load().snapshot();
+        if (!m_fileSearch) {
+            snapshot.insert("status", QJsonObject{{"started", false}});
+            respond(socket, request, true, snapshot);
+        } else if (!m_fileSearch->status(
+            [this, peer = QPointer<QLocalSocket>(socket), request, snapshot](const QJsonObject &status) mutable {
+                snapshot.insert("status", status);
+                if (peer && peer->state() == QLocalSocket::ConnectedState)
+                    respond(peer, request, true, snapshot);
+            })) {
+            respond(socket, request, false, {}, QStringLiteral("busy"),
+                    QStringLiteral("File search busy"), true);
+        }
+        return true;
+    }
+    if (op == QStringLiteral("file.search.settings.set")) {
+        FileSearchSettings settings;
+        QString error;
+        if (!FileSearchSettings::save(payload, settings, error)) {
+            respond(socket, request, false, {}, QStringLiteral("search-settings-failed"), error);
+            return true;
+        }
+        if (m_fileSearch)
+            m_fileSearch->setRoots(settings.roots());
+        respond(socket, request, true, settings.snapshot());
+        return true;
+    }
+    if (op == QStringLiteral("file.search")) {
+        const auto query = payload.value("query");
+        const auto count = payload.value("limit");
+        const int limit = count.isUndefined() ? 40 : count.toInt(-1);
+        if (!query.isString() || query.toString().size() > 512
+            || query.toString().contains(QChar::Null) || limit < 1 || limit > 64) {
+            respond(socket, request, false, {}, QStringLiteral("invalid-payload"),
+                    QStringLiteral("Invalid file search query or limit"));
+            return true;
+        }
+        if (!m_fileSearch) {
+            m_fileSearch = new FileSearch(FileSearchSettings::load().roots(), this);
+            connect(m_fileSearch, &FileSearch::changed, this, [this] {
+                const QJsonObject event{{"event", "file.search-changed"}, {"payload", QJsonObject{}}};
+                for (auto *peer : m_buffers.keys()) {
+                    if (peer->property("fileSearchClient").toBool())
+                        sendEvent(peer, event);
+                }
+            });
+        }
+        socket->setProperty("fileSearchClient", true);
+        const bool queued = m_fileSearch->query(query.toString(), limit,
+            [this, peer = QPointer<QLocalSocket>(socket), request](const QJsonObject &result) {
+                if (peer && peer->state() == QLocalSocket::ConnectedState)
+                    respond(peer, request, true, result);
+            });
+        if (!queued)
+            respond(socket, request, false, {}, QStringLiteral("busy"),
+                    QStringLiteral("File search busy"), true);
+        return true;
+    }
     if (op == QStringLiteral("file.open")) {
         const QString path = cleanPath(payload.value(QStringLiteral("path")).toString());
         if (path.isEmpty()) {
@@ -499,6 +560,94 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
             }
             return TransferResult(true, transferred);
         }));
+        return true;
+    }
+    if (op == QStringLiteral("file.properties") || op == QStringLiteral("file.reveal")) {
+        const bool reveal = op == QStringLiteral("file.reveal");
+        const QJsonValue value = reveal ? QJsonValue(QJsonArray{payload.value("path")})
+                                        : payload.value(QStringLiteral("paths"));
+        const QJsonArray items = value.toArray();
+        const QJsonValue tokenValue = payload.value(QStringLiteral("startupId"));
+        if (!value.isArray() || items.isEmpty() || items.size() > 256
+            || (!tokenValue.isUndefined() && !tokenValue.isString())
+            || tokenValue.toString().size() > 1024) {
+            respond(socket, request, false, {}, QStringLiteral("invalid-payload"),
+                    QStringLiteral("请选择 1 到 256 个项目查看属性"), false);
+            return true;
+        }
+        QStringList uris;
+        for (const QJsonValue &item : items) {
+            const QString path = item.toString();
+            const QFileInfo info(path);
+            if (!item.isString() || path.isEmpty() || path.contains(QChar('\0'))
+                || !info.isAbsolute() || (!info.exists() && !info.isSymLink())) {
+                respond(socket, request, false, {}, QStringLiteral("invalid-path"),
+                        QStringLiteral("项目不存在或文件路径无效"), false);
+                return true;
+            }
+            // Properties belong to the selected link, not its canonical target.
+            const QString uri = QUrl::fromLocalFile(QDir::cleanPath(path))
+                                    .toString(QUrl::FullyEncoded);
+            if (!uris.contains(uri))
+                uris.append(uri);
+        }
+        const QString service = QStringLiteral("org.freedesktop.FileManager1");
+        const QPointer<QLocalSocket> guardedSocket(socket);
+        auto unavailable = [this, guardedSocket, request] {
+            respond(guardedSocket.data(), request, false, {},
+                    QStringLiteral("properties-unavailable"),
+                    QStringLiteral("文件管理器属性窗口不可用，请安装或启动 Dolphin 后重试"), true);
+        };
+        auto dispatch = [this, guardedSocket, request, service, uris, reveal,
+                         startupId = tokenValue.toString()] {
+            if (!guardedSocket || guardedSocket->state() != QLocalSocket::ConnectedState)
+                return;
+            QDBusMessage show = QDBusMessage::createMethodCall(
+                service, QStringLiteral("/org/freedesktop/FileManager1"), service,
+                reveal ? QStringLiteral("ShowItems") : QStringLiteral("ShowItemProperties"));
+            show.setArguments({uris, startupId});
+            // Some providers reply only when the dialog closes. A successful
+            // send acknowledges dispatch, never completion of the native UI.
+            const bool queued = QDBusConnection::sessionBus().send(show);
+            respond(guardedSocket.data(), request, queued,
+                    queued ? QJsonObject{{QStringLiteral("queued"), true}} : QJsonObject{},
+                    QStringLiteral("properties-failed"),
+                    QStringLiteral("无法打开属性窗口"), true);
+        };
+        QDBusMessage owner = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+            QStringLiteral("org.freedesktop.DBus"), QStringLiteral("NameHasOwner"));
+        owner.setArguments({service});
+        auto *watcher = new QDBusPendingCallWatcher(
+            QDBusConnection::sessionBus().asyncCall(owner, 3000), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this,
+                [this, watcher, guardedSocket, service, dispatch, unavailable] {
+            const QDBusMessage reply = watcher->reply();
+            watcher->deleteLater();
+            if (!guardedSocket || guardedSocket->state() != QLocalSocket::ConnectedState)
+                return;
+            if (reply.type() == QDBusMessage::ErrorMessage || reply.arguments().size() != 1) {
+                unavailable();
+                return;
+            }
+            if (reply.arguments().constFirst().toBool()) {
+                dispatch();
+                return;
+            }
+            QDBusMessage activate = QDBusMessage::createMethodCall(
+                QStringLiteral("org.freedesktop.DBus"), QStringLiteral("/org/freedesktop/DBus"),
+                QStringLiteral("org.freedesktop.DBus"), QStringLiteral("StartServiceByName"));
+            activate.setArguments({service, QVariant::fromValue(uint(0))});
+            auto *started = new QDBusPendingCallWatcher(
+                QDBusConnection::sessionBus().asyncCall(activate, 5000), this);
+            connect(started, &QDBusPendingCallWatcher::finished, this,
+                    [started, dispatch, unavailable] {
+                const bool ok = started->reply().type() != QDBusMessage::ErrorMessage;
+                started->deleteLater();
+                if (ok) dispatch();
+                else unavailable();
+            });
+        });
         return true;
     }
     if (op == QStringLiteral("file.open-with")) {
