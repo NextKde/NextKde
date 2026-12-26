@@ -29,13 +29,20 @@ let
     (throw "NixOS module did not install ${name}") host.config.environment.systemPackages;
   kos = findPackage "kos-desktop";
   control = findPackage "kos-ctl";
-  sync = host.config.systemd.user.services.kos-shell-init.serviceConfig.ExecStart;
+  services = host.config.systemd.user.services;
+  sync = services.kos-shell-init.serviceConfig.ExecStart;
+  shell = services.kos-shell.serviceConfig;
+  sessionTargets = [ "graphical-session.target" "plasma-workspace-wayland.target" ];
   plugins = with kos.passthru; [
     kwin-dock-window-animation kwin-stage-animation kwin-context-menu-input
     kwin-effects-glass kwin-kos-bridge kwin-kos-decoration
   ];
 in
 assert kos.system == system;
+assert lib.all (unit: lib.all (target:
+  builtins.elem target unit.wantedBy && builtins.elem target unit.partOf
+) sessionTargets) [ services.kos-platform services.kos-data services.kos-shell ];
+assert shell.TimeoutStopSec == "10s";
 assert builtins.any (input: input.nextkdeHostPackage or false)
   kos.passthru.kwin-dock-window-animation.buildInputs;
 host.pkgs.runCommand "nextkde-nixos-packaging-check" {} ''
@@ -49,6 +56,18 @@ host.pkgs.runCommand "nextkde-nixos-packaging-check" {} ''
   ${lib.concatMapStringsSep "\n" (plugin: ''
     test -n "$(find ${plugin}/lib -name '*.so' -print -quit)"
   '') plugins}
+
+  # Simulate a successful IPC reply before the Shell finishes exiting.
+  substitute ${shell.ExecStop} "$TMPDIR/stop" \
+    --replace-fail '${host.pkgs.quickshell}/bin/quickshell' 'echo'
+  sleep 1 &
+  pid=$!
+  MAINPID=$pid timeout 5 bash "$TMPDIR/stop" > "$TMPDIR/ipc"
+  test "$(cat "$TMPDIR/ipc")" = "kill --pid $pid"
+  if kill -0 "$pid" 2>/dev/null; then
+    echo "ExecStop returned before the Shell exited" >&2
+    exit 1
+  fi
 
   # Exercise real deployment, including a second sync over read-only files.
   deployment="$TMPDIR/deployment"
