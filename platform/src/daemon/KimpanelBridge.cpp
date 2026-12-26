@@ -174,8 +174,9 @@ KimpanelBridge::KimpanelBridge(QObject *parent)
         QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForUnregistration, this);
     connect(panelWatcher, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
         QTimer::singleShot(500, this, [this] {
-            if (m_takeoverActive && !m_transitioning && !waitForPanelAdapter()) {
-                releaseTakeover();
+            if (m_takeoverActive && !m_transitioning) {
+                if (!waitForPanelAdapter())
+                    releaseTakeover();
                 notifyState();
             }
         });

@@ -170,37 +170,5 @@ export function placeCandidatePopup(safeBounds, anchorRect, popupWidth, popupHei
 export function placeCandidateContextMenu(safeBounds, itemRect, menuWidth, menuHeight, gap = 6) {
     const safe = safeBounds || { x: 0, y: 0, width: 1920, height: 1080 };
     const anchor = itemRect || { x: safe.x, y: safe.y, width: 0, height: 24 };
-    const w = Math.max(1, Math.round(menuWidth || 140));
-    const h = Math.max(1, Math.round(menuHeight || 40));
-
-    let x = anchor.x;
-    let y = anchor.y + anchor.height + gap;
-
-    const safeBottom = safe.y + safe.height;
-    const safeRight = safe.x + safe.width;
-
-    if (y + h > safeBottom && (anchor.y - gap - h) >= safe.y) {
-        y = anchor.y - gap - h;
-    }
-
-    if (x + w > safeRight) {
-        x = Math.max(safe.x, safeRight - w);
-    }
-    if (x < safe.x) {
-        x = safe.x;
-    }
-
-    if (y + h > safeBottom) {
-        y = Math.max(safe.y, safeBottom - h);
-    }
-    if (y < safe.y) {
-        y = safe.y;
-    }
-
-    return {
-        x: Math.round(x),
-        y: Math.round(y),
-        width: w,
-        height: h
-    };
+    return placeCandidatePopup(safe, anchor, menuWidth || 140, menuHeight || 40, gap);
 }

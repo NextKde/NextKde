@@ -66,7 +66,7 @@ Scope {
                 }
 
                 function openCandidateMenu(candidateIndex, anchorX, anchorY, anchorWidth, anchorHeight) {
-                    if (!presentation.interactive || !window.isTargetScreen) {
+                    if (!InputMethodService.candidateActionsSupported || !presentation.interactive || !window.isTargetScreen) {
                         closeCandidateMenu()
                         return
                     }
@@ -157,20 +157,23 @@ Scope {
                 Region { id: emptyRegion }
                 Region { id: cardInputRegion; item: cardContainer }
                 Region { id: fullWindowRegion; item: dismissalBackdrop }
+                readonly property var legacyBlurRegions: {
+                    const list = []
+                    if (presentation.mapped && glassPanel.blurRegion)
+                        list.push(glassPanel.blurRegion)
+                    if (candidateMenuContainer.visible && candidateMenuGlass.blurRegion)
+                        list.push(candidateMenuGlass.blurRegion)
+                    return list
+                }
+
                 Region {
                     id: popupBlurUnion
-                    regions: {
-                        const list = []
-                        if (presentation.mapped && glassPanel.blurRegion)
-                            list.push(glassPanel.blurRegion)
-                        if (candidateMenuContainer.visible && candidateMenuGlass.blurRegion)
-                            list.push(candidateMenuGlass.blurRegion)
-                        return list
-                    }
+                    regions: window.legacyBlurRegions
                 }
 
                 BackgroundEffect.blurRegion: (window.visible && (presentation.mapped || window.candidateMenuOpen)
-                    && !InputMethodConfigService.highContrast && AppearanceTokens.surface.usesKwinBlur)
+                    && !InputMethodConfigService.highContrast && AppearanceTokens.surface.usesKwinBlur
+                    && window.legacyBlurRegions.length > 0)
                     ? popupBlurUnion : null
 
                 Item {
@@ -464,6 +467,13 @@ Scope {
                             visible: InputMethodConfigService.highContrast
                             radius: candidateMenuGlass.radius
                             color: ThemeService.isDark ? "#000000" : "#ffffff"
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.AllButtons
+                            hoverEnabled: true
+                            onWheel: (wheel) => { wheel.accepted = true }
                         }
 
                         Column {
