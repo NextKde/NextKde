@@ -12,6 +12,7 @@ Battery 1.0 Battery.qml
 CpuTemperature 1.0 CpuTemperature.qml
 TemperatureSensorPopups 1.0 TemperatureSensorPopups.qml
 NetworkStatus 1.0 NetworkStatus.qml
+WiredConnectionRow 1.0 WiredConnectionRow.qml
 WifiSignalIcon 1.0 WifiSignalIcon.qml
 NetworkTraffic 1.0 NetworkTraffic.qml
 NetworkPanel 1.0 NetworkPanel.qml

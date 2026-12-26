@@ -43,7 +43,8 @@ QtObject {
         case "bluetooth.list": result={available:true,powered:true,devices:[]}; break
         case "display.brightness.get": result={available:true,percent:80,device:"sample",displays:[]}; break
         case "network.refresh": result={available:true,wifiEnabled:true,connectionType:"wifi",deviceState:"connected",
-            connectivity:"full",deviceName:"wlan-sample",wifiDeviceName:"wlan-sample",ssid:"Home",connectionName:"Home"}; break
+            connectivity:"full",deviceName:"wlan-sample",wifiDeviceName:"wlan-sample",ssid:"Home",connectionName:"Home",
+            wired:{deviceName:"enp-sample",deviceState:"connected",connectionName:"Office",ipv4:"192.0.2.9"}}; break
         case "network.details": result={ipv4:"192.0.2.1",signalStrength:88}; break
         case "network.traffic": result={rxBytes:0,txBytes:0}; break
         case "nightlight.get": result={available:true,enabled:false}; break

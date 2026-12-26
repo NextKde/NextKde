@@ -20,6 +20,12 @@ Consumers use these properties:
 - `wifiDeviceName`: the wireless interface's ifname, reported even when the
   selected device is ethernet (or nothing is connected). Scan requests must
   use this name; `deviceName` only tracks the device carrying connectivity.
+- `wired`: `{deviceName, deviceState, connectionName, ipv4}` of the wired
+  interface while a cable is plugged in, otherwise `null`. It is reported
+  whichever device is selected.
+
+When Wi-Fi and a cable are both connected, the selected device is the one that
+carries the default route (NetworkManager's `PrimaryConnection`).
 
 `deviceState` means a link/profile state. `connectivity` is the independent
 NetworkManager Internet reachability check; UI must preserve that distinction.
@@ -35,6 +41,7 @@ orange warning badge instead of an offline icon.
   panels reuse the same samples.
 - `NetworkPanel.qml` renders the Wi-Fi picker popup that the Bar and the
   control centre's Wi-Fi card both open for scan/connect/disconnect actions.
+  `WiredConnectionRow.qml` shows the wired connection above the list.
 - `BarWindow.qml` only places the component.
 - Control-centre and picker UI consume `NetworkService` rather than
   duplicating state logic.

@@ -2,6 +2,7 @@
   "installed": ["kos-shell.installed-startup"],
   "data-platform": [
     "kos-platform.kimpanel",
+    "kos-platform.network-refresh-bus",
     "kos-platform.appmenu",
     "kos-platform.gtk-menu-bridge",
     "kos-platform.brightness",

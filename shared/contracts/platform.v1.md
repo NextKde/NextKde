@@ -210,6 +210,10 @@ Current operation groups are:
   `power_supply`), `display.*`, `session.*`,
   `theme.*`, and `screenshot.*`
 
+`network.refresh` describes the device that carries the default route. While a
+cable is plugged in it also returns `wired: {deviceName, deviceState,
+connectionName, ipv4}` for the wired interface; the key is absent otherwise.
+
 `network.details {device}` includes `macAddress` from NetworkManager's device
 properties alongside `ipv4`, `ssid`, `connectionName` and `signalStrength`.
 An unavailable hardware address is an empty string. `network.traffic` counters
