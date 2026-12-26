@@ -45,6 +45,43 @@ func desktopKind(entry os.DirEntry) string {
 	}
 }
 
+// desktopNameKeys lists the Name keys that suit the session's language, best
+// match first, in the order the Desktop Entry Specification gives.
+func desktopNameKeys() []string {
+	locale := ""
+	for _, variable := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
+		if locale = os.Getenv(variable); locale != "" {
+			break
+		}
+	}
+	if locale == "C" || locale == "POSIX" {
+		return []string{"Name"}
+	}
+	keys := []string{}
+	// Plasma exports the chosen languages in LANGUAGE; LANG may only name the
+	// regional formats.
+	for _, candidate := range append(strings.Split(os.Getenv("LANGUAGE"), ":"), locale) {
+		name, modifier, _ := strings.Cut(candidate, "@")
+		name, _, _ = strings.Cut(name, ".")
+		language, _, _ := strings.Cut(name, "_")
+		if language == "" {
+			continue
+		}
+		for _, tag := range []string{name, language} {
+			if modifier != "" {
+				keys = append(keys, "Name["+tag+"@"+modifier+"]")
+			}
+			keys = append(keys, "Name["+tag+"]")
+		}
+		// The plain Name is the English one. Entries rarely repeat it as
+		// Name[en], so a language listed after English must not win.
+		if language == "en" {
+			break
+		}
+	}
+	return append(keys, "Name")
+}
+
 func desktopLauncherPresentation(path string) (string, string) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -53,7 +90,7 @@ func desktopLauncherPresentation(path string) (string, string) {
 	defer file.Close()
 
 	inEntry := false
-	name, icon := "", ""
+	names, icon := map[string]string{}, ""
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -71,14 +108,19 @@ func desktopLauncherPresentation(path string) (string, string) {
 		if !found {
 			continue
 		}
-		switch key {
-		case "Name":
-			name = strings.TrimSpace(value)
-		case "Icon":
-			icon = strings.TrimSpace(value)
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if key == "Icon" {
+			icon = value
+		} else if key == "Name" || strings.HasPrefix(key, "Name[") {
+			names[key] = value
 		}
 	}
-	return name, icon
+	for _, key := range desktopNameKeys() {
+		if names[key] != "" {
+			return names[key], icon
+		}
+	}
+	return "", icon
 }
 
 func readDesktop(directory string) (Desktop, error) {
