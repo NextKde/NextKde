@@ -12,6 +12,7 @@ Demo.LiquidDialog {
     property var backend: null
     property string category: "font"
     readonly property bool familyOnly: category === "desktop"
+    property bool desktopFontAvailable: true
     property bool followSystem: false
     property string systemFamily: ""
     readonly property string desktopFamily: followSystem ? "" : selectedFamily
@@ -27,7 +28,7 @@ Demo.LiquidDialog {
     property bool applyStyle: true
     property bool applySize: true
     readonly property bool validSelection: familyOnly
-        ? followSystem || families.indexOf(selectedFamily) >= 0
+        ? desktopFontAvailable && (followSystem || families.indexOf(selectedFamily) >= 0)
         : families.indexOf(selectedFamily) >= 0 && styles.indexOf(selectedStyle) >= 0
             && sizeInput.acceptableInput && (category !== "all" || applyFamily || applyStyle || applySize)
 

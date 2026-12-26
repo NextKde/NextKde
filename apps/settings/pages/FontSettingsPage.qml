@@ -38,7 +38,11 @@ ColumnLayout {
         if (bridge) bridge.appearanceSnapshot();
     }
     function applyState(state) {
-        if (!state) return;
+        // Preserve the confirmed names across a disconnect or an incomplete read.
+        if (state?.desktopFontAvailable === undefined || state.textScaleReady === false) {
+            desktopFontAvailable = false;
+            return;
+        }
         desktopFontAvailable = state.desktopFontAvailable === true;
         desktopFontFamily = String(state.desktopFontFamily || "");
         systemFontFamily = String(state.systemFontFamily || "");
@@ -132,7 +136,9 @@ ColumnLayout {
                 text: page.desktopFontFamily || I18n.tr("Follow system (%1)").arg(page.currentSystemFamily)
                 color: page.colors.secondaryText
                 font.pixelSize: Foundation.AppTheme.px(12)
-                // Leave room for the full family when the controls move below the label.
+                // Let the row reserve its spacing and chevron before eliding the family.
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 // Do not depend on stacked, which itself reads the controls’ implicit width.
                 Layout.maximumWidth: Foundation.AppTheme.textScale > 1 ? desktopFontRow.availableWidth
                     : Math.min(280, desktopFontRow.availableWidth * 0.5)
@@ -365,10 +371,12 @@ ColumnLayout {
         objectName: "font-picker"
         backend: page.backend
         colors: page.colors
+        desktopFontAvailable: page.bridge !== null && page.desktopFontAvailable
         onAccepted: {
-            if (category === "desktop")
-                page.bridge.updateDesktopFontFamily(desktopFamily);
-            else if (category === "all")
+            if (category === "desktop") {
+                if (desktopFontAvailable)
+                    page.bridge.updateDesktopFontFamily(desktopFamily);
+            } else if (category === "all")
                 page.backend.adjustAllFonts(selectedFont, applyFamily, applyStyle, applySize);
             else
                 page.backend.setFont(category, selectedFont);

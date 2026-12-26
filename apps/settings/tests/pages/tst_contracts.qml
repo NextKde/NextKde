@@ -594,6 +594,31 @@ Item {
             page.applyState({shellStyle: "macos", materialColorSwatches: "broken-json"})
             compare(seedSpy.signalArguments[1][0], "")
         }
+        function test_font_snapshot_failure_preserves_the_confirmed_family() {
+            const page = makePage("FontSettingsPage")
+            page.bridge = scaleBridge
+            scaleBridge.appearanceSnapshotChanged({desktopFontAvailable: true,
+                desktopFontFamily: "Noto Sans", systemFontFamily: "Sans Serif"})
+            const picker = findChild(page, "font-picker")
+            picker.category = "desktop"
+            picker.followSystem = true
+            verify(picker.validSelection)
+            scaleBridge.appearanceSnapshotChanged({})
+            verify(!page.desktopFontAvailable)
+            verify(!picker.validSelection)
+            compare(page.desktopFontFamily, "Noto Sans")
+            compare(page.currentSystemFamily, "Sans Serif")
+            scaleBridge.appearanceSnapshotChanged({desktopFontAvailable: true,
+                desktopFontFamily: "Noto Sans", systemFontFamily: "Sans Serif"})
+            verify(page.desktopFontAvailable && picker.validSelection)
+            scaleBridge.appearanceSnapshotChanged({textScaleReady: false})
+            verify(!page.desktopFontAvailable)
+            compare(page.desktopFontFamily, "Noto Sans")
+            compare(page.currentSystemFamily, "Sans Serif")
+            scaleBridge.appearanceSnapshotChanged({desktopFontAvailable: false})
+            verify(!page.desktopFontAvailable)
+            compare(page.desktopFontFamily, "")
+        }
         function test_text_scale_uses_confirmed_values_without_a_kcm() {
             const page = makePage("FontSettingsPage")
             const select = findChild(page, "text-scale-select")
@@ -625,6 +650,16 @@ Item {
                 // Leave enough room on its own line, but not alongside the label.
                 page.width = Math.ceil(family.implicitWidth) + 96
                 tryVerify(() => desktop.stacked && family.width > 0 && !family.truncated)
+                const actions = family.parent
+                const chevron = actions.children.find(item => item instanceof Demo.VectorIcon)
+                verify(chevron !== undefined)
+                page.desktopFontFamily = "Noto Sans Mono CJK SC ExtraCondensed SemiBold Oblique 示例长字体名称"
+                page.width = 346
+                // Wait until the row has laid out the longer family at the new width.
+                tryCompare(actions, "width", desktop.availableWidth)
+                tryCompare(chevron, "x", actions.width - chevron.width)
+                verify(desktop.stacked && family.truncated && family.width > 0)
+                verify(family.x + family.width <= chevron.x)
                 scaleBridge.textScaleAvailable = false
                 select.selectionChanged(1)
                 compare(scaleBridge.writes.length, 5)
