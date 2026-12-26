@@ -321,6 +321,22 @@ TestCase {
         compare(fakeStore.widgetRemovals, 1)
     }
 
+    function test_rejected_plugin_archive_says_why() {
+        const page = createTemporaryObject(factory, this, {store: fakeStore, bridge: bridge, selectedCategory: 2})
+        const importer = findChild(page, "widgetImportDialog")
+        const detail = findChild(importer.contentItem, "widgetImportDetail")
+        importer.inspect("file:///tmp/plugin.tgz")
+        fakeStore.widgetImportPrepared({code: "WIDGET_IMPORT_INVALID", detail: "metadata.json 'style' must be \"material\" or \"macos\""})
+        tryCompare(importer, "opened", true)
+        verify(detail.visible)
+        compare(detail.text, "metadata.json 'style' must be \"material\" or \"macos\"")
+        verify(!findChild(importer.footer, "confirmWidgetImport").enabled)
+        // The next archive starts clean.
+        importer.inspect("file:///tmp/plugin.tgz")
+        verify(!detail.visible)
+        importer.close()
+    }
+
     function test_catalog_translation_fallback() {
         const page = createTemporaryObject(factory, this, {store: fakeStore})
         verify(page)
@@ -840,7 +856,8 @@ TestCase {
         detailsUpdate.clicked();
         compare(fakeStore.widgetUpdates, 2);
         I18n.language = "zh-CN";
-        compare(findChild(widgetDetails.contentItem, "clockWidgetError").text, "已安装的插件未通过校验，请查看日志。");
+        compare(findChild(widgetDetails.contentItem, "clockWidgetError").text, "已安装的插件未通过校验。");
+        compare(findChild(widgetDetails.contentItem, "clockWidgetErrorDetail").text, "Raw widget validation error");
         findChild(widgetDetails.contentItem, "clockWidgetActionSecondary").clicked();
         const dialog = findChild(page, "widgetUninstallDialog");
         verify(dialog.visible);

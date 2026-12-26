@@ -150,7 +150,7 @@ export const catalog = {
     "Could not start the background app check.": "Não foi possível iniciar a verificação em segundo plano.",
     "Could not read installed applications.": "Não foi possível ler os aplicativos instalados.",
     "Could not refresh the app catalog. View the log for details.": "Não foi possível atualizar o catálogo de aplicativos. Consulte o log para mais detalhes.",
-    "The installed plugin failed validation. View the log for details.": "O plugin instalado não passou na validação. Consulte o log para mais detalhes.",
+    "The installed plugin failed validation.": "O plugin instalado não passou na validação.",
     "Import plugin…": "Importar plugin…",
     "Import plugin": "Importar plugin",
     "Import": "Importar",

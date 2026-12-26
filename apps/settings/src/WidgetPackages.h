@@ -73,6 +73,8 @@ private:
         QString directory;
         QByteArray previous;
         QString error;
+        // Why the archive was rejected, in English for the plugin's author.
+        QString detail;
     };
     static ImportPackage inspectImport(const QString& path);
 
