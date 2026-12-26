@@ -7,6 +7,7 @@ import "../../../shared/qml/controls" as LiquidControls
 import "../../../shared/qml/foundation" as Foundation
 import "../../../shared/qml/i18n"
 import "../components" as Controls
+import "ErrorMessages.mjs" as Errors
 
 ColumnLayout {
     id: windowPage
@@ -561,7 +562,7 @@ ColumnLayout {
         Layout.leftMargin: 13
         Layout.rightMargin: 13
         visible: !windowPage.backend || windowPage.backend.error.length > 0
-        text: windowPage.backend ? I18n.tr(windowPage.backend.error) : I18n.tr("Window settings backend unavailable")
+        text: windowPage.backend ? Errors.errorMessage(I18n, windowPage.backend.error) : I18n.tr("Window settings backend unavailable")
         color: "#ff453a"
         font.pixelSize: 12
         wrapMode: Text.Wrap

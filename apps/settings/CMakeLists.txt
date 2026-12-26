@@ -482,6 +482,9 @@ if(BUILD_TESTING)
         add_test(NAME kos-settings.wallpaper-palettes
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wallpaper/palette.mjs)
         set_tests_properties(kos-settings.wallpaper-palettes PROPERTIES LABELS logic TIMEOUT 20)
+        add_test(NAME kos-settings.error-messages
+            COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/errors/messages.mjs)
+        set_tests_properties(kos-settings.error-messages PROPERTIES LABELS logic TIMEOUT 20)
         # The smoke test above proves the pages load; this one proves the right
         # pages were chosen, which is a separate failure mode: an installed binary
         # serving a checkout Shell would open and render the installed copy, look

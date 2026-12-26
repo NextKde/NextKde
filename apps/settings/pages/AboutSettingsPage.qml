@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Kos.Demo as Demo
 import "../../../shared/qml/i18n"
 import "../components" as Controls
+import "ErrorMessages.mjs" as Errors
 
 ColumnLayout {
     id: page
@@ -55,7 +56,7 @@ ColumnLayout {
     // Long git output belongs in the log; the row keeps the first screens only.
     readonly property string updateError: {
         if (!updateKnown || !updateBackend.error) return ""
-        const text = String(updateBackend.error).trim()
+        const text = Errors.errorMessage(I18n, updateBackend.error)
         return text.length > 300 ? text.slice(0, 300) + "…" : text
     }
     readonly property string updateStageLabel: {

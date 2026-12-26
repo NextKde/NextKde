@@ -149,7 +149,7 @@ ColumnLayout {
         }
         function onCustomThemeErrorChanged() {
             if (customTheme.bridge && customTheme.bridge.customThemeError) {
-                customTheme.errorText = String(customTheme.bridge.customThemeError);
+                customTheme.errorText = I18n.tr(customTheme.bridge.customThemeError);
                 customTheme.installing = false;
                 customTheme.removing = false;
                 // A failed listing would otherwise leave the grid showing
