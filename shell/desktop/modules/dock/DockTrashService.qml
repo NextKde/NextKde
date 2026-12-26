@@ -55,6 +55,11 @@ QtObject {
 
     property Connections platformTransport: Connections {
         target: PlatformClient
+        // Dolphin and other programs fill and empty the trash too.
+        function onEventReceived(eventName, payload) {
+            if (eventName === "file.trash-changed")
+                service.hasItems = !!payload?.hasItems
+        }
         function onTransportChanged(connected) {
             if (connected) {
                 service.refreshContentState()

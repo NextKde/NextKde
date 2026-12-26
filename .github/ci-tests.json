@@ -15,6 +15,7 @@
     "kos-platform.startup",
     "kos-platform.media-feedback",
     "kos-platform.file-copy",
+    "kos-platform.trash-watcher",
     "kos-platform.desktop-shortcut",
     "kos-platform.independent-app-widgets",
     "kos-platform.window-placement",
