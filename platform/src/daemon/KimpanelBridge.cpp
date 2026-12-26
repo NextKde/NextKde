@@ -29,9 +29,19 @@ struct FcitxAddonState {
     bool enabled = false;
 };
 
+struct FcitxCandidateAction {
+    int id = 0;
+    QString text;
+    QString icon;
+    bool isSeparator = false;
+    bool isCheckable = false;
+    bool isChecked = false;
+};
+
 } // namespace KosPlatform
 
 Q_DECLARE_METATYPE(KosPlatform::FcitxAddonState)
+Q_DECLARE_METATYPE(KosPlatform::FcitxCandidateAction)
 
 inline QDBusArgument &operator<<(QDBusArgument &arg, const KosPlatform::FcitxAddonState &s) {
     arg.beginStructure();
@@ -47,6 +57,20 @@ inline const QDBusArgument &operator>>(const QDBusArgument &arg, KosPlatform::Fc
     return arg;
 }
 
+inline QDBusArgument &operator<<(QDBusArgument &arg, const KosPlatform::FcitxCandidateAction &a) {
+    arg.beginStructure();
+    arg << a.id << a.text << a.icon << a.isSeparator << a.isCheckable << a.isChecked;
+    arg.endStructure();
+    return arg;
+}
+
+inline const QDBusArgument &operator>>(const QDBusArgument &arg, KosPlatform::FcitxCandidateAction &a) {
+    arg.beginStructure();
+    arg >> a.id >> a.text >> a.icon >> a.isSeparator >> a.isCheckable >> a.isChecked;
+    arg.endStructure();
+    return arg;
+}
+
 namespace KosPlatform {
 
 namespace {
@@ -56,6 +80,8 @@ void registerFcitxMetaTypes() {
     if (s_metaTypesRegistered) return;
     qDBusRegisterMetaType<FcitxAddonState>();
     qDBusRegisterMetaType<QList<FcitxAddonState>>();
+    qDBusRegisterMetaType<FcitxCandidateAction>();
+    qDBusRegisterMetaType<QList<FcitxCandidateAction>>();
     s_metaTypesRegistered = true;
 }
 
@@ -145,11 +171,16 @@ KimpanelBridge::KimpanelBridge(QObject *parent)
         syncTakeoverState();
     });
     auto *panelWatcher = new QDBusServiceWatcher(QStringLiteral("org.nextkde.FcitxPanel"),
-        QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForUnregistration, this);
-    connect(panelWatcher, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
+        QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(panelWatcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+            [this](const QString &, const QString &previous, const QString &) {
+        if (previous.isEmpty() || previous != m_panelOwner) return;
+        invalidatePanel();
+        notifyState();
         QTimer::singleShot(500, this, [this] {
-            if (m_takeoverActive && !m_transitioning && !waitForPanelAdapter()) {
-                releaseTakeover();
+            if (m_takeoverActive && !m_transitioning) {
+                if (!waitForPanelAdapter())
+                    releaseTakeover();
                 notifyState();
             }
         });
@@ -280,6 +311,7 @@ bool KimpanelBridge::waitForPanelAdapter()
     const bool previousTransition = m_transitioning;
     m_transitioning = true;
     bool ready = false;
+    uint detectedVersion = 0;
     while (deadline.elapsed() < 1500) {
         const QString owner = bus.interface()->serviceOwner(QStringLiteral("org.fcitx.Fcitx5")).value();
         if (!owner.isEmpty()
@@ -292,13 +324,18 @@ bool KimpanelBridge::waitForPanelAdapter()
             const auto version = call(QStringLiteral("Version"));
             const auto native = call(QStringLiteral("NativeUiAvailable"));
             const auto active = call(QStringLiteral("Active"));
-            ready = version.type() == QDBusMessage::ReplyMessage && version.arguments().size() == 1
-                && version.arguments().first().toUInt() == 3
+            const uint panelVersion = version.type() == QDBusMessage::ReplyMessage && version.arguments().size() == 1
+                ? version.arguments().first().toUInt() : 0;
+            ready = panelVersion >= 3
                 && native.type() == QDBusMessage::ReplyMessage && native.arguments().size() == 1
                 && native.arguments().first().toBool()
                 && active.type() == QDBusMessage::ReplyMessage && active.arguments().size() == 1
                 && active.arguments().first().toBool();
-            if (ready) break;
+            if (ready) {
+                detectedVersion = panelVersion;
+                m_panelOwner = owner;
+                break;
+            }
         }
         QEventLoop loop;
         QTimer::singleShot(50, &loop, &QEventLoop::quit);
@@ -306,6 +343,7 @@ bool KimpanelBridge::waitForPanelAdapter()
         if (!m_userEnabled || !m_shellConnected) break;
     }
     m_transitioning = previousTransition;
+    m_panelVersion = ready ? detectedVersion : 0;
     if (!ready)
         m_error = QStringLiteral("NextKde panel requires the updated extension and native Classic UI; log out and back in after installation");
     return ready;
@@ -390,7 +428,22 @@ void KimpanelBridge::releaseTakeover()
         m_registeredBus = false;
     }
 
+    invalidatePanel();
     m_takeoverActive = false;
+}
+
+void KimpanelBridge::invalidatePanel()
+{
+    ++m_panelGeneration;
+    m_panelOwner.clear();
+    m_panelVersion = 0;
+    m_candidateRevision.clear();
+}
+
+bool KimpanelBridge::currentCandidate(int index, const QString &revision) const
+{
+    return candidateActionsSupported() && m_lookupVisible && index >= 0 && index < m_candidates.size()
+        && revision == m_candidateRevision && revision.startsWith(m_panelOwner + QLatin1Char('/'));
 }
 
 void KimpanelBridge::reassertTakeover()
@@ -485,7 +538,7 @@ void KimpanelBridge::handleSetLookupTable(const QStringList &labels, const QStri
                                           const QStringList &attrs, bool hasPrev, bool hasNext,
                                           int cursor, int layout)
 {
-    Q_UNUSED(attrs);
+    m_candidateRevision = attrs.value(0);
     m_hasPrev = hasPrev;
     m_hasNext = hasNext;
     m_cursorIndex = cursor;
@@ -611,6 +664,7 @@ void KimpanelBridge::onShowLookupTable(bool visible)
 {
     const bool changed = m_lookupVisible != visible;
     m_lookupVisible = visible;
+    if (!visible) m_candidateRevision.clear();
     if (changed)
         notifyState();
     if (visible && m_spotX == 0 && m_spotY == 0) {
@@ -787,6 +841,70 @@ void KimpanelBridge::selectCandidate(int index)
     bus.call(message, QDBus::NoBlock);
 }
 
+void KimpanelBridge::candidateActions(
+    int index, const QString &revision, std::function<void(const QJsonArray &actions, bool supported)> callback)
+{
+    if (!callback) return;
+    if (!currentCandidate(index, revision)) {
+        callback({}, false);
+        return;
+    }
+    auto bus = QDBusConnection::sessionBus();
+    auto message = QDBusMessage::createMethodCall(m_panelOwner, QStringLiteral("/org/nextkde/FcitxPanel"),
+        QStringLiteral("org.nextkde.FcitxPanel1"), QStringLiteral("CandidateActions"));
+    message.setArguments({index, revision});
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 250), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, watcher, index, revision, generation = m_panelGeneration, cb = std::move(callback)]() {
+        const QDBusMessage reply = watcher->reply();
+        watcher->deleteLater();
+        if (generation != m_panelGeneration || !currentCandidate(index, revision)) {
+            cb({}, false);
+            return;
+        }
+        QJsonArray result;
+        if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
+            const auto actions = qdbus_cast<QList<FcitxCandidateAction>>(reply.arguments().first());
+            for (const auto &action : actions) {
+                result.append(QJsonObject{
+                    {QStringLiteral("id"), action.id},
+                    {QStringLiteral("text"), action.text},
+                    {QStringLiteral("icon"), action.icon},
+                    {QStringLiteral("isSeparator"), action.isSeparator},
+                    {QStringLiteral("isCheckable"), action.isCheckable},
+                    {QStringLiteral("isChecked"), action.isChecked}
+                });
+            }
+            cb(result, true);
+            return;
+        }
+        cb({}, false);
+    });
+}
+
+void KimpanelBridge::triggerCandidateAction(
+    int index, int actionId, const QString &revision, std::function<void(bool ok)> callback)
+{
+    if (!currentCandidate(index, revision)) {
+        if (callback) callback(false);
+        return;
+    }
+    auto bus = QDBusConnection::sessionBus();
+    auto message = QDBusMessage::createMethodCall(m_panelOwner, QStringLiteral("/org/nextkde/FcitxPanel"),
+        QStringLiteral("org.nextkde.FcitxPanel1"), QStringLiteral("TriggerCandidateAction"));
+    message.setArguments({index, actionId, revision});
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 250), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, watcher, generation = m_panelGeneration, cb = std::move(callback)]() {
+        const QDBusMessage reply = watcher->reply();
+        watcher->deleteLater();
+        const bool ok = generation == m_panelGeneration && reply.type() == QDBusMessage::ReplyMessage
+            && !reply.arguments().isEmpty()
+            && reply.arguments().first().toBool();
+        if (cb) cb(ok);
+    });
+}
+
 void KimpanelBridge::pageUp()
 {
     if (!m_takeoverActive) return;
@@ -841,6 +959,8 @@ QJsonObject KimpanelBridge::currentState() const
         {QStringLiteral("userEnabled"), m_userEnabled},
         {QStringLiteral("enabled"), m_takeoverActive},
         {QStringLiteral("takeoverActive"), m_takeoverActive},
+        {QStringLiteral("candidateActionsSupported"), candidateActionsSupported()},
+        {QStringLiteral("candidateRevision"), m_candidateRevision},
         {QStringLiteral("changing"), m_transitioning},
         {QStringLiteral("error"), m_error},
         {QStringLiteral("visible"), isVisible},
