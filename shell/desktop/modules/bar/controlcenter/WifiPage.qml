@@ -11,6 +11,29 @@ Item {
     required property var network
     signal settingsRequested(string module)
     signal wifiNetworkSelected(var network)
+
+    // Kept here rather than read from the service, so an old failure is gone
+    // when the page is opened again.
+    property string connectionError: ""
+    property string failedSsid: ""
+
+    Connections {
+        target: wifiSubmenuView.network
+        function onWifiConnectInProgressChanged() {
+            if (wifiSubmenuView.network.wifiConnectInProgress) {
+                wifiSubmenuView.connectionError = ""
+                wifiSubmenuView.failedSsid = ""
+            }
+        }
+        function onWifiConnectionFinished(ssid, success) {
+            wifiSubmenuView.connectionError = success ? "" : wifiSubmenuView.network.wifiConnectError
+            wifiSubmenuView.failedSsid = success ? "" : ssid
+        }
+        function onWifiDisconnectErrorChanged() {
+            wifiSubmenuView.connectionError = wifiSubmenuView.network.wifiDisconnectError
+        }
+    }
+
     // Wi-Fi Off state
     Item {
         anchors.fill: parent
@@ -59,11 +82,32 @@ Item {
 
             GlassText {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                visible: wifiSubmenuView.network.wifiScanInProgress
-                text: I18n.tr("Scanning…")
+                objectName: "wifiActivity"
+                visible: text.length > 0
+                text: wifiSubmenuView.network.wifiConnectInProgress ? I18n.tr("Connecting to network…")
+                    : wifiSubmenuView.network.wifiScanInProgress ? I18n.tr("Scanning…") : ""
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }
+        }
+
+        GlassText {
+            id: wifiErrorLabel
+            objectName: "wifiError"
+            // Below the list, so that rows do not move under the pointer.
+            anchors {
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+                leftMargin: 14
+                rightMargin: 14
+                bottomMargin: 46
+            }
+            visible: text.length > 0
+            text: wifiSubmenuView.connectionError
+            wrapMode: Text.WordWrap
+            color: "#ff6b61"
+            font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
         }
 
         ListView {
@@ -80,7 +124,7 @@ Item {
                 bottom: parent.bottom
                 leftMargin: 8
                 rightMargin: 8
-                bottomMargin: 46
+                bottomMargin: 46 + (wifiErrorLabel.visible ? wifiErrorLabel.height + 4 : 0)
             }
             clip: true
             spacing: 2
@@ -199,9 +243,13 @@ Item {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (modelData.active) return
-                        if (modelData.savedProfileUuid) {
+                        const secured = modelData.security && modelData.security !== "none"
+                        // Trying a saved password again after it failed cannot
+                        // help. Open the dialog, where it can be changed.
+                        const passwordFailed = secured && modelData.ssid === wifiSubmenuView.failedSsid
+                        if (modelData.savedProfileUuid && !passwordFailed) {
                             wifiSubmenuView.network.connectWifi(modelData.ssid, "", modelData.savedProfileUuid)
-                        } else if (!modelData.security || modelData.security === "none") {
+                        } else if (!secured) {
                             wifiSubmenuView.network.connectWifi(modelData.ssid, "", "")
                         } else {
                             // Copy the delegate value before closing;

@@ -44,8 +44,20 @@ ShellRoot {
         property string ssid: "Fixture"
         property int signalStrength: 80
         property var nearbyWifi: []
+        property bool wifiConnectInProgress: false
+        property string wifiConnectError: ""
+        property string wifiDisconnectError: ""
+        signal wifiConnectionFinished(string ssid, bool success)
+        function finishConnection(ssid, error) {
+            wifiConnectInProgress = false
+            wifiConnectError = error
+            wifiConnectionFinished(ssid, error === "")
+        }
         function setWifiEnabled(value) { wifiEnabled = value; test.record("wifi:" + value) }
-        function connectWifi(ssid, password, uuid) { test.record("connect:" + ssid + ":" + uuid) }
+        function connectWifi(ssid, password, uuid) {
+            wifiConnectInProgress = true
+            test.record("connect:" + ssid + ":" + uuid)
+        }
         function disconnectActiveWifi() { test.record("disconnect") }
     }
     QtObject {
@@ -178,16 +190,50 @@ ShellRoot {
                 case 2:
                     eventAt(wifiPage, "wifiRowMouse").clicked(null)
                     check(events[events.length - 1] === "connect:Saved:profile-1", "saved network bypasses credential dialog")
-                    center.toggle(anchorItem)
+                    const activity = eventAt(wifiPage, "wifiActivity")
+                    const failure = eventAt(wifiPage, "wifiError")
+                    check(activity.visible && !failure.visible, "a running connection is shown")
+                    networkBackend.finishConnection("Saved", "Fixture failure")
+                    check(!activity.visible && failure.visible && failure.text === "Fixture failure",
+                          "a failed connection is shown")
+                    eventAt(wifiPage, "wifiRowMouse").clicked(null)
+                    check(events.slice(-2).join(",") === "close,credentials" && selectedNetwork.ssid === "Saved",
+                          "a saved password that failed can be changed")
+                    networkBackend.connectWifi("Saved", "new", "profile-1")
+                    check(!failure.visible, "a new attempt clears the failure")
+                    networkBackend.finishConnection("Saved", "")
+                    networkBackend.wifiDisconnectError = "Fixture disconnect failure"
+                    check(failure.text === "Fixture disconnect failure", "a failed disconnect is shown")
+                    networkBackend.wifiDisconnectError = ""
+                    check(!failure.visible, "a new disconnect clears the failure")
+                    networkBackend.nearbyWifi = [
+                        {ssid: "Saved", savedProfileUuid: "profile-1", security: "wpa2", active: false}]
                     test.step++
                     break
                 case 3:
+                    eventAt(wifiPage, "wifiRowMouse").clicked(null)
+                    check(events[events.length - 1] === "connect:Saved:profile-1",
+                          "a saved network that connected is used directly again")
+                    networkBackend.nearbyWifi = [
+                        {ssid: "Open", savedProfileUuid: "profile-2", security: "none", active: false}]
+                    test.step++
+                    break
+                case 4:
+                    networkBackend.finishConnection("Open", "Fixture failure")
+                    eventAt(wifiPage, "wifiRowMouse").clicked(null)
+                    check(events[events.length - 1] === "connect:Open:profile-2",
+                          "an open network has no password to change")
+                    networkBackend.finishConnection("Open", "")
+                    center.toggle(anchorItem)
+                    test.step++
+                    break
+                case 5:
                     if (center.revealProgress < 1) break
                     check(center.isOpen && center.visible, "production panel opens")
                     center.openSubmenu(test.pages[0])
                     test.step++
                     break
-                case 4:
+                case 6:
                     if (center.pageProgress < 1) break
                     check(center.displayedSubmenu === test.pages[test.navigation], "production submenu settles")
                     const page = eventAt(center.contentItem, "control-center-" + test.pages[test.navigation] + "page")
@@ -195,13 +241,13 @@ ShellRoot {
                     if (++test.navigation < test.pages.length) center.openSubmenu(test.pages[test.navigation])
                     else { center.openSessionPanel(); test.step++ }
                     break
-                case 5:
+                case 7:
                     if (center.pageProgress < 1) break
                     check(center.displayedSubmenu === "session", "session sheet remains a navigation page")
                     center.runSessionAction("poweroff")
                     test.step++
                     break
-                case 6:
+                case 8:
                     if (center.pageProgress < 1) break
                     check(center.pendingConfirmAction === "poweroff", "session action waits for confirmation")
                     let dialog = null
@@ -216,7 +262,7 @@ ShellRoot {
                     center.toggle(anchorItem)
                     test.step++
                     break
-                case 7:
+                case 9:
                     if (center.revealProgress < 1) break
                     check(center.displayedSubmenu === "" && center.isOpen, "reopening clears prior page identity")
                     center.close()
@@ -226,7 +272,7 @@ ShellRoot {
                     center.openSubmenu("sound")
                     test.step++
                     break
-                case 8:
+                case 10:
                     if (center.pageProgress < 1 || center.revealProgress < 1) break
                     check(center.displayedSubmenu === "sound" && center.dockFacingLayout,
                           "Dock-hosted panel retains submenu layout")
