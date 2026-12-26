@@ -15,6 +15,10 @@ Wayland and KWin development dependencies. `kosctl doctor` reports missing prere
 `install` can install build packages on Arch/Debian-family and Fedora systems.
 Install Quickshell 0.3.x from an appropriate distribution source or its
 [upstream instructions](https://quickshell.org/docs/); package availability varies.
+Fcitx5 is optional. The candidate panel is built only when the Fcitx5 development
+headers are available and is deployed only for such builds. See
+[input method integration](InputMethodIntegration.md#extension-installation) for package
+selection, enabling the panel after installing Fcitx5, and cleanup of stale adapters.
 
 ### Arch Linux
 
@@ -115,11 +119,11 @@ qs --version                          # must report 0.3.x
 `dnf upgrade` selects the COPR build. `quickshell-git` is the alternative when a development
 build is required (`sudo dnf install -y --allowerasing quickshell-git`).
 
-The Fedora 44 package list above applies, but Fedora 45 also needs `fontconfig-devel` and
-`fcitx5-devel`; `kosctl doctor` reports them as missing on a fresh KDE edition:
+The Fedora 44 package list above applies, but Fedora 45 also needs `fontconfig-devel`;
+`kosctl doctor` reports it as missing on a fresh KDE edition:
 
 ```sh
-sudo dnf install fontconfig-devel fcitx5-devel
+sudo dnf install fontconfig-devel
 ```
 
 Then install the desktop:
@@ -156,7 +160,7 @@ sudo zypper install \
   quickshell \
   git python313 cmake ninja gcc-c++ go curl patchelf \
   pkgconf-pkg-config gettext-tools \
-  flatpak-devel libostree-devel fcitx5-devel libarchive-devel \
+  flatpak-devel libostree-devel libarchive-devel \
   qt6-base-common-devel qt6-declarative-devel qt6-declarative-imports \
   qt6-tools-devel qt6-linguist-devel qt6-translations \
   qt6-quick3d-devel qt6-quick3d-imports qt6-svg-devel qt6-imageformats \

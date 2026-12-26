@@ -17,18 +17,19 @@ def function(name):
 
 
 class OpenSuseSelection(unittest.TestCase):
-    def run_selection(self, missing='', plugins='ON', failure=False):
+    def run_selection(self, missing='', plugins='ON', failure=False, fcitx=False):
         with tempfile.TemporaryDirectory() as directory:
             log = Path(directory) / 'sudo.log'
             script = '\n'.join(ARRAYS + [function(name) for name in (
                 'kwin_plugins_enabled',
+                'fcitx_runtime_installed',
                 'ensure_build_dependencies')])
             # Only intercept package-manager discovery. No host package mutation.
             script += r'''
 is_nixos() { return 1; }
 command() {
     if [[ "$1" == -v ]]; then
-        [[ "$2" == zypper ]]
+        [[ "$2" == zypper || ( "$2" == fcitx5 && "$FCITX" == 1 ) ]]
     else
         builtin command "$@"
     fi
@@ -53,6 +54,7 @@ ensure_build_dependencies
                     'LOG': str(log),
                     'INSTALL_FAILURE': '1' if failure else '0',
                     'KOS_BUILD_KWIN_PLUGINS': plugins,
+                    'FCITX': '1' if fcitx else '0',
                 },
             )
             return result.returncode, log.read_text().splitlines() if log.exists() else []
@@ -65,19 +67,22 @@ ensure_build_dependencies
         }
         self.assertEqual(
             set(groups),
-            {'core_build', 'kwin_build', 'optional_runtime'},
+            {'core_build', 'kwin_build', 'fcitx_build', 'optional_runtime'},
         )
         self.assertTrue(
-            {'flatpak-devel', 'libostree-devel', 'fcitx5-devel', 'gtk3-devel', 'gtk4-devel'}
+            {'flatpak-devel', 'libostree-devel', 'gtk3-devel', 'gtk4-devel'}
             <= groups['core_build']
         )
+        self.assertNotIn('fcitx5-devel', groups['core_build'])
+        self.assertIn('fcitx5-devel', groups['fcitx_build'])
         self.assertIn('kwin6-devel', groups['kwin_build'])
 
     def test_documentation_lists_the_complete_default_build(self):
         expected = {
             word
             for array in ARRAYS
-            if not array.startswith('opensuse_optional_runtime_packages=')
+            if not array.startswith(('opensuse_optional_runtime_packages=',
+                                     'opensuse_fcitx_build_packages='))
             for word in array.split('(', 1)[1].rsplit(')', 1)[0].split()
         }
         for name in ('GettingStarted.md', 'GettingStarted.zh-CN.md'):
@@ -150,9 +155,17 @@ wc -l < "$build_dir/opensuse-build-dependencies"
             expected = sum(
                 len(array.split('(', 1)[1].rsplit(')', 1)[0].split())
                 for array in ARRAYS
-                if not array.startswith('opensuse_optional_runtime_packages=')
+                if not array.startswith(('opensuse_optional_runtime_packages=',
+                                         'opensuse_fcitx_build_packages='))
             )
             self.assertEqual(int(result.stdout.strip()), expected)
+
+    def test_fcitx_panel_headers_follow_the_runtime(self):
+        self.assertEqual(self.run_selection('fcitx5-devel'), (0, []))
+        self.assertEqual(
+            self.run_selection('fcitx5-devel', fcitx=True),
+            (0, ['zypper', '--non-interactive', 'install', '--', 'fcitx5-devel']),
+        )
 
     def test_install_failure_stops_execution(self):
         code, args = self.run_selection('cmake', failure=True)
