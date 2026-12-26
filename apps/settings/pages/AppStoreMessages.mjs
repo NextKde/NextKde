@@ -99,6 +99,8 @@ export function aiAgentError(i18n, errorCode, rawError) {
         return i18n.tr("Downloaded file exceeded the size limit.");
     case "CANCELLED":
         return i18n.tr("Operation cancelled");
+    case "INTERRUPTED":
+        return i18n.tr("The operation stopped before it finished. View the log, then try again.");
     default:
         return i18n.tr("AI service operation failed. View the log for details.");
     }

@@ -2093,6 +2093,8 @@ export const catalog = {
     "Cannot find the KOS source checkout. Reinstall KOS from source first.": "未找到 KOS 源码目录，请先从源码完成一次基础安装。",
     "Failed to check AI service updates. View the log for details.": "检查端侧 AI 更新失败，请查看日志了解详情。",
     "AI service operation failed. View the log for details.": "端侧 AI 服务操作失败，请查看日志了解详情。",
+    "The operation stopped before it finished. View the log, then try again.": "操作未完成就中断了。请查看日志后重试。",
+    "The update agent stopped before it finished. See the log, then check again.": "更新未完成就中断了。请查看日志后重新检查。",
     "Download timed out. Check your connection or proxy and try again.": "下载超时，请检查网络连接或代理后重试。",
     "Downloaded file verification failed. Please retry.": "下载文件校验失败，请重试。",
     "Downloaded file exceeded the size limit.": "下载文件超过大小限制。",

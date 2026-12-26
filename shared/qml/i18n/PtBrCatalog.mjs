@@ -354,6 +354,8 @@ export const catalog = {
     "Download failed after %1 attempt(s). Check your connection and try again.": "O download falhou após %1 tentativa(s). Verifique sua conexão e tente novamente.",
     "Download timed out after %1 attempt(s). Check your connection and try again.": "O download expirou após %1 tentativa(s). Verifique sua conexão e tente novamente.",
     "The operation timed out and was stopped. View the log before trying again.": "A operação expirou e foi interrompida. Consulte o log antes de tentar novamente.",
+    "The operation stopped before it finished. View the log, then try again.": "A operação foi interrompida antes de terminar. Consulte o log e tente novamente.",
+    "The update agent stopped before it finished. See the log, then check again.": "A atualização foi interrompida antes de terminar. Consulte o log e verifique novamente.",
     "Service": "Serviço",
     "The operation failed. View the log for details.": "A operação falhou. Consulte o log para mais detalhes.",
     "The installer could not be started. Check that Python 3.9 or newer is installed.": "Não foi possível iniciar o instalador. Verifique se o Python 3.9 ou mais recente está instalado.",

@@ -1,8 +1,15 @@
 #include "UpdateController.h"
 
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 
-// Only the status-file mapping is covered: the agent does the work, and every
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+
+// Only reading the status file is covered: the agent does the work, and every
 // other path here starts a real process.
 class UpdateStatusTest : public QObject {
     Q_OBJECT
@@ -10,6 +17,7 @@ private slots:
     void mapsAgentStatus();
     void keepsDefaultsForMissingKeys();
     void rejectsInvalidJson();
+    void noticesAnInterruptedAgent();
 };
 
 void UpdateStatusTest::mapsAgentStatus()
@@ -63,6 +71,59 @@ void UpdateStatusTest::rejectsInvalidJson()
         QVERIFY2(!status.valid, bytes.constData());
         QCOMPARE(status.state, QStringLiteral("idle"));
     }
+}
+
+// The agent holds agent.lock while it lives, so "updating" without that lock is
+// what a killed agent left behind.
+void UpdateStatusTest::noticesAnInterruptedAgent()
+{
+    QTemporaryDir home;
+    QVERIFY(home.isValid());
+    qputenv("XDG_STATE_HOME", home.path().toUtf8());
+    qputenv("XDG_CONFIG_HOME", home.path().toUtf8());
+    qputenv("KOS_RELEASE_RECORD", home.filePath(QStringLiteral("release.json")).toUtf8());
+    const QString state = home.filePath(QStringLiteral("kos/update"));
+    QVERIFY(QDir().mkpath(state));
+    const auto write = [&](const QString &path, const QByteArray &text) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+    };
+    QVERIFY(write(home.filePath(QStringLiteral("release.json")),
+        "{\"sourceRoot\": \"" + home.path().toUtf8() + "\"}"));
+    const QString status = state + QStringLiteral("/status.json");
+    const QByteArray started = QDateTime::currentDateTimeUtc().toString(Qt::ISODate).toUtf8();
+    QVERIFY(write(status, "{\"schemaVersion\": 1, \"state\": \"updating\", \"startedAt\": \"" + started + "\"}"));
+    const int agent = ::open(QFile::encodeName(state + QStringLiteral("/agent.lock")).constData(),
+        O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+    QVERIFY(agent >= 0);
+    QCOMPARE(::flock(agent, LOCK_EX | LOCK_NB), 0);
+    {
+        UpdateController controller;
+        QVERIFY(controller.busy());
+        QTest::qWait(1200); // one poll
+        QVERIFY(controller.busy());
+        QCOMPARE(::flock(agent, LOCK_UN), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
+        QVERIFY(controller.failed());
+        QVERIFY(controller.error().startsWith(QStringLiteral("The update agent stopped before")));
+        QVERIFY(controller.canCheck());
+    }
+    {
+        UpdateController controller; // after a restart
+        QVERIFY(!controller.busy());
+        QVERIFY(controller.failed());
+    }
+    {
+        QCOMPARE(::flock(agent, LOCK_EX | LOCK_NB), 0);
+        UpdateController controller;
+        QVERIFY(controller.busy());
+        QVERIFY(write(status, R"({"schemaVersion": 1, "state": "up-to-date"})"));
+        QCOMPARE(::flock(agent, LOCK_UN), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 3000);
+        QVERIFY(controller.upToDate());
+        QVERIFY(controller.error().isEmpty());
+    }
+    ::close(agent);
 }
 
 QTEST_GUILESS_MAIN(UpdateStatusTest)
