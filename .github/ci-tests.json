@@ -34,6 +34,7 @@
     "kos-window.firefox-buttons-install",
     "kos-shell.language",
     "kos-ci.inventory-contract",
+    "kos-applauncher.custom-icon",
     "kos-shell.clipboard-placement",
     "kos-deskcenter.icon-size",
     "kos-deskcenter.shortcut-alignment",
