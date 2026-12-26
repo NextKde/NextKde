@@ -56,7 +56,7 @@ singleton AppearanceTokens 1.0 AppearanceTokens.qml
         console.log("SKIP: shipping-surface checks require a Wayland compositor");
     } else {
         // Map the launcher so render-thread Animator jobs can settle and
-        // release its input gate. No pointer/keyboard events are synthesized.
+        // release its input gate before the fullscreen drag test.
         symlinkSync(socket, join(runtime, "runtime", basename(display)));
         const output = run(process.argv[3] || "quickshell", ["-p", runtime, "--no-color"], {
             XDG_CONFIG_HOME: join(runtime, "config"), XDG_STATE_HOME: join(runtime, "state"),

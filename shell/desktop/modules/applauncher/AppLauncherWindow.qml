@@ -85,6 +85,10 @@ PanelWindow {
         root.cancelFullscreenPageTransition();
         _clampFullscreenPage();
     }
+    onFullscreenPageSizeChanged: {
+        if (isFullscreenMode && open)
+            Qt.callLater(root.reflowFullscreenPages);
+    }
     // Synchronous page moves (keyboard paging, search reset, clamping) go
     // through a full pager resync; animated transitions rotate slots inside
     // commitFullscreenPageTransition while the state guard keeps this off.
@@ -744,6 +748,19 @@ PanelWindow {
         fullscreenSettleAnimation.stop()
         fullscreenPageDragOffset = 0
         fullscreenSwipeState = 0
+    }
+
+    // A change in text size or output geometry can move the selected app
+    // across pages. Refresh neighbours even if the current page stays put.
+    function reflowFullscreenPages() {
+        if (!isFullscreenMode || !open)
+            return;
+        cancelFullscreenPageTransition();
+        const page = Math.min(fullscreenPageCount - 1, Math.floor(selectedIndex / fullscreenPageSize));
+        if (page !== fullscreenPage)
+            fullscreenPage = page;
+        else
+            syncPagerSlots();
     }
 
     function _clampFullscreenPage() {
@@ -1408,11 +1425,15 @@ PanelWindow {
                         acceptedButtons: Qt.LeftButton
                         onActiveChanged: {
                             if (active) {
+                                fullscreenSwipeClickReset.stop();
                                 root.fullscreenSwipeState = 1;
                                 root.fullscreenSwipeVelocity = 0;
                                 root.fullscreenSwipeSuppressClick = true;
-                            } else if (root.fullscreenSwipeState === 1) {
-                                root.settleFullscreenSwipe();
+                            } else {
+                                if (root.fullscreenSwipeState === 1)
+                                    root.settleFullscreenSwipe();
+                                // Reflow or keyboard input can cancel paging while
+                                // the pointer is still down. Consume only this release.
                                 fullscreenSwipeClickReset.restart();
                             }
                         }
