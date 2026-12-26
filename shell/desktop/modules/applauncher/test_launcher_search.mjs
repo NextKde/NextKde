@@ -21,6 +21,14 @@ assert.deepEqual(found("kcalc"), ["计算器"]);
 assert.deepEqual(found("bar"), ["Bare"]);
 assert.deepEqual(found(" FireFox "), ["Firefox"]);
 
+// Enter launches the first result. A word prefix still outranks a substring.
+const compound = { id: "plain", name: "文本编辑器" };
+const word = { id: "kate", name: "Kate 编辑器" };
+assert.deepEqual(search([compound, word], "编辑器"), [word, compound]);
+const phrase = { id: "visual", name: "Visual Studio-Code" };
+const idPrefix = { id: "studio-code-tool", name: "Other" };
+assert.deepEqual(search([phrase, idPrefix], "studio-code"), [idPrefix, phrase]);
+
 // By what the app is, behind every app that is called that.
 assert.deepEqual(found("web"), ["Web", "Firefox"]);
 assert.deepEqual(found("browser"), ["qutebrowser", "Firefox", "Web"]);
@@ -38,3 +46,11 @@ assert.deepEqual(found("jisuan"), ["计算器"]);
 // One letter searches names and ids only, or it would find nearly everything.
 assert.deepEqual(found("j"), []);
 assert.deepEqual(found("nothing here"), []);
+
+const player = { id: "player", name: "Player", genericName: "Lecteur vidéo", keywords: "Écran;動画プレイヤー" };
+const editor = { id: "editor", name: "Éditeur" };
+assert.deepEqual(search([player, editor], "É"), [editor]);
+assert.deepEqual(search([player], "dé"), []);
+assert.deepEqual(search([player], "vidé"), [player]);
+assert.deepEqual(search([player], "éc"), [player]);
+assert.deepEqual(search([player], "レイ"), [player]);

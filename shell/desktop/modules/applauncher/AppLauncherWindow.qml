@@ -195,7 +195,7 @@ PanelWindow {
     function rebuildApplications() {
         AppPresentationService.catalogRevision;
         AppPresentationService.revision;
-        const catalogue = AppPresentationService.catalog();
+        const catalogue = AppPresentationService.catalog(true);
         const apps = [];
         const hidden = [];
         for (let i = 0; i < catalogue.length; i++) {

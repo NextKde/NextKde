@@ -60,8 +60,6 @@ QtObject {
         return { desktopId: desktopId, rawAppId: raw,
             defaultName: defaultName, defaultIcon: defaultIcon,
             displayName: override.name || defaultName,
-            genericName: String(entry?.genericName ?? ""),
-            keywords: Array.from(entry?.keywords ?? []).join(";"),
             iconSource: iconSource(override.icon || defaultIcon) || defaultIcon,
             override: override }
     }
@@ -120,16 +118,19 @@ QtObject {
     // The single installed-app catalogue used by launcher/search surfaces.
     // This intentionally returns presentation descriptors rather than raw
     // DesktopEntry objects, so a custom name/icon is identical everywhere.
-    function catalog() {
+    function catalog(includeSearchMetadata) {
         const entries = DesktopEntries.applications?.values ?? []
         const apps = []
         for (let i = 0; i < entries.length; i++) {
             const entry = entries[i]
-            if (!entry || entry.noDisplay)
+            if (!entry || entry.noDisplay || !entry.id)
                 continue
-            const rawId = entry.id ?? ""
-            if (rawId)
-                apps.push(descriptor(entry, rawId))
+            const app = descriptor(entry, entry.id)
+            if (includeSearchMetadata) {
+                app.genericName = String(entry.genericName ?? "")
+                app.keywords = Array.from(entry.keywords ?? []).join(";")
+            }
+            apps.push(app)
         }
         apps.sort((left, right) =>
             left.displayName.localeCompare(right.displayName))
