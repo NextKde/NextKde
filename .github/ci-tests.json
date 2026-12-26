@@ -124,6 +124,7 @@
     "kos-ui.kinetic-input",
     "kos-lockscreen.theme-resolution",
     "kos-lockscreen.media-selection",
+    "kos-lockscreen.weather",
     "kos-lockscreen.wake-authentication",
     "kos-settings.window-page",
     "kos-settings.qml-smoke",
