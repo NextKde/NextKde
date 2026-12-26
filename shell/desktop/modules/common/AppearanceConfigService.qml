@@ -186,7 +186,7 @@ QtObject {
     // Empty means follow KDE General font; this override changes only family.
     property string desktopFontFamily: ""
     property real textScale: 1
-    readonly property bool textScaleReady: ready && !_readFailed
+    readonly property bool textScaleReady: ready && !_readFailed && _widgetStyleResolved
     property bool _readFailed: false
     property bool _loading: false
     property int _readAttempts: 0
@@ -196,6 +196,10 @@ QtObject {
     }
     property bool _savePending: false
     property int _saveGeneration: 0
+    property int _saveAttempts: 0
+    property Timer saveRetry: Timer {
+        onTriggered: if (!service.saveTimer.running) service._save()
+    }
     // The login splash runs in its own Quickshell instance before this service
     // exists, so it reads these two fields straight from config.json. They
     // still belong here: one appearance file, one Settings IPC path and one
@@ -255,7 +259,7 @@ QtObject {
 
     function updateWidgetStyle(rawStyle) {
         const style = String(rawStyle)
-        if (!isValidWidgetStyle(style))
+        if (!ready || _readFailed || !isValidWidgetStyle(style))
             return false
         const changed = widgetStyle !== style || !_widgetStyleResolved
         _widgetStyleResolved = true
@@ -655,7 +659,13 @@ QtObject {
         if (!textScaleReady || !TextScalePolicy.steps.includes(value) || value === textScale)
             return false
         textScale = value
-        saveTimer.restart()
+        // Submit an isolated choice before returning the IPC snapshot. During
+        // rapid changes keep only the last choice after the burst.
+        _saveAttempts = 0
+        scaleBurst.pending = true
+        if (!scaleBurst.running)
+            _save()
+        scaleBurst.restart()
         return true
     }
 
@@ -718,6 +728,15 @@ QtObject {
         return changed
     }
 
+    property Timer scaleBurst: Timer {
+        // A second client can read an intermediate preset via IPC. Publish
+        // the last edit even when the user comes back to the first preset.
+        property bool pending: false
+        // A user can try several presets within the usual save window.
+        interval: service.saveTimer.interval
+        onTriggered: if (pending) service._save()
+    }
+
     property Timer saveTimer: Timer {
         interval: 350
         repeat: false
@@ -750,10 +769,14 @@ QtObject {
             if (connected) {
                 // A failed read is not an empty profile. Never write defaults
                 // over it. Retry the read or the latest unsaved state only.
-                if (service._readFailed)
+                if (service._readFailed) {
+                    // The restored socket can precede the state service.
+                    service._readAttempts = 0
                     service._load()
-                else if (service._savePending)
+                } else if (service._savePending) {
+                    service._saveAttempts = 0
                     service.saveTimer.restart()
+                }
                 service.effectSyncTimer.restart()
                 service.dockAnimationEffectSyncTimer.restart()
             }
@@ -761,8 +784,11 @@ QtObject {
     }
 
     function _save() {
-        if (service._readFailed || !service._widgetStyleResolved)
-            return // Migration will restart the save timer once icons are loaded.
+        // Save only after reading the existing state or confirming first run.
+        if (!service.ready || service._readFailed || !service._widgetStyleResolved)
+            return
+        service.saveTimer.stop()
+        service.saveRetry.stop()
         const payload = JSON.stringify({
             version: 37,
             globalBlurStrength: service.globalBlurStrength,
@@ -823,15 +849,28 @@ QtObject {
             hiddenStatusCells: service.hiddenStatusCells.slice().sort(),
             pointerEffectsSurfaces: service.pointerEffectsSurfaces.slice().sort(),
         }, null, 2)
+        service.scaleBurst.pending = false
         const generation = ++service._saveGeneration
         service._savePending = true
         JsonConfigStore.writePath(service.configPath, payload, function(ok) {
-            if (generation === service._saveGeneration)
-                service._savePending = !ok
+            if (generation !== service._saveGeneration)
+                return
+            service._savePending = !ok
+            if (ok) {
+                service._saveAttempts = 0
+            } else if (PlatformClient.connected && service._saveAttempts < 3) {
+                // A transient write failure need not disconnect the socket.
+                service.saveRetry.interval = 500 << service._saveAttempts++
+                service.saveRetry.start()
+            }
         })
     }
 
     function _syncGlassEffect() {
+        // A reconnect can wake the timers before a retry has read the
+        // profile. Keep the existing KWin settings until a successful load.
+        if (!service.ready || service._readFailed)
+            return
         const contentBlurLevel = service.compositorBlurLevel(
             service.globalBlurStrength)
         const materialBlurOnly = service.shellStyle === "material"
@@ -868,6 +907,8 @@ QtObject {
     }
 
     function _syncDockWindowAnimationEffect() {
+        if (!service.ready || service._readFailed)
+            return
         PlatformClient.request("theme.sync-dock-animation", {
             style: service.dockWindowAnimationStyle,
         }, function(response) {
@@ -887,8 +928,8 @@ QtObject {
         service._loading = true
         JsonConfigStore.readPath(service.configPath, function(data, exists, ok) {
             service._loading = false
-            service._readFailed = ok === false
-            if (service._readFailed) {
+            if (ok === false) {
+                service._readFailed = true
                 // Let startup finish with defaults while the daemon is down.
                 service.ready = true
                 if (service._readAttempts < 3) {
@@ -898,9 +939,18 @@ QtObject {
                 return
             }
             service._readAttempts = 0
-            if (exists && data) {
+            if (exists) {
                 try {
                     const object = JSON.parse(data)
+                    if (!object || typeof object !== "object" || Array.isArray(object))
+                        throw new Error("expected an appearance object")
+                    if (object.version !== undefined) {
+                        // Keep accepting decimal strings handled by the existing migration.
+                        const version = typeof object.version === "string" && /^[0-9]+$/.test(object.version)
+                            ? Number(object.version) : object.version
+                        if (!Number.isInteger(version) || version < 0 || version > 37)
+                            throw new Error("invalid or unsupported appearance version")
+                    }
                     // Old v7 files may have a Dock value but never a global
                     // one. Read it once as the global migration source, then
                     // save the flattened v8 shape below.
@@ -1145,14 +1195,20 @@ QtObject {
                             || !hasSplashBackground)
                         service.saveTimer.restart()
                 } catch (error) {
-                    console.warn("[AppearanceConfig] parse error: " + error)
+                    // Keep the original bytes for recovery. Even the startup
+                    // widget-style migration would otherwise write defaults.
+                    service._readFailed = true
+                    service.ready = true
+                    console.warn("[AppearanceConfig] preserving unreadable profile: " + error)
+                    return
                 }
             }
+            service._readFailed = false
             service.ready = true
             service._migrateWidgetStyle()
             service.effectSyncTimer.restart()
             service.dockAnimationEffectSyncTimer.restart()
-        })
+        }, { strictUtf8: true })
     }
 
     Component.onCompleted: _load()

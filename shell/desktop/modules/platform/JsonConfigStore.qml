@@ -37,18 +37,23 @@ QtObject {
 
     // onDone(data, exists, ok): a missing file is reported as exists=false with an
     // empty data string — "no persisted state yet", same as the first run.
-    // A transport or daemon failure lands here too (with a console.warn), so
-    // callers keep a single "fall back to defaults" path.
-    function read(dir, file, onDone) {
-        PlatformClient.request("state.read",
-            { dir: _relativeDir(dir), file: String(file) },
+    // Callers that migrate or overwrite the file must also check ok. A failed
+    // transport or malformed reply cannot establish that a file is absent.
+    function read(dir, file, onDone, options) {
+        const payload = { dir: _relativeDir(dir), file: String(file) }
+        if (options?.strictUtf8 === true)
+            payload.strictUtf8 = true
+        PlatformClient.request("state.read", payload,
             function(response) {
                 const result = response?.ok ? (response.result || ({})) : ({})
-                if (!response?.ok)
+                // An incomplete reply is not evidence of a missing file.
+                const ok = response?.ok === true
+                    && ((result.exists === false && (result.data === "" || result.data === undefined))
+                        || (result.exists === true && typeof result.data === "string"))
+                if (!ok)
                     console.warn("[JsonConfigStore] read failed: "
-                        + (response?.error?.message || "platform unavailable"))
-                onDone(result.exists ? String(result.data ?? "") : "",
-                       result.exists === true, !!response?.ok)
+                        + (response?.error?.message || "invalid or unavailable state reply"))
+                onDone(ok && result.exists ? result.data : "", ok && result.exists, ok)
             })
     }
 
@@ -59,7 +64,7 @@ QtObject {
         PlatformClient.request("state.write",
             { dir: _relativeDir(dir), file: String(file), data: String(data) },
             function(response) {
-                const ok = !!response?.ok
+                const ok = response?.ok === true
                 if (!ok)
                     console.warn("[JsonConfigStore] write failed: "
                         + (response?.error?.message || "platform unavailable"))
@@ -68,9 +73,9 @@ QtObject {
             })
     }
 
-    function readPath(path, onDone) {
+    function readPath(path, onDone, options) {
         const split = String(path).lastIndexOf("/")
-        read(String(path).slice(0, split), String(path).slice(split + 1), onDone)
+        read(String(path).slice(0, split), String(path).slice(split + 1), onDone, options)
     }
 
     function writePath(path, data, onDone) {
