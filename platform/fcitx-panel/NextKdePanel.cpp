@@ -22,7 +22,9 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -122,6 +124,7 @@ public:
         registered_ = bus_->requestName(adapterService, fcitx::dbus::RequestNameFlag::None);
         ownerWatch_ = watcher_.watchService(shellService,
             [this](const auto &, const auto &, const std::string &owner) {
+                revision_.clear();
                 requested_ = !owner.empty();
                 reconcile();
             });
@@ -130,12 +133,15 @@ public:
         events_.push_back(instance_->watchEvent(fcitx::EventType::InputContextUpdateUI,
             fcitx::EventWatcherPhase::Default, [this](fcitx::Event &event) {
                 auto &update = static_cast<fcitx::InputContextUpdateUIEvent &>(event);
-                if (update.component() == fcitx::UserInterfaceComponent::InputPanel)
+                if (update.component() == fcitx::UserInterfaceComponent::InputPanel) {
+                    if (update.inputContext() == displayed_.get()) revision_.clear();
                     attach(update.inputContext());
+                }
             }));
         events_.push_back(instance_->watchEvent(fcitx::EventType::FocusGroupFocusChanged,
             fcitx::EventWatcherPhase::Default, [this](fcitx::Event &event) {
                 auto &focus = static_cast<fcitx::FocusGroupFocusChangedEvent &>(event);
+                if (displayed_.get() == focus.oldFocus()) revision_.clear();
                 if (!focus.newFocus() && displayed_.get() == focus.oldFocus() && active()) {
                     displayed_ = {};
                     signal("ShowAux", false);
@@ -158,7 +164,10 @@ public:
         if (registered_) bus_->releaseName(adapterService);
     }
 
-    uint32_t version() const { return 4; }
+    uint32_t version() const {
+        using Actionable = decltype(actionableList(std::declval<const fcitx::CandidateList &>(), 0));
+        return std::is_pointer_v<Actionable> ? 5 : 3;
+    }
     bool nativeUiAvailable() const {
         auto *ui = dynamic_cast<fcitx::UserInterface *>(
             instance_->addonManager().addon("classicui", true));
@@ -179,21 +188,23 @@ public:
         if (const auto *candidate = candidateAt(*list, index))
             candidate->select(context);
     }
-    std::vector<CandidateActionWire> candidateActions(int32_t index) {
+    std::shared_ptr<fcitx::CandidateList> actionList(const std::string &revision) const {
         auto *context = displayed_.get();
-        if (!active() || !context) return {};
-        auto list = context->inputPanel().candidateList();
-        if (!list) return {};
-        const auto *candidate = candidateAt(*list, index);
+        if (revision.empty() || revision != revision_ || !active() || !context || !context->hasFocus())
+            return {};
+        auto list = publishedList_.lock();
+        if (list != context->inputPanel().candidateList()) return {};
+        return list;
+    }
+    std::vector<CandidateActionWire> candidateActions(int32_t index, const std::string &revision) {
+        auto list = actionList(revision);
+        const auto *candidate = list ? candidateAt(*list, index) : nullptr;
         if (!candidate) return {};
         return queryCandidateActions(actionableList(*list, 0), *candidate);
     }
-    bool triggerCandidateAction(int32_t index, int32_t actionId) {
-        auto *context = displayed_.get();
-        if (!active() || !context) return false;
-        auto list = context->inputPanel().candidateList();
-        if (!list) return false;
-        const auto *candidate = candidateAt(*list, index);
+    bool triggerCandidateAction(int32_t index, int32_t actionId, const std::string &revision) {
+        auto list = actionList(revision);
+        const auto *candidate = list ? candidateAt(*list, index) : nullptr;
         if (!candidate) return false;
         return invokeCandidateAction(actionableList(*list, 0), *candidate, actionId);
     }
@@ -329,6 +340,13 @@ private:
                 prev = pageable->hasPrev(); next = pageable->hasNext();
             }
         }
+        // Carry the revision atomically with the table, keeping the Kimpanel signature intact.
+        revision_.clear();
+        publishedList_ = list;
+        if (!attrs.empty() && version() >= 5) {
+            revision_ = bus_->uniqueName() + "/" + std::to_string(++tableSerial_);
+            attrs.front() = revision_;
+        }
         auto table = bus_->createMethodCall("org.kde.impanel", "/org/kde/impanel",
             "org.kde.impanel2", "SetLookupTable");
         table << labels << texts << attrs << prev << next << cursor << layout;
@@ -362,10 +380,13 @@ private:
     FCITX_OBJECT_VTABLE_METHOD(nativeUiAvailable, "NativeUiAvailable", "", "b");
     FCITX_OBJECT_VTABLE_METHOD(contextCount, "ContextCount", "", "u");
     FCITX_OBJECT_VTABLE_METHOD(selectCandidate, "SelectCandidate", "i", "");
-    FCITX_OBJECT_VTABLE_METHOD(candidateActions, "CandidateActions", "i", "a(issbbb)");
-    FCITX_OBJECT_VTABLE_METHOD(triggerCandidateAction, "TriggerCandidateAction", "ii", "b");
+    FCITX_OBJECT_VTABLE_METHOD(candidateActions, "CandidateActions", "is", "a(issbbb)");
+    FCITX_OBJECT_VTABLE_METHOD(triggerCandidateAction, "TriggerCandidateAction", "iis", "b");
     FCITX_OBJECT_VTABLE_METHOD(pageUp, "PageUp", "", "");
     FCITX_OBJECT_VTABLE_METHOD(pageDown, "PageDown", "", "");
+    std::weak_ptr<fcitx::CandidateList> publishedList_;
+    std::string revision_;
+    uint64_t tableSerial_ = 0;
     fcitx::TrackableObjectReference<fcitx::InputContext> displayed_;
     fcitx::Instance *instance_;
     fcitx::dbus::Bus *bus_;

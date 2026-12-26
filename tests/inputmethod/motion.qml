@@ -179,12 +179,12 @@ TestCase {
     }
 
     function test_service_candidate_actions_round_trip() {
-        InputMethodService._applyState(Object.assign(candidates(), { candidateActionsSupported: true }))
+        InputMethodService._applyState(Object.assign(candidates(), { candidateActionsSupported: true, candidateRevision: "panel/1" }))
         compare(InputMethodService.candidateActionsSupported, true)
         PlatformClient.calls = []
         let receivedActions = null
         let receivedSupported = false
-        InputMethodService.candidateActions(2, function(actions, supported) {
+        InputMethodService.candidateActions(2, InputMethodService.popupState.candidateRevision, function(actions, supported) {
             receivedActions = actions
             receivedSupported = supported
         })
@@ -203,12 +203,52 @@ TestCase {
         compare(receivedActions[0].text, "忘记词汇")
 
         let triggered = false
-        InputMethodService.triggerCandidateAction(2, 0, function(ok) { triggered = ok })
+        compare(PlatformClient.calls[0].payload.revision, "panel/1")
+        InputMethodService.triggerCandidateAction(2, 0, "panel/1", function(ok) { triggered = ok })
         compare(PlatformClient.calls.length, 2)
         compare(PlatformClient.calls[1].op, "inputmethod.trigger-candidate-action")
         compare(PlatformClient.calls[1].payload.index, 2)
         compare(PlatformClient.calls[1].payload.actionId, 0)
+        compare(PlatformClient.calls[1].payload.revision, "panel/1")
         PlatformClient.calls[1].callback({ ok: true, result: { triggered: true } })
         compare(triggered, true)
+    }
+
+    function test_candidate_actions_ignore_replaced_table_and_lost_support() {
+        const state = Object.assign(candidates(), { candidateActionsSupported: true, candidateRevision: "panel/1" })
+        InputMethodService._applyState(state)
+        PlatformClient.calls = []
+        const reply = { ok: true, result: { supported: true, actions: [{ id: 0, text: "忘记词汇" }] } }
+        let rejected = 0
+        function receive(actions, supported) {
+            if (!supported && !actions.length) ++rejected
+        }
+        InputMethodService.candidateActions(0, "panel/1", receive)
+        state.candidateRevision = "panel/2"
+        InputMethodService._applyState(state)
+        compare(InputMethodService.popupState.candidateRevision, "panel/2")
+        PlatformClient.calls[0].callback(reply)
+        InputMethodService.triggerCandidateAction(0, 0, "panel/1")
+        compare(PlatformClient.calls.length, 1)
+        InputMethodService.candidateActions(0, "panel/2", receive)
+        state.candidateActionsSupported = false
+        InputMethodService._applyState(state)
+        PlatformClient.calls[1].callback(reply)
+        compare(rejected, 2)
+    }
+
+    function test_candidate_action_separators() {
+        InputMethodService._applyState(Object.assign(candidates(), { candidateActionsSupported: true, candidateRevision: "panel/1" }))
+        PlatformClient.calls = []
+        const sep = { isSeparator: true }
+        const action = { id: 0, text: "忘记词汇" }
+        let list = null
+        InputMethodService.candidateActions(0, "panel/1", actions => list = actions)
+        PlatformClient.calls[0].callback({ ok: true, result: { supported: true, actions: [sep, { id: 1, text: " " }, sep] } })
+        compare(list.length, 0)
+        InputMethodService.candidateActions(0, "panel/1", actions => list = actions)
+        PlatformClient.calls[1].callback({ ok: true, result: { supported: true, actions: [sep, action, sep, sep, action, sep] } })
+        compare(list.length, 3)
+        verify(list[1].isSeparator)
     }
 }

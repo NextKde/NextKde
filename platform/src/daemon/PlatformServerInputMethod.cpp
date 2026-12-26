@@ -91,7 +91,8 @@ bool PlatformServer::handleInputMethodOperation(QLocalSocket *socket, const QJso
     if (op == QStringLiteral("inputmethod.candidate-actions")) {
         const int index = payload.value(QStringLiteral("index")).toInt(-1);
         const QPointer<QLocalSocket> peer(socket);
-        m_kimpanelBridge->candidateActions(index, [this, peer, request](const QJsonArray &actions, bool supported) {
+        const QString revision = payload.value(QStringLiteral("revision")).toString();
+        m_kimpanelBridge->candidateActions(index, revision, [this, peer, request](const QJsonArray &actions, bool supported) {
             if (!peer || !m_buffers.contains(peer.data()))
                 return;
             respond(peer.data(), request, true, QJsonObject{
@@ -111,7 +112,8 @@ bool PlatformServer::handleInputMethodOperation(QLocalSocket *socket, const QJso
         const int index = payload.value(QStringLiteral("index")).toInt(-1);
         const int actionId = payload.value(QStringLiteral("actionId")).toInt(-1);
         const QPointer<QLocalSocket> peer(socket);
-        m_kimpanelBridge->triggerCandidateAction(index, actionId, [this, peer, request](bool ok) {
+        const QString revision = payload.value(QStringLiteral("revision")).toString();
+        m_kimpanelBridge->triggerCandidateAction(index, actionId, revision, [this, peer, request](bool ok) {
             if (!peer || !m_buffers.contains(peer.data()))
                 return;
             respond(peer.data(), request, true, QJsonObject{{QStringLiteral("triggered"), ok}});

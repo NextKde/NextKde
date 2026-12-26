@@ -14,6 +14,7 @@ QtObject {
     property bool userEnabled: false
     property bool takeoverActive: false
     property bool candidateActionsSupported: false
+    property string candidateRevision: ""
     property bool changing: false
     property string error: ""
     property bool enabled: false
@@ -92,6 +93,8 @@ QtObject {
                 svc._subscribe();
             } else {
                 svc.visible = false;
+                svc.candidateActionsSupported = false;
+                svc.candidateRevision = "";
                 svc._endPopupSession();
                 svc.popupState = Object.assign({}, svc.popupState, { visible: false });
             }
@@ -116,6 +119,7 @@ QtObject {
         svc.userEnabled = !!state.userEnabled;
         svc.takeoverActive = !!state.takeoverActive;
         svc.candidateActionsSupported = !!state.candidateActionsSupported;
+        svc.candidateRevision = String(state.candidateRevision || "");
         svc.changing = !!state.changing;
         svc.error = String(state.error || "");
         svc.enabled = !!state.enabled;
@@ -186,6 +190,7 @@ QtObject {
             enabled: svc.enabled, visible: svc.visible,
             anchorReady: !svc._anchorPending,
             lookupVisible: svc.lookupVisible, candidates: svc.candidates,
+            candidateRevision: svc.candidateRevision,
             preeditVisible: svc.preeditVisible, preeditText: svc.preeditText,
             auxVisible: svc.auxVisible, auxText: svc.auxText,
             cursorIndex: svc.cursorIndex, layout: svc.layout,
@@ -259,21 +264,40 @@ QtObject {
         PlatformClient.request("inputmethod.select-candidate", { index: Number(index) || 0 });
     }
 
-    function candidateActions(index, callback) {
-        PlatformClient.request("inputmethod.candidate-actions", { index: Number(index) || 0 }, function(response) {
-            if (typeof callback === "function") {
-                const actions = response?.ok ? copyList(response?.result?.actions) : [];
-                const supported = response?.ok ? !!response?.result?.supported : false;
-                callback(actions, supported);
+    function currentRevision(revision) {
+        return svc.candidateActionsSupported && svc.lookupVisible && !!revision && revision === svc.candidateRevision;
+    }
+
+    function candidateActions(index, revision, callback) {
+        if (!currentRevision(revision)) {
+            callback([], false);
+            return;
+        }
+        PlatformClient.request("inputmethod.candidate-actions", { index, revision }, function(response) {
+            const supported = currentRevision(revision) && !!(response?.ok && response.result?.supported);
+            const actions = [];
+            let separator = null;
+            if (supported) {
+                for (const action of copyList(response.result.actions)) {
+                    if (action?.isSeparator) {
+                        if (actions.length) separator = action;
+                    } else if (Number.isInteger(action?.id) && String(action.text || "").trim()) {
+                        if (separator) actions.push(separator);
+                        separator = null;
+                        actions.push(action);
+                    }
+                }
             }
+            callback(actions, supported);
         });
     }
 
-    function triggerCandidateAction(index, actionId, callback) {
-        PlatformClient.request("inputmethod.trigger-candidate-action", {
-            index: Number(index) || 0,
-            actionId: Number(actionId) || 0
-        }, function(response) {
+    function triggerCandidateAction(index, actionId, revision, callback) {
+        if (!currentRevision(revision) || !Number.isInteger(actionId)) {
+            if (typeof callback === "function") callback(false);
+            return;
+        }
+        PlatformClient.request("inputmethod.trigger-candidate-action", { index, actionId, revision }, function(response) {
             if (typeof callback === "function")
                 callback(!!(response?.ok && response?.result?.triggered));
         });

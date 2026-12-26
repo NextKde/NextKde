@@ -171,8 +171,12 @@ KimpanelBridge::KimpanelBridge(QObject *parent)
         syncTakeoverState();
     });
     auto *panelWatcher = new QDBusServiceWatcher(QStringLiteral("org.nextkde.FcitxPanel"),
-        QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForUnregistration, this);
-    connect(panelWatcher, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
+        QDBusConnection::sessionBus(), QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(panelWatcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
+            [this](const QString &, const QString &previous, const QString &) {
+        if (previous.isEmpty() || previous != m_panelOwner) return;
+        invalidatePanel();
+        notifyState();
         QTimer::singleShot(500, this, [this] {
             if (m_takeoverActive && !m_transitioning) {
                 if (!waitForPanelAdapter())
@@ -329,6 +333,7 @@ bool KimpanelBridge::waitForPanelAdapter()
                 && active.arguments().first().toBool();
             if (ready) {
                 detectedVersion = panelVersion;
+                m_panelOwner = owner;
                 break;
             }
         }
@@ -423,8 +428,22 @@ void KimpanelBridge::releaseTakeover()
         m_registeredBus = false;
     }
 
-    m_panelVersion = 0;
+    invalidatePanel();
     m_takeoverActive = false;
+}
+
+void KimpanelBridge::invalidatePanel()
+{
+    ++m_panelGeneration;
+    m_panelOwner.clear();
+    m_panelVersion = 0;
+    m_candidateRevision.clear();
+}
+
+bool KimpanelBridge::currentCandidate(int index, const QString &revision) const
+{
+    return candidateActionsSupported() && m_lookupVisible && index >= 0 && index < m_candidates.size()
+        && revision == m_candidateRevision && revision.startsWith(m_panelOwner + QLatin1Char('/'));
 }
 
 void KimpanelBridge::reassertTakeover()
@@ -519,7 +538,7 @@ void KimpanelBridge::handleSetLookupTable(const QStringList &labels, const QStri
                                           const QStringList &attrs, bool hasPrev, bool hasNext,
                                           int cursor, int layout)
 {
-    Q_UNUSED(attrs);
+    m_candidateRevision = attrs.value(0);
     m_hasPrev = hasPrev;
     m_hasNext = hasNext;
     m_cursorIndex = cursor;
@@ -645,6 +664,7 @@ void KimpanelBridge::onShowLookupTable(bool visible)
 {
     const bool changed = m_lookupVisible != visible;
     m_lookupVisible = visible;
+    if (!visible) m_candidateRevision.clear();
     if (changed)
         notifyState();
     if (visible && m_spotX == 0 && m_spotY == 0) {
@@ -822,26 +842,26 @@ void KimpanelBridge::selectCandidate(int index)
 }
 
 void KimpanelBridge::candidateActions(
-    int index, std::function<void(const QJsonArray &actions, bool supported)> callback)
+    int index, const QString &revision, std::function<void(const QJsonArray &actions, bool supported)> callback)
 {
     if (!callback) return;
-    if (!candidateActionsSupported() || index < 0) {
-        callback({}, candidateActionsSupported());
-        return;
-    }
-    auto bus = QDBusConnection::sessionBus();
-    const QString owner = bus.interface()->serviceOwner(QStringLiteral("org.nextkde.FcitxPanel")).value();
-    if (owner.isEmpty()) {
+    if (!currentCandidate(index, revision)) {
         callback({}, false);
         return;
     }
-    auto message = QDBusMessage::createMethodCall(owner, QStringLiteral("/org/nextkde/FcitxPanel"),
+    auto bus = QDBusConnection::sessionBus();
+    auto message = QDBusMessage::createMethodCall(m_panelOwner, QStringLiteral("/org/nextkde/FcitxPanel"),
         QStringLiteral("org.nextkde.FcitxPanel1"), QStringLiteral("CandidateActions"));
-    message.setArguments({index});
+    message.setArguments({index, revision});
     auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 250), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, cb = std::move(callback)]() {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, watcher, index, revision, generation = m_panelGeneration, cb = std::move(callback)]() {
         const QDBusMessage reply = watcher->reply();
         watcher->deleteLater();
+        if (generation != m_panelGeneration || !currentCandidate(index, revision)) {
+            cb({}, false);
+            return;
+        }
         QJsonArray result;
         if (reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()) {
             const auto actions = qdbus_cast<QList<FcitxCandidateAction>>(reply.arguments().first());
@@ -863,26 +883,22 @@ void KimpanelBridge::candidateActions(
 }
 
 void KimpanelBridge::triggerCandidateAction(
-    int index, int actionId, std::function<void(bool ok)> callback)
+    int index, int actionId, const QString &revision, std::function<void(bool ok)> callback)
 {
-    if (!candidateActionsSupported() || index < 0) {
+    if (!currentCandidate(index, revision)) {
         if (callback) callback(false);
         return;
     }
     auto bus = QDBusConnection::sessionBus();
-    const QString owner = bus.interface()->serviceOwner(QStringLiteral("org.nextkde.FcitxPanel")).value();
-    if (owner.isEmpty()) {
-        if (callback) callback(false);
-        return;
-    }
-    auto message = QDBusMessage::createMethodCall(owner, QStringLiteral("/org/nextkde/FcitxPanel"),
+    auto message = QDBusMessage::createMethodCall(m_panelOwner, QStringLiteral("/org/nextkde/FcitxPanel"),
         QStringLiteral("org.nextkde.FcitxPanel1"), QStringLiteral("TriggerCandidateAction"));
-    message.setArguments({index, actionId});
+    message.setArguments({index, actionId, revision});
     auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(message, 250), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, cb = std::move(callback)]() {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, watcher, generation = m_panelGeneration, cb = std::move(callback)]() {
         const QDBusMessage reply = watcher->reply();
         watcher->deleteLater();
-        const bool ok = reply.type() == QDBusMessage::ReplyMessage
+        const bool ok = generation == m_panelGeneration && reply.type() == QDBusMessage::ReplyMessage
             && !reply.arguments().isEmpty()
             && reply.arguments().first().toBool();
         if (cb) cb(ok);
@@ -944,6 +960,7 @@ QJsonObject KimpanelBridge::currentState() const
         {QStringLiteral("enabled"), m_takeoverActive},
         {QStringLiteral("takeoverActive"), m_takeoverActive},
         {QStringLiteral("candidateActionsSupported"), candidateActionsSupported()},
+        {QStringLiteral("candidateRevision"), m_candidateRevision},
         {QStringLiteral("changing"), m_transitioning},
         {QStringLiteral("error"), m_error},
         {QStringLiteral("visible"), isVisible},

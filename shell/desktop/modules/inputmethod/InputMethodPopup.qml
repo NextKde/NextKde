@@ -66,11 +66,11 @@ Scope {
                 }
 
                 function openCandidateMenu(candidateIndex, anchorX, anchorY, anchorWidth, anchorHeight) {
-                    if (!InputMethodService.candidateActionsSupported || !presentation.interactive || !window.isTargetScreen) {
-                        closeCandidateMenu()
+                    closeCandidateMenu()
+                    const revision = presentation.state.candidateRevision
+                    if (!InputMethodService.currentRevision(revision) || !presentation.interactive || !window.isTargetScreen)
                         return
-                    }
-                    const serial = ++_candidateMenuSerial
+                    const serial = _candidateMenuSerial
                     const mapped = candidateArea.mapToItem(dismissalBackdrop, anchorX, anchorY)
                     const globalItemRect = {
                         x: window.scrGeom.x + mapped.x,
@@ -78,22 +78,12 @@ Scope {
                         width: anchorWidth,
                         height: anchorHeight
                     }
-                    InputMethodService.candidateActions(candidateIndex, function(actions) {
-                        if (serial !== window._candidateMenuSerial)
+                    InputMethodService.candidateActions(candidateIndex, revision, function(actions, supported) {
+                        if (serial !== window._candidateMenuSerial || !supported || !actions.length
+                                || !presentation.interactive || !window.isTargetScreen)
                             return
-                        if (!presentation.interactive || !window.isTargetScreen) {
-                            closeCandidateMenu()
-                            return
-                        }
-                        const normalized = Array.isArray(actions)
-                            ? actions.filter(a => a && (a.isSeparator || String(a.text || "").length > 0))
-                            : []
-                        if (normalized.length === 0) {
-                            closeCandidateMenu()
-                            return
-                        }
                         window.candidateMenuIndex = candidateIndex
-                        window.candidateMenuActions = normalized
+                        window.candidateMenuActions = actions
                         window.candidateMenuAnchor = globalItemRect
                         window.candidateMenuOpen = true
                     })
@@ -132,6 +122,10 @@ Scope {
                 Connections {
                     target: InputMethodService
                     function onPopupStateChanged() { window.syncPresentation() }
+                    function onCandidateRevisionChanged() { window.closeCandidateMenu() }
+                    function onCandidateActionsSupportedChanged() {
+                        if (!InputMethodService.candidateActionsSupported) window.closeCandidateMenu()
+                    }
                 }
 
                 Connections {
@@ -411,14 +405,14 @@ Scope {
                     readonly property var placement: Placement.placeCandidateContextMenu(
                         window.scrGeom,
                         window.candidateMenuAnchor,
-                        width,
-                        height,
+                        menuW,
+                        menuH,
                         6
                     )
                     x: placement.x - window.scrGeom.x
                     y: placement.y - window.scrGeom.y
-                    width: menuW
-                    height: menuH
+                    width: placement.width
+                    height: placement.height
 
                     KosCardShadow {
                         cardWidth: candidateMenuGlass.width
@@ -476,14 +470,25 @@ Scope {
                             onWheel: (wheel) => { wheel.accepted = true }
                         }
 
-                        Column {
-                            id: candidateMenuColumn
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
+                        Flickable {
+                            id: menuViewport
+                            anchors.fill: parent
                             anchors.leftMargin: 8
                             anchors.rightMargin: 8
                             anchors.topMargin: 6
+                            anchors.bottomMargin: 6
+                            clip: true
+                            contentWidth: width
+                            contentHeight: candidateMenuColumn.implicitHeight
+                            interactive: contentHeight > height
+                            boundsBehavior: Flickable.StopAtBounds
+                            onVisibleChanged: if (visible) contentY = 0
+                        }
+
+                        Column {
+                            id: candidateMenuColumn
+                            parent: menuViewport.contentItem
+                            width: menuViewport.width
                             spacing: 2
 
                             Repeater {
@@ -577,10 +582,11 @@ Scope {
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
                                             const idx = window.candidateMenuIndex
-                                            const actId = Number(actionItem.modelData?.id)
+                                            const actId = actionItem.modelData.id
+                                            const revision = presentation.state.candidateRevision
                                             window.closeCandidateMenu()
-                                            if (idx >= 0 && Number.isFinite(actId))
-                                                InputMethodService.triggerCandidateAction(idx, actId)
+                                            if (idx >= 0)
+                                                InputMethodService.triggerCandidateAction(idx, actId, revision)
                                         }
                                     }
                                 }
