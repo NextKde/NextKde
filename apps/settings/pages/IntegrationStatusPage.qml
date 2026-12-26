@@ -93,6 +93,11 @@ ColumnLayout {
         };
     }
 
+    function logTail(log, length) {
+        const text = log.trim();
+        return text.length > length ? "…" + text.slice(-length) : text;
+    }
+
     function effectStatusRow(icon, tint, title, ready, detail) {
         if (ready)
             return statusRow(icon, tint, title, true, I18n.tr("Loaded"), detail);
@@ -201,8 +206,7 @@ ColumnLayout {
             description: {
                 if (!integrationPage.bridge || integrationPage.bridge.kwinRebuildLog.length === 0)
                     return I18n.tr("Compiling the KWin effects for the current KWin ABI. The administrator password is requested before installing to /usr.")
-                const log = integrationPage.bridge.kwinRebuildLog
-                return log.length > 1200 ? "…" + log.slice(-1200) : log
+                return integrationPage.logTail(integrationPage.bridge.kwinRebuildLog, 1200)
             }
             Demo.LiquidActionButton {
                 objectName: "kwinAbiRebuildCancel"
@@ -221,7 +225,18 @@ ColumnLayout {
                 && integrationPage.bridge.kwinRebuildSummary.length > 0
             title: I18n.tr("Rebuild result")
             description: integrationPage.bridge
-                ? integrationPage.bridge.kwinRebuildSummary : ""
+                ? I18n.tr(integrationPage.bridge.kwinRebuildSummary) : ""
+        }
+
+        Demo.SettingsItem {
+            objectName: "kwinAbiRebuildLog"
+            visible: integrationPage.bridge !== null
+                && !integrationPage.bridge.kwinRebuildRunning
+                && integrationPage.bridge.kwinRebuildFailed === true
+                && description.length > 0
+            title: I18n.tr("Rebuild log")
+            description: integrationPage.bridge
+                ? integrationPage.logTail(integrationPage.bridge.kwinRebuildLog, 4000) : ""
         }
 
         Demo.SettingsItem {

@@ -346,7 +346,9 @@ development packages match the upgraded KWin, then rebuild and reinstall:
 `kwin-rebuild` is the targeted fix: it compiles just the effect plugins and the glass effect for
 the installed KWin ABI and installs them (it prompts for administrator permission), without
 rebuilding or redeploying any other KOS component. From a development session, **Settings →
-Integration Status → Rebuild Now** runs the same command for you and streams its progress; the
+Integration Status → Rebuild Now** runs the same command for you, streams its progress and keeps
+the log on the page if it fails. Cancelling stops the build; once the installation has begun, it
+finishes first so the session is never left without plugins. The
 manual `./tools/kosctl install` also works and additionally rebuilds and redeploys the rest of KOS.
 
 NixOS manages KWin plugins in the system profile; `kosctl kwin-rebuild` only reports the

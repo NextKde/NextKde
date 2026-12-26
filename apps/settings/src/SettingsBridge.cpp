@@ -36,7 +36,7 @@ SettingsBridge::SettingsBridge(QObject* parent)
     m_savedLanguage = Kos::I18n::persistedChoice();
 }
 
-SettingsBridge::~SettingsBridge() = default;
+SettingsBridge::~SettingsBridge() { stopKwinRebuildOnClose(); }
 
 void SettingsBridge::clearImportedWidgetData(const QStringList& widgetIds)
 {
