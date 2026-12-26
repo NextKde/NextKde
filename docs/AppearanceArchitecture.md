@@ -38,18 +38,25 @@ legacy Dock migration. Saving is debounced through `JsonConfigStore` → platfor
 Schema 37 adds `textScale` as a JSON number. Settings → Theme → Fonts offers 90%,
 100% (reset), 110%, 125% and 150%. Only 0.9, 1, 1.1, 1.25 and 1.5 are valid.
 Missing or malformed values load as 1. Invalid and redundant updates are ignored.
-The Shell remains the sole writer. A failed transport read defers saves until a
-successful read. Reconnection retries the read or schedules an unsaved snapshot.
+The Shell is the sole writer. Only a confirmed missing file starts a new profile.
+An empty file, malformed JSON, a non-object or an unsupported schema blocks
+migration, saves and effect synchronization until a successful reload. Repair
+the profile before restarting the Shell. The matching platform daemon also
+rejects invalid UTF-8 for this read. A transport failure triggers bounded
+retries. Reconnecting retries the read or schedules an unsaved snapshot.
 
 Settings seeds its first frame from the same file, then requests
 `appearance-settings.snapshot`. The response includes `textScaleReady`.
 The selector is independent of the KDE font KCM. It stays disabled until a
 capable Shell confirms readiness. An older Shell selects 100%. During a failed
 request the last confirmed value stays visible. The bridge serializes scale
-requests, keeps just the newest queued choice, and retries reads with bounded
-backoff. Directory replacement events and window activation request a fresh
-snapshot. `updateTextScale` confirms the in-memory value before the 350 ms
-storage debounce completes. There is no second Settings preference file.
+requests and retains just the newest pending choice. After a lost reply it
+reads before replaying a change, with up to three retries at 0.5, 1 and 2 s.
+While the Shell is ready, a profile replacement or window activation refreshes
+the scale without resetting unrelated previews. The Shell submits the first
+change immediately and coalesces subsequent choices for 350 ms. A reply from
+`updateTextScale` confirms the in-memory value. Exiting abruptly can still
+lose a pending write. Settings does not maintain a second preference file.
 
 `TextScalePolicy.mjs` rounds logical design pixels once and bounds the result
 to 1–512. Pass unscaled sizes to `AppTheme.px(base)` in Settings and shared
