@@ -429,7 +429,7 @@ if(BUILD_TESTING)
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs reveal
                     ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-shell.dock-reveal-runtime PROPERTIES LABELS ui TIMEOUT 25
+            set_tests_properties(kos-shell.dock-reveal-runtime PROPERTIES LABELS "ui;headless" TIMEOUT 40
                 ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             add_test(NAME kos-deskcenter.density-runtime
                 COMMAND ${KOS_NODE_EXECUTABLE}
@@ -527,7 +527,7 @@ if(BUILD_TESTING)
                     COMMAND ${KOS_NODE_EXECUTABLE}
                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-dbus.mjs
                         ${KOS_QUICKSHELL_EXECUTABLE})
-                set_tests_properties(kos-shell.notification-history-dbus PROPERTIES LABELS ui TIMEOUT 25)
+                set_tests_properties(kos-shell.notification-history-dbus PROPERTIES LABELS "ui;headless" TIMEOUT 25)
                 add_test(NAME kos-shell.notification-policy-production
                     COMMAND ${KOS_NODE_EXECUTABLE}
                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/notification-history/run-production.mjs

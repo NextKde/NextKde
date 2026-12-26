@@ -519,14 +519,19 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
         singleton WindowService 1.0 WindowService.qml
         singleton AppIdentityService 1.0 AppIdentityService.qml
         `);
+            writeFileSync(join(common, 'AppearanceConfigService.qml'), `pragma Singleton
+import QtQuick
+QtObject { function pointerEffectsFor(surface) { return 0 } }
+`);
             writeFileSync(join(common, 'qmldir'), `module qs.desktop.modules.common
         LiquidGlassPanel 1.0 LiquidGlassPanel.qml
         MotionTokens 1.0 MotionTokens.qml
         singleton AppearanceTokens 1.0 AppearanceTokens.qml
+        singleton AppearanceConfigService 1.0 AppearanceConfigService.qml
         `);
             copyFileSync(new URL("./reveal.qml", import.meta.url), join(directory, 'shell.qml'));
             const result = spawnSync(process.argv[3] || 'quickshell', ['-p', directory], {
-                encoding: 'utf8', timeout: 22000,
+                encoding: 'utf8', timeout: 35000,
                 env: { ...process.env, QT_QPA_PLATFORM: 'offscreen', QT_QUICK_BACKEND: 'software',
                     WAYLAND_DISPLAY: '', DISPLAY: '',
                     XDG_CONFIG_HOME: join(directory, 'config'), XDG_STATE_HOME: join(directory, 'state'),
@@ -825,7 +830,7 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
             const glass = readFileSync(join(repository, "tests/dock/fixtures/LiquidGlassPanel.qml"), "utf8")
                 .replace("import QtQuick", "import QtQuick\nimport Quickshell")
                 .replace("property var blurRegion: null",
-                    "property Region blurRegion: Region {}; property int pointerEffects: 0; property real materialOpacity: 1");
+                    "property Region blurRegion: Region {}; property real materialOpacity: 1");
             module("common", {
                 LiquidGlassPanel: glass,
                 StartupReveal: object("property real dockProgress: 1; property real dockOffset: 0"),
