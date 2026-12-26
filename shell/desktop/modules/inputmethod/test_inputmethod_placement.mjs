@@ -5,6 +5,7 @@ import {
     parseKimpanelProperty,
     resolveGlobalSpotRect,
     placeCandidatePopup,
+    placeCandidateContextMenu,
     targetScreenName
 } from "./InputMethodPlacement.mjs";
 
@@ -124,5 +125,22 @@ const negativeScreenSafe = { x: -1920, y: 0, width: 1920, height: 1080 };
 const negPlacement = placeCandidatePopup(negativeScreenSafe, { x: -1000, y: 500, width: 2, height: 20 }, 250, 40, 8);
 assert.equal(negPlacement.x, -1000);
 assert.equal(negPlacement.y, 528);
+
+// 5. Candidate context menu placement
+const menuBelow = placeCandidateContextMenu(safeBounds, { x: 260, y: 340, width: 70, height: 26 }, 140, 44, 6);
+assert.equal(menuBelow.x, 260);
+assert.equal(menuBelow.y, 372); // 340 + 26 + 6
+
+const menuFlippedUp = placeCandidateContextMenu(safeBounds, { x: 260, y: 1040, width: 70, height: 26 }, 140, 44, 6);
+assert.equal(menuFlippedUp.y, 1040 - 6 - 44); // 990
+
+const menuClampedRight = placeCandidateContextMenu(safeBounds, { x: 1850, y: 400, width: 60, height: 26 }, 140, 44, 6);
+assert.equal(menuClampedRight.x, 1920 - 140); // 1780
+
+const tallMenu = placeCandidateContextMenu({ x: -800, y: 30, width: 800, height: 600 },
+    { x: -120, y: 310, width: 70, height: 26 }, 140, 730);
+assert.equal(tallMenu.height, 588);
+assert.ok(tallMenu.y >= 30 && tallMenu.y + tallMenu.height <= 630);
+assert.equal(tallMenu.x, -140);
 
 console.log("All input method placement unit tests passed successfully!");
