@@ -1187,6 +1187,9 @@ export const catalog = {
     "Just updated": "刚刚更新",
     "Weather data service is not ready": "天气数据服务尚未就绪",
     "Weather refresh failed": "天气刷新失败",
+    "Could not reach the weather service": "无法连接天气服务",
+    "The weather service took too long to respond": "天气服务响应超时",
+    "The weather service returned an error": "天气服务返回了错误",
 
     // wallpaper · 壁纸
     "Weather scene": "天气光景",

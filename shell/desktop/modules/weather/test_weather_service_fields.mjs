@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
+import { catalog as chinese } from "../../../../shared/qml/i18n/ZhCatalog.mjs"
+import { catalog as portuguese } from "../../../../shared/qml/i18n/PtBrCatalog.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const service = readFileSync(join(here, "WeatherService.qml"), "utf8")
@@ -31,6 +33,18 @@ assert.match(service, /airQuality = weather\.airQuality \?\? null/,
     "applyWeather keeps wiring the airQuality object")
 assert.match(service, /current = weather\.current \?\? null/,
     "applyWeather keeps wiring the current object")
+
+// The data service reports failures as fixed English messages; the widget shows
+// what this service makes of them.
+const backend = readFileSync(join(here, "../../../../services/data-service/weather.go"), "utf8")
+const failures = [...backend.matchAll(/^\tweatherError\w+\s*= "(.+)"$/gm)].map(match => match[1])
+assert.equal(failures.length, 3, "weather failure messages found in weather.go")
+for (const message of failures)
+    for (const [language, catalog] of Object.entries({ "zh-CN": chinese, "pt-BR": portuguese }))
+        assert.ok(catalog[message], `"${message}" has a ${language} translation`)
+assert.equal(service.match(/weather\.error\b/g).length,
+    service.match(/errorMessage = I18n\.tr\(String\(weather\.error \?\? ""\)\)/g)?.length,
+    "every weather.error is translated before it is shown")
 
 // Popup bottom row reuses the existing columns and appends a Gusts sub-line
 // under the Wind speed column (user ruling 3: no new columns in the 336px

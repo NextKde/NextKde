@@ -212,7 +212,7 @@ QtObject {
                 && String(weather.location?.id ?? "") !== ""
                 && weather.location.id === location.id && nextUnits === units) {
             status = nextStatus
-            errorMessage = String(weather.error ?? "")
+            errorMessage = I18n.tr(String(weather.error ?? ""))
             nextRefreshAt = Number(weather.nextRefreshAt ?? 0)
             return
         }
@@ -230,7 +230,7 @@ QtObject {
         airQuality = weather.airQuality ?? null
         units = nextUnits
         status = nextStatus
-        errorMessage = String(weather.error ?? "")
+        errorMessage = I18n.tr(String(weather.error ?? ""))
         fetchedAt = new Date(Number(weather.fetchedAt ?? 0))
         staleAt = Number(weather.staleAt ?? 0)
         nextRefreshAt = Number(weather.nextRefreshAt ?? 0)

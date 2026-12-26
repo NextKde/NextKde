@@ -858,3 +858,45 @@ func TestRemoveWeatherLocationPersistsEmptyAndRejectsLateForecast(t *testing.T) 
 		}
 	})
 }
+
+// The message reaches the desktop widget, so it must be one the Shell can
+// translate and must not contain the request URL.
+func TestWeatherRequestFailuresAreReadable(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/status":
+			writer.WriteHeader(http.StatusServiceUnavailable)
+		case "/garbage":
+			_, _ = writer.Write([]byte("<html>sign in to this network</html>"))
+		case "/slow":
+			<-release
+		case "/slow-body":
+			_, _ = writer.Write([]byte(`{"timezone":`))
+			writer.(http.Flusher).Flush()
+			<-release
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+
+	location := defaultWeatherState().Location
+	for _, test := range []struct{ endpoint, want string }{
+		{closed.URL, weatherErrorUnreachable},
+		{server.URL + "/slow", weatherErrorTimeout},
+		{server.URL + "/slow-body", weatherErrorTimeout},
+		{server.URL + "/status", weatherErrorResponse},
+		{server.URL + "/garbage", weatherErrorResponse},
+	} {
+		provider := &OpenMeteoProvider{client: &http.Client{Timeout: 100 * time.Millisecond},
+			forecastURL: test.endpoint, geocodingURL: test.endpoint}
+		if _, err := provider.Forecast(t.Context(), location, weatherUnitsMetric); weatherErrorMessage(err) != test.want {
+			t.Errorf("%s: forecast error %q, want %q", test.endpoint, weatherErrorMessage(err), test.want)
+		}
+		if _, err := provider.Search(t.Context(), "Changsha", "en", 8); weatherErrorMessage(err) != test.want {
+			t.Errorf("%s: search error %q, want %q", test.endpoint, weatherErrorMessage(err), test.want)
+		}
+	}
+}
