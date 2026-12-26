@@ -603,9 +603,13 @@ PanelWindow {
                 }
                 spacing: 6
 
-                // Clear all clipboard history button
+                // Clear all clipboard history button. Only offered next to the
+                // whole history: with the pins or search results in the list it
+                // would delete entries that are not on screen.
                 Item {
+                    objectName: "quicksearch-clear-history"
                     visible: root.mode === "clipboard" && root.resultCount > 0
+                        && !root.clipboardPinnedOnly && !root.query.trim()
                     width: clearText.implicitWidth + 12
                     height: 22
                     anchors.verticalCenter: parent.verticalCenter
