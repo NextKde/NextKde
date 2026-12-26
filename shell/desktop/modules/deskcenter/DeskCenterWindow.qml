@@ -503,16 +503,15 @@ PanelWindow {
         ? flowWidgetDefinitions.concat([groupsWidgetDefinition])
         : flowWidgetDefinitions
 
-    FontMetrics { id: desktopFileFontMetrics }
     readonly property var reservedFileMetrics: DesktopGridMetrics.metrics(
         desktopFiles.layout.iconSize + 72, desktopFiles.layout.iconSize + 58,
-        desktopFiles.layout.iconSize + 12, desktopFiles.layout.iconSpacing, desktopFileFontMetrics.height)
+        desktopFiles.layout.iconSize + 12, desktopFiles.layout.iconSpacing, desktopFiles.labelFontMetrics.height)
     readonly property int maximumWidgetColumns: WidgetLayout.widgetColumnLimit(
         width - leftInset - rightInset, cellSize, gap,
         reservedFileMetrics.cellWidth + reservedFileMetrics.gap,
         desktopFiles.entriesForOutput(desktopOutput).length,
-        Math.floor((height - topInset - bottomInset + reservedFileMetrics.gap)
-            / (reservedFileMetrics.cellHeight + reservedFileMetrics.gap)))
+        DesktopGridMetrics.rowLayout(height - topInset - bottomInset,
+            reservedFileMetrics.cellHeight, reservedFileMetrics.gap).count)
     readonly property string widgetGeometry: maximumWidgetColumns + ":" + usableRows
 
     readonly property var flowWidgetLayout: WidgetLayout.fitWidgets(
