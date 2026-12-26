@@ -209,6 +209,33 @@ QString WallpaperLibrary::wallpaperThumbnail(
     return { };
 }
 
+void WallpaperLibrary::generateInBackground(
+    const QString& path, std::function<bool()> generator)
+{
+    {
+        QMutexLocker locker(&m_thumbnailMutex);
+        if (m_generating.contains(path) || m_generateFailed.contains(path))
+            return;
+        m_generating.insert(path);
+    }
+    QPointer<WallpaperLibrary> self(this);
+    m_thumbnailPool.start(
+        [self, path, generator = std::move(generator)]() {
+            const bool written = generator();
+            if (!self)
+                return;
+            {
+                QMutexLocker locker(&self->m_thumbnailMutex);
+                self->m_generating.remove(path);
+                if (!written)
+                    self->m_generateFailed.insert(path);
+            }
+            if (written)
+                emit self->thumbnailReady();
+        },
+        -1);
+}
+
 bool WallpaperLibrary::isGalleryImage(const QFileInfo& info)
 {
     static const QStringList formats { QStringLiteral("jpg"), QStringLiteral("jpeg"),

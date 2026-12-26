@@ -49,6 +49,52 @@ Item {
     }
     console.log('wallpaper color bridge: validation, PNG generation and cache passed');
 
+    // The gallery asks for every color at once: it gets the paths immediately
+    // and hears about the files as the workers finish them.
+    writeFileSync(join(directory, 'apps/settings/main.qml'), `import QtQuick
+Item {
+    id: probe
+    property int drawn: 0
+    Connections {
+        target: settingsBridge
+        function onWallpaperThumbnailChanged() {
+            console.log("DRAWN " + ++probe.drawn)
+            if (probe.drawn === 2)
+                settled.start()
+        }
+    }
+    Timer { id: settled; interval: 300; onTriggered: Qt.quit() }
+    Component.onCompleted: {
+        const first = settingsBridge.wallpaperColorPath("#102030", "#405060", 405)
+        const second = settingsBridge.wallpaperColorPath("#102030", "#405060", 90, ["#5577EE", "#BF75DD", "#55DBCF"])
+        const repeated = settingsBridge.wallpaperColorPath("#102030", "#405060", 45)
+        const invalid = settingsBridge.wallpaperColorPath("not-a-color", "#405060", 45)
+        const malformed = settingsBridge.wallpaperColorPath("#102030", "#405060", 45, ["bad"])
+        const cached = settingsBridge.wallpaperColorPath("#A8C8F0", "#EFC5DE", 45)
+        console.log("PATHS " + JSON.stringify({first, second, repeated, invalid, malformed, cached}))
+    }
+    Timer { interval: 10000; running: true; onTriggered: { console.log("DRAW_TIMEOUT"); Qt.quit() } }
+}`);
+    const drawn = spawnSync(binary, [], {encoding: 'utf8', timeout: 12000,
+        env: {...process.env, QT_FORCE_STDERR_LOGGING: '1', QT_QPA_PLATFORM: 'offscreen',
+            QT_QUICK_BACKEND: 'software', KOS_SHELL_DIR: join(directory, 'shell'),
+            XDG_DATA_HOME: join(directory, 'data'), XDG_CONFIG_HOME: join(directory, 'config'),
+            XDG_CACHE_HOME: join(directory, 'cache')}});
+    assert.equal(drawn.status, 0, drawn.stderr);
+    assert.doesNotMatch(drawn.stderr, /DRAW_TIMEOUT/, drawn.stderr);
+    const paths = JSON.parse(drawn.stderr.match(/PATHS (\{.*\})/)?.[1] ?? 'null');
+    assert.ok(paths, drawn.stderr);
+    assert.equal(paths.repeated, paths.first);
+    assert.notEqual(paths.second, paths.first);
+    assert.equal(paths.invalid, '');
+    assert.equal(paths.malformed, '');
+    assert.equal(paths.cached, data.gradient, 'both calls must name the same file');
+    assert.equal([...drawn.stderr.matchAll(/DRAWN /g)].length, 2,
+        'a color is drawn once, however often it is asked for');
+    for (const path of [paths.first, paths.second])
+        assert.equal(readFileSync(path).readUInt32BE(16), 1920);
+    console.log('wallpaper color bridge: background generation passed');
+
     const folder = join(directory, '壁纸 collection');
     const empty = join(directory, 'empty');
     mkdirSync(folder);

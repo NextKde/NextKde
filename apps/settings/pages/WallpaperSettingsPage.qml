@@ -94,10 +94,19 @@ ColumnLayout {
                     title: item.title,
                     color: "",
                     palette: item,
-                    path: bridgeCompatible ? bridge.wallpaperColorImage(item.start, item.end, item.angle, item.colors || []) : "",
+                    path: bridgeCompatible ? colorPath(item) : "",
                     managed: item.custom === true
                 }));
         return items;
+    }
+    // Drawing a color wallpaper takes long enough to freeze the window, so the
+    // gallery only asks for the path; the file follows in the background.
+    function colorPath(item) {
+        return typeof bridge.wallpaperColorPath === "function" ? bridge.wallpaperColorPath(item.start, item.end, item.angle, item.colors || []) : colorFile(item);
+    }
+    // Whoever receives a path from this page may open it: the file must exist.
+    function colorFile(item) {
+        return bridge.wallpaperColorImage(item.start, item.end, item.angle, item.colors || []);
     }
     readonly property var imageItems: buildImageItems()
     // 图像 = 我的图片(托管目录,mtime 降序=新导入置顶)在前、系统壁纸垫底;
@@ -166,7 +175,7 @@ ColumnLayout {
                 return;
             bridge.previewWallpaperSession("theme:" + id, {
                 images: imageItems.map(item => item.path),
-                colors: colorItems.map(item => item.path),
+                colors: colorItems.map(item => colorFile(item.palette)),
                 mode: "theme",
                 selectedImages: selectedSlideshowImages,
                 intervalMinutes: slideshowIntervalMinutes
@@ -191,7 +200,7 @@ ColumnLayout {
         bridge.previewWallpaperSession(initial, {
             thumbnails: previewThumbnails(),
             images: imageItems.map(item => item.path),
-            colors: colorItems.map(item => item.path),
+            colors: colorItems.map(item => colorFile(item.palette)),
             mode: galleryCategory === "colors" ? "color" : galleryCategory === "slideshow" ? "slideshow" : "image",
             selectedImages: selectedSlideshowImages,
             intervalMinutes: slideshowIntervalMinutes
@@ -221,7 +230,7 @@ ColumnLayout {
         const hex = value.toString().toUpperCase();
         const item = WallpaperCatalog.colorGradient(hex, colorDepth);
         item.title = custom ? I18n.tr("Custom") : I18n.tr("Current color");
-        const path = bridge.wallpaperColorImage(item.start, item.end, item.angle, item.colors || []);
+        const path = colorFile(item);
         if (!path) {
             customDialog.errorMessage = bridge.lastError || I18n.tr("Could not generate a color");
             return;
@@ -244,13 +253,13 @@ ColumnLayout {
             bridge.saveWallpaperCustomColors(JSON.stringify(customColors));
     }
     function removeCustomColor(path) {
-        customColors = customColors.filter(item => bridge.wallpaperColorImage(item.start, item.end, item.angle, item.colors || []) !== path);
+        customColors = customColors.filter(item => colorPath(item) !== path);
         saveCustomColors();
     }
     function applyColorItem(item) {
         selectedBaseColor = item.base || item.start;
         if (previewActive)
-            beginPreview(bridge.wallpaperColorImage(item.start, item.end, item.angle, item.colors || []));
+            beginPreview(colorFile(item));
         else
             bridge.chooseWallpaperGradient(item.start, item.end, item.angle, item.colors || []);
     }
@@ -922,7 +931,8 @@ ColumnLayout {
                         WallpaperGalleryTile {
                             id: galleryTile
                             imagePath: modelData.path
-                            swatchColor: modelData.color
+                            // A plain color stands in until the file is drawn.
+                            swatchColor: modelData.color || (modelData.palette && !thumbSource ? modelData.palette.base || modelData.palette.start : "")
                             accent: page.colors.accent
                             surroundingColor: page.colors.card
                             // 托管图集条目都可移除(进回收站);系统壁纸/纯色/渐变没有。

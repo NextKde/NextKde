@@ -8,6 +8,7 @@
 #include <QStringList>
 #include <QThread>
 #include <QThreadPool>
+#include <functional>
 
 // Local resources only: no Shell IPC, QML context or feature snapshot state.
 // Thumbnail work is bounded to two workers; folder imports run on one
@@ -22,6 +23,10 @@ public:
     QStringList wallpaperCatalog() const;
     QString wallpaperThumbnail(
         const QString& urlOrPath, int width, int height, int radius, bool generate = true);
+    // Runs a generator for a missing cache file on the thumbnail workers, behind
+    // the thumbnails, and reports it through thumbnailReady. A file that is
+    // already being generated, or that failed before, is not started again.
+    void generateInBackground(const QString& path, std::function<bool()> generator);
     QStringList galleryImages() const;
     QString importGalleryImage(const QString& urlOrPath);
     // Returns -1 when the folder is unreadable (reported synchronously via
@@ -51,6 +56,8 @@ private:
     QMutex m_thumbnailMutex;
     QSet<QString> m_thumbnailInFlight;
     QSet<QString> m_thumbnailFailed;
+    QSet<QString> m_generating;
+    QSet<QString> m_generateFailed;
     QThreadPool m_thumbnailPool;
     bool m_galleryMigrated = false;
     // Only one folder import runs at a time; additional requests return -2.
