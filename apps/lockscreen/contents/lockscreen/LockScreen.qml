@@ -60,7 +60,7 @@ Item {
     // its own copy of the same curve and the controls below use this one, so
     // the screen arrives as a single movement instead of as a set of widgets
     // switching on one by one.
-    property real reveal: 0
+    property real reveal
 
     // 0 while locked, 1 once the password has been accepted and the screen is
     // fading out to the desktop. Both layers subtract it, so the entry
@@ -106,10 +106,7 @@ Item {
     Timer {
         id: idleTimer
         interval: 30000
-        onTriggered: {
-            root.entry = ""
-            root.clearPassword()
-        }
+        onTriggered: root.discard()
     }
 
     // PAM messages ("密码错误", hints) are status, not a permanent record.
@@ -149,25 +146,23 @@ Item {
         if (root.entry.length === 0)
             return
         wake()
-        // Identifying the authenticators is what makes the answer below land
-        // in a live PAM conversation. `startAuthenticating()` is idempotent
-        // while one is already running (it returns early on the authenticating
-        // state), and without it `respond()` posts the password into a
-        // conversation that does not exist -- the call is forwarded
-        // unconditionally, so a dead session swallows the secret and the
-        // screen simply never opens. The call in Component.onCompleted is not
-        // enough on its own: the greeter holds a grace period after the lock
-        // engages and refuses to start authenticating during it, which lands
-        // exactly on a theme that only ever asks once at load.
-        authenticator.startAuthenticating()
-        authenticator.respond(root.entry)
+        // Never straight to `authenticator.respond()`: it is forwarded
+        // unconditionally, so a password sent before PAM asks for one is lost
+        // and the screen simply does not open. The request made at load does
+        // not guarantee a prompt either -- the greeter refuses it during the
+        // grace period after the lock engages, and Plasma 6.8 ignores it until
+        // its PAM worker is up. The controller starts the conversation if
+        // there is none and answers once the prompt is there.
+        wakeAuthentication.submit(root.entry)
         root.entry = ""
     }
 
-    // Escape: drop what was typed and ask the greeter to forget a pending
-    // secret. It does not unlock anything and does not blank the screen.
+    // Escape: drop what was typed or is still waiting for the prompt, and ask
+    // the greeter to forget a pending secret. It does not unlock anything and
+    // does not blank the screen.
     function discard() {
         root.entry = ""
+        wakeAuthentication.forget()
         root.clearPassword()
     }
 
@@ -319,7 +314,7 @@ Item {
         // After adopting it, not before: the package builds its own image once
         // it knows how big it is.
         root.syncWallpaperSource()
-        authenticator.startAuthenticating()
+        wakeAuthentication.begin()
         inputField.forceActiveFocus()
     }
 

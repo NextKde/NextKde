@@ -48,12 +48,7 @@ Item {
         property var channel
 
         function init() {
-            authenticator.state = authenticator.idle
-            authenticator.graceLocked = true
-            authenticator.startCount = 0
-            authenticator.refusedStartCount = 0
-            authenticator.lastResponded = ""
-            authenticator.droppedRespondCount = 0
+            authenticator.reset()
             controller = createTemporaryObject(controllerComponent, scene)
             channel = createTemporaryObject(channelComponent, scene)
         }
@@ -63,17 +58,26 @@ Item {
             wait(0)
         }
 
+        function plasmaVersions() {
+            return [{tag: "Plasma 6.7", minor: 7}, {tag: "Plasma 6.8", minor: 8}]
+        }
+
         function loadScreen() {
             screen.active = true
             tryCompare(screen, "status", Loader.Ready)
             verify(authenticator.refusedStartCount > 0)
             authenticator.graceLocked = false
+            const field = focusField()
+            tryCompare(screen.item, "reveal", 1)
+            waitForRendering(field)
+            return field
+        }
+
+        function focusField() {
             const field = findChild(screen.item, "passwordField")
             verify(field !== null)
             field.forceActiveFocus()
             tryCompare(field, "activeFocus", true)
-            tryCompare(screen.item, "reveal", 1)
-            waitForRendering(field)
             return field
         }
 
@@ -101,11 +105,139 @@ Item {
             compare(screen.item.entry, "abc")
             tryCompare(authenticator, "startCount", 1)
             keyClick(Qt.Key_Return)
-            compare(authenticator.lastResponded, "abc")
+            tryCompare(authenticator, "lastResponded", "abc")
             compare(authenticator.droppedRespondCount, 0)
             compare(screen.item.entry, "")
             wait(100)
             compare(authenticator.startCount, 1)
+        }
+
+        // Enter can beat the prompt, and Plasma 6.8 drops an answer it has not
+        // asked for. The user then had to type the password twice (#521).
+        function test_submitBeforePromptIsDelivered_data() { return plasmaVersions() }
+        function test_submitBeforePromptIsDelivered(data) {
+            authenticator.plasmaMinor = data.minor
+            loadScreen()
+            screen.item.entry = "abc"
+            keyClick(Qt.Key_Return)
+            compare(screen.item.entry, "")
+            tryCompare(authenticator, "lastResponded", "abc")
+            wait(150)
+            compare(authenticator.respondCount, 1)
+            compare(authenticator.droppedRespondCount, 0)
+            compare(authenticator.startCount, 1)
+            compare(authenticator.duplicateStartCount, 0)
+        }
+
+        // 6.8 reports Authenticating although its worker was not up yet and
+        // nothing was started, so `state` alone must not stop the next request.
+        function test_submitOutlastsWorkerStartup() {
+            authenticator.graceLocked = false
+            authenticator.workerReady = false
+            screen.active = true
+            tryCompare(screen, "status", Loader.Ready)
+            focusField()
+            compare(authenticator.state, authenticator.authenticating)
+            compare(authenticator.startCount, 0)
+            screen.item.entry = "abc"
+            keyClick(Qt.Key_Return)
+            wait(250)
+            compare(authenticator.lastResponded, "")
+            authenticator.workerReady = true
+            tryCompare(authenticator, "lastResponded", "abc")
+            compare(authenticator.respondCount, 1)
+            compare(authenticator.droppedRespondCount, 0)
+        }
+
+        function test_keyStartsAfterWorkerMissedTheFirstRequest() {
+            authenticator.graceLocked = false
+            authenticator.workerReady = false
+            screen.active = true
+            tryCompare(screen, "status", Loader.Ready)
+            focusField()
+            authenticator.workerReady = true
+            keyClick(Qt.Key_Shift)
+            tryCompare(authenticator, "startCount", 1)
+            tryCompare(authenticator, "awaitingResponse", true)
+            compare(authenticator.respondCount, 0)
+        }
+
+        function test_submitDuringGracePeriodIsDelivered_data() { return plasmaVersions() }
+        function test_submitDuringGracePeriodIsDelivered(data) {
+            authenticator.plasmaMinor = data.minor
+            screen.active = true
+            tryCompare(screen, "status", Loader.Ready)
+            focusField()
+            screen.item.entry = "abc"
+            keyClick(Qt.Key_Return)
+            wait(150)
+            compare(authenticator.startCount, 0)
+            authenticator.graceLocked = false
+            tryCompare(authenticator, "lastResponded", "abc")
+            compare(authenticator.droppedRespondCount, 0)
+        }
+
+        // Asking again while a conversation runs queues a second one in 6.8.0
+        // to 6.8.3, both at the prompt and while PAM checks the answer.
+        function test_activityLeavesRunningConversationAlone() {
+            loadScreen()
+            keyClick(Qt.Key_Shift)
+            tryCompare(authenticator, "awaitingResponse", true)
+            keyClick(Qt.Key_Shift)
+            wait(150)
+            compare(authenticator.duplicateStartCount, 0)
+            screen.item.entry = "abc"
+            keyClick(Qt.Key_Return)
+            tryCompare(authenticator, "lastResponded", "abc")
+            keyClick(Qt.Key_Shift)
+            wait(150)
+            compare(authenticator.startCount, 1)
+            compare(authenticator.duplicateStartCount, 0)
+        }
+
+        // One theme instance per monitor shares the authenticator, so a view
+        // can load after the prompt was raised and never hear about it.
+        function test_lateViewAnswersPromptRaisedBeforeIt() {
+            authenticator.graceLocked = false
+            authenticator.raisePrompt()
+            screen.active = true
+            tryCompare(screen, "status", Loader.Ready)
+            focusField()
+            compare(authenticator.duplicateStartCount, 0)
+            screen.item.entry = "abc"
+            keyClick(Qt.Key_Return)
+            tryCompare(authenticator, "lastResponded", "abc")
+            compare(authenticator.duplicateStartCount, 0)
+            compare(authenticator.droppedRespondCount, 0)
+        }
+
+        function test_escapeForgetsPasswordWaitingForPrompt() {
+            loadScreen()
+            authenticator.workerReady = false
+            screen.item.entry = "abc"
+            keyClick(Qt.Key_Return)
+            wait(100)
+            keyClick(Qt.Key_Escape)
+            authenticator.workerReady = true
+            keyClick(Qt.Key_Shift)
+            tryCompare(authenticator, "awaitingResponse", true)
+            wait(100)
+            compare(authenticator.respondCount, 0)
+        }
+
+        // A second password submitted while the first is being checked must not
+        // turn one rejection into two attempts.
+        function test_rejectionForgetsPasswordWaitingForPrompt() {
+            authenticator.graceLocked = false
+            controller.submit("first")
+            tryCompare(authenticator, "lastResponded", "first")
+            controller.submit("second")
+            authenticator.failed(0, null)
+            controller.request()
+            tryCompare(authenticator, "awaitingResponse", true)
+            wait(150)
+            compare(authenticator.respondCount, 1)
+            compare(authenticator.lastResponded, "first")
         }
 
         function test_escapeDoesNotStartAuthentication() {
@@ -119,7 +251,7 @@ Item {
 
         function test_keyRetriesTimedOutChannelWithoutResettingPassword() {
             loadScreen()
-            authenticator.state = authenticator.authenticating
+            authenticator.raisePrompt()
             screen.item.entry = "partial password"
             authenticator.failed(2, channel)
             keyClick(Qt.Key_Shift)
@@ -172,6 +304,17 @@ Item {
             controller.request()
             wait(100)
             compare(authenticator.startCount, 0)
+        }
+
+        function test_submitDuringRejectionDelayWaits() {
+            authenticator.graceLocked = false
+            controller.blocked = true
+            controller.submit("abc")
+            wait(150)
+            compare(authenticator.startCount, 0)
+            controller.blocked = false
+            tryCompare(authenticator, "lastResponded", "abc")
+            compare(authenticator.respondCount, 1)
         }
 
         function test_successCancelsPendingWake() {

@@ -21,6 +21,9 @@ Item {
 
     property int clearPasswordCount: 0
 
+    // A password is an arbitrary string.
+    readonly property string typed: "P@ss w0rd!"
+
     // `Qt.exit()` does not unwind the script that called it, so a later call
     // overwrites the code and the happy path at the end of the run would turn
     // every failure into a pass. Recording the first failure and refusing to
@@ -204,19 +207,31 @@ Item {
 
                 lock.wake()
 
-                // A password is an arbitrary string.
-                const typed = "P@ss w0rd!"
-                lock.entry = typed
-                wrapper.check(lock.entry === typed, 104)
+                lock.entry = wrapper.typed
+                wrapper.check(lock.entry === wrapper.typed, 104)
 
                 lock.submit()
                 // The load-time request was refused, so the theme has to have
                 // identified the authenticators itself -- otherwise this
-                // answer went into a conversation that was never running.
+                // answer goes into a conversation that was never running.
                 wrapper.check(wrapper.authenticator.startCount > 0, 118)
-                wrapper.check(wrapper.authenticator.droppedRespondCount === 0, 119)
-                wrapper.check(wrapper.authenticator.lastResponded === typed, 105)
                 wrapper.check(lock.entry === "", 106)
+            } catch (e) {
+                Qt.exit(199)
+            }
+        }
+    }
+
+    // The prompt has been raised by now, and the password submitted before it
+    // must have been kept for it.
+    Timer {
+        interval: 1000
+        running: true
+        onTriggered: {
+            try {
+                const lock = screen.item
+                wrapper.check(wrapper.authenticator.droppedRespondCount === 0, 119)
+                wrapper.check(wrapper.authenticator.lastResponded === wrapper.typed, 105)
 
                 // Enter on an empty field must not talk to PAM.
                 wrapper.authenticator.lastResponded = ""
