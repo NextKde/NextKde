@@ -242,6 +242,100 @@ esac
         assert.deepEqual(operations.slice(1, 3).sort(), ["updateDesktopFontFamily New", "updateTextScale 1.25"]);
         assert.deepEqual(operations.slice(3), ["snapshot"]);
     }
+
+    // Keep a real picker open while a background-only refresh fails. Calling
+    // accepted() also checks the guard if a pending activation reaches QML.
+    writeFileSync(join(root, "apps/settings/main.qml"), `import QtQuick
+import QtQuick.Controls
+import "${new URL("../../pages", import.meta.url).href}" as Pages
+ApplicationWindow {
+    id: test
+    visible: true; width: 720; height: 800
+    property int fullReplies: 0
+    property var picker
+    property var confirm
+    Pages.FontSettingsPage {
+        id: page
+        width: parent.width
+        bridge: settingsBridge
+        colors: ({dark: false, primaryText: "black", secondaryText: "gray", card: "white", accent: "blue"})
+        backend: QtObject {
+            readonly property bool available: false
+            readonly property string error: ""
+            function refresh() {}
+            function fontFamilies() { return ["Old", "New"] }
+            function fontStyles() { return ["Regular"] }
+            function fontStyleName(font) { return "Regular" }
+        }
+    }
+    Connections {
+        target: settingsBridge
+        function onAppearanceSnapshotChanged(state) {
+            ++test.fullReplies
+            Qt.callLater(function() {
+                if (test.fullReplies === 1) {
+                    if (!page.desktopFontAvailable || settingsBridge.textScaleAvailable)
+                        console.error("PICKER_FAIL legacy Shell")
+                    settingsBridge.appearanceSnapshot()
+                } else if (test.fullReplies === 2) {
+                    test.picker = page.data.find(item => item.objectName === "font-picker")
+                    test.confirm = test.picker.footer.contentChildren.find(
+                        item => item.objectName === "font-picker-confirm")
+                    test.picker.openedChanged.connect(function() {
+                        if (!test.picker.opened) return
+                        if (!test.confirm.enabled || !settingsBridge.textScaleAvailable)
+                            console.error("PICKER_FAIL initial selection")
+                        settingsBridge.refreshTextScale()
+                    })
+                    page.chooseDesktopFont()
+                    test.picker.selectFamily("New")
+                } else {
+                    if (test.fullReplies === 3 && page.desktopFontFamily === "New")
+                        console.log("PICKER_PASS")
+                    Qt.quit()
+                }
+            })
+        }
+        function onTextScaleChanged() {
+            if (!test.picker) return
+            Qt.callLater(function() {
+                const ready = settingsBridge.textScaleAvailable
+                if (!test.picker.opened || test.confirm.enabled !== ready
+                        || page.desktopFontFamily !== "Old" || test.picker.desktopFamily !== "New")
+                    console.error("PICKER_FAIL", ready, test.confirm.enabled, page.desktopFontFamily)
+                if (ready) {
+                    test.picker.accept()
+                } else {
+                    test.picker.accepted()
+                    // Reactivating during retry must not request a full preview reset.
+                    settingsBridge.refreshTextScale()
+                }
+            })
+        }
+    }
+}
+`);
+    writeFileSync(fake, `#!/bin/sh
+[ "$5" = appearance-settings ] || exit 2
+printf '%s %s\\n' "$6" "$7" >> "$KOS_SCALE_LOG"
+case $(wc -l < "$KOS_SCALE_LOG") in
+  1) echo '${JSON.stringify({ ...snapshot, desktopFontFamily: "Old" })}' ;;
+  2|4) echo '${JSON.stringify(prior)}' ;;
+  3) echo '${JSON.stringify({ ...prior, ...loading, desktopFontFamily: "Pending" })}' ;;
+  5) echo '${JSON.stringify(current)}' ;;
+  *) exit 3 ;;
+esac
+`);
+    writeFileSync(calls, "");
+    const picker = spawn(process.argv[2], args, options);
+    let trace = "";
+    for (const stream of [picker.stdout, picker.stderr])
+        stream.on("data", chunk => { trace += chunk; });
+    assert.equal(await new Promise(resolve => picker.once("close", resolve)), 0, trace);
+    assert.doesNotMatch(trace, /PICKER_FAIL|ReferenceError|TypeError|Binding loop|QProcess: Destroyed/);
+    assert.match(trace, /PICKER_PASS/);
+    assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n").map(s => s.trim()),
+        ["snapshot", "snapshot", "snapshot", "snapshot", "updateDesktopFontFamily New"]);
 } finally {
     rmSync(root, { recursive: true, force: true });
 }

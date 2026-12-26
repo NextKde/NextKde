@@ -60,6 +60,7 @@ ColumnLayout {
     Connections {
         target: page.bridge
         function onAppearanceSnapshotChanged(state) { page.applyState(state); }
+        function onDesktopFontAvailabilityReceived(available) { page.desktopFontAvailable = available; }
     }
     Connections {
         target: Qt.application

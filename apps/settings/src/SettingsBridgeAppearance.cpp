@@ -164,11 +164,12 @@ void SettingsBridge::refreshTextScale()
 {
     if (m_appearanceReadBusy)
         return;
-    // A file notification or reactivation must not reset an in-progress
-    // appearance preview. A recovering or older Shell still needs a full read.
-    m_scaleOnly = m_textScaleAvailable;
-    if (!m_scaleRetry.isActive())
+    // Keep the scope of a pending retry. During recovery, availability
+    // is false even when the interrupted read was background-only.
+    if (!m_scaleRetry.isActive()) {
+        m_scaleOnly = m_textScaleAvailable;
         m_scaleAttempts = 0;
+    }
     requestAppearanceState({ QStringLiteral("snapshot") });
 }
 
@@ -222,8 +223,15 @@ void SettingsBridge::requestAppearanceState(const QStringList& arguments)
 
             // A newer font or preset may have been confirmed while this
             // request was in flight. Do not roll it back with an older reply.
-            if (!crossed && !m_scaleOnly)
-                emit appearanceSnapshotChanged(state);
+            if (!crossed) {
+                // A background read must still gate an open font picker,
+                // without replacing unrelated appearance previews.
+                if (m_scaleOnly)
+                    emit desktopFontAvailabilityReceived(
+                        !retry && state.value("desktopFontAvailable").toBool());
+                else
+                    emit appearanceSnapshotChanged(state);
+            }
             m_appearanceReadBusy = false;
             if (retry) {
                 m_scaleFileChanged = false;

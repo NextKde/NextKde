@@ -57,6 +57,7 @@ Item {
         property bool textScaleAvailable: false
         property var writes: []
         signal appearanceSnapshotChanged(var state)
+        signal desktopFontAvailabilityReceived(bool available)
         function appearanceSnapshot() {}
         function updateTextScale(value) { writes = writes.concat([value]) }
     }
