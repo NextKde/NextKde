@@ -194,6 +194,7 @@ void SettingsBridge::handleReply(RequestKind kind, const QString& payload)
         // 值（开关延迟到下个 5s tick 才翻转＝"点了没反应"的残余），
         // 1.2s 后补读一次覆盖落盘完成时刻。此前完全没有回读时，快
         // 照停在页面加载时刻，点击发的都是"已是态"的 no-op
+        setLastError({ });
         fgSchedSnapshot();
         QTimer::singleShot(1200, this, [this] { fgSchedSnapshot(); });
         break;

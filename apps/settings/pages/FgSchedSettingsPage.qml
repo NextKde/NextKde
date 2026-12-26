@@ -20,6 +20,18 @@ ColumnLayout {
     property var snapshot: ({})
     property var stageSnapshot: ({})
     property var runningApps: []
+    // Set while this page is open; the bridge's last error may be from
+    // another page. English source text, translated where it is shown.
+    property string errorKey: ""
+    onVisibleChanged: if (!visible)
+        errorKey = ""
+    Connections {
+        target: fgSchedPage.bridge
+        enabled: fgSchedPage.visible
+        function onLastErrorChanged() {
+            fgSchedPage.errorKey = fgSchedPage.bridge.lastError;
+        }
+    }
 
     function stageSet(key, value) {
         if (bridge)
@@ -210,6 +222,18 @@ ColumnLayout {
         Demo.SettingsItem {
             description: !fgSchedPage.snapshot.resourceSchedulingAvailable ? I18n.tr("The stage sidebar works on its own. Resource scheduling additionally requires fg-schedd to be installed and running; it was not detected.") : I18n.tr("While the external scheduler daemon runs, foreground apps get high CPU priority and kill protection; 10 seconds after going to the background ") + I18n.tr("Lower resource priority automatically (nice ") + (fgSchedPage.snapshot.bgNice !== undefined ? "+" + fgSchedPage.snapshot.bgNice : "+5") + I18n.tr(" and disk I/O is lowered in priority") + I18n.tr("; on hybrid CPUs background is limited to efficiency cores automatically).") + I18n.tr("Apps on the list stay at full speed in the background. Changes apply within about 5 seconds.")
         }
+    }
+    // Near the top: this page is long, and a refused change would go unnoticed
+    // at the bottom.
+    Text {
+        objectName: "schedulingError"
+        Layout.fillWidth: true
+        Layout.leftMargin: 13
+        text: I18n.tr(fgSchedPage.errorKey)
+        visible: text.length > 0
+        color: "#ff453a"
+        font.pixelSize: 12
+        wrapMode: Text.Wrap
     }
     Demo.SettingsGroup {
         title: I18n.tr("Stage sidebar")
