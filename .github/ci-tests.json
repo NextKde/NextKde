@@ -28,6 +28,7 @@
     "kos-ui.system-font-policy",
     "kos-shell.inputmethod-placement",
     "kos-shell.inputmethod-status",
+    "kos-applauncher.launcher-search",
     "kos-shell.appmenu-refresh",
     "kos-window.gtk-buttons-install",
     "kos-window.gtk4-wayland-lifecycle",
