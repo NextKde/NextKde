@@ -28,8 +28,9 @@ if ! command -v dbus-run-session >/dev/null 2>&1; then
     exit 92
 fi
 
+# The preview is asserted against the Chinese date, so its language is pinned.
 for scale in 2 1; do
-    dbus-run-session -- env \
+    dbus-run-session -- env LC_ALL=zh_CN.UTF-8 LANGUAGE=zh_CN \
         QT_SCALE_FACTOR=$scale QT_QPA_PLATFORM=offscreen \
         QT_QUICK_BACKEND=software QML_DISABLE_DISK_CACHE=1 \
         timeout 25 qml6 wrapper.qml || exit $?
@@ -45,5 +46,7 @@ if [ -z "$qmltest" ]; then
     echo "qmltestrunner (Qt 6) is required for lock-screen input tests" >&2
     exit 93
 fi
-dbus-run-session -- env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-    QML_DISABLE_DISK_CACHE=1 timeout 30 "$qmltest" -input tst_wake.qml
+for input in tst_wake.qml tst_language.qml; do
+    dbus-run-session -- env QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+        QML_DISABLE_DISK_CACHE=1 timeout 30 "$qmltest" -input "$input"
+done

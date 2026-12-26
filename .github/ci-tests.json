@@ -125,6 +125,7 @@
     "kos-lockscreen.theme-resolution",
     "kos-lockscreen.media-selection",
     "kos-lockscreen.wake-authentication",
+    "kos-lockscreen.language",
     "kos-settings.window-page",
     "kos-settings.qml-smoke",
     "kos-settings.page-contracts",

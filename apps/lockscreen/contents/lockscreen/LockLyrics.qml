@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Window
 import org.kde.plasma.workspace.dbus as DBus
+import "LockStrings.mjs" as Strings
 
 // Reads NextKDE music players' MPRIS metadata directly from the session bus.
 // It is loaded independently by LockScreen.qml, so media integration can fail
@@ -8,6 +9,7 @@ import org.kde.plasma.workspace.dbus as DBus
 Item {
     id: root
     objectName: "lockLyrics"
+    property string language: Strings.resolveLanguage("", Qt.locale().uiLanguages)
 
     function unwrap(value) {
         let result = value
@@ -67,9 +69,9 @@ Item {
     readonly property bool playing: !!activeSource && activeSource.playing
     readonly property string statusText: {
         const state = metadataText("kos:playbackState")
-        return state === "Loading" || state === "Buffering" ? qsTr("正在加载…")
-            : state === "Error" ? qsTr("播放失败")
-            : playing ? qsTr("正在播放") : state === "Stopped" || state === "Idle" ? qsTr("已停止") : qsTr("已暂停")
+        return state === "Loading" || state === "Buffering" ? Strings.tr(language, "Loading…")
+            : state === "Error" ? Strings.tr(language, "Playback failed")
+            : playing ? Strings.tr(language, "Playing") : state === "Stopped" || state === "Idle" ? Strings.tr(language, "Stopped") : Strings.tr(language, "Paused")
     }
     function control(method) {
         if (!activeSource || !activeSource.available || ["Previous", "PlayPause", "Next"].indexOf(method) < 0) return

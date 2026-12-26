@@ -1076,6 +1076,12 @@ if(BUILD_TESTING)
         set_tests_properties(kos-lockscreen.wake-authentication PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_DISABLE_DISK_CACHE=1"
             LABELS "ui;headless" TIMEOUT 30)
+        add_test(NAME kos-lockscreen.language
+            COMMAND dbus-run-session -- ${KOS_INTERACTION_QMLTEST}
+                -input ${CMAKE_CURRENT_SOURCE_DIR}/apps/lockscreen/tests/headless/tst_language.qml)
+        set_tests_properties(kos-lockscreen.language PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_DISABLE_DISK_CACHE=1"
+            LABELS "ui;headless" TIMEOUT 30)
     endif()
 endif()
 

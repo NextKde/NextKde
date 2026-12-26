@@ -82,7 +82,7 @@ Item {
     // animation: a lock screen that is simply there on the first frame reads as
     // a screenshot rather than as something the session just put in front of
     // you.
-    property real reveal: 0
+    property real reveal
 
     // Mirrors LockScreen.dismiss. It is subtracted from `reveal` rather than
     // fading `opacity` on its own, so the entry curve and the exit fade
@@ -192,10 +192,11 @@ Item {
     readonly property real rimWidth: Math.max(1, clock.timePixelSize * 0.007)
     readonly property int rimPad: Math.round(clock.timePixelSize * 0.26)
 
-    // Pinned rather than inherited. The format string below is written in
-    // Chinese anyway, so a session that ended up with an English locale would
-    // render "9月17日 Thursday" -- half of it in the wrong language.
-    readonly property var dateLocale: Qt.locale("zh_CN")
+    // Set together by whoever owns this clock, never one of them alone: a
+    // Chinese pattern in an English locale renders "9月17日 Thursday" -- half
+    // of it in the wrong language.
+    property var dateLocale: Qt.locale("zh_CN")
+    property string datePattern: "dddd M月d日"
 
     width: textStack.width
     height: textStack.height
@@ -247,7 +248,7 @@ Item {
                 // but it ignores the format string and answers with the
                 // locale's long date -- "2026年9月17日星期四" where "星期四
                 // 9月17日" was asked for. `Locale.toString` honours both.
-                text: clock.dateLocale.toString(clock.now, "dddd M月d日")
+                text: clock.dateLocale.toString(clock.now, clock.datePattern)
                 color: dateGlass.painted ? "transparent" : Qt.rgba(1, 1, 1, 0.92)
                 font.family: clock.fontFamily
                 font.pixelSize: clock.datePixelSize
@@ -278,7 +279,7 @@ Item {
                     ratio: dateGlass.ratio,
                     canvas: dateGlass,
                     textItem: dateText,
-                    text: clock.dateLocale.toString(clock.now, "dddd M月d日"),
+                    text: clock.dateLocale.toString(clock.now, clock.datePattern),
                     pixelSize: clock.datePixelSize,
                     weight: Font.Medium,
                     tracking: 0,
