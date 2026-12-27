@@ -158,6 +158,10 @@ Item {
             compare(screen.item.entry, "")
             keyClick(Qt.Key_A)
             keyClick(Qt.Key_B)
+            // Allow the 50 ms activity timer to fire during the rejection delay.
+            wait(150)
+            compare(authenticator.startCount, 1)
+            compare(screen.item.entry, "ab")
             // The conversation for the next attempt starts three seconds later.
             tryCompare(authenticator, "startCount", 2)
             compare(screen.item.entry, "ab")
