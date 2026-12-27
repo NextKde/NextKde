@@ -24,6 +24,7 @@ import tarfile
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -207,6 +208,103 @@ def parse_semver(value):
 def is_valid_sha256(value):
     s = str(value or "").strip().lower()
     return len(s) == 64 and all(c in "0123456789abcdef" for c in s)
+
+
+def is_safe_model_name(name):
+    """Accept only a single plain filename inside models_dir (no paths or traversal)."""
+    if not isinstance(name, str):
+        return False
+    cleaned = name.strip()
+    if not cleaned or cleaned in (".", ".."):
+        return False
+    if "/" in cleaned or "\\" in cleaned or "\x00" in cleaned:
+        return False
+    path = Path(cleaned)
+    return not path.is_absolute() and path.name == cleaned
+
+
+def parse_safe_cache_subdir(raw):
+    """Return validated relative path segments under liquid_cache, or None if empty."""
+    if raw is None:
+        return None
+    if not isinstance(raw, str):
+        raise ValueError("Invalid cacheSubdir type")
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    if cleaned.startswith("/") or "\\" in cleaned or "\x00" in cleaned:
+        raise ValueError(f"Unsafe cacheSubdir: {raw!r}")
+    cleaned = cleaned.rstrip("/")
+    if not cleaned:
+        raise ValueError(f"Unsafe cacheSubdir: {raw!r}")
+    parts = cleaned.split("/")
+    if any(not part or part in (".", "..") for part in parts):
+        raise ValueError(f"Unsafe cacheSubdir: {raw!r}")
+    if parts[0] == "models":
+        raise ValueError(f"cacheSubdir cannot overlap models directory: {raw!r}")
+    return parts
+
+
+def is_http_url(url):
+    parsed = urllib.parse.urlsplit(str(url or "").strip())
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def validate_remote_catalog(parsed):
+    """Validate untrusted remote AI catalog entries before persisting or using them."""
+    if (
+        not isinstance(parsed, dict)
+        or parsed.get("schemaVersion") != SCHEMA_VERSION
+        or not isinstance(parsed.get("services"), list)
+    ):
+        raise ValueError("AI catalog schema is invalid")
+    for entry in parsed["services"]:
+        if not isinstance(entry, dict):
+            raise ValueError("AI catalog service entry must be an object")
+        if entry.get("cacheSubdir") is not None:
+            parse_safe_cache_subdir(entry.get("cacheSubdir"))
+        files = entry.get("files")
+        if files is not None:
+            if not isinstance(files, list):
+                raise ValueError("AI catalog files entry must be a list")
+            for file_entry in files:
+                if not isinstance(file_entry, dict):
+                    raise ValueError("AI catalog file entry must be an object")
+                if not is_safe_model_name(file_entry.get("name")):
+                    raise ValueError(f"Unsafe model filename in catalog: {file_entry.get('name')!r}")
+                file_url = str(file_entry.get("url") or "").strip()
+                if file_url and not is_http_url(file_url):
+                    raise ValueError(f"Disallowed model URL scheme in remote catalog: {file_url!r}")
+                mirrors = file_entry.get("mirrors")
+                if mirrors is not None:
+                    if not isinstance(mirrors, list):
+                        raise ValueError("AI catalog mirrors entry must be a list")
+                    for mirror in mirrors:
+                        mirror_url = str(mirror or "").strip()
+                        if mirror_url and not is_http_url(mirror_url):
+                            raise ValueError(f"Disallowed mirror URL scheme in remote catalog: {mirror_url!r}")
+
+
+def validate_tar_members(tf, dest_dir):
+    """Reject path traversal, unsafe link targets, and special device files on Python < 3.12."""
+    dest_root = Path(dest_dir).resolve()
+    for member in tf.getmembers():
+        if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
+            raise RuntimeError(f"Unsafe archive member type: {member.name}")
+        member_path = Path(member.name)
+        if member_path.is_absolute() or ".." in member_path.parts or "\\" in member.name:
+            raise RuntimeError(f"Unsafe archive member path: {member.name}")
+        resolved = (dest_root / member_path).resolve()
+        if resolved != dest_root and not resolved.is_relative_to(dest_root):
+            raise RuntimeError(f"Archive member escapes destination: {member.name}")
+        if member.issym() or member.islnk():
+            link_path = Path(member.linkname)
+            if link_path.is_absolute() or "\\" in member.linkname:
+                raise RuntimeError(f"Unsafe archive link target: {member.name} -> {member.linkname}")
+            link_base = resolved.parent if member.issym() else dest_root
+            link_resolved = (link_base / link_path).resolve()
+            if link_resolved != dest_root and not link_resolved.is_relative_to(dest_root):
+                raise RuntimeError(f"Archive link escapes destination: {member.name} -> {member.linkname}")
 
 
 def probe_qt_version():
@@ -459,15 +557,23 @@ class Agent:
         if fetch_remote and url:
             self.fetch_remote_catalog(url)
         remote = read_json(self.remote_catalog_path)
+        remote_valid = False
+        if remote:
+            try:
+                validate_remote_catalog(remote)
+                remote_valid = True
+            except ValueError as exc:
+                self.log(f"Ignoring invalid cached remote AI catalog: {exc}")
         if (
-            remote.get("schemaVersion") == SCHEMA_VERSION
-            and isinstance(remote.get("services"), list)
+            remote_valid
             and (fetch_remote or self._catalog_version_key(remote) >= self._catalog_version_key(builtin))
         ):
             return remote, url
         return builtin, url
 
     def fetch_remote_catalog(self, url):
+        if not is_http_url(url):
+            raise RuntimeError(f"Disallowed AI catalog URL scheme: {url}")
         self.log(f"Fetching remote AI catalog from {url}")
         req = urllib.request.Request(url, headers={"User-Agent": "kos-ai-agent/1"})
         try:
@@ -481,13 +587,46 @@ class Agent:
             parsed = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as exc:
             raise RuntimeError(f"Invalid AI catalog JSON: {exc}") from exc
-        if (
-            not isinstance(parsed, dict)
-            or parsed.get("schemaVersion") != SCHEMA_VERSION
-            or not isinstance(parsed.get("services"), list)
-        ):
-            raise RuntimeError("AI catalog schema is invalid")
+        try:
+            validate_remote_catalog(parsed)
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
         write_json_atomic(self.remote_catalog_path, parsed)
+
+    def safe_model_path(self, name):
+        if not is_safe_model_name(name):
+            raise AgentError("UNSAFE_PATH", f"Unsafe model filename: {name!r}")
+        cleaned = name.strip()
+        if self.models_dir.is_symlink():
+            raise AgentError("UNSAFE_PATH", "Models directory cannot be a symlink")
+        candidate = self.models_dir / cleaned
+        if candidate.is_symlink():
+            raise AgentError("UNSAFE_PATH", f"Model target cannot be a symlink: {cleaned}")
+        models_root = self.models_dir.resolve()
+        resolved = candidate.resolve()
+        if resolved.parent != models_root:
+            raise AgentError("UNSAFE_PATH", f"Model path escapes models directory: {cleaned}")
+        return candidate
+
+    def safe_cache_subdir(self, raw):
+        try:
+            parts = parse_safe_cache_subdir(raw)
+        except ValueError as exc:
+            raise AgentError("UNSAFE_PATH", str(exc)) from exc
+        if not parts:
+            return None
+        if self.liquid_cache.is_symlink():
+            raise AgentError("UNSAFE_PATH", "Cache root cannot be a symlink")
+        cur = self.liquid_cache
+        for part in parts:
+            cur = cur / part
+            if cur.is_symlink():
+                raise AgentError("UNSAFE_PATH", f"Cache subdirectory cannot traverse symlink: {raw!r}")
+        cache_root = self.liquid_cache.resolve()
+        resolved = cur.resolve()
+        if resolved == cache_root or not resolved.is_relative_to(cache_root):
+            raise AgentError("UNSAFE_PATH", f"Cache subdirectory escapes cache root: {raw!r}")
+        return cur
 
     def worker_bin(self):
         return self.prefix / "libexec/kos-ai-worker"
@@ -525,7 +664,7 @@ class Agent:
                 name = str(f.get("name") or "").strip()
                 sha = str(f.get("sha256") or "").strip().lower()
                 url = str(f.get("url") or "").strip()
-                if name and is_valid_sha256(sha):
+                if is_safe_model_name(name) and is_valid_sha256(sha):
                     models[name] = {"sha256": sha, "url": url}
         write_json_atomic(self.models_manifest_path, {"schemaVersion": 1, "models": models})
 
@@ -536,8 +675,13 @@ class Agent:
         for f in files:
             name = str(f.get("name") or "").strip()
             expected_sha = str(f.get("sha256") or "").strip().lower()
-            target = self.models_dir / name
-            if not name or not is_valid_sha256(expected_sha) or not target.is_file():
+            if not is_valid_sha256(expected_sha):
+                return False
+            try:
+                target = self.safe_model_path(name)
+            except AgentError:
+                return False
+            if not target.is_file():
                 return False
             if sha256_file(target) != expected_sha:
                 return False
@@ -603,11 +747,17 @@ class Agent:
             )
             min_api = int(entry.get("minEngineApi") or 1)
             engine_upgrade_req = bool(worker_ok and installed_api < min_api)
-            cache_sub = str(entry.get("cacheSubdir") or "").strip("/")
-            generated_bytes = dir_bytes(self.liquid_cache / cache_sub) if cache_sub else 0
+            try:
+                sub_dir = self.safe_cache_subdir(entry.get("cacheSubdir"))
+            except AgentError:
+                sub_dir = None
+            generated_bytes = dir_bytes(sub_dir) if sub_dir else 0
             model_bytes = 0
             for f in entry.get("files") or []:
-                p = self.models_dir / str(f.get("name") or "")
+                try:
+                    p = self.safe_model_path(f.get("name"))
+                except AgentError:
+                    continue
                 if p.is_file():
                     model_bytes += p.stat().st_size
 
@@ -665,6 +815,8 @@ class Agent:
 
     def download_file(self, urls, destination, expected_sha256, action, target, stage_label):
         destination = Path(destination)
+        if destination.is_symlink():
+            raise AgentError("UNSAFE_PATH", f"Download target cannot be a symlink: {destination.name}")
         destination.parent.mkdir(parents=True, exist_ok=True)
         last_err = None
         last_code = "NETWORK_ERROR"
@@ -761,6 +913,7 @@ class Agent:
             if sys.version_info >= (3, 12):
                 tf.extractall(deps_dir, filter="data")
             else:
+                validate_tar_members(tf, deps_dir)
                 tf.extractall(deps_dir)
         if not (ort_root / "include/onnxruntime_cxx_api.h").is_file() or not (ort_root / "lib/libonnxruntime.so").is_file():
             raise RuntimeError("ONNX Runtime SDK archive missing expected files")
@@ -1081,7 +1234,7 @@ class Agent:
                 sha = str(f.get("sha256") or "").strip().lower()
                 if not name or not is_valid_sha256(sha):
                     raise RuntimeError(f"Invalid manifest entry for {name or service_id}")
-                target = self.models_dir / name
+                target = self.safe_model_path(name)
                 if target.is_file() and sha256_file(target) == sha:
                     continue
                 urls = [str(f.get("url") or "").strip()] + [
@@ -1169,11 +1322,9 @@ class Agent:
         catalog, url = self.load_catalog(fetch_remote=False)
         entry = self.find_service(catalog, service_id) or {}
         try:
-            cache_sub = str(entry.get("cacheSubdir") or "").strip("/")
-            if cache_sub:
-                sub_dir = self.liquid_cache / cache_sub
-                if sub_dir.exists():
-                    shutil.rmtree(sub_dir)
+            sub_dir = self.safe_cache_subdir(entry.get("cacheSubdir"))
+            if sub_dir and sub_dir.exists():
+                shutil.rmtree(sub_dir)
 
             installed = self.read_installed()
             removed_rec = installed["services"].pop(service_id, {}) or {}
@@ -1187,7 +1338,7 @@ class Agent:
                 for f in files:
                     name = str(f.get("name") or "").strip()
                     if name and name not in referenced:
-                        target = self.models_dir / name
+                        target = self.safe_model_path(name)
                         if target.exists():
                             target.unlink()
 
@@ -1207,6 +1358,20 @@ class Agent:
             self.write_status()
             self.log(f"Service {service_id} uninstalled (purge_models={purge_models})")
             return 0
+        except AgentError as exc:
+            self.log(f"Service uninstall failed: [{exc.code}] {exc}")
+            self.build_snapshot(catalog, url, extra={
+                "state": "failed",
+                "action": action,
+                "activeTarget": service_id,
+                "stage": "",
+                "progress": -1.0,
+                "finishedAt": now(),
+                "error": str(exc),
+                "errorCode": exc.code,
+            })
+            self.write_status()
+            return 1
         except Exception as exc:
             self.log(f"Service uninstall failed: {exc}")
             self.build_snapshot(catalog, url, extra={

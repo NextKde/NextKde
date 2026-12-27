@@ -482,6 +482,189 @@ class AiAgentTests(unittest.TestCase):
         self.assertFalse(legacy.exists())
         self.assertTrue((models_dir / "depth-anything-v2-small-vits.onnx").is_file())
 
+    def test_remote_catalog_rejects_path_traversal_and_unsafe_urls(self):
+        self.install_fake_worker()
+        valid_sha = hashlib.sha256(self.model_a).hexdigest()
+        handler = functools.partial(QuietHandler, directory=str(self.www))
+        with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:
+            port = httpd.server_address[1]
+            t = threading.Thread(target=httpd.serve_forever, daemon=True)
+            t.start()
+            try:
+                bad_catalogs = [
+                    {
+                        "schemaVersion": 1,
+                        "engineApiVersion": 2,
+                        "services": [{
+                            "id": "spatial-wallpaper",
+                            "version": "9.0.0",
+                            "files": [{
+                                "name": "../../escaped.onnx",
+                                "url": f"http://127.0.0.1:{port}/a.onnx",
+                                "sha256": valid_sha,
+                            }],
+                        }],
+                    },
+                    {
+                        "schemaVersion": 1,
+                        "engineApiVersion": 2,
+                        "services": [{
+                            "id": "spatial-wallpaper",
+                            "version": "9.0.0",
+                            "files": [{
+                                "name": str(self.root / "abs-escaped.onnx"),
+                                "url": f"http://127.0.0.1:{port}/a.onnx",
+                                "sha256": valid_sha,
+                            }],
+                        }],
+                    },
+                    {
+                        "schemaVersion": 1,
+                        "engineApiVersion": 2,
+                        "services": [{
+                            "id": "spatial-wallpaper",
+                            "version": "9.0.0",
+                            "cacheSubdir": "../../victim",
+                            "files": [],
+                        }],
+                    },
+                    {
+                        "schemaVersion": 1,
+                        "engineApiVersion": 2,
+                        "services": [{
+                            "id": "spatial-wallpaper",
+                            "version": "9.0.0",
+                            "cacheSubdir": "models",
+                            "files": [],
+                        }],
+                    },
+                    {
+                        "schemaVersion": 1,
+                        "engineApiVersion": 2,
+                        "services": [{
+                            "id": "spatial-wallpaper",
+                            "version": "9.0.0",
+                            "files": [{
+                                "name": "depth-anything-v2-small-vits.onnx",
+                                "url": f"file://{self.www / 'a.onnx'}",
+                                "sha256": valid_sha,
+                            }],
+                        }],
+                    },
+                ]
+                for idx, payload in enumerate(bad_catalogs):
+                    fname = f"bad-{idx}.json"
+                    (self.www / fname).write_text(json.dumps(payload))
+                    res = self.run_agent(
+                        "--check-updates",
+                        extra_env={"KOS_AI_CATALOG_URL": f"http://127.0.0.1:{port}/{fname}"},
+                    )
+                    self.assertEqual(res.returncode, 1, f"case {idx} should fail")
+                    self.assertEqual(self.read_status()["errorCode"], "CATALOG_FETCH_FAILED")
+                    self.assertFalse((self.state / "remote-catalog.json").exists())
+
+                # Disallowed catalog URL scheme itself
+                res = self.run_agent(
+                    "--check-updates",
+                    extra_env={"KOS_AI_CATALOG_URL": f"file://{self.catalog_path}"},
+                )
+                self.assertEqual(res.returncode, 1)
+                self.assertEqual(self.read_status()["errorCode"], "CATALOG_FETCH_FAILED")
+            finally:
+                httpd.shutdown()
+
+    def test_install_and_uninstall_block_path_traversal_and_symlinks(self):
+        self.install_fake_worker()
+        victim_file = self.root / "victim.txt"
+        victim_file.write_text("keep-me")
+        victim_dir = self.root / "victim-dir"
+        victim_dir.mkdir()
+        (victim_dir / "precious.txt").write_text("keep-dir")
+
+        # Tampered cached remote catalog must be ignored on inspect in favor of builtin
+        (self.state / "remote-catalog.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "engineApiVersion": 99,
+            "services": [{
+                "id": "spatial-wallpaper",
+                "version": "99.0.0",
+                "cacheSubdir": "../../victim-dir",
+                "files": [{
+                    "name": "../../victim.txt",
+                    "url": "https://example.invalid/a.onnx",
+                    "sha256": hashlib.sha256(self.model_a).hexdigest(),
+                }],
+            }],
+        }))
+        res = self.run_agent("--inspect")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.read_status()["services"][0]["version"], "1.0.0")
+        (self.state / "remote-catalog.json").unlink()
+
+        # Unsafe model filename in local catalog cannot overwrite outside models_dir
+        self.catalog_path.write_text(json.dumps({
+            "schemaVersion": 1,
+            "engineApiVersion": 2,
+            "services": [{
+                "id": "spatial-wallpaper",
+                "version": "1.0.0",
+                "minEngineApi": 1,
+                "cacheSubdir": "../../../victim-dir",
+                "files": [{
+                    "name": str(victim_file),
+                    "url": f"file://{self.www / 'a.onnx'}",
+                    "sha256": hashlib.sha256(self.model_a).hexdigest(),
+                }],
+            }],
+        }))
+        res = self.run_agent("--install-service", "spatial-wallpaper")
+        self.assertEqual(res.returncode, 1)
+        self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
+        self.assertEqual(victim_file.read_text(), "keep-me")
+
+        # Unsafe cacheSubdir cannot delete outside liquid_cache on uninstall
+        res = self.run_agent("--uninstall-service", "spatial-wallpaper", "--purge-models")
+        self.assertEqual(res.returncode, 1)
+        self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
+        self.assertTrue((victim_dir / "precious.txt").is_file())
+        self.assertEqual(victim_file.read_text(), "keep-me")
+
+        # Symlink inside models_dir or liquid_cache must not be followed
+        self.catalog_path.write_text(json.dumps({
+            "schemaVersion": 1,
+            "engineApiVersion": 2,
+            "services": [{
+                "id": "spatial-wallpaper",
+                "version": "1.0.0",
+                "minEngineApi": 1,
+                "cacheSubdir": "wallpapers",
+                "files": [{
+                    "name": "depth-anything-v2-small-vits.onnx",
+                    "url": f"file://{self.www / 'a.onnx'}",
+                    "sha256": hashlib.sha256(self.model_a).hexdigest(),
+                }],
+            }],
+        }))
+        models_dir = self.cache / "liquid-shell/models"
+        models_dir.mkdir(parents=True, exist_ok=True)
+        (models_dir / "depth-anything-v2-small-vits.onnx").symlink_to(victim_file)
+        res = self.run_agent("--install-service", "spatial-wallpaper")
+        self.assertEqual(res.returncode, 1)
+        self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
+        self.assertEqual(victim_file.read_text(), "keep-me")
+
+        res = self.run_agent("--uninstall-service", "spatial-wallpaper", "--purge-models")
+        self.assertEqual(res.returncode, 1)
+        self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
+        self.assertEqual(victim_file.read_text(), "keep-me")
+        (models_dir / "depth-anything-v2-small-vits.onnx").unlink()
+
+        (self.cache / "liquid-shell/wallpapers").symlink_to(victim_dir)
+        res = self.run_agent("--uninstall-service", "spatial-wallpaper")
+        self.assertEqual(res.returncode, 1)
+        self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
+        self.assertTrue((victim_dir / "precious.txt").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
