@@ -1107,6 +1107,8 @@ export const catalog = {
     // quicksearch · 快速搜索
     "Apps": "应用",
     "Clipboard": "剪贴板",
+    "Clear clipboard history?": "确定要清空剪贴板历史吗？",
+    "This will delete all history, including entries not shown here. Pinned items will be kept.": "这将删除全部历史记录，包括未显示的记录。置顶内容会保留。",
     "Windows": "窗口",
     "Search installed apps": "搜索已安装的应用",
     "Search clipboard history": "搜索剪贴板历史",
