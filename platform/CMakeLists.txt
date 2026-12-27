@@ -57,6 +57,8 @@ set(kos_platform_sources
     src/daemon/IndependentAppWidgets.h
     src/daemon/WidgetPackageIndex.cpp
     src/daemon/WidgetPackageIndex.h
+    src/daemon/TrashWatcher.cpp
+    src/daemon/TrashWatcher.h
     src/daemon/PlatformServerAudio.cpp
     src/daemon/BluetoothData.h
     src/daemon/PlatformServerBluetooth.cpp
@@ -126,6 +128,16 @@ if(BUILD_TESTING)
     add_test(NAME kos-platform.widget-package-index COMMAND kos-widget-package-index-test)
     set_tests_properties(kos-platform.widget-package-index PROPERTIES
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} LABELS "platform;data" TIMEOUT 30)
+
+    qt_add_executable(kos-trash-watcher-test
+        tests/test_trash_watcher.cpp
+        src/daemon/TrashWatcher.cpp
+        src/daemon/TrashWatcher.h)
+    target_include_directories(kos-trash-watcher-test PRIVATE src/daemon)
+    target_link_libraries(kos-trash-watcher-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME kos-platform.trash-watcher COMMAND kos-trash-watcher-test)
+    set_tests_properties(kos-platform.trash-watcher PROPERTIES
+        LABELS "platform;data" TIMEOUT 30)
 
     qt_add_executable(kos-gtk-menu-bridge-test
         tests/test_gtk_menu_bridge.cpp

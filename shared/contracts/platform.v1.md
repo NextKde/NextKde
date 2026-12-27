@@ -377,6 +377,13 @@ directory but do not resolve the final component, so renaming, copying, moving
 or trashing a shortcut symlink leaves the installed `.desktop` file it points at
 untouched. A symlink is not followed to its target by these operations.
 
+Query `file.trash-state` on connection and reconnection for the current home
+trash state `{hasItems}`. The daemon coalesces directory changes for 200 ms
+and broadcasts `file.trash-changed` with the same payload when the observed
+state changes. A query samples immediately and can trigger a broadcast before
+its reply. Match replies by `requestId`. Changes that cancel out between
+samples produce no event.
+
 ### Status panel operations
 
 - `network.applications` (read): returns `{scope: "user-tcp", sockets: [{id, name, pid, rxBytes, txBytes}]}` from `ss -tinpeOH`. Visible-owner TCP counters are sampled per socket before grouping by process name. Local proxy connections may count the same traffic twice. UDP/QUIC, inaccessible owners, and connections closed between samples are excluded. These totals are independent of interface totals.
