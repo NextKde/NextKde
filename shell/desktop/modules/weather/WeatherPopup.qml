@@ -14,7 +14,18 @@ AnimatedPopupWindow {
 
     // Reserve space before showing the Wayland popup. The weather can change while it is open.
     readonly property int textExtra: AppearanceTokens.typography.extra(12)
-    implicitWidth: 336 + 26 * textExtra
+    TextMetrics {
+        id: readingLabels
+        font.pixelSize: AppearanceTokens.typography.px(11)
+        text: I18n.tr("Humidity") + I18n.tr("Wind speed") + I18n.tr("Wind direction")
+    }
+    TextMetrics {
+        id: updateLabel
+        font.pixelSize: AppearanceTokens.typography.px(10)
+        text: I18n.tr("Just updated")
+    }
+    implicitWidth: Math.max(336 + 26 * textExtra,
+                            Math.ceil(2 * 16 + 3 * 20 + readingLabels.advanceWidth + updateLabel.advanceWidth))
     implicitHeight: 196 + 12 * textExtra
     color: "transparent"
     grabFocus: false
@@ -59,7 +70,7 @@ AnimatedPopupWindow {
                 spacing: 2
                 Text { width: parent.width; elide: Text.ElideRight; text: WeatherService.cityName; textFormat: Text.PlainText; color: ThemeService.foregroundColor; font.pixelSize: AppearanceTokens.typography.px(14) }
                 Text { text: WeatherService.temperature; color: ThemeService.foregroundColor; font.pixelSize: AppearanceTokens.typography.px(32); font.weight: Font.Bold }
-                Text { width: parent.width; elide: Text.ElideRight; text: WeatherService.conditionText(WeatherService.weatherCode) + " · " + I18n.tr("Feels like %1").arg(WeatherService.apparentTemperature); color: ThemeService.foregroundColor; opacity: 0.72; font.pixelSize: AppearanceTokens.typography.px(12) }
+                Text { width: parent.width; elide: Text.ElideMiddle; text: WeatherService.conditionText(WeatherService.weatherCode) + " · " + I18n.tr("Feels like %1").arg(WeatherService.apparentTemperature); color: ThemeService.foregroundColor; opacity: 0.72; font.pixelSize: AppearanceTokens.typography.px(12) }
             }
         }
 
