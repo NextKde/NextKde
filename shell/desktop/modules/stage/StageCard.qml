@@ -657,6 +657,7 @@ Item {
                 styleColor: Qt.rgba(0, 0, 0, 0.55)
                 font { pixelSize: 11; weight: Font.Bold }
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
             }
 
             // 拆分钮视觉在根层 splitHit 内（见下）——原画在 plane 头部，
@@ -896,6 +897,7 @@ Item {
                 font.pixelSize: 10
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
             }
         }
 

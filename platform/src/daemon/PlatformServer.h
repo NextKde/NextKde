@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <KService>
+#include <KServiceAction>
 #include <QUrl>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
@@ -27,6 +28,7 @@ namespace KosPlatform {
 
 class KeepAwakeLease;
 class KimpanelBridge;
+class TrashWatcher;
 struct NmConnectRequest;
 namespace WidgetPackageIndex { class WidgetPackageWatcher; }
 
@@ -88,7 +90,8 @@ private:
                     std::function<void()> failedToStart = {});
     void launchDesktopService(QLocalSocket *socket, const QJsonObject &request,
                               const KService::Ptr &service, const QList<QUrl> &urls,
-                              bool newWindow = false, const QString &widgetKey = {});
+                              bool newWindow = false, const QString &widgetKey = {},
+                              const std::optional<KServiceAction> &action = std::nullopt);
     void runAudioOutputs(QLocalSocket *socket, const QJsonObject &request);
     void applySystemTheme(QLocalSocket *socket, const QJsonObject &request,
                           bool dark);
@@ -230,6 +233,7 @@ private:
     std::optional<GtkMenuBridge::Address> m_appMenuGtk;
     QHash<int, int> m_appMenuGtkOpen;
     KimpanelBridge *m_kimpanelBridge = nullptr;
+    TrashWatcher *m_trashWatcher = nullptr;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;
     // A Shell can reconnect after Quickshell reloads while KWin has no new

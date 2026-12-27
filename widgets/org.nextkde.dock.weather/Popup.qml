@@ -43,6 +43,7 @@ Item {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: String(root.weatherData?.locationName || "")
+                textFormat: Text.PlainText
                 color: root.ink
                 opacity: 0.62
                 font { pixelSize: 11; weight: Font.Medium }
