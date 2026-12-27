@@ -19,6 +19,7 @@ Item {
     readonly property var pal: appearance?.palette ?? ({})
     readonly property color ink: material ? (pal.onSurface ?? "#1e293b") : "white"
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
 
     // macOS slot paint (ignored by the Material host slot).
     readonly property var backgroundSpec: ({
@@ -37,15 +38,17 @@ Item {
         : timeShortText
     readonly property string weekdayText: {
         const zh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const pt = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
         const en = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
         const idx = (((Number(clockData?.weekday ?? 0)) % 7) + 7) % 7
-        return isZh ? zh[idx] : en[idx]
+        return (isZh ? zh : isPt ? pt : en)[idx]
     }
     readonly property string fullDateText: {
         const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(clockData?.isoDate ?? ""))
         if (!m) return weekdayText
         return isZh
             ? (m[1] + "年" + Number(m[2]) + "月" + Number(m[3]) + "日 " + weekdayText)
+            : isPt ? (m[3] + "/" + m[2] + "/" + m[1] + " " + weekdayText)
             : (m[1] + "-" + m[2] + "-" + m[3] + " " + weekdayText)
     }
     readonly property string sunsetText: {
@@ -123,8 +126,8 @@ Item {
 
             Repeater {
                 model: [
-                    { label: root.isZh ? "日落" : "Sunset", value: root.sunsetText },
-                    { label: root.isZh ? "日出" : "Sunrise", value: root.sunriseText }
+                    { label: root.isZh ? "日落" : root.isPt ? "Pôr" : "Sunset", value: root.sunsetText },
+                    { label: root.isZh ? "日出" : root.isPt ? "Nascer" : "Sunrise", value: root.sunriseText }
                 ]
                 delegate: Item {
                     required property var modelData

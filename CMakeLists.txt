@@ -200,6 +200,14 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard-placement/test_geometry.mjs)
         set_tests_properties(kos-shell.clipboard-placement PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-shell.clipboard-history
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard-placement/test_history.mjs)
+        set_tests_properties(kos-shell.clipboard-history PROPERTIES LABELS logic TIMEOUT 10)
+        add_test(NAME kos-shell.quicksearch-grid-keys
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch/grid-keys.test.mjs)
+        set_tests_properties(kos-shell.quicksearch-grid-keys PROPERTIES LABELS logic TIMEOUT 10)
         add_test(NAME kos-deskcenter.density-metrics
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/desktop-density/test_metrics.mjs)
@@ -298,6 +306,12 @@ if(BUILD_TESTING)
         find_program(KOS_QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner
             HINTS /usr/lib/qt6/bin /usr/lib64/qt6/bin)
         if(KOS_QMLTESTRUNNER_EXECUTABLE)
+            add_test(NAME kos-widgets.language
+                COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
+                    -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/localization/tst_widget_language.qml)
+            set_tests_properties(kos-widgets.language PROPERTIES
+                LABELS "ui;headless" TIMEOUT 60
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
             add_test(NAME kos-widgets.media-controls
                 COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
                     -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/music-widget-controls)
@@ -313,6 +327,11 @@ if(BUILD_TESTING)
                     LABELS "ui;headless" TIMEOUT 30
                     ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             endif()
+            add_test(NAME kos-shell.quicksearch-grid-input
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch/grid-input.mjs
+                    ${KOS_QMLTESTRUNNER_EXECUTABLE})
+            set_tests_properties(kos-shell.quicksearch-grid-input PROPERTIES LABELS "ui;headless" TIMEOUT 20)
             add_test(NAME kos-shell.stage-visibility-qml
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/stage-visibility/run.mjs
@@ -323,6 +342,20 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs native-target
                     ${KOS_QMLTESTRUNNER_EXECUTABLE})
             set_tests_properties(kos-shell.dock-native-target PROPERTIES LABELS "ui;headless" TIMEOUT 20)
+            set(kos_trash_test_dir "${CMAKE_BINARY_DIR}/tests/dock-trash")
+            configure_file(shell/desktop/modules/dock/DockTrashService.qml
+                "${kos_trash_test_dir}/DockTrashService.qml" COPYONLY)
+            configure_file(tests/dock/tst_trash.qml "${kos_trash_test_dir}/tst_trash.qml" COPYONLY)
+            file(WRITE "${kos_trash_test_dir}/qmldir" "singleton DockTrashService 1.0 DockTrashService.qml\n")
+            set(kos_trash_platform "${kos_trash_test_dir}/qs/desktop/modules/platform")
+            configure_file(tests/dock/fixtures/TrashPlatformClient.qml
+                "${kos_trash_platform}/PlatformClient.qml" COPYONLY)
+            file(WRITE "${kos_trash_platform}/qmldir"
+                "module qs.desktop.modules.platform\nsingleton PlatformClient 1.0 PlatformClient.qml\n")
+            add_test(NAME kos-shell.dock-trash COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
+                -import "${kos_trash_test_dir}" -input "${kos_trash_test_dir}/tst_trash.qml")
+            set_tests_properties(kos-shell.dock-trash PROPERTIES LABELS "ui;headless" TIMEOUT 15
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
             add_test(NAME kos-shell.dock-selection-highlight
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs highlight

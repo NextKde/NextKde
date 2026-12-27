@@ -122,21 +122,28 @@ def connect(sock_path):
     return None
 
 
+def receive(client, stream, key, value):
+    deadline = time.monotonic() + 10
+    while (remaining := deadline - time.monotonic()) > 0:
+        client.settimeout(remaining)
+        line = stream.readline()
+        if not line:
+            break
+        message = json.loads(line)
+        if message.get(key) == value:
+            return message
+    fail("missing message for " + value)
+
+
 def request(sock_path, request_id, operation, payload):
     client = connect(sock_path)
     if client is None:
         fail("could not connect to " + sock_path)
-    try:
+    with client, client.makefile("rb") as stream:
         client.sendall((json.dumps({"version": 1, "requestId": request_id,
                                     "operation": operation,
                                     "payload": payload}) + "\n").encode())
-        with client.makefile("rb") as stream:
-            line = stream.readline()
-    finally:
-        client.close()
-    if not line:
-        fail(request_id + ": no newline-terminated reply")
-    return json.loads(line)
+        return receive(client, stream, "requestId", request_id)
 
 
 def shortcut(sock_path, tag, desktop_id, extra=None):
@@ -302,6 +309,23 @@ def main():
         trashed = os.path.join(data, "Trash", "files", "RenamedShortcut.desktop")
         if not os.path.lexists(trashed):
             fail("trash-link: the link was not moved to the trash")
+
+        observer = connect(sock_path)
+        if observer is None:
+            fail("could not connect trash observer")
+        with observer, observer.makefile("rb") as stream:
+            observer.sendall(b'{"version":1,"requestId":"initial","operation":"file.trash-state"}\n')
+            initial = receive(observer, stream, "requestId", "initial")
+            if initial.get("result") != {"hasItems": True}:
+                fail("trash snapshot missing shortcut: " + str(initial))
+            os.unlink(trashed)
+            changed = receive(observer, stream, "event", "file.trash-changed")
+            if changed.get("payload") != {"hasItems": False}:
+                fail("external removal did not empty trash: " + str(changed))
+            write(trashed, b"fixture")
+            changed = receive(observer, stream, "event", "file.trash-changed")
+            if changed.get("payload") != {"hasItems": True}:
+                fail("external deposit did not fill trash: " + str(changed))
 
         # 4. An existing regular file is never replaced. Steps 3b and 3c moved
         # the link away, so ask for the shortcut again before replacing it.

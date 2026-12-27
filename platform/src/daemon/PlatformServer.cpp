@@ -1,6 +1,7 @@
 #include "PlatformServer.h"
 #include "ClipboardKeeper.h"
 #include "KimpanelBridge.h"
+#include "TrashWatcher.h"
 #include "WidgetPackageIndex.h"
 #include "PlatformNetworkBackend.h"
 #include "KeepAwakeLease.h"
@@ -172,6 +173,17 @@ PlatformServer::PlatformServer(QObject *parent)
     // requests queue off the socket loop instead of racing.
     m_themePool.setMaxThreadCount(1);
     initKimpanelBridge();
+    m_trashWatcher = new TrashWatcher(freedesktopTrashRoot(), this);
+    connect(m_trashWatcher, &TrashWatcher::hasItemsChanged,
+            this, [this](bool hasItems) {
+        const QJsonObject event{
+            {QStringLiteral("event"), QStringLiteral("file.trash-changed")},
+            {QStringLiteral("payload"), QJsonObject{{QStringLiteral("hasItems"), hasItems}}}
+        };
+        const QList<QLocalSocket *> sockets = m_buffers.keys();
+        for (QLocalSocket *socket : sockets)
+            sendEvent(socket, event);
+    });
     m_widgetPackageWatcher = new WidgetPackageIndex::WidgetPackageWatcher(this);
     connect(m_widgetPackageWatcher, &WidgetPackageIndex::WidgetPackageWatcher::snapshotChanged,
             this, [this](const QJsonObject &snapshot) {

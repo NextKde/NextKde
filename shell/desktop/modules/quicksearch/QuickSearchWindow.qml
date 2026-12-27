@@ -7,6 +7,8 @@ import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import "../../../Kos/Ui"
 import "ClipboardPlacement.mjs" as ClipboardPlacement
+import "ClipboardHistory.mjs" as ClipboardHistory
+import "GridSelection.mjs" as GridSelection
 
 // Focusable full-screen layer containing search or anchored clipboard history.
 PanelWindow {
@@ -231,6 +233,35 @@ PanelWindow {
     // Clipboard list is narrowed to the pin store.
     property bool clipboardPinnedOnly: false
 
+    readonly property string clearAction: open ? ClipboardHistory.clearAction(mode, resultCount,
+        clipboardPinnedOnly, query, ClipboardService.historyTruncated) : "hidden"
+    onClearActionChanged: {
+        if (clearAction !== "confirm" && clearDialog?.requestedOpen)
+            clearDialog.close();
+    }
+
+    function requestClearHistory() {
+        if (clearAction === "confirm") {
+            clipboardSettingsOpen = false;
+            clearDialog.open();
+        } else if (clearAction === "clear") {
+            ClipboardService.clearAll();
+        }
+    }
+
+    readonly property DesktopConfirmDialog clearDialog: DesktopConfirmDialog {
+        targetScreen: root.screen
+        iconName: "clipboard.text"
+        titleText: I18n.tr("Clear clipboard history?")
+        bodyText: I18n.tr("This will delete all history, including entries not shown here. Pinned items will be kept.")
+        confirmText: I18n.tr("Clear all")
+        confirmEnabled: requestedOpen && root.clearAction === "confirm"
+        onAccepted: {
+            if (confirmEnabled)
+                ClipboardService.clearAll();
+        }
+    }
+
     // Star toggles the pin; the platform owns both the payload and its preview
     // file, so unpinning is also what deletes them from disk.
     function togglePin(item) {
@@ -281,6 +312,23 @@ PanelWindow {
             else
                 resultView.positionViewAtBeginning();
         }
+    }
+
+    // Plain arrow keys follow the grid, as in the launcher. With a modifier
+    // they keep moving and selecting inside the search text.
+    function moveInGrid(event) {
+        if (viewMode !== "grid" || resultCount < 2 || searchInput.inputMethodComposing
+                || (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier
+                | Qt.AltModifier | Qt.MetaModifier)))
+            return false;
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+            moveSelection(event.key === Qt.Key_Left ? -1 : 1);
+        else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+            moveSelection(GridSelection.rowStep(selectedIndex, event.key === Qt.Key_Up ? -1 : 1,
+                resultCount, gridColumnCount) - selectedIndex);
+        else
+            return false;
+        return true;
     }
 
     function deleteCurrentSelection() {
@@ -515,11 +563,16 @@ PanelWindow {
                     root.selectedIndex = 0;
                 }
                 Keys.onPressed: function (event) {
+                    if (root.moveInGrid(event)) {
+                        event.accepted = true;
+                        return;
+                    }
                     const control = (event.modifiers & Qt.ControlModifier) !== 0;
-                    if (event.key === Qt.Key_Down || (control && event.key === Qt.Key_N)) {
+                    const list = root.viewMode === "list";
+                    if ((list && event.key === Qt.Key_Down) || (control && event.key === Qt.Key_N)) {
                         root.moveSelection(1);
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Up || (control && event.key === Qt.Key_P)) {
+                    } else if ((list && event.key === Qt.Key_Up) || (control && event.key === Qt.Key_P)) {
                         root.moveSelection(-1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -603,9 +656,9 @@ PanelWindow {
                 }
                 spacing: 6
 
-                // Clear all clipboard history button
                 Item {
-                    visible: root.mode === "clipboard" && root.resultCount > 0
+                    objectName: "quicksearch-clear-history"
+                    visible: root.clearAction !== "hidden"
                     width: clearText.implicitWidth + 12
                     height: 22
                     anchors.verticalCenter: parent.verticalCenter
@@ -635,7 +688,7 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: ClipboardService.clearAll()
+                        onClicked: root.requestClearHistory()
                     }
                 }
 
@@ -1287,6 +1340,17 @@ PanelWindow {
         GridView {
             id: gridView
             visible: root.viewMode === "grid"
+            property point lastPointer: Qt.point(-1, -1)
+            onVisibleChanged: lastPointer = Qt.point(-1, -1)
+
+            // Scrolling can send hover events to a new delegate under a stationary pointer.
+            function hoverResult(index, position) {
+                if (Math.abs(position.x - lastPointer.x) < 0.5 && Math.abs(position.y - lastPointer.y) < 0.5)
+                    return;
+                lastPointer = position;
+                root.selectedIndex = index;
+            }
+
             anchors {
                 top: searchHeader.bottom
                 left: parent.left
@@ -1499,7 +1563,10 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                    onEntered: root.selectedIndex = gridResultItem.index
+                    onPositionChanged: function (mouse) {
+                        if (containsMouse && !pressed)
+                            gridView.hoverResult(gridResultItem.index, mapToItem(null, mouse.x, mouse.y));
+                    }
                     onClicked: function (mouse) {
                         root.selectedIndex = gridResultItem.index;
                         root.activateSelection((mouse.modifiers & Qt.ControlModifier) !== 0
