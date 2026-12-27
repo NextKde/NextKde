@@ -121,6 +121,7 @@ Item {
             Text {
                 width: parent.width
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
                 text: {
                     const city = String(root.weatherData?.locationName || "")
                     const cond = String(root.weatherData?.conditionText || (root.isZh ? "天气" : "Weather"))
