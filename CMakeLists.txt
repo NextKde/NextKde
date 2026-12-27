@@ -802,6 +802,21 @@ if(BUILD_TESTING)
         set_tests_properties(kos-ui.clipboard-placement PROPERTIES LABELS ui TIMEOUT 40)
     endif()
     if(KOS_INTERACTION_QMLTEST)
+        set(kos_text_test_dir "${CMAKE_BINARY_DIR}/tests/outside-text")
+        foreach(component ShellText GlassText)
+            configure_file("${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/common/${component}.qml"
+                "${kos_text_test_dir}/${component}.qml" COPYONLY)
+        endforeach()
+        configure_file(tests/outside-text/tst_plain_text.qml "${kos_text_test_dir}/tst_plain_text.qml" COPYONLY)
+        file(WRITE "${kos_text_test_dir}/qmldir"
+            "ShellText 1.0 ShellText.qml\nGlassText 1.0 GlassText.qml\nsingleton AppearanceTokens 1.0 AppearanceTokens.qml\n")
+        file(WRITE "${kos_text_test_dir}/AppearanceTokens.qml"
+            "pragma Singleton\nimport QtQuick\nQtObject { readonly property bool isDarkTheme: false }\n")
+        add_test(NAME kos-shell.outside-text-runtime
+            COMMAND ${KOS_INTERACTION_QMLTEST} -input "${kos_text_test_dir}/tst_plain_text.qml")
+        set_tests_properties(kos-shell.outside-text-runtime PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+            LABELS "ui;headless" TIMEOUT 20)
         # Exercise the shipping controller without importing Quickshell-only
         # notification singletons into the plain Qt QuickTest runner.
         set(kos_notification_test_module "${CMAKE_BINARY_DIR}/tests/qml/Kos/Test/NotificationOpen")

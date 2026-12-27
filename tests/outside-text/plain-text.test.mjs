@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const outside = new RegExp("\\b(?:" + [
     "title", "\\w*Title", "ssid", "artist", "\\w*Artist", "album", "lyric", "\\w*Lyric",
-    "displayName", "appName", "toolbarLabel", "tooltip", "bubbleText",
+    "displayName", "appName", "toolbarLabel", "tooltip", "bubbleText", "cityName", "locationName",
     "primaryText", "secondaryText", "message", "modelData\\??\\.name", "entry\\??\\.name",
     "modelData\\.label \\|\\|", // global menu entries
 ].join("|") + ")(?!\\w)");
@@ -27,31 +27,47 @@ function* qmlFiles(directory) {
 
 // The bindings of every plain Text element, without those of its children.
 function* textElements(source) {
-    for (const start of source.matchAll(/(?<![\w.])Text \{/g)) {
+    const skipped = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//y;
+    for (const start of source.matchAll(/(?<![\w.])Text\s*\{/g)) {
         let depth = 1;
         let own = "";
+        let inText = false;
+        let block = "";
         for (let at = start.index + start[0].length; depth > 0 && at < source.length; at++) {
-            const skipped = /^(?:"(?:\\.|[^"\\])*"|\/\/[^\n]*)/.exec(source.slice(at, at + 2000));
-            if (skipped) {
-                at += skipped[0].length - 1;
+            skipped.lastIndex = at;
+            if (skipped.test(source)) {
+                at = skipped.lastIndex - 1;
                 continue;
             }
             const char = source[at];
+            if (depth === 1 && char === "{")
+                inText = /(?:^|[;\n])\s*text\s*:\s*$/.test(own);
             depth += char === "{" ? 1 : char === "}" ? -1 : 0;
-            if (depth === 1)
+            if (depth === 1) {
+                inText = false;
                 own += char;
+            } else if (inText) {
+                block += char;
+            }
         }
-        const text = /(?:^|[;\n])\s*text:([\s\S]*?)(?=[;\n]\s*[\w.]+\s*[:{]|$)/.exec(own);
+        const text = /(?:^|[;\n])\s*text\s*:([\s\S]*?)(?=[;\n]\s*[\w.]+\s*[:{]|$)/.exec(own);
         yield { line: source.slice(0, start.index).split("\n").length,
-            text: text?.[1] ?? "", plain: /\btextFormat: Text\.PlainText\b/.test(own) };
+            text: block || text?.[1] || "", plain: /\btextFormat\s*:\s*Text\.PlainText\b/.test(own) };
     }
 }
 
-test("the shared shell text shows markup as it is", () => {
-    const common = "shell/desktop/modules/common/";
-    assert.match(readFileSync(join(root, common, "ShellText.qml"), "utf8"),
-        /^ {4}textFormat: Text\.PlainText$/m);
-    assert.match(readFileSync(join(root, common, "GlassText.qml"), "utf8"), /^ShellText \{$/m);
+test("block bindings keep nested expressions but not a child's format", () => {
+    const [parent, child] = textElements(`Text {
+        text: { if (ready) { return modelData.title } return "}" }
+        Text {
+            text: { return weather?.locationName }
+            textFormat: Text.PlainText
+        }
+    }`);
+    assert.match(parent.text, outside);
+    assert.equal(parent.plain, false);
+    assert.match(child.text, outside);
+    assert.equal(child.plain, true);
 });
 
 test("names from outside are plain text everywhere", () => {

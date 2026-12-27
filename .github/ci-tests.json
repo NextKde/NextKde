@@ -117,6 +117,7 @@
     "kos-shell.notification-policy-production",
     "kos-shell.notification-pane",
     "kos-shell.notification-open",
+    "kos-shell.outside-text-runtime",
     "kos-ui.interaction-controls",
     "kos-ui.shared-motion",
     "kos-ui.kinetic-scroll",
