@@ -380,7 +380,8 @@ GridLayout {
         Text {
             textFormat: Text.PlainText
             Layout.fillWidth: true
-            text: page.appUpdateCount ? I18n.tr("%1 apps have updates").arg(page.appUpdateCount) : I18n.tr("Applications")
+            text: page.appUpdateCount === 1 ? I18n.tr("1 app has an update")
+                : page.appUpdateCount ? I18n.tr("%1 apps have updates").arg(page.appUpdateCount) : I18n.tr("Applications")
             color: page.colors.primaryText
             font.pixelSize: 13
             font.weight: Font.DemiBold
@@ -424,7 +425,8 @@ GridLayout {
             objectName: "widgetCatalogSummary"
             textFormat: Text.PlainText
             Layout.fillWidth: true
-            text: page.widgetUpdateCount ? I18n.tr("%1 plugins have updates").arg(page.widgetUpdateCount) : I18n.tr("Plugins")
+            text: page.widgetUpdateCount === 1 ? I18n.tr("1 plugin has an update")
+                : page.widgetUpdateCount ? I18n.tr("%1 plugins have updates").arg(page.widgetUpdateCount) : I18n.tr("Plugins")
             color: page.colors.primaryText
             font.pixelSize: 13
             font.weight: Font.DemiBold

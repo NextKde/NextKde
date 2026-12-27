@@ -115,6 +115,23 @@ private slots:
         QVERIFY(!createJob(planned, service, nullptr));
     }
 
+    void findsAnActionByItsExactId()
+    {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const QString path = temp.filePath(QStringLiteral("fixture.desktop"));
+        QVERIFY(writeDesktopFile(path, desktopBody({}, "new-window;new-private-window")));
+        const KService::Ptr service = serviceFor(path);
+
+        const auto action = declaredAction(service, QStringLiteral("new-private-window"));
+        QVERIFY(action.has_value());
+        QCOMPARE(action->exec(), QStringLiteral("/bin/true --new-private-window"));
+        QVERIFY(!declaredAction(service, QStringLiteral("private")).has_value());
+        QVERIFY(!declaredAction(service, QStringLiteral("New-Private-Window")).has_value());
+        QVERIFY(!declaredAction(service, {}).has_value());
+        QVERIFY(!declaredAction(KService::Ptr(), QStringLiteral("new-window")).has_value());
+    }
+
     void singleMainWindowFallsBackBeforeAction_data()
     {
         QTest::addColumn<QString>("property");

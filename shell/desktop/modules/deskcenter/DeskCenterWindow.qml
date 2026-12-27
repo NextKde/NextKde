@@ -2543,6 +2543,7 @@ PanelWindow {
                 color: Qt.rgba(1, 1, 1, 0.54)
                 elide: Text.ElideRight
                 font.pixelSize: 10
+                textFormat: Text.PlainText
             }
             Text {
                 anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 16; topMargin: 57 }
@@ -2568,6 +2569,7 @@ PanelWindow {
                             color: "white"
                             elide: Text.ElideRight
                             font.pixelSize: 10
+                            textFormat: Text.PlainText
                         }
                         MouseArea { anchors.fill: parent; onClicked: openWithDialog.selectedHandler = modelData }
                     }

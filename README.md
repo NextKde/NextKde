@@ -25,9 +25,9 @@ Liquid glass, a floating dock, and a workspace you can make your own.</p>
 
 <p align="center"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![NextKDE desktop with the top bar, floating dock, desktop widgets, and appearance settings](docs/images/desktop.png)
+![NextKDE desktop with a top bar, a floating dock, and widgets for app usage, reminders, weather, and the calendar](docs/images/desktop.webp)
 
-<p align="center"><sub>The NextKDE desktop · macOS appearance · Theme settings</sub></p>
+<p align="center"><sub>The NextKDE desktop · Desktop widgets · Floating dock</sub></p>
 
 NextKDE's desktop experience extends to a growing family of companion apps:
 Calendar (including tasks), Weather and Calculator are available as optional apps, while
