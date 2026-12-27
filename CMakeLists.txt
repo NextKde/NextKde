@@ -209,6 +209,10 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_widget_layout.mjs
         )
         set_tests_properties(kos-deskcenter.widget-layout PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-deskcenter.widget-preview-cache
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_widget_preview_cache.mjs)
+        set_tests_properties(kos-deskcenter.widget-preview-cache PROPERTIES LABELS logic TIMEOUT 10)
         # Preset desktop groups: category mapping, tab order, catch-all
         # fallback and the QML wiring between menu, setting, view and grid.
         add_test(NAME kos-deskcenter.group-by-type
