@@ -66,6 +66,8 @@ with `extra(base)` or use content height. Keep KDE point sizes, application
 density, output DPR, icon glyphs, type specimens and clock faces independent.
 Widget packages receive `appearance.textScale` in live and preview contexts.
 Use 1 with older hosts. Fixed cells can cap individual labels to fit their grid.
+The gallery includes the normalized text scale in its preview key. A scale change
+replaces the PNG in the same widget and size slot after rendering.
 Keep synchronized Demo internals unchanged and use public font properties.
 
 Schema 36 adds the optional startup-splash background: `splashBackgroundMode` (`solid`/`image`)
