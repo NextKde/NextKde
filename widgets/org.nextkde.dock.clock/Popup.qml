@@ -34,12 +34,16 @@ Item {
         const en = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
         return (isZh ? zh : isPt ? pt : en)[(((Number(clockData?.weekday ?? 0)) % 7) + 7) % 7]
     }
+    readonly property string dateText: {
+        const date = String(clockData?.isoDate ?? "")
+        return isPt ? date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1") : date
+    }
     readonly property var rows: [
         { label: isZh ? "时间" : isPt ? "Hora" : "Time",
             value: String((format24h ? clockData?.time24h : clockData?.time12h) ?? "--:--")
                 + (format24h ? ":" + pad(Number(clockData?.seconds ?? 0)) : "") },
         { label: isZh ? "日期" : isPt ? "Data" : "Date",
-            value: String(clockData?.isoDate ?? "") + " " + weekdayText },
+            value: dateText + " " + weekdayText },
         { label: isZh ? "日出" : isPt ? "Nascer do sol" : "Sunrise", value: sunValue(weatherData?.sunriseTime, snapshot?.sunriseTime) },
         { label: isZh ? "日落" : isPt ? "Pôr do sol" : "Sunset", value: sunValue(weatherData?.sunsetTime, snapshot?.sunsetTime) }
     ]

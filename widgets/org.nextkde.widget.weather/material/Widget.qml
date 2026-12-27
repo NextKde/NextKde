@@ -81,7 +81,8 @@ Item {
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: String(root.weatherData?.conditionText || "")
+                text: String((!root.liveMode && root.isPt && root.snapshot?.conditionTextPt)
+                    || root.weatherData?.conditionText || "")
                 color: root.onSurfaceVariant
                 font { pixelSize: 12; weight: Font.Medium }
                 elide: Text.ElideRight

@@ -125,7 +125,8 @@ Item {
                 textFormat: Text.PlainText
                 text: {
                     const city = String(root.weatherData?.locationName || "")
-                    const cond = String(root.weatherData?.conditionText || (root.isZh ? "天气" : root.isPt ? "Clima" : "Weather"))
+                    const sample = !root.liveMode && root.isPt && root.snapshot?.conditionTextPt
+                    const cond = String(sample || root.weatherData?.conditionText || (root.isZh ? "天气" : root.isPt ? "Clima" : "Weather"))
                     return city.length > 0 ? (city + " · " + cond) : cond
                 }
                 color: root.ink

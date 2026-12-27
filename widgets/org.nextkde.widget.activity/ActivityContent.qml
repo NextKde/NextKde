@@ -56,6 +56,10 @@ Item {
     }
 
     property var hoveredDay: null
+    readonly property string hoveredDate: {
+        const date = String(hoveredDay?.key ?? "")
+        return isPt ? date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1") : date
+    }
 
     function formatDuration(sec) {
         const s = Math.max(0, Math.round(Number(sec) || 0))
@@ -131,7 +135,7 @@ Item {
             Text {
                 width: parent.width
                 text: root.hoveredDay
-                    ? String(root.hoveredDay.key ?? "")
+                    ? root.hoveredDate
                     : (root.isZh ? "今日在线" : root.isPt ? "Tempo ativo hoje" : "Today Uptime")
                 color: root.subtleInk
                 font { pixelSize: 10; weight: Font.Medium }
@@ -210,10 +214,12 @@ Item {
                 Text {
                     anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
                     text: root.hoveredDay
-                        ? (String(root.hoveredDay.key ?? "") + " · " + root.formatDuration(root.hoveredDay.seconds))
+                        ? (root.hoveredDate + " · " + root.formatDuration(root.hoveredDay.seconds))
                         : ((root.isZh ? "在线：" : root.isPt ? "Ativo: " : "Uptime: ") + root.formatDuration(root.todaySeconds))
                     color: root.headerInk
                     font { pixelSize: 13; weight: Font.DemiBold }
+                    fontSizeMode: root.isPt && root.hoveredDay ? Text.HorizontalFit : Text.FixedSize
+                    minimumPixelSize: 10
                     elide: Text.ElideRight
                     style: root.textStyle
                     styleColor: root.textStyleColor
@@ -348,7 +354,7 @@ Item {
             Text {
                 anchors { left: parent.left; right: tallSubtitle.left; verticalCenter: parent.verticalCenter; rightMargin: 8 }
                 text: root.hoveredDay
-                    ? (String(root.hoveredDay.key ?? "") + " · " + root.formatDuration(root.hoveredDay.seconds))
+                    ? (root.hoveredDate + " · " + root.formatDuration(root.hoveredDay.seconds))
                     : ((root.isZh ? "今日在线：" : root.isPt ? "Ativo: " : "Uptime: ") + root.formatDuration(root.todaySeconds))
                 color: root.headerInk
                 font { pixelSize: 15; weight: Font.DemiBold }

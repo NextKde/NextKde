@@ -246,7 +246,7 @@ Item {
                         id: dueLabel
                         visible: !root.compact && taskRow.dueDate.length > 0
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        text: taskRow.dueDate
+                        text: root.isPt ? taskRow.dueDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1") : taskRow.dueDate
                         color: taskRow.isOverdue && !root.outlineText ? root.overdueInk : root.subtleInk
                         font.pixelSize: root.tall ? 11 : 10
                         style: root.textStyle

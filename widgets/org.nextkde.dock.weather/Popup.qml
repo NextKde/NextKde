@@ -20,7 +20,8 @@ Item {
         : (appearance?.foreground ?? (appearance?.isDark ? "#fbfcff" : "#0e1015"))
 
     readonly property var rows: [
-        { label: isZh ? "天气" : isPt ? "Clima" : "Weather", value: String(weatherData?.conditionText || "--") },
+        { label: isZh ? "天气" : isPt ? "Clima" : "Weather",
+            value: String((!liveMode && isPt && snapshot?.conditionTextPt) || weatherData?.conditionText || "--") },
         { label: isZh ? "温度" : isPt ? "Temperatura" : "Temperature", value: String(weatherData?.temperatureText || "--°") },
         { label: isZh ? "体感" : isPt ? "Sensação térmica" : "Feels like", value: String(weatherData?.apparentTemperature || "--°") },
         { label: isZh ? "湿度" : isPt ? "Umidade" : "Humidity", value: String(weatherData?.humidity || "--") },

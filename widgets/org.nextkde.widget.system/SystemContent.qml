@@ -59,7 +59,7 @@ Item {
     function metricName(idx) {
         if (idx === 0) return "CPU"
         if (idx === 1) return root.isZh ? "内存" : root.isPt ? "Memória" : "Memory"
-        return root.isZh ? "存储" : root.isPt ? "Armazenamento" : "Storage"
+        return root.isZh ? "存储" : root.isPt ? "Disco" : "Storage"
     }
 
     function metricValue(idx) {

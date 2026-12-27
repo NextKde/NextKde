@@ -12,6 +12,7 @@ Item {
     required property var appearance
     property var host: null
 
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool vertical: host?.orientation === "vertical"
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property var sys: liveMode ? (host.system ?? snapshot) : snapshot
@@ -108,8 +109,8 @@ Item {
 
                 Repeater {
                     model: [
-                        { label: "Avg", value: root.tempC, accent: "#64d2ff" },
-                        { label: "Max", value: root.maxC, accent: "#ff6b62" }
+                        { label: root.isPt ? "Méd." : "Avg", value: root.tempC, accent: "#64d2ff" },
+                        { label: root.isPt ? "Máx." : "Max", value: root.maxC, accent: "#ff6b62" }
                     ]
                     delegate: Item {
                         required property var modelData

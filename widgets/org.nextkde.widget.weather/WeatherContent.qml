@@ -7,6 +7,7 @@ Item {
     required property var appearance
     required property var weatherData
     property var host: null
+    readonly property bool portuguesePreview: isPt && (!host || host.isPreview)
     property bool showAmbientArtwork: true
     property color primaryInk: "#ffffff"
     property color subtleInk: Qt.rgba(1, 1, 1, 0.74)
@@ -326,7 +327,8 @@ Item {
                 top: weatherConditionSymbol.bottom
                 topMargin: 2
             }
-            text: String(root.weatherData?.conditionText || "")
+            text: String((root.portuguesePreview && root.weatherData?.conditionTextPt)
+                || root.weatherData?.conditionText || "")
             color: root.primaryInk
             font { pixelSize: root.compact ? 11 : 15; weight: Font.DemiBold }
             elide: Text.ElideRight
@@ -372,7 +374,8 @@ Item {
                         width: parent.width - 2
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        text: String(modelData?.label ?? "")
+                        text: String((root.portuguesePreview && root.weatherData?.forecastLabelsPt?.[index])
+                            || modelData?.label || "")
                         color: root.subtleInk
                         font { pixelSize: root.compact ? 9 : 10; weight: Font.DemiBold }
                         style: root.textStyle

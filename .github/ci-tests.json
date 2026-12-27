@@ -105,6 +105,7 @@
     "kos-ui.widget-resize"
   ],
   "headless": [
+    "kos-widgets.language",
     "kos-widgets.media-controls",
     "kos-settings.fonts",
     "kos-shell.system-font",
