@@ -218,9 +218,81 @@ inline bool apply(const QString &style, QString &error)
 inline bool reconcileWithRuntime(const KSharedConfigPtr &config, EffectRuntime &runtime, QString &error)
 {
     // Revalidate saved Genie on startup too: a distro/driver upgrade can remove
-    // support. Preserve None and Scale. A later startup can recover native Genie.
-    if (selection(config) != QLatin1String("genie")) return true;
-    return applyWithRuntime(config, QStringLiteral("genie"), runtime, error);
+    // support. Also disable KWin's built-in minimize effects (squash/magiclamp)
+    // once for the default Scale selection so they do not play a second minimize
+    // animation alongside kos_dock_window_animation. Preserve explicit None.
+    const QString current = selection(config);
+    if (current == QLatin1String("genie"))
+        return applyWithRuntime(config, QStringLiteral("genie"), runtime, error);
+    const KConfigGroup animation(config, QStringLiteral("Effect-kos_dock_window_animation"));
+    if (current == QLatin1String("scale") && !animation.readEntry("NativeEffectsManaged", false))
+        return applyWithRuntime(config, QStringLiteral("scale"), runtime, error);
+    return true;
+}
+
+// Persist initial minimize-effect exclusivity in kwinrc during installation
+// without touching the running KWin compositor (loading newly installed plugins
+// in-place can crash kwin_wayland). Startup reconciliation updates live KWin.
+inline bool installDefaultsWithConfig(const KSharedConfigPtr &config, QString &error)
+{
+    const KConfigGroup animation(config, QStringLiteral("Effect-kos_dock_window_animation"));
+    if (animation.readEntry("NativeEffectsManaged", false)) return true;
+    const QString current = selection(config);
+    if (current == QLatin1String("scale")) {
+        if (!configure(config, QStringLiteral("scale"), false)) {
+            error = QStringLiteral("Could not save the animation configuration");
+            return false;
+        }
+    } else if (current == QLatin1String("genie")) {
+        if (!configure(config, QStringLiteral("genie"), false,
+                       QStringLiteral("KWin unavailable; Scale configured until reconnect"))) {
+            error = QStringLiteral("Could not save the animation configuration");
+            return false;
+        }
+    }
+    return true;
+}
+
+inline bool installDefaults(QString &error)
+{
+    QLockFile lock(lockPath());
+    if (!lock.tryLock(3000)) { error = QStringLiteral("The configuration is being updated; please retry"); return false; }
+    const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    config->reparseConfiguration();
+    return installDefaultsWithConfig(config, error);
+}
+
+// Restore KWin's built-in minimize effects on uninstall without requiring
+// kos_dock_window_animation to load (it may be absent, unloaded before logout,
+// or built for a different KWin ABI).
+inline bool restoreDefaultsWithRuntime(const KSharedConfigPtr &config, EffectRuntime &runtime, QString &error)
+{
+    const KConfigGroup animation(config, QStringLiteral("Effect-kos_dock_window_animation"));
+    if (!animation.readEntry("NativeEffectsManaged", false)) return true;
+    if (!configure(config, QStringLiteral("none"), false)) {
+        error = QStringLiteral("Could not save the animation configuration");
+        return false;
+    }
+    if (!runtime.available()) return true;
+    const KConfigGroup plugins(config, QStringLiteral("Plugins"));
+    runtime.setEnabled(QStringLiteral("kos_dock_window_animation"), false);
+    runtime.setEnabled(QStringLiteral("magiclamp"), false);
+    runtime.setEnabled(QStringLiteral("squash"), false);
+    if (plugins.readEntry("squashEnabled", true))
+        runtime.setEnabled(QStringLiteral("squash"), true);
+    if (plugins.readEntry("magiclampEnabled", false))
+        runtime.setEnabled(QStringLiteral("magiclamp"), true);
+    return true;
+}
+
+inline bool restoreDefaults(QString &error)
+{
+    QLockFile lock(lockPath());
+    if (!lock.tryLock(3000)) { error = QStringLiteral("The configuration is being updated; please retry"); return false; }
+    const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    config->reparseConfiguration();
+    KWinRuntime runtime;
+    return restoreDefaultsWithRuntime(config, runtime, error);
 }
 
 inline bool migrate(QString &error, const QString &legacyStyle = {})
@@ -234,7 +306,11 @@ inline bool migrate(QString &error, const QString &legacyStyle = {})
         animation.writeEntry("AnimationStyle", legacyStyle);
         if (!config->sync()) { error = QStringLiteral("Could not save the animation configuration"); return false; }
     }
-    if (selection(config) != QLatin1String("genie")) return true;
+    const QString current = selection(config);
+    const KConfigGroup animation(config, QStringLiteral("Effect-kos_dock_window_animation"));
+    if (current != QLatin1String("genie")
+        && !(current == QLatin1String("scale") && !animation.readEntry("NativeEffectsManaged", false)))
+        return true;
     KWinRuntime runtime;
     return reconcileWithRuntime(config, runtime, error);
 }

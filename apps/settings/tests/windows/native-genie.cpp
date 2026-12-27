@@ -182,4 +182,43 @@ int main(int argc, char **argv)
         CHECK(kwin.loaded["magiclamp"] && !kwin.loaded["squash"]);
         qInfo("PASS failed switch from active native Genie restores active native state");
     }
+    // Default Scale installation/startup must disable KWin's built-in minimize
+    // effects once so squash does not play a second minimize animation (issue #602).
+    {
+        auto config = fresh(); FakeKWin kwin;
+        CHECK(KOS::WindowAnimation::selection(config) == "scale");
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        KConfigGroup plugins(config, "Plugins");
+        KConfigGroup animation(config, "Effect-kos_dock_window_animation");
+        CHECK(!kwin.loaded["squash"] && !kwin.loaded["magiclamp"]);
+        CHECK(!plugins.readEntry("squashEnabled", true));
+        CHECK(!plugins.readEntry("magiclampEnabled", true));
+        CHECK(animation.readEntry("NativeEffectsManaged", false));
+        // Once managed, later startup reconciliation does not override manual tweaks.
+        kwin.loaded["squash"] = true;
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(kwin.loaded["squash"]);
+        qInfo("PASS default Scale startup reconciliation disables squash once");
+    }
+    // Offline install defaults persist exclusivity without touching a running
+    // compositor, and uninstall restoration succeeds even when dock effect cannot load.
+    {
+        auto config = fresh(); FakeKWin kwin;
+        kwin.failDock = true;
+        CHECK(KOS::WindowAnimation::installDefaultsWithConfig(config, error));
+        KConfigGroup plugins(config, "Plugins");
+        KConfigGroup animation(config, "Effect-kos_dock_window_animation");
+        CHECK(!plugins.readEntry("squashEnabled", true));
+        CHECK(!plugins.readEntry("magiclampEnabled", true));
+        CHECK(animation.readEntry("NativeEffectsManaged", false));
+        CHECK(kwin.loaded["squash"]); // untouched during offline install
+        kwin.loaded["squash"] = false;
+        CHECK(KOS::WindowAnimation::restoreDefaultsWithRuntime(config, kwin, error));
+        CHECK(!animation.hasKey("NativeEffectsManaged"));
+        CHECK(plugins.readEntry("squashEnabled", false));
+        CHECK(!plugins.readEntry("magiclampEnabled", true));
+        CHECK(!kwin.loaded["kos_dock_window_animation"]);
+        CHECK(kwin.loaded["squash"] && !kwin.loaded["magiclamp"]);
+        qInfo("PASS offline install defaults and uninstall restoration without dock reload");
+    }
 }

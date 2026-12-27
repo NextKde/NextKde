@@ -53,6 +53,10 @@ try {
     env.XDG_CONFIG_HOME=config;
     copyFileSync(gtk4Observer,installedObserver);
     run('--install-window-defaults');
+    const installedKwinrc=readFileSync(join(config,'kwinrc'),'utf8');
+    assert.match(installedKwinrc,/squashEnabled=false/);
+    assert.match(installedKwinrc,/magiclampEnabled=false/);
+    assert.match(installedKwinrc,/NativeEffectsManaged=true/);
     const startup=join(config,'plasma-workspace/env/kos-gtk-window-controls.sh');
     assert.ok(readFileSync(startup,'utf8').includes(installedModule));
     assert.ok(readFileSync(startup,'utf8').includes(installedObserver));
@@ -69,6 +73,8 @@ try {
     assert.match(readFileSync(join(firefox,'chrome/userChrome.css'),'utf8'),/NextKde Firefox buttons: begin/);
     assert.match(readFileSync(join(firefox,'user.js'),'utf8'),/legacyUserProfileCustomizations.stylesheets/);
     run('--restore-window-defaults');
+    const restoredKwinrc=readFileSync(join(config,'kwinrc'),'utf8');
+    assert.doesNotMatch(restoredKwinrc,/squashEnabled=|magiclampEnabled=|NativeEffectsManaged=/);
     assert.equal(existsSync(startup),false);
     assert.equal(readFileSync(join(firefox,'chrome/userChrome.css'),'utf8'),personalCss);
     run('--install-window-defaults');
