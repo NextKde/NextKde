@@ -88,6 +88,39 @@ bool PlatformServer::handleInputMethodOperation(QLocalSocket *socket, const QJso
         return true;
     }
 
+    if (op == QStringLiteral("inputmethod.candidate-actions")) {
+        const int index = payload.value(QStringLiteral("index")).toInt(-1);
+        const QPointer<QLocalSocket> peer(socket);
+        const QString revision = payload.value(QStringLiteral("revision")).toString();
+        m_kimpanelBridge->candidateActions(index, revision, [this, peer, request](const QJsonArray &actions, bool supported) {
+            if (!peer || !m_buffers.contains(peer.data()))
+                return;
+            respond(peer.data(), request, true, QJsonObject{
+                {QStringLiteral("actions"), actions},
+                {QStringLiteral("supported"), supported}
+            });
+        });
+        return true;
+    }
+
+    if (op == QStringLiteral("inputmethod.trigger-candidate-action")) {
+        if (!payload.contains(QStringLiteral("index")) || !payload.contains(QStringLiteral("actionId"))) {
+            respond(socket, request, false, {}, QStringLiteral("missing-candidate-action"),
+                    QStringLiteral("缺少 index 或 actionId 参数"), false);
+            return true;
+        }
+        const int index = payload.value(QStringLiteral("index")).toInt(-1);
+        const int actionId = payload.value(QStringLiteral("actionId")).toInt(-1);
+        const QPointer<QLocalSocket> peer(socket);
+        const QString revision = payload.value(QStringLiteral("revision")).toString();
+        m_kimpanelBridge->triggerCandidateAction(index, actionId, revision, [this, peer, request](bool ok) {
+            if (!peer || !m_buffers.contains(peer.data()))
+                return;
+            respond(peer.data(), request, true, QJsonObject{{QStringLiteral("triggered"), ok}});
+        });
+        return true;
+    }
+
     if (op == QStringLiteral("inputmethod.page-up")) {
         m_kimpanelBridge->pageUp();
         respond(socket, request, true, {});

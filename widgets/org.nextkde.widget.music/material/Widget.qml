@@ -124,6 +124,7 @@ Item {
                 color: root.onSurface
                 font { pixelSize: 13; weight: Font.DemiBold }
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
             }
 
             Row {
@@ -199,6 +200,7 @@ Item {
                         color: root.onSurface
                         font { pixelSize: 15; weight: Font.Bold }
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                     Text {
                         width: parent.width
@@ -207,6 +209,7 @@ Item {
                         color: root.onSurfaceVariant
                         font { pixelSize: 12; weight: Font.Medium }
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                 }
 

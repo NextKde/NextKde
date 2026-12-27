@@ -210,6 +210,7 @@ Item {
             font.pixelSize: 10
             style: root.textStyle
             styleColor: root.textStyleColor
+            textFormat: Text.PlainText
         }
     }
 
@@ -269,6 +270,7 @@ Item {
                         font.pixelSize: root.tall ? 11 : 9
                         style: root.textStyle
                         styleColor: root.textStyleColor
+                        textFormat: Text.PlainText
                     }
                 }
                 Text {
