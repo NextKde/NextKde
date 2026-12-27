@@ -170,7 +170,8 @@ PlatformServer::PlatformServer(QObject *parent)
     // requests queue off the socket loop instead of racing.
     m_themePool.setMaxThreadCount(1);
     initKimpanelBridge();
-    connect(new TrashWatcher(freedesktopTrashRoot(), this), &TrashWatcher::hasItemsChanged,
+    m_trashWatcher = new TrashWatcher(freedesktopTrashRoot(), this);
+    connect(m_trashWatcher, &TrashWatcher::hasItemsChanged,
             this, [this](bool hasItems) {
         const QJsonObject event{
             {QStringLiteral("event"), QStringLiteral("file.trash-changed")},

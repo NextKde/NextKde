@@ -112,6 +112,7 @@
     "kos-shell.window-family-runtime",
     "kos-icons.runtime-render",
     "kos-shell.dock-native-target",
+    "kos-shell.dock-trash",
     "kos-shell.dock-selection-highlight",
     "kos-shell.media-service",
     "kos-shell.notification-policy-production",

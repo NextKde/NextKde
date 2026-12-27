@@ -361,9 +361,12 @@ directory but do not resolve the final component, so renaming, copying, moving
 or trashing a shortcut symlink leaves the installed `.desktop` file it points at
 untouched. A symlink is not followed to its target by these operations.
 
-`file.trash-state` returns `{hasItems}` for the home trash. When any program puts
-the first item in or removes the last one, every client gets a
-`file.trash-changed` event with the same payload.
+Query `file.trash-state` on connection and reconnection for the current home
+trash state `{hasItems}`. The daemon coalesces directory changes for 200 ms
+and broadcasts `file.trash-changed` with the same payload when the observed
+state changes. A query samples immediately and can trigger a broadcast before
+its reply. Match replies by `requestId`. Changes that cancel out between
+samples produce no event.
 
 ### Status panel operations
 

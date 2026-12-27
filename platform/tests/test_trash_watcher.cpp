@@ -94,6 +94,60 @@ private slots:
         QCOMPARE(spy.at(1).at(0).toBool(), true);
     }
 
+    void snapshotDuringBurstIsCorrected()
+    {
+        QVERIFY(QDir().mkpath(m_root + QStringLiteral("/files")));
+        TrashWatcher watcher(m_root);
+        QSignalSpy spy(&watcher, &TrashWatcher::hasItemsChanged);
+        QVERIFY(put(QStringLiteral("a")));
+        QVERIFY(watcher.refresh());
+        QVERIFY(watcher.refresh());
+        QCOMPARE(spy.size(), 1);
+        QCOMPARE(spy.first().first().toBool(), true);
+        QVERIFY(take(QStringLiteral("a")));
+        QTRY_COMPARE(spy.size(), 2);
+        QCOMPARE(spy.last().first().toBool(), false);
+    }
+
+    void followsMissingDataHome()
+    {
+        m_root = m_data.filePath(QStringLiteral("new/share/Trash"));
+        TrashWatcher watcher(m_root);
+        QSignalSpy spy(&watcher, &TrashWatcher::hasItemsChanged);
+        QVERIFY(QDir().mkpath(m_root + QStringLiteral("/files")));
+        QVERIFY(put(QStringLiteral("a")));
+        QTRY_COMPARE(spy.size(), 1);
+        QCOMPARE(spy.first().first().toBool(), true);
+        QVERIFY(take(QStringLiteral("a")));
+        QTRY_COMPARE(spy.size(), 2);
+        QCOMPARE(spy.last().first().toBool(), false);
+    }
+
+    void followsRenamedDirectory_data()
+    {
+        QTest::addColumn<QString>("suffix");
+        QTest::newRow("files") << QStringLiteral("/files");
+        QTest::newRow("trash") << QString();
+    }
+
+    void followsRenamedDirectory()
+    {
+        QFETCH(QString, suffix);
+        const QString directory = m_root + suffix;
+        QVERIFY(QDir().mkpath(m_root + QStringLiteral("/files")));
+        TrashWatcher watcher(m_root);
+        QSignalSpy spy(&watcher, &TrashWatcher::hasItemsChanged);
+        QTest::qWait(500);
+        QVERIFY(QDir().rename(directory, directory + QStringLiteral(".old")));
+        QVERIFY(QDir().mkpath(m_root + QStringLiteral("/files")));
+        QVERIFY(put(QStringLiteral("a")));
+        QTRY_COMPARE(spy.size(), 1);
+        QCOMPARE(spy.first().first().toBool(), true);
+        QVERIFY(take(QStringLiteral("a")));
+        QTRY_COMPARE(spy.size(), 2);
+        QCOMPARE(spy.last().first().toBool(), false);
+    }
+
     void ignoresALinkedDirectory()
     {
         QVERIFY(QDir().mkpath(m_root));

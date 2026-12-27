@@ -49,41 +49,69 @@ TrashWatcher::TrashWatcher(const QString &root, QObject *parent)
     m_checkTimer.setSingleShot(true);
     m_checkTimer.setInterval(kCheckDelayMs);
     connect(&m_checkTimer, &QTimer::timeout, this, &TrashWatcher::check);
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] {
-        if (!m_checkTimer.isActive())
-            m_checkTimer.start();
+    m_retryTimer.setSingleShot(true);
+    m_retryTimer.setInterval(1000);
+    connect(&m_retryTimer, &QTimer::timeout, this, [this] {
+        m_retryTimer.setInterval(qMin(30000, 2 * m_retryTimer.interval()));
+        check();
     });
     watch();
     m_hasItems = trashHasItems(m_root);
 }
 
-// Follow Trash/files. While it does not exist, follow the closest directory
-// that does, so its creation is seen.
 void TrashWatcher::watch()
 {
-    QString target = m_root + QStringLiteral("/files");
-    if (!isPlainDirectory(target))
-        target = isPlainDirectory(m_root) ? m_root : QFileInfo(m_root).absolutePath();
-    const QStringList watched = m_watcher.directories();
-    if (watched == QStringList{target})
+    const QString files = m_root + QStringLiteral("/files");
+    const QString dataHome = QFileInfo(m_root).absolutePath();
+    const auto closestAncestor = [](QString path) {
+        while (!QFileInfo(path).isDir() && !QDir(path).isRoot())
+            path = QFileInfo(path).absolutePath();
+        return path;
+    };
+    const QString ancestor = closestAncestor(dataHome);
+
+    // A rename can leave inotify attached to the old inode at the same path.
+    auto *next = new QFileSystemWatcher(this);
+    connect(next, &QFileSystemWatcher::directoryChanged, this, [this, files](const QString &path) {
+        if (path != files || !m_watcher->directories().contains(files))
+            m_rewatch = true;
+        if (!m_checkTimer.isActive())
+            m_checkTimer.start();
+    });
+    // Install parents first so creation during registration cannot be missed.
+    if (!next->addPath(ancestor)
+        || (ancestor != dataHome && closestAncestor(dataHome) != ancestor)
+        || (isPlainDirectory(m_root) && !next->addPath(m_root))
+        || (isPlainDirectory(files) && !next->addPath(files))) {
+        delete next;
+        if (!m_retryTimer.isActive())
+            m_retryTimer.start();
         return;
-    if (!watched.isEmpty())
-        m_watcher.removePaths(watched);
-    if (!QFileInfo(target).isDir() || !m_watcher.addPath(target))
-        return;
-    // The next directory can appear before the watch on its parent is in
-    // place. Look again once instead of waiting for an unrelated change.
-    m_checkTimer.start();
+    }
+    delete m_watcher;
+    m_watcher = next;
+    m_rewatch = false;
+    m_retryTimer.stop();
+    m_retryTimer.setInterval(1000);
 }
 
 void TrashWatcher::check()
 {
-    watch();
+    if (m_rewatch)
+        watch();
+    refresh();
+}
+
+bool TrashWatcher::refresh()
+{
+    if (m_root.isEmpty())
+        return false;
     const bool hasItems = trashHasItems(m_root);
-    if (hasItems == m_hasItems)
-        return;
-    m_hasItems = hasItems;
-    emit hasItemsChanged(hasItems);
+    if (hasItems != m_hasItems) {
+        m_hasItems = hasItems;
+        emit hasItemsChanged(hasItems);
+    }
+    return hasItems;
 }
 
 } // namespace KosPlatform

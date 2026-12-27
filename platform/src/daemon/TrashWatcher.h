@@ -19,6 +19,7 @@ class TrashWatcher final : public QObject {
 
 public:
     explicit TrashWatcher(const QString &root, QObject *parent = nullptr);
+    bool refresh();
 
 signals:
     void hasItemsChanged(bool hasItems);
@@ -28,8 +29,10 @@ private:
     void watch();
 
     const QString m_root;
-    QFileSystemWatcher m_watcher;
+    QFileSystemWatcher *m_watcher = nullptr;
     QTimer m_checkTimer;
+    QTimer m_retryTimer;
+    bool m_rewatch = true;
     bool m_hasItems = false;
 };
 

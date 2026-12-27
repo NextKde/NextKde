@@ -12,14 +12,22 @@ QtObject {
     property bool hasItems: false
     signal depositReceived()
     property bool _stateRequestPending: false
+    property bool _refreshAgain: false
 
     function refreshContentState() {
-        if (_stateRequestPending)
+        if (_stateRequestPending) {
+            _refreshAgain = true
             return
+        }
         _stateRequestPending = true
+        _refreshAgain = false
         PlatformClient.request("file.trash-state", {}, function(response) {
             _stateRequestPending = false
-            if (response?.ok)
+            if (!response?.ok)
+                return
+            if (_refreshAgain)
+                refreshContentState()
+            else
                 hasItems = !!response.result?.hasItems
         })
     }
@@ -43,13 +51,13 @@ QtObject {
                 console.warn("[DockTrash] unable to empty trash: "
                     + (response?.error?.message || "platform unavailable"))
             } else {
-                hasItems = false
+                refreshContentState()
             }
         })
     }
 
     function celebrateDeposit() {
-        hasItems = true
+        refreshContentState()
         depositReceived()
     }
 

@@ -316,7 +316,7 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
             return true;
         }
         respond(socket, request, true,
-                QJsonObject{{QStringLiteral("hasItems"), trashHasItems(root)}});
+                QJsonObject{{QStringLiteral("hasItems"), m_trashWatcher->refresh()}});
         return true;
     }
     if (op == QStringLiteral("file.empty-trash")) {
