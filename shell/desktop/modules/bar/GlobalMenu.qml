@@ -363,6 +363,7 @@ Item {
                     elide: Text.ElideRight
                     width: parent.width - 14
                     horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
                 }
                 MouseArea {
                     id: pointer

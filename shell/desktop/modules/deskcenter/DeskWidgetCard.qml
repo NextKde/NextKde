@@ -216,6 +216,7 @@ Item {
                 pixelSize: AppearanceTokens.typography.px(12)
                 weight: Font.DemiBold
             }
+            textFormat: Text.PlainText
         }
     }
 

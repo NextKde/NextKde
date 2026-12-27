@@ -205,6 +205,7 @@ Item {
                         elide: Text.ElideRight
                         style: root.textStyle
                         styleColor: root.textStyleColor
+                        textFormat: Text.PlainText
                     }
                     Text {
                         width: parent.width
@@ -216,6 +217,7 @@ Item {
                         elide: Text.ElideRight
                         style: root.textStyle
                         styleColor: root.textStyleColor
+                        textFormat: Text.PlainText
                     }
                     Text {
                         width: parent.width
@@ -227,6 +229,7 @@ Item {
                         elide: Text.ElideRight
                         style: root.textStyle
                         styleColor: root.textStyleColor
+                        textFormat: Text.PlainText
                     }
                 }
             }

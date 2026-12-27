@@ -477,6 +477,7 @@ Item {
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
+                textFormat: Text.PlainText
             }
 
             // Track title.
@@ -492,6 +493,7 @@ Item {
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
+                textFormat: Text.PlainText
             }
 
             // Compact centered progress pill (supports click-to-seek).

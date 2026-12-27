@@ -591,6 +591,7 @@ Item {
                         pixelSize: root.labelFontSize
                         weight: root.labelFontWeight
                     }
+                    textFormat: Text.PlainText
                 }
 
                 // Inline rename: the normal icon field is hidden behind this

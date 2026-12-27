@@ -183,6 +183,12 @@ if(BUILD_TESTING)
         add_test(NAME kos-shell.application-traffic
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/status-area/test_application_traffic.mjs)
         set_tests_properties(kos-shell.application-traffic PROPERTIES LABELS logic TIMEOUT 10)
+        # Text guesses rich text by default. Names from outside must not load
+        # pictures or lose their markup.
+        add_test(NAME kos-shell.outside-text
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                --test ${CMAKE_CURRENT_SOURCE_DIR}/tests/outside-text/plain-text.test.mjs)
+        set_tests_properties(kos-shell.outside-text PROPERTIES LABELS logic TIMEOUT 10)
         add_test(NAME kos-shell.battery-data
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/status-area/test_battery_data.mjs)
         set_tests_properties(kos-shell.battery-data PROPERTIES LABELS logic TIMEOUT 10)
@@ -836,6 +842,21 @@ if(BUILD_TESTING)
         set_tests_properties(kos-ui.clipboard-placement PROPERTIES LABELS ui TIMEOUT 40)
     endif()
     if(KOS_INTERACTION_QMLTEST)
+        set(kos_text_test_dir "${CMAKE_BINARY_DIR}/tests/outside-text")
+        foreach(component ShellText GlassText)
+            configure_file("${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/common/${component}.qml"
+                "${kos_text_test_dir}/${component}.qml" COPYONLY)
+        endforeach()
+        configure_file(tests/outside-text/tst_plain_text.qml "${kos_text_test_dir}/tst_plain_text.qml" COPYONLY)
+        file(WRITE "${kos_text_test_dir}/qmldir"
+            "ShellText 1.0 ShellText.qml\nGlassText 1.0 GlassText.qml\nsingleton AppearanceTokens 1.0 AppearanceTokens.qml\n")
+        file(WRITE "${kos_text_test_dir}/AppearanceTokens.qml"
+            "pragma Singleton\nimport QtQuick\nQtObject { readonly property bool isDarkTheme: false }\n")
+        add_test(NAME kos-shell.outside-text-runtime
+            COMMAND ${KOS_INTERACTION_QMLTEST} -input "${kos_text_test_dir}/tst_plain_text.qml")
+        set_tests_properties(kos-shell.outside-text-runtime PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+            LABELS "ui;headless" TIMEOUT 20)
         # Exercise the shipping controller without importing Quickshell-only
         # notification singletons into the plain Qt QuickTest runner.
         set(kos_notification_test_module "${CMAKE_BINARY_DIR}/tests/qml/Kos/Test/NotificationOpen")
@@ -1081,6 +1102,12 @@ if(BUILD_TESTING)
         set_tests_properties(kos-lockscreen.media-selection PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_DISABLE_DISK_CACHE=1"
             LABELS "ui;headless" TIMEOUT 15)
+        add_test(NAME kos-lockscreen.weather
+            COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/apps/lockscreen/tests/weather/run.sh
+                ${KOS_INTERACTION_QMLTEST})
+        set_tests_properties(kos-lockscreen.weather PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_DISABLE_DISK_CACHE=1"
+            LABELS "ui;headless" TIMEOUT 30)
         add_test(NAME kos-lockscreen.wake-authentication
             COMMAND dbus-run-session -- ${KOS_INTERACTION_QMLTEST}
                 -input ${CMAKE_CURRENT_SOURCE_DIR}/apps/lockscreen/tests/headless/tst_wake.qml)

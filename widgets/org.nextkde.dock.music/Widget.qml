@@ -101,6 +101,7 @@ Item {
                 color: root.ink
                 elide: Text.ElideRight
                 font { pixelSize: Math.max(10, Math.round(root.height * 0.30)); weight: Font.DemiBold }
+                textFormat: Text.PlainText
             }
             Text {
                 width: parent.width
@@ -109,6 +110,7 @@ Item {
                 opacity: 0.70
                 elide: Text.ElideRight
                 font { pixelSize: Math.max(8, Math.round(root.height * 0.25)); weight: Font.Medium }
+                textFormat: Text.PlainText
             }
         }
 

@@ -130,6 +130,7 @@ Item {
                     color: root.ink
                     elide: Text.ElideRight
                     font { pixelSize: Math.round(16 * root.textScale); weight: Font.Bold }
+                    textFormat: Text.PlainText
                 }
                 Text {
                     width: parent.width
@@ -138,6 +139,7 @@ Item {
                     opacity: 0.72
                     elide: Text.ElideRight
                     font.pixelSize: Math.round(12 * root.textScale)
+                    textFormat: Text.PlainText
                 }
                 Text {
                     width: parent.width
@@ -146,6 +148,7 @@ Item {
                     opacity: 0.62
                     elide: Text.ElideRight
                     font.pixelSize: Math.round(11 * root.textScale)
+                    textFormat: Text.PlainText
                 }
             }
         }
@@ -239,6 +242,7 @@ Item {
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
             font.pixelSize: Math.round(12 * root.textScale)
+            textFormat: Text.PlainText
         }
     }
 }

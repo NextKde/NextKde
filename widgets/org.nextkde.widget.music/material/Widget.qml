@@ -127,6 +127,7 @@ Item {
                 color: root.onSurface
                 font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
             }
 
             Row {
@@ -202,6 +203,7 @@ Item {
                         color: root.onSurface
                         font { pixelSize: Math.round(15 * root.compactScale); weight: Font.Bold }
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                     Text {
                         width: parent.width
@@ -210,6 +212,7 @@ Item {
                         color: root.onSurfaceVariant
                         font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Medium }
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                 }
 

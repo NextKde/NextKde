@@ -240,6 +240,7 @@ Item {
                         font { pixelSize: Math.round((root.compact ? 10 : (root.tall ? 13 : 12)) * root.textScale); weight: Font.Normal }
                         style: root.textStyle
                         styleColor: root.textStyleColor
+                        textFormat: Text.PlainText
                     }
 
                     Text {

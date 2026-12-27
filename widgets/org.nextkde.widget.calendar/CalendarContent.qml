@@ -211,6 +211,7 @@ Item {
             font.pixelSize: Math.round(10 * root.compactScale)
             style: root.textStyle
             styleColor: root.textStyleColor
+            textFormat: Text.PlainText
         }
     }
 
@@ -270,6 +271,7 @@ Item {
                         font.pixelSize: Math.round((root.tall ? 11 : 9) * root.compactScale)
                         style: root.textStyle
                         styleColor: root.textStyleColor
+                        textFormat: Text.PlainText
                     }
                 }
                 Text {

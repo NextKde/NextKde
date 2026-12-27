@@ -1196,6 +1196,7 @@ Item {
                         color: delegateRoot.folderCustom
                                 && delegateRoot.folderCustom.color
                             ? delegateRoot.folderCustom.color : "white"
+                        textFormat: Text.PlainText
                     }
                 }
                 Rectangle {

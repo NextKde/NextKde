@@ -120,6 +120,7 @@ Item {
                 : (root.isZh ? "今日无日程" : "No events")
             color: root.onSurfaceVariant
             font.pixelSize: Math.round(10 * root.compactScale)
+            textFormat: Text.PlainText
         }
     }
 
@@ -172,6 +173,7 @@ Item {
                         opacity: 0.86
                         elide: Text.ElideRight
                         font.pixelSize: Math.round((root.tall ? 11 : 10) * root.compactScale)
+                        textFormat: Text.PlainText
                     }
                 }
 

@@ -386,6 +386,7 @@ AnimatedPopupWindow {
                     styleColor: Qt.rgba(0, 0, 0, 0.50)
                     elide: Text.ElideRight
                     font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
+                    textFormat: Text.PlainText
                 }
                 MouseArea {
                     id: networkRowMouse
@@ -556,6 +557,7 @@ AnimatedPopupWindow {
                     color: networkDialogOverlay.contentForegroundColor
                     elide: Text.ElideRight
                     font { pixelSize: AppearanceTokens.typography.px(18); weight: Font.Bold }
+                    textFormat: Text.PlainText
                 }
                 GlassText {
                     width: parent.width

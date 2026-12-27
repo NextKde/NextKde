@@ -315,6 +315,7 @@ Item {
                             font.pixelSize: Math.round(10 * root.textScale)
                             style: root.textStyle
                             styleColor: root.textStyleColor
+                            textFormat: Text.PlainText
                         }
                     }
                 }
@@ -469,6 +470,7 @@ Item {
                             font.pixelSize: Math.round(11 * root.textScale)
                             style: root.textStyle
                             styleColor: root.textStyleColor
+                            textFormat: Text.PlainText
                         }
 
                         Text {

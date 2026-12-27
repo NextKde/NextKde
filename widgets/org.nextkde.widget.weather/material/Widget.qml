@@ -76,6 +76,7 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: String(root.weatherData?.locationName || (root.isZh ? "本地" : "Local"))
+                textFormat: Text.PlainText
                 color: root.onSurface
                 font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
