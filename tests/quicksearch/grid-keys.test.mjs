@@ -1,29 +1,26 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { navigation, keys } from "./window-source.mjs";
 import { test } from "node:test";
 import vm from "node:vm";
 import * as GridSelection from "../../shell/desktop/modules/quicksearch/GridSelection.mjs";
 
-// Arrow keys in the search grid, with the shipping window functions.
-const source = readFileSync(new URL("../../shell/desktop/modules/quicksearch/QuickSearchWindow.qml", import.meta.url), "utf8");
-const cut = name => {
-    const at = source.indexOf(`    function ${name}(`);
-    assert.notEqual(at, -1, name);
-    return source.slice(at, source.indexOf("\n    }\n", at) + 7);
-};
-const Qt = { Key_Left: 1, Key_Right: 2, Key_Up: 3, Key_Down: 4, Key_A: 5,
+const script = new vm.Script(`${navigation}\n(${keys.slice(keys.indexOf(":") + 1)})`);
+const Qt = { Key_Left: 1, Key_Right: 2, Key_Up: 3, Key_Down: 4, Key_A: 5, Key_N: 6, Key_P: 7,
     ShiftModifier: 1, ControlModifier: 2, AltModifier: 4, MetaModifier: 8, KeypadModifier: 16 };
 
 function grid(resultCount, selectedIndex, overrides = {}) {
     const view = { positionViewAtIndex(index) { context.shown = index; } };
     const context = vm.createContext({ Qt, GridSelection, resultCount, selectedIndex,
         viewMode: "grid", gridColumnCount: 5, gridView: view, resultView: view,
-        GridView: {}, ListView: {}, ...overrides });
-    vm.runInContext(cut("moveInGrid") + cut("moveSelection"), context);
+        GridView: {}, ListView: {}, searchInput: { inputMethodComposing: false }, ...overrides });
+    context.root = context;
+    context.dispatch = script.runInContext(context);
     return context;
 }
 function press(context, key, modifiers = 0) {
-    return context.moveInGrid({ key, modifiers });
+    const event = { key, modifiers, accepted: false };
+    context.dispatch(event);
+    return event.accepted;
 }
 const after = (count, from, key) => {
     const context = grid(count, from);
@@ -56,7 +53,7 @@ test("leaving the grid enters it at the other end", () => {
 });
 
 test("every step stays on a result", () => {
-    for (let count = 1; count <= 17; count++)
+    for (let count = 2; count <= 17; count++)
         for (let from = 0; from < count; from++)
             for (const key of [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down]) {
                 const to = after(count, from, key);
@@ -64,14 +61,40 @@ test("every step stays on a result", () => {
             }
 });
 
-test("the list, text editing and an empty grid are left alone", () => {
-    assert.equal(press(grid(12, 1, { viewMode: "list" }), Qt.Key_Down), false);
-    assert.equal(press(grid(12, 1), Qt.Key_A), false);
-    for (const modifier of [Qt.ShiftModifier, Qt.ControlModifier, Qt.AltModifier, Qt.MetaModifier])
-        assert.equal(press(grid(12, 1), Qt.Key_Left, modifier), false);
-    // Arrow keys on the number pad carry their own modifier.
-    assert.equal(press(grid(12, 1), Qt.Key_Down, Qt.KeypadModifier), true);
-    const empty = grid(0, 0);
-    press(empty, Qt.Key_Down);
-    assert.equal(empty.selectedIndex, 0);
+test("editing and composition leave arrows to the input", () => {
+    const normal = grid(12, 1);
+    const composing = grid(12, 1, { searchInput: { inputMethodComposing: true } });
+    assert.equal(press(normal, Qt.Key_A), false);
+    for (const key of [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down]) {
+        for (const modifier of [Qt.ShiftModifier, Qt.ControlModifier, Qt.AltModifier, Qt.MetaModifier])
+            assert.equal(press(normal, key, modifier), false);
+        assert.equal(press(composing, key), false);
+        for (const count of [0, 1]) {
+            const context = grid(count, 0);
+            assert.equal(press(context, key), false);
+            assert.equal(context.selectedIndex, 0);
+            assert.equal(context.shown, undefined);
+        }
+    }
+    assert.equal(normal.shown, undefined);
+    assert.equal(composing.shown, undefined);
+});
+
+test("list arrows, keypad and Ctrl+N/P keep their navigation semantics", () => {
+    const list = grid(12, 1, { viewMode: "list" });
+    assert.equal(press(list, Qt.Key_Right), false);
+    assert.equal(press(list, Qt.Key_Down), true);
+    assert.equal(list.selectedIndex, 2);
+    assert.equal(press(list, Qt.Key_Up), true);
+    assert.equal(list.selectedIndex, 1);
+    const context = grid(12, 1);
+    assert.equal(press(context, Qt.Key_Down, Qt.KeypadModifier), true);
+    assert.equal(context.selectedIndex, 6);
+    for (const view of [list, context]) {
+        const start = view.selectedIndex;
+        assert.equal(press(view, Qt.Key_N, Qt.ControlModifier), true);
+        assert.equal(view.selectedIndex, start + 1);
+        assert.equal(press(view, Qt.Key_P, Qt.ControlModifier), true);
+        assert.equal(view.selectedIndex, start);
+    }
 });

@@ -112,6 +112,7 @@
     "kos-shell.weather-refresh",
     "kos-shell.widget-open",
     "kos-shell.pim-refresh",
+    "kos-shell.quicksearch-grid-input",
     "kos-shell.stage-visibility-qml",
     "kos-shell.window-family-runtime",
     "kos-icons.runtime-render",

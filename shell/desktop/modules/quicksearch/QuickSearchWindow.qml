@@ -317,7 +317,8 @@ PanelWindow {
     // Plain arrow keys follow the grid, as in the launcher. With a modifier
     // they keep moving and selecting inside the search text.
     function moveInGrid(event) {
-        if (viewMode !== "grid" || (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier
+        if (viewMode !== "grid" || resultCount < 2 || searchInput.inputMethodComposing
+                || (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier
                 | Qt.AltModifier | Qt.MetaModifier)))
             return false;
         if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
@@ -567,10 +568,11 @@ PanelWindow {
                         return;
                     }
                     const control = (event.modifiers & Qt.ControlModifier) !== 0;
-                    if (event.key === Qt.Key_Down || (control && event.key === Qt.Key_N)) {
+                    const list = root.viewMode === "list";
+                    if ((list && event.key === Qt.Key_Down) || (control && event.key === Qt.Key_N)) {
                         root.moveSelection(1);
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Up || (control && event.key === Qt.Key_P)) {
+                    } else if ((list && event.key === Qt.Key_Up) || (control && event.key === Qt.Key_P)) {
                         root.moveSelection(-1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -1338,6 +1340,17 @@ PanelWindow {
         GridView {
             id: gridView
             visible: root.viewMode === "grid"
+            property point lastPointer: Qt.point(-1, -1)
+            onVisibleChanged: lastPointer = Qt.point(-1, -1)
+
+            // Scrolling can send hover events to a new delegate under a stationary pointer.
+            function hoverResult(index, position) {
+                if (Math.abs(position.x - lastPointer.x) < 0.5 && Math.abs(position.y - lastPointer.y) < 0.5)
+                    return;
+                lastPointer = position;
+                root.selectedIndex = index;
+            }
+
             anchors {
                 top: searchHeader.bottom
                 left: parent.left
@@ -1550,7 +1563,10 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                    onEntered: root.selectedIndex = gridResultItem.index
+                    onPositionChanged: function (mouse) {
+                        if (containsMouse && !pressed)
+                            gridView.hoverResult(gridResultItem.index, mapToItem(null, mouse.x, mouse.y));
+                    }
                     onClicked: function (mouse) {
                         root.selectedIndex = gridResultItem.index;
                         root.activateSelection((mouse.modifiers & Qt.ControlModifier) !== 0

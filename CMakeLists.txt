@@ -321,6 +321,11 @@ if(BUILD_TESTING)
                     LABELS "ui;headless" TIMEOUT 30
                     ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             endif()
+            add_test(NAME kos-shell.quicksearch-grid-input
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/quicksearch/grid-input.mjs
+                    ${KOS_QMLTESTRUNNER_EXECUTABLE})
+            set_tests_properties(kos-shell.quicksearch-grid-input PROPERTIES LABELS "ui;headless" TIMEOUT 20)
             add_test(NAME kos-shell.stage-visibility-qml
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/stage-visibility/run.mjs
