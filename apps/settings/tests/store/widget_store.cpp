@@ -148,7 +148,11 @@ private slots:
         QTest::addColumn<QString>("detail");
         const QByteArray valid = R"({"id":"org.example.Clock","name":"Clock","version":"1.0.0","sdkVersion":1,)"
             R"("style":"material","sizes":[[2,2]],"defaultSize":[2,2]})";
-        QTest::newRow("json") << QByteArray("{") << "metadata.json is not a JSON object";
+        QTest::newRow("missing") << QByteArray() << "Missing metadata.json";
+        QTest::newRow("oversize") << (valid + QByteArray(256 * 1024, ' ')) << "exceeds";
+        QTest::newRow("json") << QByteArray("{") << "Invalid JSON in metadata.json at byte";
+        QTest::newRow("array") << QByteArray("[]") << "metadata.json is not a JSON object";
+        QTest::newRow("empty-object") << QByteArray("{}") << "'id' must be";
         QTest::newRow("id") << QByteArray(valid).replace("org.example.Clock", "clock") << "'id' must be a reverse-domain name";
         QTest::newRow("version") << QByteArray(valid).replace("1.0.0", "1") << "'version' must be a semantic version";
         QTest::newRow("style") << QByteArray(valid).replace("material", "flat") << "'style' must be";
@@ -161,7 +165,12 @@ private slots:
         QFETCH(QString, detail);
         QTemporaryDir src;
         QVERIFY(createValidWidgetSource(src.filePath("plugin"), "org.example.Clock", "1.0.0"));
-        QVERIFY(writeFile(src.filePath("plugin/metadata.json"), metadata));
+        const auto metadataPath = src.filePath("plugin/metadata.json");
+        if (metadata.isNull()) {
+            QVERIFY(QFile::remove(metadataPath));
+        } else {
+            QVERIFY(writeFile(metadataPath, metadata));
+        }
         const auto path = src.filePath("plugin.tgz");
         QVERIFY(!packTarGz(src.path(), "plugin", path).isEmpty());
         WidgetPackages packages;
@@ -172,6 +181,68 @@ private slots:
         QCOMPARE(info.value("code").toString(), "WIDGET_IMPORT_INVALID");
         QVERIFY2(info.value("detail").toString().contains(detail), qPrintable(info.value("detail").toString()));
         QVERIFY(!packages.confirmImport(false));
+    }
+
+    void failedReceiptRollsBackImport()
+    {
+        QTemporaryDir src;
+        const QString id = "org.example.Rollback";
+        const auto target = WidgetPackages::widgetInstallRoot() + '/' + id;
+        const auto receipt = AppCatalog::stateDirectory() + "/widget-installed-" + id + ".json";
+        QVERIFY(QDir().mkpath(receipt)); // A directory prevents writing the receipt even as root.
+        QVERIFY(createValidWidgetSource(src.filePath("plugin"), id, "2.0.0"));
+        const auto path = src.filePath("plugin.tgz");
+        QVERIFY(!packTarGz(src.path(), "plugin", path).isEmpty());
+        WidgetPackages packages;
+        QSignalSpy prepared(&packages, &WidgetPackages::importPrepared);
+        QSignalSpy finished(&packages, &WidgetPackages::importFinished);
+        for (bool replace : {false, true}) {
+            if (replace) QVERIFY(createValidWidgetSource(target, id, "1.0.0"));
+            const auto original = readFile(target + "/metadata.json");
+            QVERIFY(packages.prepareImport(QUrl::fromLocalFile(path)));
+            QTRY_COMPARE(prepared.size(), 1);
+            QCOMPARE(prepared.takeFirst().first().toMap().value("exists").toBool(), replace);
+            QVERIFY(packages.confirmImport(replace));
+            QTRY_COMPARE(finished.size(), 1);
+            const auto outcome = finished.takeFirst();
+            QCOMPARE(outcome.at(0).toString(), "WIDGET_IMPORT_ROLLED_BACK");
+            QVERIFY(outcome.at(1).toString().contains("installation record"));
+            QCOMPARE(QFileInfo::exists(target), replace);
+            QCOMPARE(readFile(target + "/metadata.json"), original);
+        }
+    }
+
+    void childErrorsBelongToInstalledPackage()
+    {
+        const QString id = "org.example.Collection";
+        const auto target = WidgetPackages::widgetInstallRoot() + '/' + id;
+        QVERIFY(createValidWidgetSource(target, id, "1.0.0"));
+        const auto path = target + "/metadata.json";
+        const auto original = readFile(path);
+        auto metadata = QJsonDocument::fromJson(original).object();
+        metadata["widgets"] = QJsonArray{
+            QJsonObject{{"id", id + ".small"}, {"widgetEntry", "Missing.qml"}},
+            QJsonObject{{"id", id + ".large"}, {"style", "flat"}}};
+        QVERIFY(writeFile(path, QJsonDocument(metadata).toJson()));
+        const QVariantMap entry{{"appId", id}, {"sourceId", "local-import"}};
+        QVERIFY(AppCatalog::recordWidgetInstallation(id, {{"entry", entry}}));
+        WidgetPackages packages;
+        const auto reason = [&]() {
+            for (const auto& value : packages.widgets()) {
+                const auto item = value.toMap();
+                if (item.value("appId").toString() == id) return item.value("invalidReason").toString();
+            }
+            return QStringLiteral("missing package");
+        };
+        packages.refresh();
+        QTRY_VERIFY(reason().contains(id + ".small"));
+        QVERIFY(reason().contains("Missing.qml"));
+        QVERIFY(reason().contains(id + ".large"));
+        QVERIFY(reason().contains("'style'"));
+        QVERIFY(writeFile(path, original));
+        packages.refresh();
+        QTRY_VERIFY(reason().isEmpty());
+        QVERIFY(AppCatalog::forgetWidgetInstallation(id));
     }
 
     void deployUpdateAndRemoveTarGzAndZip()

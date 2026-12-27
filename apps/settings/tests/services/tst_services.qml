@@ -152,7 +152,7 @@ TestCase {
         function importedWidgetIds(id) { return importedIds }
         property bool importReplace: false
         signal widgetImportPrepared(var info)
-        signal widgetImportFinished(string code)
+        signal widgetImportFinished(string code, string detail)
         function prepareWidgetImport(file) { return true }
         function confirmWidgetImport(replace) { importReplace = replace; return true }
         function discardWidgetImport() {}
@@ -303,7 +303,7 @@ TestCase {
         compare(confirm.label, "Replace")
         confirm.clicked()
         verify(fakeStore.importReplace)
-        fakeStore.widgetImportFinished("")
+        fakeStore.widgetImportFinished("", "")
         tryVerify(() => !importer.visible)
 
         fakeStore.importedIds = ["org.example.Widget"]
@@ -334,6 +334,49 @@ TestCase {
         // The next archive starts clean.
         importer.inspect("file:///tmp/plugin.tgz")
         verify(!detail.visible)
+        importer.close()
+    }
+
+    function test_long_import_detail_scrolls_above_footer() {
+        const page = createTemporaryObject(factory, this, {store: fakeStore, selectedCategory: 2})
+        const importer = findChild(page, "widgetImportDialog")
+        importer.inspect("file:///tmp/plugin.tgz")
+        const message = "Missing or unsafe " + "a".repeat(8000) + ".qml"
+        fakeStore.widgetImportPrepared({code: "WIDGET_IMPORT_INVALID", detail: message})
+        tryCompare(importer, "opened", true)
+        const view = importer.contentItem
+        tryVerify(() => view.height > 0 && view.contentHeight > view.height)
+        verify(importer.height <= importer.parent.height - 32)
+        verify(importer.footer.mapToItem(importer.parent, 0, importer.footer.height).y <= importer.parent.height)
+        view.contentY = view.contentHeight - view.height
+        verify(view.atYEnd)
+        importer.inspect("file:///tmp/another.tgz")
+        compare(view.contentY, 0)
+        importer.close()
+    }
+
+    function test_import_confirmation_failure() {
+        const page = createTemporaryObject(factory, this, {store: fakeStore, selectedCategory: 2})
+        const importer = findChild(page, "widgetImportDialog")
+        importer.inspect("file:///tmp/plugin.tgz")
+        fakeStore.widgetImportPrepared({appId: "org.example.Clock", name: "Clock", version: "1.0.0", exists: false})
+        tryCompare(importer, "opened", true)
+        const confirm = findChild(importer.footer, "confirmWidgetImport")
+        confirm.clicked()
+        fakeStore.widgetImportFinished("WIDGET_IMPORT_ROLLED_BACK", "Could not save local plugin installation record")
+        verify(importer.opened && !confirm.enabled && !importer.working)
+        const error = findChild(importer.contentItem, "widgetImportError")
+        const detail = findChild(importer.contentItem, "widgetImportDetail")
+        compare(error.text, "The plugin import failed. Changes were rolled back.")
+        compare(detail.text, "Could not save local plugin installation record")
+        verify(detail.visible)
+        importer.inspect("file:///tmp/another.tgz")
+        verify(!detail.visible)
+        fakeStore.widgetImportPrepared({appId: "org.example.Clock", name: "Clock", version: "1.0.0", exists: true})
+        confirm.clicked()
+        fakeStore.widgetImportFinished("WIDGET_IMPORT_ROLLBACK_FAILED", "Could not restore the previous plugin")
+        compare(error.text, "The plugin import failed. Check the installation before retrying.")
+        compare(detail.text, "Could not restore the previous plugin")
         importer.close()
     }
 
@@ -864,6 +907,41 @@ TestCase {
         compare(fakeStore.widgetRemovals, 1);
         compare(fakeStore.lastId, "clock");
     }
+    function test_widget_operation_and_validation_errors() {
+        const widget = {id: "clock", name: "Clock", installed: false, available: true, catalogApproved: true}
+        fakeStore.widgets = [widget]
+        const page = createTemporaryObject(factory, this, {store: fakeStore, selectedCategory: 2})
+        page.openWidgetDetails("clock")
+        const dialog = findChild(page, "clockWidgetEntry").detailsDialog
+        tryCompare(dialog, "opened", true)
+        const action = findChild(dialog.contentItem, "clockWidgetDetailsAction")
+        const detail = findChild(dialog.contentItem, "clockWidgetErrorDetail")
+        const validation = findChild(dialog.contentItem, "clockWidgetValidationError")
+        action.clicked()
+        compare(fakeStore.widgetInstalls, 1)
+        fakeStore.widgets = [Object.assign({}, widget, {code: "INVALID_PACKAGE", message: "Missing <b>Widget.qml</b>"})]
+        verify(detail.visible)
+        compare(detail.textFormat, Text.PlainText)
+        compare(detail.text, "Missing <b>Widget.qml</b>")
+        const installed = Object.assign({}, widget, {installed: true, managed: true, updateAvailable: true,
+            invalidReason: "Missing Snapshot.qml"})
+        fakeStore.widgets = [installed]
+        action.clicked()
+        compare(fakeStore.widgetUpdates, 1)
+        fakeStore.widgets = [Object.assign({}, installed, {code: "INVALID_PACKAGE", message: "Invalid release"})]
+        compare(detail.text, "Invalid release")
+        verify(validation.visible && validation.text.includes(installed.invalidReason))
+        fakeStore.widgets = [Object.assign({}, installed, {code: "CANCELLED", message: "Operation cancelled"})]
+        verify(!detail.visible && validation.visible)
+        fakeStore.widgets = [Object.assign({}, installed, {code: "INVALID_PACKAGE", message: installed.invalidReason})]
+        verify(!detail.visible && validation.visible)
+        action.clicked()
+        fakeStore.widgets = [Object.assign({}, installed, {invalidReason: "", updateAvailable: false})]
+        verify(!detail.visible && !validation.visible)
+        verify(!findChild(dialog.contentItem, "clockWidgetError").visible)
+        dialog.close()
+    }
+
     function test_loading_spinner_and_disabled_feedback() {
         fakeStore.apps = [
             appState("calculator", {busy: true, stage: "check-update"}),

@@ -232,6 +232,8 @@ export const catalog = {
     "Replace existing plugin?": "覆盖已安装的插件？",
     "A plugin with this ID already exists. Replacing it keeps your desktop layout and plugin settings.": "已存在同一插件 ID。覆盖会保留桌面布局和插件设置。",
     "This archive does not contain a valid plugin. Choose another TGZ file.": "压缩包中没有有效的插件，请选择其他 TGZ 文件。",
+    "The plugin import failed. Changes were rolled back.": "插件导入失败，已撤销本次更改。",
+    "The plugin import failed. Check the installation before retrying.": "插件导入失败，未能完成回滚。请先检查安装状态再重试。",
     "The installed plugin changed. Select the archive again before importing.": "已安装的插件发生变化，请重新选择压缩包再导入。",
     "Imported from a local file.": "从本地文件导入。",
     "Installed version: %1": "已安装版本：%1",

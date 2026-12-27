@@ -161,6 +161,8 @@ export const catalog = {
     "Replace existing plugin?": "Substituir o plugin existente?",
     "A plugin with this ID already exists. Replacing it keeps your desktop layout and plugin settings.": "Já existe um plugin com esse ID. A substituição preserva o layout da área de trabalho e as configurações do plugin.",
     "This archive does not contain a valid plugin. Choose another TGZ file.": "Este arquivo não contém um plugin válido. Escolha outro arquivo TGZ.",
+    "The plugin import failed. Changes were rolled back.": "A importação do plugin falhou. As alterações foram revertidas.",
+    "The plugin import failed. Check the installation before retrying.": "A importação do plugin falhou. Verifique a instalação antes de tentar novamente.",
     "The installed plugin changed. Select the archive again before importing.": "O plugin instalado foi alterado. Selecione o arquivo novamente antes de importar.",
     "Imported from a local file.": "Importado de um arquivo local.",
     "Installed version: %1": "Versão instalada: %1",

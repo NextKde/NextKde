@@ -58,7 +58,7 @@ signals:
     void changed();
     void taskFinished(const QString& name, const QString& code);
     void importPrepared(const QVariantMap& info);
-    void importFinished(const QString& code);
+    void importFinished(const QString& code, const QString& detail);
 
 private:
     int indexOf(const QString& id) const;
