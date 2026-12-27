@@ -238,6 +238,7 @@ Item {
                         font { pixelSize: root.compact ? 10 : (root.tall ? 13 : 12); weight: Font.Normal }
                         style: root.textStyle
                         styleColor: root.textStyleColor
+                        textFormat: Text.PlainText
                     }
 
                     Text {
