@@ -237,6 +237,15 @@ test('bridge resolves normal children and filtered dialog chains, with cycle pro
     assert.equal(c.trackedParentId(dialog),'main');
     dialog.transientFor=child; assert.equal(c.trackedParentId(child),'');
 });
+test('native Show Desktop uses the compositor toggle without minimizing windows',()=>{
+    const c=bridgeContext();
+    let toggles=0;
+    c.workspace.slotToggleShowDesktop=()=>++toggles;
+    c.windows=[{internalId:'mail',minimized:false}];
+    c.handleCommand(JSON.stringify({action:'toggle-show-desktop'}));
+    assert.equal(toggles,1);
+    assert.equal(c.windows[0].minimized,false);
+});
 test('bridge drops stale automatic batches and preserves explicit desktop collection',()=>{
     const c=bridgeContext(); const main={internalId:'main',minimized:false};
     c.windows=[main]; c.workspace.activeWindow={internalId:'new-focus'};
