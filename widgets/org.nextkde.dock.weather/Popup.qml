@@ -36,14 +36,20 @@ Item {
         spacing: 6
 
         Row {
+            width: parent.width
             spacing: 8
             Text {
+                id: heading
                 text: root.isZh ? "天气" : "Weather"
                 color: root.ink
                 font { pixelSize: Math.round(14 * root.textScale); weight: Font.DemiBold }
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
+                width: Math.max(1, parent.width - heading.width - parent.spacing)
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
                 text: String(root.weatherData?.locationName || "")
                 textFormat: Text.PlainText
                 color: root.ink
