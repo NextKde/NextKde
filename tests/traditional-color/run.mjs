@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -37,12 +37,25 @@ try {
     symlinkSync(join(shell, "desktop"), join(directory, "desktop"), "dir");
     symlinkSync(join(shell, "shared"), join(directory, "shared"), "dir");
 
+    // Let the real asynchronous views resume against a private Plasma home.
+    const config = join(directory, ".config");
+    mkdirSync(config);
+    for (const name of ["desktop", "owned"]) {
+        writeFileSync(join(config, name + ".ppm"), "P3\n1 1\n255\n32 96 193\n");
+    }
+    // The named file is absent. FileView must deliver the KDE fallback on the first attempt.
+    writeFileSync(join(config, "plasmashellrc"), "[Shell]\nShellPackage=org.test.missing\n");
+    writeFileSync(join(config, "plasma-org.kde.plasma.desktop-appletsrc"),
+        "[Containments][1]\nlastScreen=0\n[Containments][1][Wallpaper][org.kde.image][General]\n"
+        + "Image=" + join(config, "desktop.ppm") + "\n");
+
     const result = spawnSync(process.argv[2] || "quickshell",
         ["-p", directory], {
             encoding: "utf8",
             timeout: 12000,
             env: {
                 ...process.env,
+                HOME: directory,
                 QT_QPA_PLATFORM: "offscreen",
                 QT_QUICK_BACKEND: "software",
             },
@@ -53,6 +66,7 @@ try {
     assert.equal(result.status, 0, output);
     assert.match(output, /TRADITIONAL_COLOR_PASS/);
     assert.doesNotMatch(output, /TRADITIONAL_COLOR_FAIL/, output);
+    assert.doesNotMatch(output, /got operation finished from dropped operation/, output);
     // A module graph that resolves but is missing data would surface here
     // rather than as a wrong colour.
     assert.doesNotMatch(output,

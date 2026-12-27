@@ -292,6 +292,23 @@ Item {
             WallpaperColorSource.configPath === kdeConfigPath
             && WallpaperColorSource.configCandidates.length === 1)
 
+        // Simulate a screen notification with the same file bytes, but a
+        // selection left over from another screen. No new file event is due.
+        const source = WallpaperColorSource
+        const owned = configDirectory + "/owned.ppm"
+        source._lastConfigText = "[Containments][1]\nlastScreen=0\n"
+            + "[Containments][1][Wallpaper][org.kde.image][General]\nImage=" + owned + "\n"
+        source.preferredScreenChanged()
+        check("a screen change reselects from the cached config",
+            source.configuredWallpaperUrl === owned)
+        source.preferredWallpaperUrl = owned
+        check("an owned wallpaper stops Plasma polling", !source._refreshTimer.running)
+        source._readWallpaperText(plasmaConfig)
+        check("a late Plasma result cannot replace the owned image",
+            source.configuredWallpaperUrl === owned)
+        source.preferredWallpaperUrl = ""
+        check("releasing ownership restarts Plasma polling", source._refreshTimer.running)
+
         // Back to the default so the assertions above cannot have left the
         // singleton in a state the next load would inherit.
         ColorScheme.setScheme("monet")
@@ -300,17 +317,27 @@ Item {
 
     // Let the palette rebuilds above settle into the scene graph before the
     // verdict, so a binding error raised by them is reported as a failure.
+    property bool settled: false
     Timer {
         interval: 300
         running: true
-        onTriggered: {
-            if (root.failures.length > 0)
-                console.error("TRADITIONAL_COLOR_FAIL: "
-                    + root.failures.join("; "))
-            else
-                console.log("TRADITIONAL_COLOR_PASS")
-            Qt.quit()
-        }
+        onTriggered: root.settled = true
+    }
+
+    // Wait for the fallback signal, not a fixed file I/O latency.
+    readonly property bool verdictReady: settled && (failures.length > 0
+        || WallpaperColorSource.configuredWallpaperUrl === WallpaperColorSource.configDirectory + "/desktop.ppm")
+    onVerdictReadyChanged: {
+        if (!verdictReady)
+            return
+        check("the missing package fell back to the KDE file",
+            WallpaperColorSource.configCandidateIndex === 1
+            && WallpaperColorSource.configPath === WallpaperColorSource.defaultConfigPath)
+        if (failures.length > 0)
+            console.error("TRADITIONAL_COLOR_FAIL: " + failures.join("; "))
+        else
+            console.log("TRADITIONAL_COLOR_PASS")
+        Qt.quit()
     }
 
     Timer {

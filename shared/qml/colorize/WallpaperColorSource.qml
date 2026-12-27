@@ -51,13 +51,21 @@ QtObject {
     // switches to its lightweight backdrop. Empty keeps the Plasma migration
     // path used by existing sessions and standalone Kos.Ui consumers.
     property string preferredWallpaperUrl: ""
-    // Last file text each FileView delivered. The timer reloads whether or not
-    // Plasma touched the file, so the full line-by-line parse only runs when
-    // the bytes actually changed. `null` is the never-loaded sentinel: it can
-    // never equal real content, so the first load — even of an empty file —
-    // always processes, which keeps the paletteCleared path reachable.
+    // Resolve the shell package before reading applets on startup or after
+    // giving the wallpaper back to Plasma. The old path may no longer be live.
+    property bool _shellConfigReady: false
+    // Even an empty file has to be processed once for paletteCleared.
+    // null means we have not received the current file yet.
     property var _lastShellConfigText: null
     property var _lastConfigText: null
+    onConfigPathChanged: _lastConfigText = null
+    onPreferredScreenChanged: {
+        // A different output can select a different containment in the same
+        // file. Reuse its bytes without starting another asynchronous read.
+        if (_lastConfigText !== null)
+            _readWallpaperText(_lastConfigText)
+    }
+
     // Poll decimation state. While a wallpaper is resolved the config almost
     // never changes, so only every (_pollSkip + 1)-th tick reloads the files;
     // the countdown lives here and `_pollSkip` is the re-arm value.
@@ -273,6 +281,8 @@ QtObject {
     }
 
     function refresh() {
+        if (preferredWallpaperUrl)
+            return
         // The tick itself stays short because a resolved wallpaper must never
         // wait for it; the file reloads are what get decimated. See
         // _pollPhase/_contentChanged.
@@ -281,22 +291,25 @@ QtObject {
             return
         }
         _pollPhase = configuredWallpaperUrl ? _pollSkip : 0
-        // plasmashellrc decides which applets config is live, so it is re-read on
-        // the same tick: Plasma picks the shell package up at startup, and the
-        // wallpaper file moves with it.
+        // The package can change between polls. Resolve it before submitting
+        // a read for what could now be the previous package's configuration.
         _shellConfigFile.reload()
-        _configFile.reload()
+    }
+
+    function _reloadApplets() {
+        // Attaching the path starts the first read via preload.
+        if (_shellConfigReady)
+            _configFile.reload()
+        else
+            _shellConfigReady = true
     }
 
     onPreferredWallpaperUrlChanged: {
         if (preferredWallpaperUrl) {
+            _shellConfigReady = false
+            _lastConfigText = null
             configuredWallpaperUrl = preferredWallpaperUrl
             _resolveWallpaperUrl(preferredWallpaperUrl)
-        } else {
-            // The Plasma file may have remained byte-identical while the
-            // override was active; force one parse when control returns.
-            _lastConfigText = null
-            _configFile.reload()
         }
     }
 
@@ -345,7 +358,7 @@ QtObject {
     }
 
     property FileView _shellConfigFile: FileView {
-        path: svc.shellConfigPath
+        path: svc.preferredWallpaperUrl ? "" : svc.shellConfigPath
         preload: true
         // Same reasoning as the applets config below: the periodic reload is what
         // keeps this honest, because the installed shell runs with
@@ -355,18 +368,26 @@ QtObject {
             // The timer reloads on a fixed cadence whether or not the file
             // moved, so the parse only runs when the bytes actually differ.
             const content = text()
-            if (content === svc._lastShellConfigText)
-                return
-            svc._lastShellConfigText = content
-            svc._contentChanged()
-            svc._applyShellPackage(svc._parseShellPackage(content))
+            if (content !== svc._lastShellConfigText) {
+                svc._lastShellConfigText = content
+                svc._contentChanged()
+                svc._applyShellPackage(svc._parseShellPackage(content))
+            }
+            svc._reloadApplets()
         }
-        // A session without a plasmashellrc is normal; the KDE candidate stands.
-        onLoadFailed: function() {}
+        onLoadFailed: error => {
+            // A removed shell selection returns to KDE. Transient read errors
+            // must not forget the last known package.
+            if (error === FileViewError.FileNotFound && svc._lastShellConfigText !== null) {
+                svc._lastShellConfigText = null
+                svc._applyShellPackage("")
+            }
+            svc._reloadApplets()
+        }
     }
 
     property FileView _configFile: FileView {
-        path: svc.configPath
+        path: svc._shellConfigReady ? svc.configPath : ""
         preload: true
         // Keep the existing periodic reload: atomic replacement must not
         // depend on a watch of the old inode. Failed reads retain the palette.
@@ -381,7 +402,15 @@ QtObject {
             svc._contentChanged()
             svc._readWallpaperText(content)
         }
-        onLoadFailed: error => svc._fallBackToNextConfig(error)
+        onLoadFailed: error => {
+            // FileView clears the current operation after emitting loadFailed.
+            // Switching paths inside that signal can lose the fallback read.
+            const failedPath = path
+            Qt.callLater(() => {
+                if (svc._shellConfigReady && svc.configPath === failedPath)
+                    svc._fallBackToNextConfig(error)
+            })
+        }
     }
 
     property Component _processFactory: Component {
@@ -394,7 +423,7 @@ QtObject {
     property Timer _refreshTimer: Timer {
         interval: 3000
         repeat: true
-        running: true
+        running: !svc.preferredWallpaperUrl
         onTriggered: svc.refresh()
     }
 
