@@ -156,7 +156,7 @@ Item {
         Item {
             id: progressArea
             width: parent.width
-            height: 20
+            height: root.textScale > 1 ? Math.ceil(track.y + track.height + elapsed.implicitHeight) : 20
 
             Rectangle {
                 id: track
@@ -187,6 +187,7 @@ Item {
             }
 
             Text {
+                id: elapsed
                 anchors { left: parent.left; bottom: parent.bottom }
                 text: root.fmt(root.mediaData?.positionSeconds)
                 color: root.ink

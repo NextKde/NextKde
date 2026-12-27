@@ -12,8 +12,10 @@ AnimatedPopupWindow {
     property bool pointerInside: popupMouse.containsMouse
     motionOrigin: Item.Bottom
 
-    implicitWidth: 336
-    implicitHeight: 196
+    // Keep the default footprint until the translated readings or scaled rows need more room.
+    readonly property int dividerTop: Math.max(112, 16 + Math.ceil(summary.implicitHeight) + 10)
+    implicitWidth: Math.max(336, Math.ceil(readings.implicitWidth) + 32)
+    implicitHeight: Math.max(196, dividerTop + 14 + Math.ceil(readings.implicitHeight) + 16)
     color: "transparent"
     grabFocus: false
 
@@ -41,9 +43,11 @@ AnimatedPopupWindow {
         }
 
         Row {
+            id: summary
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 16 }
             spacing: 14
             Text {
+                id: symbol
                 text: WeatherService.conditionSymbol(WeatherService.weatherCode, WeatherService.isDay)
                 color: ThemeService.foregroundColor
                 font.pixelSize: 54
@@ -51,11 +55,12 @@ AnimatedPopupWindow {
                 horizontalAlignment: Text.AlignHCenter
             }
             Column {
+                width: parent.width - symbol.width - parent.spacing
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
-                Text { text: WeatherService.cityName; textFormat: Text.PlainText; color: ThemeService.foregroundColor; font.pixelSize: AppearanceTokens.typography.px(14) }
+                Text { width: parent.width; elide: Text.ElideRight; text: WeatherService.cityName; textFormat: Text.PlainText; color: ThemeService.foregroundColor; font.pixelSize: AppearanceTokens.typography.px(14) }
                 Text { text: WeatherService.temperature; color: ThemeService.foregroundColor; font.pixelSize: AppearanceTokens.typography.px(32); font.weight: Font.Bold }
-                Text { text: WeatherService.conditionText(WeatherService.weatherCode) + " · " + I18n.tr("Feels like %1").arg(WeatherService.apparentTemperature); color: ThemeService.foregroundColor; opacity: 0.72; font.pixelSize: AppearanceTokens.typography.px(12) }
+                Text { width: parent.width; wrapMode: Text.Wrap; text: WeatherService.conditionText(WeatherService.weatherCode) + " · " + I18n.tr("Feels like %1").arg(WeatherService.apparentTemperature); color: ThemeService.foregroundColor; opacity: 0.72; font.pixelSize: AppearanceTokens.typography.px(12) }
             }
         }
 
@@ -64,13 +69,14 @@ AnimatedPopupWindow {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                topMargin: 112
+                topMargin: popup.dividerTop
                 margins: 16
             }
             height: 1
             color: ThemeService.dividerColor
         }
         Row {
+            id: readings
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 16 }
             spacing: 20
             // 底行复用既有列补 Gusts（用户裁定 3：不新增列；Apple Wind 卡 "Gusts" 副行惯例；popup 336px 加列会溢出）
@@ -89,7 +95,16 @@ AnimatedPopupWindow {
                 }
             }
             Item { width: 1; height: 1 }
-            Text { text: WeatherService.errorMessage || (WeatherService.stale ? I18n.tr("Cached data") : I18n.tr("Just updated")); color: ThemeService.foregroundColor; opacity: 0.5; font.pixelSize: AppearanceTokens.typography.px(10); anchors.verticalCenter: parent.verticalCenter }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, 140)
+                elide: Text.ElideRight
+                text: WeatherService.errorMessage || (WeatherService.stale ? I18n.tr("Cached data") : I18n.tr("Just updated"))
+                textFormat: Text.PlainText
+                color: ThemeService.foregroundColor
+                opacity: 0.5
+                font.pixelSize: AppearanceTokens.typography.px(10)
+            }
         }
     }
 }
