@@ -5,6 +5,7 @@
 */
 
 import QtQuick
+import QtQuick.Window
 
 // The widget column: weather, the month, and a dial, stacked down the left
 // edge the way the reference lock screen does it -- a rail of reports running
@@ -29,20 +30,18 @@ Item {
 
     property date now: new Date()
 
-    // The desktop rewrites the feed every five minutes, also behind a locked
-    // screen, so it is read again at that pace; every read costs the greeter a
-    // little memory it does not get back. A feed that has not been touched for
-    // an hour is not reported: the desktop is gone, or this is still the sample
-    // the package ships.
     readonly property int feedInterval: 5 * 60 * 1000
     readonly property int feedLifetime: 60 * 60 * 1000
     property double feedReadAt: Date.now()
-    readonly property double feedAge: feed.item
-        ? Math.abs(widgets.now.getTime() - Number(feed.item.generatedAt ?? 0)) : Infinity
-
-    // Null when there is nothing to report. The desktop says so itself by
-    // publishing placeholders with a zero `generatedAt`.
-    readonly property var currentWeather: feedAge < feedLifetime ? feed.item : null
+    readonly property var currentWeather: {
+        const data = feed.item
+        // Older publishers timestamped the placeholder as a real reading.
+        if (!data || !data.weatherTemperature || data.weatherTemperature === "--°")
+            return null
+        const generatedAt = Number(data.generatedAt)
+        const age = widgets.now.getTime() - generatedAt
+        return generatedAt > 0 && age >= 0 && age < feedLifetime ? data : null
+    }
 
     // Written by the desktop, not by this package. See LockScreen.qml. The
     // names match what the Dock's weather page reads, so the two views of the
@@ -89,9 +88,11 @@ Item {
     width: implicitWidth
     height: implicitHeight
 
+    // Each distinct feed URL costs engine cache space. Catch up on show.
+    readonly property bool refreshEnabled: visible && !!Window.window && Window.window.visible
     Timer {
         interval: 30000
-        running: true
+        running: widgets.refreshEnabled
         repeat: true
         triggeredOnStart: true
         onTriggered: widgets.tick()
@@ -100,7 +101,8 @@ Item {
     function tick() {
         widgets.now = new Date()
         dial.requestPaint()
-        if (widgets.now.getTime() - widgets.feedReadAt >= widgets.feedInterval)
+        const elapsed = widgets.now.getTime() - widgets.feedReadAt
+        if (refreshEnabled && (elapsed < 0 || elapsed >= feedInterval))
             feed.reread()
     }
 
@@ -112,9 +114,10 @@ Item {
 
         // The engine keeps what it has read of a URL, so the same one would
         // return the weather from when the screen was locked.
+        property int revision: 0
         function reread() {
             widgets.feedReadAt = widgets.now.getTime()
-            source = Qt.resolvedUrl("LockFeed.qml?" + widgets.feedReadAt)
+            source = Qt.resolvedUrl("LockFeed.qml?" + widgets.feedReadAt + "-" + (++revision))
         }
     }
 

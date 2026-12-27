@@ -36,8 +36,8 @@ Item {
             tryVerify(() => request.readyState === XMLHttpRequest.DONE)
         }
 
-        function load() {
-            const component = Qt.createComponent("lockscreen/LockWidgets.qml")
+        function load(directory) {
+            const component = Qt.createComponent((directory || "lockscreen") + "/LockWidgets.qml")
             compare(component.status, Component.Ready, component.errorString())
             return createTemporaryObject(component, scene)
         }
@@ -48,9 +48,42 @@ Item {
         }
 
         function test_shippedSampleIsNotReported() {
-            const widgets = load()
+            const widgets = load("shipped")
             compare(widgets.hasWeather, false)
             compare(widgets.feedCity, "")
+        }
+
+        function test_clockRollbackReadsNewFeed() {
+            const widgets = load()
+            publish("0°", Date.now())
+            widgets.feedReadAt = Date.now() + 120 * scene.minute
+            widgets.tick()
+            compare(widgets.feedTemperature, "0°")
+            verify(widgets.feedReadAt <= Date.now())
+        }
+
+        function test_hiddenWidgetsCatchUpOnShow() {
+            const widgets = load()
+            widgets.visible = false
+            publish("7°", Date.now())
+            const previousRead = Date.now() - 10 * scene.minute
+            widgets.feedReadAt = previousRead
+            widgets.tick()
+            compare(widgets.feedReadAt, previousRead)
+            widgets.visible = true
+            tryCompare(widgets, "feedTemperature", "7°")
+        }
+
+        function test_legacyPlaceholderReplacesRealWeather() {
+            const widgets = load()
+            publish("11°", Date.now())
+            fiveMinutesPass(widgets)
+            verify(widgets.hasWeather)
+            publish("--°", Date.now())
+            fiveMinutesPass(widgets)
+            compare(widgets.hasWeather, false)
+            compare(widgets.feedTemperature, "")
+            compare(widgets.feedHumidity, "")
         }
 
         function test_weatherFollowsTheDesktopWhileLocked() {
@@ -67,6 +100,22 @@ Item {
             compare(widgets.feedTemperature, "14°")
             fiveMinutesPass(widgets)
             compare(widgets.feedTemperature, "9°")
+        }
+
+        function test_twoScreensFollowRepeatedUpdates() {
+            const first = load()
+            const second = load()
+            publish("6°", Date.now())
+            for (let i = 0; i < 288; ++i) {
+                if (i === 144)
+                    publish("18°", Date.now())
+                fiveMinutesPass(first)
+                fiveMinutesPass(second)
+                compare(first.feedTemperature, i < 144 ? "6°" : "18°")
+                compare(second.feedTemperature, first.feedTemperature)
+                if (i % 12 === 0)
+                    wait(1)
+            }
         }
 
         function test_placeholdersAreNotReported() {

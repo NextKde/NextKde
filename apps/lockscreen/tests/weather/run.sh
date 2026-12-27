@@ -10,5 +10,6 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 cp -R "$here/../../contents/lockscreen" "$work/lockscreen"
+cp -R "$work/lockscreen" "$work/shipped"
 cp "$here/tst_weather.qml" "$work/"
 QML_XHR_ALLOW_FILE_WRITE=1 "$1" -input "$work/tst_weather.qml"
