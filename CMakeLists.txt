@@ -323,6 +323,20 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs native-target
                     ${KOS_QMLTESTRUNNER_EXECUTABLE})
             set_tests_properties(kos-shell.dock-native-target PROPERTIES LABELS "ui;headless" TIMEOUT 20)
+            set(kos_trash_test_dir "${CMAKE_BINARY_DIR}/tests/dock-trash")
+            configure_file(shell/desktop/modules/dock/DockTrashService.qml
+                "${kos_trash_test_dir}/DockTrashService.qml" COPYONLY)
+            configure_file(tests/dock/tst_trash.qml "${kos_trash_test_dir}/tst_trash.qml" COPYONLY)
+            file(WRITE "${kos_trash_test_dir}/qmldir" "singleton DockTrashService 1.0 DockTrashService.qml\n")
+            set(kos_trash_platform "${kos_trash_test_dir}/qs/desktop/modules/platform")
+            configure_file(tests/dock/fixtures/TrashPlatformClient.qml
+                "${kos_trash_platform}/PlatformClient.qml" COPYONLY)
+            file(WRITE "${kos_trash_platform}/qmldir"
+                "module qs.desktop.modules.platform\nsingleton PlatformClient 1.0 PlatformClient.qml\n")
+            add_test(NAME kos-shell.dock-trash COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
+                -import "${kos_trash_test_dir}" -input "${kos_trash_test_dir}/tst_trash.qml")
+            set_tests_properties(kos-shell.dock-trash PROPERTIES LABELS "ui;headless" TIMEOUT 15
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
             add_test(NAME kos-shell.dock-selection-highlight
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs highlight
