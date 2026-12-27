@@ -5,6 +5,10 @@ import QtQuick
 Text {
     id: root
 
+    // Titles, names and messages come from windows, web pages and networks.
+    // Guessing the format would let them load pictures and hide their text.
+    textFormat: Text.PlainText
+
     // Hosts using a Scale/Rotation in their transform list can opt in too.
     property bool scalableRendering: false
     readonly property bool transformed: {
