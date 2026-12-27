@@ -281,7 +281,7 @@ PanelWindow {
     // the live persistence target; `displayedFolder` is only presentation.
     property var displayedFolder: null
     property bool folderDialogOpen: false
-    property real folderBlurProgress: folderDialogOpen ? 1 : 0
+    property real folderBlurProgress: (folderDialogOpen || hiddenAppsOpen || editingApplication !== null) ? 1 : 0
     Behavior on folderBlurProgress {
         NumberAnimation {
             duration: AppearanceTokens.motion.slow.duration
@@ -1428,7 +1428,8 @@ PanelWindow {
                         objectName: "launcher-root-content"
                         // Filter only the root page; folder contents are outside this subtree
                         // and retain their sharp icons and labels.
-                        layer.enabled: root.displayedFolder !== null || root.folderBlurProgress > 0
+                        layer.enabled: root.displayedFolder !== null || root.hiddenAppsOpen
+                            || root.editingApplication !== null || root.folderBlurProgress > 0
                         layer.effect: MultiEffect {
                             blurEnabled: true
                             blurMax: 32
@@ -2363,6 +2364,13 @@ PanelWindow {
                         z: 100
                         visible: root.displayedFolder !== null
                         enabled: root.folderDialogOpen && root.editingApplication === null
+                        layer.enabled: root.displayedFolder !== null && root.editingApplication !== null
+                        layer.effect: MultiEffect {
+                            blurEnabled: true
+                            blurMax: 32
+                            blur: 1.0
+                            autoPaddingEnabled: false
+                        }
 
                         MouseArea {
                             anchors.fill: parent
@@ -2822,6 +2830,72 @@ PanelWindow {
                         }
                     }
 
+                    // Shared theme-aware palette for launcher modal cards
+                    // (hidden apps restore and app presentation editor).
+                    QtObject {
+                        id: launcherModalPalette
+                        readonly property bool isDarkSurface: AppearanceTokens.surface.usesTonalRoles
+                            ? AppearanceTokens.isDarkTheme
+                            : root.isDark
+                        // Keep Glass modals on the exact same translucent glass
+                        // plane as folderDialog and the launcher instead of
+                        // painting a separate milky sheet over it.
+                        readonly property color surfaceColor: AppearanceTokens.surface.pick(
+                            isDarkSurface
+                                ? AppearanceTokens.colors.surfaceContainer
+                                : AppearanceTokens.colors.surfaceContainerLow,
+                            isDarkSurface ? Qt.rgba(0.06, 0.07, 0.10, 0.28) : Qt.rgba(1, 1, 1, 0.24))
+                        readonly property color borderColor: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.outlineVariant,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.36))
+                        readonly property color textColor: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.surfaceForeground,
+                            isDarkSurface ? Qt.rgba(0.98, 0.985, 1.0, 0.96) : Qt.rgba(0.05, 0.06, 0.08, 0.96))
+                        readonly property color secondaryTextColor: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.surfaceVariantForeground,
+                            isDarkSurface ? Qt.rgba(0.92, 0.94, 0.98, 0.78) : Qt.rgba(0.06, 0.08, 0.11, 0.78))
+                        readonly property color inputFill: AppearanceTokens.surface.pick(
+                            isDarkSurface
+                                ? AppearanceTokens.colors.surfaceContainerLow
+                                : AppearanceTokens.colors.surface,
+                            isDarkSurface ? Qt.rgba(0, 0, 0, 0.26) : Qt.rgba(1, 1, 1, 0.30))
+                        readonly property color inputBorder: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.outlineVariant,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0.36))
+                        readonly property color focusBorder: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.primary,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.44) : Qt.rgba(0.0, 0.478, 1.0, 0.72))
+                        readonly property color selectionFill: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.primaryContainer,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.28) : Qt.rgba(0.0, 0.478, 1.0, 0.22))
+                        readonly property color selectionTextColor: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.primaryContainerForeground,
+                            textColor)
+                        readonly property color buttonFill: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.surfaceContainerHigh,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.14) : Qt.rgba(1, 1, 1, 0.30))
+                        readonly property color buttonBorder: AppearanceTokens.surface.pick(
+                            isDarkSurface ? AppearanceTokens.colors.outlineVariant : "transparent",
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.32))
+                        readonly property color buttonHoverFill: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.surfaceContainerHighest,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(1, 1, 1, 0.46))
+                        readonly property color primaryButtonFill: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.primary,
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.24) : Qt.rgba(0.0, 0.478, 1.0, 0.78))
+                        readonly property color primaryButtonHoverFill: AppearanceTokens.surface.pick(
+                            AppearanceTokens.isDarkTheme
+                                ? Qt.lighter(AppearanceTokens.colors.primary, 1.08)
+                                : Qt.darker(AppearanceTokens.colors.primary, 1.08),
+                            isDarkSurface ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(0.0, 0.42, 0.90, 0.90))
+                        readonly property color primaryButtonText: AppearanceTokens.surface.pick(
+                            AppearanceTokens.colors.primaryForeground,
+                            isDarkSurface ? textColor : "#ffffff")
+                        readonly property real shadowOpacity: isDarkSurface ? 0.30 : 0.14
+                        readonly property real radius: AppearanceTokens.surface.pick(
+                            AppearanceTokens.shape.large, 22)
+                    }
+
                     // Restore panel for apps hidden from the launcher. Hiding
                     // stays an edit action; this is its only way back.
                     Item {
@@ -2839,17 +2913,48 @@ PanelWindow {
                             event.accepted = true;
                         }
 
-                        Rectangle {
+                        MouseArea {
                             anchors.fill: parent
-                            color: Qt.rgba(0, 0, 0, 0.18)
-                            MouseArea {
-                                anchors.fill: parent
-                                // Consume every button before lower grid handlers
-                                // can observe it; this is the modal barrier.
-                                acceptedButtons: Qt.AllButtons
-                                preventStealing: true
-                                onClicked: root.closeHiddenApps()
-                            }
+                            // Consume every button before lower grid handlers
+                            // can observe it; dismiss without painting a dark
+                            // scrim over the launcher.
+                            acceptedButtons: Qt.AllButtons
+                            preventStealing: true
+                            onClicked: root.closeHiddenApps()
+                        }
+
+                        LiquidGlassPanel {
+                            anchors.fill: hiddenAppsDialog
+                            z: 0
+                            visible: AppearanceTokens.surface.usesBackdrop && hiddenAppsOverlay.visible
+                            blurAnchor: hiddenAppsDialog
+                            radius: hiddenAppsDialog.radius
+                            cornerExponent: 2.35
+                            maskContent: false
+                            blurSigma: 22
+                            scrimEnabled: AppearanceTokens.surface.usesBackdrop
+                            scrimLevel: "balanced"
+                        }
+
+                        Rectangle {
+                            id: hiddenAppsShadowSource
+                            anchors.fill: hiddenAppsDialog
+                            radius: hiddenAppsDialog.radius
+                            color: "#000000"
+                            visible: false
+                            layer.enabled: true
+                        }
+                        MultiEffect {
+                            source: hiddenAppsShadowSource
+                            anchors.fill: hiddenAppsShadowSource
+                            autoPaddingEnabled: true
+                            blurMax: 48
+                            visible: !AppearanceTokens.surface.usesBackdrop
+                            shadowEnabled: true
+                            shadowColor: "#000000"
+                            shadowOpacity: launcherModalPalette.shadowOpacity
+                            shadowBlur: 0.72
+                            shadowVerticalOffset: launcherModalPalette.isDarkSurface ? 10 : 8
                         }
 
                         Rectangle {
@@ -2866,8 +2971,10 @@ PanelWindow {
                                 pad * 2 + headerHeight + 12
                                     + Math.max(rowHeight,
                                         root.hiddenApplications.length * rowHeight))
-                            radius: 18
-                            color: Qt.rgba(0.08, 0.09, 0.12, 0.82)
+                            radius: launcherModalPalette.radius
+                            color: launcherModalPalette.surfaceColor
+                            border.width: 1
+                            border.color: launcherModalPalette.borderColor
 
                             Item {
                                 id: hiddenAppsHeader
@@ -2885,9 +2992,7 @@ PanelWindow {
                                         verticalCenter: parent.verticalCenter
                                     }
                                     text: I18n.tr("Hidden apps")
-                                    color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
-                                    styleColor: Qt.rgba(0, 0, 0, 0.38)
+                                    color: launcherModalPalette.textColor
                                     font {
                                         pixelSize: 17
                                         weight: Font.DemiBold
@@ -2899,7 +3004,7 @@ PanelWindow {
                                         verticalCenter: parent.verticalCenter
                                     }
                                     name: "launcher.closeEditor"
-                                    color: AppLauncherService.dockForegroundColor
+                                    color: launcherModalPalette.secondaryTextColor
                                     size: 22
                                     MouseArea {
                                         anchors.fill: parent
@@ -2950,7 +3055,7 @@ PanelWindow {
                                         tintColor: IconAppearanceService.tintColor
                                     }
 
-                                    GlassText {
+                                    ShellText {
                                         anchors {
                                             left: hiddenAppIcon.right
                                             leftMargin: 12
@@ -2959,7 +3064,7 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         text: modelData.name
-                                        color: AppLauncherService.dockForegroundColor
+                                        color: launcherModalPalette.textColor
                                         elide: Text.ElideRight
                                         font {
                                             pixelSize: 13
@@ -2977,18 +3082,21 @@ PanelWindow {
                                         height: 26
                                         radius: height / 2
                                         color: restoreArea.containsMouse
-                                            ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.10)
+                                            ? launcherModalPalette.buttonHoverFill
+                                            : launcherModalPalette.buttonFill
+                                        border.width: launcherModalPalette.buttonBorder.a > 0 ? 1 : 0
+                                        border.color: launcherModalPalette.buttonBorder
                                         Behavior on color {
                                             ColorAnimation {
                                                 duration: AppearanceTokens.motion.fast.duration
                                                 easing.type: AppearanceTokens.motion.enterCurve
                                             }
                                         }
-                                        GlassText {
+                                        ShellText {
                                             id: restoreLabel
                                             anchors.centerIn: parent
                                             text: I18n.tr("Restore")
-                                            color: AppLauncherService.dockForegroundColor
+                                            color: launcherModalPalette.textColor
                                             font {
                                                 pixelSize: 11
                                                 weight: Font.Medium
@@ -3024,27 +3132,60 @@ PanelWindow {
                         visible: root.editingApplication !== null
                         focus: visible
 
-                        Rectangle {
+                        MouseArea {
                             anchors.fill: parent
-                            color: Qt.rgba(0, 0, 0, 0.18)
-                            MouseArea {
-                                anchors.fill: parent
-                                // Consume every button before lower delegate handlers
-                                // can observe it. This is the modal input barrier.
-                                acceptedButtons: Qt.AllButtons
-                                preventStealing: true
-                                onClicked: root.closeApplicationEditor()
-                            }
+                            // Consume every button before lower delegate handlers
+                            // can observe it. Dismiss without painting a dark
+                            // scrim over the launcher.
+                            acceptedButtons: Qt.AllButtons
+                            preventStealing: true
+                            onClicked: root.closeApplicationEditor()
+                        }
+
+                        LiquidGlassPanel {
+                            anchors.fill: appEditorDialog
+                            z: 0
+                            visible: AppearanceTokens.surface.usesBackdrop && appEditorOverlay.visible
+                            blurAnchor: appEditorDialog
+                            radius: appEditorDialog.radius
+                            cornerExponent: 2.35
+                            maskContent: false
+                            blurSigma: 22
+                            scrimEnabled: AppearanceTokens.surface.usesBackdrop
+                            scrimLevel: "balanced"
+                        }
+
+                        Rectangle {
+                            id: appEditorShadowSource
+                            anchors.fill: appEditorDialog
+                            radius: appEditorDialog.radius
+                            color: "#000000"
+                            visible: false
+                            layer.enabled: true
+                        }
+                        MultiEffect {
+                            source: appEditorShadowSource
+                            anchors.fill: appEditorShadowSource
+                            autoPaddingEnabled: true
+                            blurMax: 48
+                            visible: !AppearanceTokens.surface.usesBackdrop
+                            shadowEnabled: true
+                            shadowColor: "#000000"
+                            shadowOpacity: launcherModalPalette.shadowOpacity
+                            shadowBlur: 0.72
+                            shadowVerticalOffset: launcherModalPalette.isDarkSurface ? 10 : 8
                         }
 
                         Rectangle {
                             id: appEditorDialog
                             width: Math.min(420, parent.width - 80)
-                            height: 400
+                            height: 412
                             anchors.centerIn: parent
                             focus: true
-                            radius: 18
-                            color: Qt.rgba(0.08, 0.09, 0.12, 0.82)
+                            radius: launcherModalPalette.radius
+                            color: launcherModalPalette.surfaceColor
+                            border.width: 1
+                            border.color: launcherModalPalette.borderColor
 
                             Column {
                                 anchors.fill: parent
@@ -3060,9 +3201,7 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         text: I18n.tr("Edit app")
-                                        color: AppLauncherService.dockForegroundColor
-                                        style: Text.Outline
-                                        styleColor: Qt.rgba(0, 0, 0, 0.38)
+                                        color: launcherModalPalette.textColor
                                         font {
                                             pixelSize: 17
                                             weight: Font.DemiBold
@@ -3074,7 +3213,7 @@ PanelWindow {
                                             verticalCenter: parent.verticalCenter
                                         }
                                         name: "launcher.closeEditor"
-                                        color: AppLauncherService.dockForegroundColor
+                                        color: launcherModalPalette.secondaryTextColor
                                         size: 22
                                         MouseArea {
                                             anchors.fill: parent
@@ -3104,20 +3243,19 @@ PanelWindow {
                                             onClicked: root.chooseCustomIcon()
                                         }
                                     }
-                                    GlassText {
+                                    ShellText {
                                         width: parent.width - 64
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.editingApplication ? root.editingApplication.id : ""
-                                        color: AppLauncherService.dockForegroundColor
-                                        opacity: 0.52
+                                        color: launcherModalPalette.secondaryTextColor
                                         elide: Text.ElideRight
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
                                     }
                                 }
 
                                 Row {
                                     width: parent.width
-                                    height: 24
+                                    height: 26
                                     spacing: 8
 
                                     Repeater {
@@ -3133,23 +3271,27 @@ PanelWindow {
                                         ]
                                         delegate: Rectangle {
                                             required property var modelData
-                                            width: implicitWidth + 18
+                                            width: implicitWidth + 20
                                             implicitWidth: actionLabel.implicitWidth
-                                            height: 24
+                                            height: 26
                                             radius: 7
-                                            color: iconActionMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.20) : Qt.rgba(1, 1, 1, 0.10)
+                                            color: iconActionMouse.containsMouse
+                                                ? launcherModalPalette.buttonHoverFill
+                                                : launcherModalPalette.buttonFill
+                                            border.width: launcherModalPalette.buttonBorder.a > 0 ? 1 : 0
+                                            border.color: launcherModalPalette.buttonBorder
                                             Behavior on color {
                                                 ColorAnimation {
                                                     duration: AppearanceTokens.motion.fast.duration
                                                     easing.type: AppearanceTokens.motion.enterCurve
                                                 }
                                             }
-                                            GlassText {
+                                            ShellText {
                                                 id: actionLabel
                                                 anchors.centerIn: parent
                                                 text: modelData.label
-                                                color: AppLauncherService.dockForegroundColor
-                                                font.pixelSize: 10
+                                                color: launcherModalPalette.textColor
+                                                font.pixelSize: 11
                                             }
                                             MouseArea {
                                                 id: iconActionMouse
@@ -3167,28 +3309,33 @@ PanelWindow {
                                     }
                                 }
 
-                                GlassText {
+                                ShellText {
                                     width: parent.width
                                     height: 12
                                     visible: root.editorIconStatus.length > 0
                                     text: root.editorIconStatus
-                                    color: AppLauncherService.dockForegroundColor
-                                    opacity: 0.62
+                                    color: launcherModalPalette.secondaryTextColor
                                     elide: Text.ElideRight
                                     font.pixelSize: 10
                                 }
 
-                                GlassText {
+                                ShellText {
                                     text: I18n.tr("Display name")
-                                    color: AppLauncherService.dockForegroundColor
-                                    opacity: 0.72
-                                    font.pixelSize: 11
+                                    color: launcherModalPalette.secondaryTextColor
+                                    font {
+                                        pixelSize: 11
+                                        weight: Font.Medium
+                                    }
                                 }
                                 Rectangle {
                                     width: parent.width
                                     height: 34
                                     radius: 8
-                                    color: Qt.rgba(0, 0, 0, 0.20)
+                                    color: launcherModalPalette.inputFill
+                                    border.width: 1
+                                    border.color: appEditorNameInput.activeFocus
+                                        ? launcherModalPalette.focusBorder
+                                        : launcherModalPalette.inputBorder
                                     // TextInput does not elide on its own; keep user
                                     // supplied names inside the dialog bounds.
                                     clip: true
@@ -3199,9 +3346,9 @@ PanelWindow {
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
                                         verticalAlignment: Text.AlignVCenter
-                                        color: AppLauncherService.dockForegroundColor
-                                        selectionColor: Qt.rgba(1, 1, 1, 0.30)
-                                        selectedTextColor: AppLauncherService.dockForegroundColor
+                                        color: launcherModalPalette.textColor
+                                        selectionColor: launcherModalPalette.selectionFill
+                                        selectedTextColor: launcherModalPalette.selectionTextColor
                                         selectByMouse: true
                                         text: root.editorName
                                         onTextEdited: root.editorName = text
@@ -3213,29 +3360,36 @@ PanelWindow {
                                     }
                                 }
 
-                                GlassText {
+                                ShellText {
                                     text: I18n.tr("Icon name or local path")
-                                    color: AppLauncherService.dockForegroundColor
-                                    opacity: 0.72
-                                    font.pixelSize: 11
+                                    color: launcherModalPalette.secondaryTextColor
+                                    font {
+                                        pixelSize: 11
+                                        weight: Font.Medium
+                                    }
                                 }
                                 Rectangle {
                                     width: parent.width
                                     height: 34
                                     radius: 8
-                                    color: Qt.rgba(0, 0, 0, 0.20)
+                                    color: launcherModalPalette.inputFill
+                                    border.width: 1
+                                    border.color: appEditorIconInput.activeFocus
+                                        ? launcherModalPalette.focusBorder
+                                        : launcherModalPalette.inputBorder
                                     // A managed icon path can be long. Clip it here
                                     // while preserving TextInput's native horizontal
                                     // scrolling when the user edits the value.
                                     clip: true
                                     TextInput {
+                                        id: appEditorIconInput
                                         anchors.fill: parent
                                         anchors.leftMargin: 10
                                         anchors.rightMargin: 10
                                         verticalAlignment: Text.AlignVCenter
-                                        color: AppLauncherService.dockForegroundColor
-                                        selectionColor: Qt.rgba(1, 1, 1, 0.30)
-                                        selectedTextColor: AppLauncherService.dockForegroundColor
+                                        color: launcherModalPalette.textColor
+                                        selectionColor: launcherModalPalette.selectionFill
+                                        selectedTextColor: launcherModalPalette.selectionTextColor
                                         selectByMouse: true
                                         text: root.editorIcon
                                         renderType: TextInput.NativeRendering
@@ -3274,19 +3428,31 @@ PanelWindow {
                                         delegate: Rectangle {
                                             required property var modelData
                                             width: (appEditorDialog.width - 40 - 16) / 3
-                                            height: 32
+                                            height: 34
                                             radius: 8
-                                            color: editorButtonMouse.containsMouse ? (modelData.name === "save" ? Qt.rgba(1, 1, 1, 0.34) : Qt.rgba(1, 1, 1, 0.20)) : (modelData.name === "save" ? Qt.rgba(1, 1, 1, 0.22) : Qt.rgba(1, 1, 1, 0.10))
+                                            color: editorButtonMouse.containsMouse
+                                                ? (modelData.name === "save"
+                                                    ? launcherModalPalette.primaryButtonHoverFill
+                                                    : launcherModalPalette.buttonHoverFill)
+                                                : (modelData.name === "save"
+                                                    ? launcherModalPalette.primaryButtonFill
+                                                    : launcherModalPalette.buttonFill)
+                                            border.width: modelData.name === "save"
+                                                ? 0
+                                                : (launcherModalPalette.buttonBorder.a > 0 ? 1 : 0)
+                                            border.color: launcherModalPalette.buttonBorder
                                             Behavior on color {
                                                 ColorAnimation {
                                                     duration: AppearanceTokens.motion.fast.duration
                                                     easing.type: AppearanceTokens.motion.enterCurve
                                                 }
                                             }
-                                            GlassText {
+                                            ShellText {
                                                 anchors.centerIn: parent
                                                 text: modelData.label
-                                                color: AppLauncherService.dockForegroundColor
+                                                color: modelData.name === "save"
+                                                    ? launcherModalPalette.primaryButtonText
+                                                    : launcherModalPalette.textColor
                                                 font {
                                                     pixelSize: 12
                                                     weight: Font.Medium
