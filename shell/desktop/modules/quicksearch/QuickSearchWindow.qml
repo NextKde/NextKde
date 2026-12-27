@@ -7,6 +7,7 @@ import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import "../../../Kos/Ui"
 import "ClipboardPlacement.mjs" as ClipboardPlacement
+import "ClipboardHistory.mjs" as ClipboardHistory
 
 // Focusable full-screen layer containing search or anchored clipboard history.
 PanelWindow {
@@ -230,6 +231,35 @@ PanelWindow {
     property bool clipboardSettingsOpen: false
     // Clipboard list is narrowed to the pin store.
     property bool clipboardPinnedOnly: false
+
+    readonly property string clearAction: open ? ClipboardHistory.clearAction(mode, resultCount,
+        clipboardPinnedOnly, query, ClipboardService.historyTruncated) : "hidden"
+    onClearActionChanged: {
+        if (clearAction !== "confirm" && clearDialog?.requestedOpen)
+            clearDialog.close();
+    }
+
+    function requestClearHistory() {
+        if (clearAction === "confirm") {
+            clipboardSettingsOpen = false;
+            clearDialog.open();
+        } else if (clearAction === "clear") {
+            ClipboardService.clearAll();
+        }
+    }
+
+    readonly property DesktopConfirmDialog clearDialog: DesktopConfirmDialog {
+        targetScreen: root.screen
+        iconName: "clipboard.text"
+        titleText: I18n.tr("Clear clipboard history?")
+        bodyText: I18n.tr("This will delete all history, including entries not shown here. Pinned items will be kept.")
+        confirmText: I18n.tr("Clear all")
+        confirmEnabled: requestedOpen && root.clearAction === "confirm"
+        onAccepted: {
+            if (confirmEnabled)
+                ClipboardService.clearAll();
+        }
+    }
 
     // Star toggles the pin; the platform owns both the payload and its preview
     // file, so unpinning is also what deletes them from disk.
@@ -603,13 +633,9 @@ PanelWindow {
                 }
                 spacing: 6
 
-                // Clear all clipboard history button. Only offered next to the
-                // whole history: with the pins or search results in the list it
-                // would delete entries that are not on screen.
                 Item {
                     objectName: "quicksearch-clear-history"
-                    visible: root.mode === "clipboard" && root.resultCount > 0
-                        && !root.clipboardPinnedOnly && !root.query.trim()
+                    visible: root.clearAction !== "hidden"
                     width: clearText.implicitWidth + 12
                     height: 22
                     anchors.verticalCenter: parent.verticalCenter
@@ -639,7 +665,7 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: ClipboardService.clearAll()
+                        onClicked: root.requestClearHistory()
                     }
                 }
 

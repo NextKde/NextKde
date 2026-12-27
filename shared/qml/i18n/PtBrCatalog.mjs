@@ -941,6 +941,8 @@ export const catalog = {
     "Save": "Salvar",
     "Apps": "Apps",
     "Clipboard": "Área de transferência",
+    "Clear clipboard history?": "Limpar o histórico?",
+    "This will delete all history, including entries not shown here. Pinned items will be kept.": "Todo o histórico da área de transferência será apagado, inclusive os itens que não aparecem aqui. Os itens fixados serão mantidos.",
     "Windows": "Janelas",
     "Search installed apps": "Pesquisar apps instalados",
     "Search clipboard history": "Pesquisar no histórico",

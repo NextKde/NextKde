@@ -35,6 +35,7 @@
     "kos-shell.language",
     "kos-ci.inventory-contract",
     "kos-shell.clipboard-placement",
+    "kos-shell.clipboard-history",
     "kos-deskcenter.icon-size",
     "kos-deskcenter.shortcut-alignment",
     "kos-deskcenter.density-metrics",
