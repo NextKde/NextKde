@@ -825,6 +825,7 @@ TestCase {
         }];
         fakeStore.widgetUpdateCount = 1;
         fakeStore.changed();
+        compare(findChild(page, "widgetCatalogSummary").text, "1 plugin has an update");
         compare(action.text, "Update");
         action.clicked();
         compare(fakeStore.widgetUpdates, 1);
