@@ -277,6 +277,7 @@ Item {
                 right: weatherConditionSymbol.left; rightMargin: 8
             }
             text: String(root.weatherData?.locationName || (root.isZh ? "本地" : "Local"))
+            textFormat: Text.PlainText
             color: root.primaryInk
             font { pixelSize: root.compact ? 13 : 15; weight: Font.DemiBold }
             elide: Text.ElideRight

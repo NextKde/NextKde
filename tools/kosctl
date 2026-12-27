@@ -2178,6 +2178,10 @@ uninstall_kwin_plugins() {
 }
 
 uninstall() {
+    # Return the native Show Desktop key while its KGlobalAccel owner is alive.
+    if [[ -S "${XDG_RUNTIME_DIR:-/tmp}/kos-platform.sock" ]]; then
+        shortcuts uninstall || printf 'Could not restore global shortcuts before shutdown.\n' >&2
+    fi
     if command -v systemctl >/dev/null 2>&1; then
         systemctl --user disable --now kos-shell.service \
             kos-platform.service kos-data.service 2>/dev/null || true
@@ -2252,6 +2256,20 @@ uninstall() {
 }
 
 shortcuts() {
+    if [[ "$1" == uninstall ]]; then
+        python3 - "${XDG_RUNTIME_DIR:-/tmp}/kos-platform.sock" <<'PYTHON'
+import json, socket, sys
+
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(5)
+    client.connect(sys.argv[1])
+    client.sendall(b'{"version":1,"requestId":"uninstall","operation":"shortcuts.uninstall"}\n')
+    reply = json.loads(client.makefile("rb").readline())
+    if not reply.get("ok"):
+        raise SystemExit(reply.get("error"))
+PYTHON
+        return $?
+    fi
     if [[ ! -x "$prefix/libexec/kos-platform" ]]; then
         echo "kos-platform is not installed; run ./tools/kosctl install first" >&2
         return 1

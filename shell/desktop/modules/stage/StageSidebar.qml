@@ -11,6 +11,10 @@ import qs.desktop.modules.dock
 Scope {
     id: root
 
+    function toggleDesktopShortcut() {
+        stageWindow.toggleDeskReveal(true)
+    }
+
     // Running apps retain desktop IDs for scheduling and window classes for button exclusions.
     IpcHandler {
         target: "fg-sched"
