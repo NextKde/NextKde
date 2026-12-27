@@ -38,6 +38,7 @@ stdenv.mkDerivation {
         kdePackages.qtdeclarative
         kdePackages.kiconthemes
         kdePackages.kglobalaccel
+        kdePackages.kguiaddons
         kdePackages.kio
         kdePackages.kconfig
         opencv

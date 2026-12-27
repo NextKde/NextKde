@@ -1,4 +1,5 @@
 #include "PlatformServer.h"
+#include "ClipboardKeeper.h"
 #include "PlatformClipboardStorage.h"
 #include "PlatformPaths.h"
 #include "PlatformProcess.h"
@@ -635,6 +636,8 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
             if (exitCode == 0) {
                 if (auto *clipboard = QGuiApplication::clipboard())
                     clipboard->clear(QClipboard::Clipboard);
+                if (m_clipboardKeeper)
+                    m_clipboardKeeper->clear();
                 // Pinned entries survive a wipe by design; only the history
                 // preview cache is owned by the history that just disappeared.
                 QDir(clipboardThumbsDir()).removeRecursively();

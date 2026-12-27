@@ -21,6 +21,7 @@ find_package(KF6CoreAddons REQUIRED)
 find_package(KF6Config REQUIRED)
 find_package(KF6IconThemes REQUIRED)
 find_package(KF6GlobalAccel REQUIRED)
+find_package(KF6GuiAddons REQUIRED)
 find_package(KF6KIO REQUIRED)
 if(NOT TARGET kos-flatpak-client)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/flatpak-client ${CMAKE_CURRENT_BINARY_DIR}/flatpak-client)
@@ -60,6 +61,8 @@ set(kos_platform_sources
     src/daemon/PlatformServerAudio.cpp
     src/daemon/BluetoothData.h
     src/daemon/PlatformServerBluetooth.cpp
+    src/daemon/ClipboardKeeper.cpp
+    src/daemon/ClipboardKeeper.h
     src/daemon/PlatformServerClipboard.cpp
     src/daemon/PlatformServerClipboardPins.cpp
     src/daemon/PlatformServerDesktop.cpp
@@ -180,6 +183,7 @@ target_link_libraries(kos-platform PRIVATE
     KF6::ConfigCore
     KF6::IconThemes
     KF6::GlobalAccel
+    KF6::GuiAddons
     KF6::KIOGui
     kos-flatpak-client
     xcb
@@ -310,6 +314,16 @@ if(BUILD_TESTING)
             LABELS platform
             TIMEOUT 60
         )
+        # Real clipboard clients on a private virtual KWin: data-control is a
+        # compositor protocol, so the offscreen platform cannot show the loss.
+        qt_add_executable(kos-clipboard-source tests/clipboard_source.cpp)
+        target_link_libraries(kos-clipboard-source PRIVATE Qt6::Gui KF6::GuiAddons)
+        add_test(NAME kos-platform.clipboard-keeper
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- ${KOS_PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_clipboard_keeper.py
+                $<TARGET_FILE:kos-platform> $<TARGET_FILE:kos-clipboard-source>)
+        set_tests_properties(kos-platform.clipboard-keeper PROPERTIES
+            LABELS platform SKIP_RETURN_CODE 77 TIMEOUT 120)
         # Destination-shape contract for file.copy: a path that already exists
         # must be replaceable, and the shapes that must stay rejected (a
         # symlink, a missing component under a file) must keep failing.
