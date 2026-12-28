@@ -4,11 +4,13 @@ import hashlib
 import http.server
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
 import socketserver
 import subprocess
+import tarfile
 import tempfile
 import threading
 import time
@@ -17,6 +19,14 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENT = ROOT / "tools/ai/kos-ai-agent.py"
+
+
+def load_agent():
+    spec = importlib.util.spec_from_loader(
+        "kos_ai_agent", importlib.machinery.SourceFileLoader("kos_ai_agent", str(AGENT)))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 class QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -417,12 +427,7 @@ class AiAgentTests(unittest.TestCase):
                 httpd.shutdown()
 
     def test_probe_opencv_available_supports_opencv5_and_cmake_fallback(self):
-        spec = importlib.util.spec_from_loader(
-            "kos_ai_agent",
-            importlib.machinery.SourceFileLoader("kos_ai_agent", str(AGENT)),
-        )
-        agent_mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(agent_mod)
+        agent_mod = load_agent()
 
         def fake_run_cmd(cmd, timeout=10):
             if cmd == ["/usr/bin/pkg-config", "--exists", "opencv5"]:
@@ -451,7 +456,9 @@ class AiAgentTests(unittest.TestCase):
         (self.state / "remote-catalog.json").write_text(json.dumps({
             "schemaVersion": 1,
             "engineApiVersion": 1,
-            "services": [{"id": "spatial-wallpaper", "version": "1.0.0", "minEngineApi": 1, "files": []}],
+            "services": [{"id": "spatial-wallpaper", "version": "1.0.0", "minEngineApi": 1,
+                          "files": [{"name": "old.onnx", "url": "https://example.invalid/old.onnx",
+                                     "sha256": hashlib.sha256(self.model_a).hexdigest()}]}],
         }))
         self.catalog_path.write_text(json.dumps({
             "schemaVersion": 1,
@@ -622,6 +629,15 @@ class AiAgentTests(unittest.TestCase):
         self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
         self.assertEqual(victim_file.read_text(), "keep-me")
 
+        # Uninstallation must check the locally recorded targets, including
+        # records written by previous versions of the agent.
+        def record_service():
+            state = self.state / "installed.json"
+            installed = json.loads(state.read_text())
+            installed["services"]["spatial-wallpaper"] = json.loads(self.catalog_path.read_text())["services"][0]
+            state.write_text(json.dumps(installed))
+
+        record_service()
         # Unsafe cacheSubdir cannot delete outside liquid_cache on uninstall
         res = self.run_agent("--uninstall-service", "spatial-wallpaper", "--purge-models")
         self.assertEqual(res.returncode, 1)
@@ -647,6 +663,7 @@ class AiAgentTests(unittest.TestCase):
         }))
         models_dir = self.cache / "liquid-shell/models"
         models_dir.mkdir(parents=True, exist_ok=True)
+        record_service()
         (models_dir / "depth-anything-v2-small-vits.onnx").symlink_to(victim_file)
         res = self.run_agent("--install-service", "spatial-wallpaper")
         self.assertEqual(res.returncode, 1)
@@ -664,6 +681,146 @@ class AiAgentTests(unittest.TestCase):
         self.assertEqual(res.returncode, 1)
         self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
         self.assertTrue((victim_dir / "precious.txt").is_file())
+
+    def test_remote_metadata_and_redirect_policy(self):
+        agent = load_agent()
+        builtin = json.loads(self.catalog_path.read_text())
+        catalog = json.loads((ROOT / "apps/settings/app-store/ai-services.json").read_text())
+        agent.validate_remote_catalog(catalog, builtin)
+        service = catalog["services"][0]
+        model = service["files"][0]
+        for changes in ({"schemaVersion": True}, {"engineApiVersion": "two"},
+                        {"services": [service, service]}, {"catalogUrl": "file:///catalog"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                agent.validate_remote_catalog({**catalog, **changes}, builtin)
+        for changes in ({"id": ""}, {"id": "bad id"}, {"version": "broken"},
+                        {"minEngineApi": False}, {"cacheSubdir": "other"}, {"files": []},
+                        {"files": [model, model]}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                agent.validate_remote_catalog({"schemaVersion": 1, "services": [{**service, **changes}]}, builtin)
+        for changes in ({"sha256": "bad"}, {"name": " invalid.onnx"}, {"size": -1},
+                        {"url": "https://example.org:bad/file"}, {"mirrors": ["file:///mirror"]}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                entry = {**service, "files": [{**model, **changes}]}
+                agent.validate_remote_catalog({"schemaVersion": 1, "services": [entry]}, builtin)
+        with self.assertRaises(agent.urllib.error.URLError):
+            agent.HttpRedirectHandler().redirect_request(None, None, 302, "", {}, "ftp://example.invalid/a")
+
+    def test_uninstall_uses_local_record_and_preserves_shared_files(self):
+        self.install_fake_worker()
+        sid = "spatial-wallpaper"
+        self.assertEqual(self.run_agent("--install-service", sid).returncode, 0)
+        state = self.state / "installed.json"
+        installed = json.loads(state.read_text())
+        record = installed["services"][sid]
+        self.assertEqual(record.pop("cacheSubdir"), "wallpapers")  # legacy record
+        shared, owned = record["files"]
+        installed["services"]["other"] = {"files": [shared]}
+        state.write_text(json.dumps(installed))
+        models = self.cache / "liquid-shell/models"
+        extra = models / "unrelated.onnx"
+        extra.write_bytes(b"unrelated")
+        cached = {"schemaVersion": 1, "engineApiVersion": 2, "services": [{
+            "id": sid, "version": "3.0.0", "cacheSubdir": "wallpapers",
+            "files": [{"name": extra.name, "url": "https://example.invalid/model",
+                       "sha256": hashlib.sha256(extra.read_bytes()).hexdigest()}]}]}
+        (self.state / "remote-catalog.json").write_text(json.dumps(cached))
+        generated = self.cache / "liquid-shell/wallpapers"
+        generated.mkdir()
+        result = self.run_agent("--uninstall-service", sid, "--purge-models")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.read_status()["services"][0]["version"], "3.0.0")
+        self.assertTrue((models / shared["name"]).exists())
+        self.assertFalse((models / owned["name"]).exists())
+        self.assertFalse(generated.exists())
+        self.assertEqual(extra.read_bytes(), b"unrelated")
+        result = self.run_agent("--uninstall-service", sid, "--purge-models")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.read_status()["errorCode"], "NOT_INSTALLED")
+        self.assertTrue(extra.exists())
+
+    def test_preflight_rejects_late_invalid_target_before_any_changes(self):
+        self.install_fake_worker()
+        sid = "spatial-wallpaper"
+        models = self.cache / "liquid-shell/models"
+        models.mkdir(parents=True)
+        generated = models.parent / "wallpapers"
+        generated.mkdir()
+        first = models / "depth-anything-v2-small-vits.onnx"
+        first.write_bytes(b"original")
+        (models / "isnet-general-use.onnx").symlink_to(self.root / "missing")
+        result = self.run_agent("--install-service", sid)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(first.read_bytes(), b"original")
+        state = self.state / "installed.json"
+        installed = json.loads(state.read_text())
+        installed["services"][sid] = json.loads(self.catalog_path.read_text())["services"][0]
+        state.write_text(json.dumps(installed))
+        result = self.run_agent("--uninstall-service", sid, "--purge-models")
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
+        self.assertTrue(generated.is_dir())
+        self.assertEqual(first.read_bytes(), b"original")
+        self.assertEqual(json.loads(state.read_text()), installed)
+
+    def test_cache_root_and_legacy_cleanup_reject_links(self):
+        self.install_fake_worker()
+        root = self.cache / "liquid-shell"
+        outside = self.root / "outside"
+        outside.mkdir()
+        root.symlink_to(outside, target_is_directory=True)
+        for args in (("--install-service", "spatial-wallpaper"), ("--uninstall-engine", "--purge-models")):
+            result = self.run_agent(*args)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(self.read_status()["errorCode"], "UNSAFE_PATH")
+            self.assertEqual(list(outside.iterdir()), [])
+            self.assertTrue((self.prefix / "libexec/kos-ai-worker").exists())
+        root.unlink()
+        root.mkdir()
+        models = root / "models"
+        models.symlink_to(outside, target_is_directory=True)
+        self.assertEqual(self.run_agent("--install-service", "spatial-wallpaper").returncode, 1)
+        self.assertEqual(list(outside.iterdir()), [])
+        models.unlink()
+        models.mkdir()
+        legacy = models / "isnet-general-use.onnx"
+        legacy.symlink_to(self.www / "a.onnx")
+        catalog = json.loads(self.catalog_path.read_text())
+        catalog["services"][0]["files"].pop()
+        self.catalog_path.write_text(json.dumps(catalog))
+        self.assertEqual(self.run_agent("--install-service", "spatial-wallpaper").returncode, 0)
+        self.assertTrue(legacy.is_symlink())
+        self.assertEqual((self.www / "a.onnx").read_bytes(), self.model_a)
+
+    def test_sdk_archive_extraction_with_and_without_data_filter(self):
+        agent = load_agent()
+
+        def extract(dest, entries):
+            archive = io.BytesIO()
+            with tarfile.open(fileobj=archive, mode="w") as writer:
+                for name, kind, link in entries:
+                    info = tarfile.TarInfo(name)
+                    info.type = kind
+                    info.linkname = link
+                    info.size = 3 if info.isfile() else 0
+                    writer.addfile(info, io.BytesIO(b"lib"))
+            archive.seek(0)
+            with tarfile.open(fileobj=archive) as reader:
+                agent.extract_sdk_archive(reader, dest)
+
+        for mode in (getattr(tarfile, "data_filter", None), None):
+            with mock.patch.object(tarfile, "data_filter", mode, create=True):
+                with tempfile.TemporaryDirectory(dir=self.root) as directory:
+                    dest = Path(directory)
+                    extract(dest, [("sdk/lib.so.1", tarfile.REGTYPE, ""),
+                                   ("sdk/lib.so", tarfile.SYMTYPE, "lib.so.1")])
+                    self.assertEqual((dest / "sdk/lib.so").read_bytes(), b"lib")
+                    for member in (("../outside", tarfile.REGTYPE, ""),
+                                   ("link", tarfile.SYMTYPE, "../outside"),
+                                   ("pipe", tarfile.FIFOTYPE, "")):
+                        with self.subTest(member=member), self.assertRaises((RuntimeError, tarfile.TarError)):
+                            extract(dest, [member])
+                    self.assertFalse((self.root / "outside").exists())
 
 
 if __name__ == "__main__":

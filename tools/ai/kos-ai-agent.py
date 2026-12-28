@@ -15,6 +15,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import signal
 import socket
@@ -215,7 +216,7 @@ def is_safe_model_name(name):
     if not isinstance(name, str):
         return False
     cleaned = name.strip()
-    if not cleaned or cleaned in (".", ".."):
+    if not cleaned or name != cleaned or cleaned in (".", "..") or not cleaned.isprintable():
         return False
     if "/" in cleaned or "\\" in cleaned or "\x00" in cleaned:
         return False
@@ -232,7 +233,7 @@ def parse_safe_cache_subdir(raw):
     cleaned = raw.strip()
     if not cleaned:
         return None
-    if cleaned.startswith("/") or "\\" in cleaned or "\x00" in cleaned:
+    if cleaned != raw or not cleaned.isprintable() or cleaned.startswith("/") or "\\" in cleaned or "\x00" in cleaned:
         raise ValueError(f"Unsafe cacheSubdir: {raw!r}")
     cleaned = cleaned.rstrip("/")
     if not cleaned:
@@ -246,65 +247,110 @@ def parse_safe_cache_subdir(raw):
 
 
 def is_http_url(url):
-    parsed = urllib.parse.urlsplit(str(url or "").strip())
-    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+    if not isinstance(url, str) or not url or any(c.isspace() for c in url) or not url.isprintable():
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(url)
+        return (parsed.scheme in ("http", "https") and bool(parsed.hostname)
+                and parsed.username is None and parsed.port != 0 and "\\" not in url)
+    except ValueError:
+        return False
 
 
-def validate_remote_catalog(parsed):
-    """Validate untrusted remote AI catalog entries before persisting or using them."""
-    if (
-        not isinstance(parsed, dict)
-        or parsed.get("schemaVersion") != SCHEMA_VERSION
-        or not isinstance(parsed.get("services"), list)
-    ):
+class HttpRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not is_http_url(newurl):
+            raise urllib.error.URLError("Invalid AI download redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def open_download(request, timeout):
+    # Local built-in catalogs can still reference local files. Remote entries
+    # are validated before use, including every subsequent HTTP redirect.
+    return urllib.request.build_opener(HttpRedirectHandler()).open(request, timeout=timeout)
+
+
+def validate_remote_catalog(parsed, builtin):
+    """Check the fields consumed by version comparison, installation and Settings."""
+    if (not isinstance(parsed, dict) or type(parsed.get("schemaVersion")) is not int
+            or parsed["schemaVersion"] != SCHEMA_VERSION or not isinstance(parsed.get("services"), list)):
         raise ValueError("AI catalog schema is invalid")
+    api = parsed.get("engineApiVersion", 1)
+    if type(api) is not int or api < 1:
+        raise ValueError("Invalid engine API version")
+    if "catalogUrl" in parsed and not is_http_url(parsed["catalogUrl"]):
+        raise ValueError("Invalid AI catalog URL")
+    cache_owners = {s["id"]: s.get("cacheSubdir") for s in builtin.get("services", [])
+                    if isinstance(s, dict) and isinstance(s.get("id"), str)}
+    ids = set()
+    hashes = {}
     for entry in parsed["services"]:
         if not isinstance(entry, dict):
             raise ValueError("AI catalog service entry must be an object")
-        if entry.get("cacheSubdir") is not None:
-            parse_safe_cache_subdir(entry.get("cacheSubdir"))
+        sid = entry.get("id")
+        if (not isinstance(sid, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", sid)
+                or sid in ids):
+            raise ValueError("Invalid or duplicate AI service ID")
+        ids.add(sid)
+        version = entry.get("version")
+        if not isinstance(version, str) or not re.fullmatch(r"v?[0-9]{1,10}(?:\.[0-9]{1,10}){2}", version):
+            raise ValueError(f"Invalid service version for {sid}")
+        minimum = entry.get("minEngineApi", 1)
+        if type(minimum) is not int or minimum < 1:
+            raise ValueError(f"Invalid minimum engine API for {sid}")
+        cache = parse_safe_cache_subdir(entry.get("cacheSubdir"))
+        if cache and cache != parse_safe_cache_subdir(cache_owners.get(sid)):
+            raise ValueError(f"Unknown cache directory for {sid}")
         files = entry.get("files")
-        if files is not None:
-            if not isinstance(files, list):
-                raise ValueError("AI catalog files entry must be a list")
-            for file_entry in files:
-                if not isinstance(file_entry, dict):
-                    raise ValueError("AI catalog file entry must be an object")
-                if not is_safe_model_name(file_entry.get("name")):
-                    raise ValueError(f"Unsafe model filename in catalog: {file_entry.get('name')!r}")
-                file_url = str(file_entry.get("url") or "").strip()
-                if file_url and not is_http_url(file_url):
-                    raise ValueError(f"Disallowed model URL scheme in remote catalog: {file_url!r}")
-                mirrors = file_entry.get("mirrors")
-                if mirrors is not None:
-                    if not isinstance(mirrors, list):
-                        raise ValueError("AI catalog mirrors entry must be a list")
-                    for mirror in mirrors:
-                        mirror_url = str(mirror or "").strip()
-                        if mirror_url and not is_http_url(mirror_url):
-                            raise ValueError(f"Disallowed mirror URL scheme in remote catalog: {mirror_url!r}")
+        if not isinstance(files, list) or not files:
+            raise ValueError(f"Missing model files for {sid}")
+        names = set()
+        for model in files:
+            if not isinstance(model, dict):
+                raise ValueError("AI catalog file entry must be an object")
+            name = model.get("name")
+            if not is_safe_model_name(name) or name in names:
+                raise ValueError("Unsafe or duplicate model filename")
+            names.add(name)
+            sha = model.get("sha256")
+            if not isinstance(sha, str) or not is_valid_sha256(sha) or sha != sha.strip():
+                raise ValueError(f"Invalid SHA256 for {name}")
+            if hashes.setdefault(name, sha.lower()) != sha.lower():
+                raise ValueError(f"Conflicting checksums for shared model {name}")
+            if "size" in model and (type(model["size"]) is not int or not 0 < model["size"] <= MAX_MODEL_BYTES):
+                raise ValueError(f"Invalid size for {name}")
+            mirrors = model.get("mirrors", [])
+            if (not is_http_url(model.get("url")) or not isinstance(mirrors, list)
+                    or not all(is_http_url(mirror) for mirror in mirrors)):
+                raise ValueError(f"Invalid model URL or mirror for {name}")
 
 
-def validate_tar_members(tf, dest_dir):
-    """Reject path traversal, unsafe link targets, and special device files on Python < 3.12."""
-    dest_root = Path(dest_dir).resolve()
-    for member in tf.getmembers():
-        if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
-            raise RuntimeError(f"Unsafe archive member type: {member.name}")
-        member_path = Path(member.name)
-        if member_path.is_absolute() or ".." in member_path.parts or "\\" in member.name:
-            raise RuntimeError(f"Unsafe archive member path: {member.name}")
-        resolved = (dest_root / member_path).resolve()
-        if resolved != dest_root and not resolved.is_relative_to(dest_root):
-            raise RuntimeError(f"Archive member escapes destination: {member.name}")
-        if member.issym() or member.islnk():
-            link_path = Path(member.linkname)
-            if link_path.is_absolute() or "\\" in member.linkname:
-                raise RuntimeError(f"Unsafe archive link target: {member.name} -> {member.linkname}")
-            link_base = resolved.parent if member.issym() else dest_root
-            link_resolved = (link_base / link_path).resolve()
-            if link_resolved != dest_root and not link_resolved.is_relative_to(dest_root):
-                raise RuntimeError(f"Archive link escapes destination: {member.name} -> {member.linkname}")
+def extract_sdk_archive(tf, dest_dir):
+    """Extract into a fresh staging directory, including on older Python builds."""
+    if getattr(tarfile, "data_filter", None) is not None:
+        tf.extractall(dest_dir, filter="data")
+        return
+    # Old tarfile without the backported data filter. The SDK needs regular
+    # files, directories and sibling library aliases only. Create links last.
+    links = []
+    for member in tf:
+        path = Path(member.name)
+        if path.is_absolute() or ".." in path.parts or "\\" in member.name:
+            raise RuntimeError(f"Unsafe archive path: {member.name}")
+        target = dest_dir / path
+        if member.isdir():
+            target.mkdir(parents=True, exist_ok=True)
+        elif member.isfile():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tf.extractfile(member) as source, target.open("xb") as output:
+                shutil.copyfileobj(source, output)
+        elif member.issym() and is_safe_model_name(member.linkname):
+            links.append((target, member.linkname))
+        else:
+            raise RuntimeError(f"Unsafe archive member: {member.name}")
+    for target, link in links:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(link)
 
 
 def probe_qt_version():
@@ -429,8 +475,6 @@ class Agent:
         self.prefix = prefix_dir()
         self.config = config_dir()
         self.cache = cache_dir()
-        self.liquid_cache = self.cache / "liquid-shell"
-        self.models_dir = self.liquid_cache / "models"
         self.shell_config = self.config / "quickshell/kos"
 
         record = read_json(release_record_path())
@@ -555,12 +599,12 @@ class Agent:
         builtin = read_json(builtin_path) if builtin_path else {}
         url = self.resolved_catalog_url(builtin)
         if fetch_remote and url:
-            self.fetch_remote_catalog(url)
+            self.fetch_remote_catalog(url, builtin)
         remote = read_json(self.remote_catalog_path)
         remote_valid = False
         if remote:
             try:
-                validate_remote_catalog(remote)
+                validate_remote_catalog(remote, builtin)
                 remote_valid = True
             except ValueError as exc:
                 self.log(f"Ignoring invalid cached remote AI catalog: {exc}")
@@ -571,13 +615,13 @@ class Agent:
             return remote, url
         return builtin, url
 
-    def fetch_remote_catalog(self, url):
+    def fetch_remote_catalog(self, url, builtin):
         if not is_http_url(url):
             raise RuntimeError(f"Disallowed AI catalog URL scheme: {url}")
         self.log(f"Fetching remote AI catalog from {url}")
         req = urllib.request.Request(url, headers={"User-Agent": "kos-ai-agent/1"})
         try:
-            with urllib.request.urlopen(req, timeout=NETWORK_TIMEOUT) as resp:
+            with open_download(req, timeout=NETWORK_TIMEOUT) as resp:
                 raw = resp.read(MAX_CATALOG_BYTES + 1)
         except (urllib.error.URLError, OSError, TimeoutError) as exc:
             raise RuntimeError(f"Failed to fetch AI catalog: {exc}") from exc
@@ -588,45 +632,46 @@ class Agent:
         except (UnicodeDecodeError, ValueError) as exc:
             raise RuntimeError(f"Invalid AI catalog JSON: {exc}") from exc
         try:
-            validate_remote_catalog(parsed)
+            validate_remote_catalog(parsed, builtin)
         except ValueError as exc:
             raise RuntimeError(str(exc)) from exc
         write_json_atomic(self.remote_catalog_path, parsed)
 
+    def cache_directory(self, *parts):
+        # Check the common root as well as every descendant before resolving
+        # or creating anything. XDG_CACHE_HOME itself is user-configurable.
+        current = self.cache
+        for part in ("liquid-shell", *parts):
+            current = current / part
+            if current.is_symlink() or (current.exists() and not current.is_dir()):
+                raise AgentError("UNSAFE_PATH", f"Unsafe cache directory: {current}")
+        return current
+
     def safe_model_path(self, name):
         if not is_safe_model_name(name):
             raise AgentError("UNSAFE_PATH", f"Unsafe model filename: {name!r}")
-        cleaned = name.strip()
-        if self.models_dir.is_symlink():
-            raise AgentError("UNSAFE_PATH", "Models directory cannot be a symlink")
-        candidate = self.models_dir / cleaned
-        if candidate.is_symlink():
-            raise AgentError("UNSAFE_PATH", f"Model target cannot be a symlink: {cleaned}")
-        models_root = self.models_dir.resolve()
-        resolved = candidate.resolve()
-        if resolved.parent != models_root:
-            raise AgentError("UNSAFE_PATH", f"Model path escapes models directory: {cleaned}")
-        return candidate
+        target = self.cache_directory("models") / name
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            raise AgentError("UNSAFE_PATH", f"Unsafe model target: {name}")
+        return target
 
     def safe_cache_subdir(self, raw):
         try:
             parts = parse_safe_cache_subdir(raw)
         except ValueError as exc:
             raise AgentError("UNSAFE_PATH", str(exc)) from exc
-        if not parts:
-            return None
-        if self.liquid_cache.is_symlink():
-            raise AgentError("UNSAFE_PATH", "Cache root cannot be a symlink")
-        cur = self.liquid_cache
-        for part in parts:
-            cur = cur / part
-            if cur.is_symlink():
-                raise AgentError("UNSAFE_PATH", f"Cache subdirectory cannot traverse symlink: {raw!r}")
-        cache_root = self.liquid_cache.resolve()
-        resolved = cur.resolve()
-        if resolved == cache_root or not resolved.is_relative_to(cache_root):
-            raise AgentError("UNSAFE_PATH", f"Cache subdirectory escapes cache root: {raw!r}")
-        return cur
+        return self.cache_directory(*parts) if parts else None
+
+    def service_cache(self, service_id, record):
+        # A remote catalog cannot grant ownership of another cache. Old
+        # installations did not record cacheSubdir, so use the shipped mapping.
+        path = self.builtin_catalog_path()
+        builtin = self.find_service(read_json(path), service_id) if path else None
+        allowed = self.safe_cache_subdir((builtin or {}).get("cacheSubdir"))
+        requested = self.safe_cache_subdir(record.get("cacheSubdir"))
+        if requested and requested != allowed:
+            raise AgentError("UNSAFE_PATH", "Cache directory does not belong to this service")
+        return allowed
 
     def worker_bin(self):
         return self.prefix / "libexec/kos-ai-worker"
@@ -826,18 +871,17 @@ class Agent:
             self.check_cancelled()
             self.log(f"Downloading {url} -> {destination}")
             fd, tmp_name = tempfile.mkstemp(prefix=f".{destination.name}-", dir=destination.parent)
-            os.close(fd)
             tmp_path = Path(tmp_name)
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "kos-ai-agent/1"})
                 deadline = time.monotonic() + DOWNLOAD_DEADLINE_SECONDS
-                with urllib.request.urlopen(req, timeout=SOCKET_TIMEOUT) as resp:
+                with open_download(req, timeout=SOCKET_TIMEOUT) as resp:
                     total_hdr = resp.headers.get("Content-Length")
                     total = int(total_hdr) if total_hdr and total_hdr.isdigit() else -1
                     received = 0
                     h = hashlib.sha256()
                     last_tick = 0.0
-                    with open(tmp_path, "wb") as out:
+                    with os.fdopen(fd, "wb", closefd=False) as out:
                         while True:
                             self.check_cancelled()
                             if time.monotonic() > deadline:
@@ -858,26 +902,20 @@ class Agent:
                 digest = h.hexdigest().lower()
                 if digest != expected_sha256.lower():
                     raise AgentError("CHECKSUM_MISMATCH", f"SHA256 mismatch: expected {expected_sha256}, got {digest}")
-                os.chmod(tmp_path, 0o644)
+                os.fchmod(fd, 0o644)
                 os.replace(tmp_path, destination)
                 return
             except AgentError as exc:
-                if tmp_path.exists():
-                    tmp_path.unlink()
                 if exc.code == "CANCELLED":
                     raise
                 last_err = exc
                 last_code = exc.code
                 self.log(f"Download attempt failed ({url}): [{exc.code}] {exc}")
             except (TimeoutError, socket.timeout) as exc:
-                if tmp_path.exists():
-                    tmp_path.unlink()
                 last_err = exc
                 last_code = "DOWNLOAD_TIMEOUT"
                 self.log(f"Download attempt timed out ({url}): {exc}")
             except urllib.error.URLError as exc:
-                if tmp_path.exists():
-                    tmp_path.unlink()
                 last_err = exc
                 if isinstance(getattr(exc, "reason", None), (TimeoutError, socket.timeout)):
                     last_code = "DOWNLOAD_TIMEOUT"
@@ -885,11 +923,12 @@ class Agent:
                     last_code = "NETWORK_ERROR"
                 self.log(f"Download attempt failed ({url}): {exc}")
             except OSError as exc:
-                if tmp_path.exists():
-                    tmp_path.unlink()
                 last_err = exc
                 last_code = "NETWORK_ERROR"
                 self.log(f"Download attempt OS error ({url}): {exc}")
+            finally:
+                os.close(fd)
+                tmp_path.unlink(missing_ok=True)
         raise AgentError(last_code, f"Download failed for {destination.name}: {last_err}")
 
     def ensure_onnxruntime_sdk(self, build_dir, action):
@@ -901,6 +940,8 @@ class Agent:
         deps_dir = build_dir / "deps"
         ort_root = deps_dir / f"onnxruntime-linux-x64-{ORT_VERSION}"
         archive = deps_dir / f"onnxruntime-linux-x64-{ORT_VERSION}.tgz"
+        if any(path.is_symlink() for path in (build_dir, deps_dir, archive, ort_root)):
+            raise AgentError("UNSAFE_PATH", "Refusing a linked SDK build path")
         if (ort_root / "include/onnxruntime_cxx_api.h").is_file() and (ort_root / "lib/libonnxruntime.so").is_file():
             return str(ort_root / "include"), str(ort_root / "lib/libonnxruntime.so"), ort_root
         deps_dir.mkdir(parents=True, exist_ok=True)
@@ -909,14 +950,16 @@ class Agent:
             self.set_progress(action, "engine", "Downloading ONNX Runtime SDK", 0.0)
             self.download_file([ort_url], archive, ORT_SHA256, action, "engine", "Downloading ONNX Runtime SDK")
         self.set_progress(action, "engine", "Extracting ONNX Runtime SDK", -1.0)
-        with tarfile.open(archive, "r:gz") as tf:
-            if sys.version_info >= (3, 12):
-                tf.extractall(deps_dir, filter="data")
-            else:
-                validate_tar_members(tf, deps_dir)
-                tf.extractall(deps_dir)
-        if not (ort_root / "include/onnxruntime_cxx_api.h").is_file() or not (ort_root / "lib/libonnxruntime.so").is_file():
-            raise RuntimeError("ONNX Runtime SDK archive missing expected files")
+        with tempfile.TemporaryDirectory(dir=deps_dir) as staging:
+            with tarfile.open(archive, "r:gz") as tf:
+                extract_sdk_archive(tf, Path(staging))
+            sdk = Path(staging) / ort_root.name
+            if (sdk.is_symlink() or not (sdk / "include/onnxruntime_cxx_api.h").is_file()
+                    or not (sdk / "lib/libonnxruntime.so").is_file()):
+                raise RuntimeError("ONNX Runtime SDK archive missing expected files")
+            if ort_root.exists():
+                shutil.rmtree(ort_root)
+            sdk.rename(ort_root)
         return str(ort_root / "include"), str(ort_root / "lib/libonnxruntime.so"), ort_root
 
     def run_inspect(self, fetch_remote=False):
@@ -1120,6 +1163,10 @@ class Agent:
         self.set_progress(action, "engine", "Removing AI engine", -1.0)
         catalog, url = self.load_catalog(fetch_remote=False)
         try:
+            wallpapers_cache = self.cache_directory("wallpapers")
+            models = self.cache_directory("models") if purge_models else None
+            if self.source_root and (self.source_root / "build-ai").is_symlink():
+                raise AgentError("UNSAFE_PATH", "Refusing a linked AI build directory")
             terminate_running_worker(self.worker_bin())
             for p in (
                 self.worker_bin(),
@@ -1134,15 +1181,14 @@ class Agent:
                 shutil.rmtree(self.spatial3d_dir())
             if self.source_root and (self.source_root / "build-ai").exists():
                 shutil.rmtree(self.source_root / "build-ai")
-            wallpapers_cache = self.liquid_cache / "wallpapers"
             if wallpapers_cache.exists():
                 shutil.rmtree(wallpapers_cache)
 
             installed = self.read_installed()
             installed["engine"] = {}
             if purge_models:
-                if self.models_dir.exists():
-                    shutil.rmtree(self.models_dir)
+                if models.exists():
+                    shutil.rmtree(models)
                 if self.models_manifest_path.exists():
                     self.models_manifest_path.unlink()
                 installed["services"] = {}
@@ -1172,7 +1218,7 @@ class Agent:
                 "progress": -1.0,
                 "finishedAt": now(),
                 "error": str(exc),
-                "errorCode": "UNINSTALL_FAILED",
+                "errorCode": exc.code if isinstance(exc, AgentError) else "UNINSTALL_FAILED",
             })
             self.write_status()
             return 1
@@ -1228,13 +1274,21 @@ class Agent:
             return 1
 
         try:
+            self.service_cache(service_id, entry)
             files = entry.get("files") or []
-            for idx, f in enumerate(files):
-                name = str(f.get("name") or "").strip()
+            shared = {model["name"]: model["sha256"].lower()
+                      for sid, record in installed["services"].items() if sid != service_id
+                      for model in record["files"]}
+            targets = []
+            for f in files:
+                target = self.safe_model_path(f.get("name"))
                 sha = str(f.get("sha256") or "").strip().lower()
-                if not name or not is_valid_sha256(sha):
-                    raise RuntimeError(f"Invalid manifest entry for {name or service_id}")
-                target = self.safe_model_path(name)
+                if not is_valid_sha256(sha):
+                    raise RuntimeError(f"Invalid manifest entry for {target.name}")
+                if target.name in shared and shared[target.name] != sha:
+                    raise AgentError("MODEL_CONFLICT", "Another service uses a different version of this model")
+                targets.append((f, target, sha))
+            for idx, (f, target, sha) in enumerate(targets):
                 if target.is_file() and sha256_file(target) == sha:
                     continue
                 urls = [str(f.get("url") or "").strip()] + [
@@ -1247,6 +1301,7 @@ class Agent:
             installed["services"][service_id] = {
                 "version": str(entry.get("version") or "1.0.0"),
                 "files": files,
+                "cacheSubdir": entry.get("cacheSubdir"),
                 "installedAt": now(),
             }
             self.write_installed(installed)
@@ -1258,15 +1313,15 @@ class Agent:
                     for mf in svc.get("files") or []:
                         if isinstance(mf, dict) and mf.get("name"):
                             referenced_models.add(str(mf["name"]).strip())
-            for legacy_name in ("isnet-general-use.onnx",):
-                if legacy_name not in referenced_models:
-                    legacy_path = self.models_dir / legacy_name
+            legacy_name = "isnet-general-use.onnx"
+            if legacy_name not in referenced_models:
+                try:
+                    legacy_path = self.safe_model_path(legacy_name)
                     if legacy_path.is_file():
-                        try:
-                            legacy_path.unlink()
-                            self.log(f"Removed orphaned legacy model {legacy_name}")
-                        except OSError as exc:
-                            self.log(f"Warning: failed to remove legacy model {legacy_name}: {exc}")
+                        legacy_path.unlink()
+                        self.log(f"Removed orphaned legacy model {legacy_name}")
+                except (OSError, AgentError) as exc:
+                    self.log(f"Warning: skipped legacy model cleanup: {exc}")
 
             self.build_snapshot(catalog, url, extra={
                 "pid": 0,
@@ -1320,27 +1375,31 @@ class Agent:
         self.status["startedAt"] = now()
         self.set_progress(action, service_id, "Removing AI service", -1.0)
         catalog, url = self.load_catalog(fetch_remote=False)
-        entry = self.find_service(catalog, service_id) or {}
         try:
-            sub_dir = self.safe_cache_subdir(entry.get("cacheSubdir"))
+            installed = self.read_installed()
+            removed = installed["services"].pop(service_id, None)
+            if not isinstance(removed, dict):
+                raise AgentError("NOT_INSTALLED", "Service has no local installation record")
+            # Preflight all deletion targets before removing even the first
+            # cache entry. The update catalog is only used for the UI snapshot.
+            sub_dir = self.service_cache(service_id, removed)
+            referenced = set()
+            for other_id, svc in installed["services"].items():
+                if sub_dir:
+                    other = self.service_cache(other_id, svc)
+                    if other and (other == sub_dir or sub_dir in other.parents or other in sub_dir.parents):
+                        sub_dir = None
+                if purge_models:
+                    for model in svc["files"]:
+                        referenced.add(self.safe_model_path(model.get("name")))
+            targets = set()
+            if purge_models:
+                targets = {self.safe_model_path(model.get("name")) for model in removed["files"]}
+                targets -= referenced
             if sub_dir and sub_dir.exists():
                 shutil.rmtree(sub_dir)
-
-            installed = self.read_installed()
-            removed_rec = installed["services"].pop(service_id, {}) or {}
-            referenced = set()
-            for svc in installed["services"].values():
-                for f in svc.get("files") or []:
-                    if f.get("name"):
-                        referenced.add(str(f["name"]))
-            if purge_models:
-                files = entry.get("files") or removed_rec.get("files") or []
-                for f in files:
-                    name = str(f.get("name") or "").strip()
-                    if name and name not in referenced:
-                        target = self.safe_model_path(name)
-                        if target.exists():
-                            target.unlink()
+            for target in targets:
+                target.unlink(missing_ok=True)
 
             self.write_installed(installed)
             self.rebuild_models_manifest(installed)
@@ -1358,20 +1417,6 @@ class Agent:
             self.write_status()
             self.log(f"Service {service_id} uninstalled (purge_models={purge_models})")
             return 0
-        except AgentError as exc:
-            self.log(f"Service uninstall failed: [{exc.code}] {exc}")
-            self.build_snapshot(catalog, url, extra={
-                "state": "failed",
-                "action": action,
-                "activeTarget": service_id,
-                "stage": "",
-                "progress": -1.0,
-                "finishedAt": now(),
-                "error": str(exc),
-                "errorCode": exc.code,
-            })
-            self.write_status()
-            return 1
         except Exception as exc:
             self.log(f"Service uninstall failed: {exc}")
             self.build_snapshot(catalog, url, extra={
@@ -1382,7 +1427,7 @@ class Agent:
                 "progress": -1.0,
                 "finishedAt": now(),
                 "error": str(exc),
-                "errorCode": "UNINSTALL_FAILED",
+                "errorCode": exc.code if isinstance(exc, AgentError) else "UNINSTALL_FAILED",
             })
             self.write_status()
             return 1
