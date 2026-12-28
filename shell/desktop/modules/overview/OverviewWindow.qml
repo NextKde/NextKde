@@ -222,6 +222,7 @@ PanelWindow {
                                     color: isCurrent ? "#ffffff" : Qt.rgba(1, 1, 1, 0.78)
                                     font { pixelSize: 12; weight: isCurrent ? Font.Bold : Font.DemiBold }
                                     anchors.verticalCenter: parent.verticalCenter
+                                    textFormat: Text.PlainText
                                 }
                             }
 
@@ -340,6 +341,7 @@ PanelWindow {
                                                 font { pixelSize: 12; weight: Font.Bold }
                                                 elide: Text.ElideRight
                                                 anchors.verticalCenter: parent.verticalCenter
+                                                textFormat: Text.PlainText
                                             }
 
                                             Text {
@@ -349,6 +351,7 @@ PanelWindow {
                                                 font { pixelSize: 11; weight: Font.Normal }
                                                 elide: Text.ElideRight
                                                 anchors.verticalCenter: parent.verticalCenter
+                                                textFormat: Text.PlainText
                                             }
                                         }
 
@@ -438,6 +441,7 @@ PanelWindow {
                                                     color: Qt.rgba(1, 1, 1, 0.40)
                                                     font.pixelSize: 11
                                                     elide: Text.ElideRight
+                                                    textFormat: Text.PlainText
                                                 }
                                             }
                                         }

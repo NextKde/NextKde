@@ -120,7 +120,7 @@ bool PlatformServer::handleStateOperation(QLocalSocket *socket, const QJsonObjec
             bytes += "    property string " + field.toUtf8() + ": " + quoted.mid(1, quoted.size() - 2) + '\n';
         }
         bytes += "    property double generatedAt: "
-            + QByteArray::number(payload.value(QStringLiteral("weatherTemperature")).toString() == QLatin1String("--°")
+            + QByteArray::number(payload.value(QStringLiteral("weatherTemperature")).toString() == QStringLiteral("--°")
                                      ? 0 : QDateTime::currentMSecsSinceEpoch()) + "\n}\n";
 
         // Keep the directory inode pinned and never create it. renameat cannot
