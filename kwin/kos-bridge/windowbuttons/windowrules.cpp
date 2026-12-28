@@ -15,6 +15,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <cstdio>
 
 namespace KOS
 {
@@ -719,6 +720,7 @@ void WindowRuleStore::load()
     m_lastWritten.clear();
 
     QFile file(m_path);
+    m_keepCopy = file.exists();
     if (!file.open(QIODevice::ReadOnly)) {
         return;
     }
@@ -733,8 +735,10 @@ void WindowRuleStore::load()
     if (!document.isObject()) {
         qWarning() << "KOS: the window button rules file is not a JSON object:"
                    << m_path;
+        m_keepCopy = !bytes.trimmed().isEmpty();
         return;
     }
+    m_keepCopy = false;
 
     const QJsonArray rules = document.object()["rules"].toArray();
     for (const QJsonValue &value : rules) {
@@ -748,6 +752,7 @@ void WindowRuleStore::load()
                            << "has to name at least one of class, title,"
                            << "titleRegex, role or type:" << m_path;
             }
+            m_keepCopy = true;
             continue;
         }
         m_rules.append(GeometryRule{
@@ -914,9 +919,17 @@ bool WindowRuleStore::write()
         qWarning() << "KOS: could not write" << m_path << file.errorString();
         return false;
     }
-    if (file.write(bytes) != bytes.size() || !file.commit()) {
+    const QByteArray copy = QFile::encodeName(m_path + QStringLiteral(".damaged"));
+    if (file.write(bytes) != bytes.size()
+        || (m_keepCopy && QFile::exists(m_path)
+            && std::rename(QFile::encodeName(m_path), copy) != 0)
+        || !file.commit()) {
         qWarning() << "KOS: could not write" << m_path << file.errorString();
         return false;
+    }
+    if (m_keepCopy) {
+        qWarning() << "KOS: the rules file that could not be read is now" << copy;
+        m_keepCopy = false;
     }
 
     m_lastWritten = bytes;

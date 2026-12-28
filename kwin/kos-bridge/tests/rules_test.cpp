@@ -1269,6 +1269,50 @@ void testStore()
     CHECK(waylandStore.found(wechatViewer, &readBack) && sameGeometry(readBack, viewerCover));
 }
 
+void testDamagedStore()
+{
+    const QString copy = rulesPath() + QStringLiteral(".damaged");
+    PanelGeometry geometry;
+    geometry.offset = AppOffset{12, 8};
+
+    // A comma left behind after deleting a rule by hand. The next adjustment
+    // must not take the other rules with it for good.
+    const QByteArray edited = R"({ "version": 1, "rules": [
+        { "match": { "class": "code" }, "geometry": { "buttonSize": 20 } }, ] })";
+    writeFile(rulesPath(), edited);
+    WindowRuleStore store;
+    CHECK(store.count() == 0);
+    CHECK(readFile(rulesPath()) == edited);
+    CHECK(store.store(classMatcher(QStringLiteral("konsole")), geometry));
+    CHECK(readFile(copy) == edited);
+    CHECK(WindowRuleStore().count() == 1);
+
+    // Only the first adjustment replaces the damaged file.
+    CHECK(store.store(classMatcher(QStringLiteral("dolphin")), geometry));
+    CHECK(readFile(copy) == edited);
+
+    // One rule with a typo is dropped by the next adjustment as well.
+    const QByteArray typo = R"({ "version": 1, "rules": [
+        { "match": { "class": "code" }, "geometry": { "buttonSize": 20 } },
+        { "match": { "class": "mpv", "type": "nromal" }, "geometry": {} } ] })";
+    writeFile(rulesPath(), typo);
+    store.load();
+    CHECK(store.count() == 1);
+    CHECK(store.store(classMatcher(QStringLiteral("konsole")), geometry));
+    CHECK(store.count() == 2);
+    CHECK(readFile(copy) == typo);
+
+    // An empty file and a file that reads well leave no copy.
+    QFile::remove(copy);
+    writeFile(rulesPath(), "\n");
+    store.load();
+    CHECK(store.store(classMatcher(QStringLiteral("konsole")), geometry));
+    store.load();
+    CHECK(store.store(classMatcher(QStringLiteral("code")), geometry));
+    CHECK(!QFile::exists(copy));
+    removeRulesFile();
+}
+
 void testIndependentBackground()
 {
     PanelGeometry base;
@@ -1856,6 +1900,7 @@ int main(int argc, char **argv)
     testControlsDuringAnimation();
     testFormaControls();
     testStore();
+    testDamagedStore();
     testIndependentBackground();
     testOverlayModesAndScopes();
     testAdjustBar();
