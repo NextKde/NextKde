@@ -486,6 +486,13 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs surface
                     ${KOS_QUICKSHELL_EXECUTABLE})
             set_tests_properties(kos-shell.dock-surface PROPERTIES LABELS "ui;headless" TIMEOUT 10)
+            add_test(NAME kos-shell.dock-preview-side
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs preview-side
+                    ${KOS_QUICKSHELL_EXECUTABLE})
+            set_tests_properties(kos-shell.dock-preview-side PROPERTIES
+                LABELS "ui;headless" TIMEOUT 25
+                ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             add_test(NAME kos-shell.dock-reveal-runtime
                 COMMAND ${KOS_NODE_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs reveal
@@ -514,13 +521,6 @@ if(BUILD_TESTING)
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs builtins
                     ${KOS_QUICKSHELL_EXECUTABLE})
             set_tests_properties(kos-shell.dock-builtins PROPERTIES
-                LABELS "ui;headless" TIMEOUT 25
-                ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
-            add_test(NAME kos-shell.dock-preview-side
-                COMMAND ${KOS_NODE_EXECUTABLE}
-                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock/runtime.mjs preview-side
-                    ${KOS_QUICKSHELL_EXECUTABLE})
-            set_tests_properties(kos-shell.dock-preview-side PROPERTIES
                 LABELS "ui;headless" TIMEOUT 25
                 ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             add_test(NAME kos-shell.control-center-bluetooth
