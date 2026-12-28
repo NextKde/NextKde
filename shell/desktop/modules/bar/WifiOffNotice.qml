@@ -20,7 +20,7 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
         text: I18n.tr("Wi‑Fi is off")
         color: notice.foregroundColor
-        font { pixelSize: 13; weight: Font.DemiBold }
+        font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
     }
 
     Rectangle {
@@ -28,7 +28,7 @@ Column {
         objectName: "wifi-turn-on"
         anchors.horizontalCenter: parent.horizontalCenter
         width: turnOnLabel.implicitWidth + 28
-        height: 28
+        height: 28 + AppearanceTokens.typography.extra(12)
         radius: height / 2
         color: turnOnMouse.pressed ? "#0069d1" : "#0a84ff"
         opacity: notice.network.wifiToggleInProgress ? 0.6 : 1.0
@@ -42,7 +42,7 @@ Column {
             anchors.centerIn: parent
             text: I18n.tr("Turn on")
             color: "#ffffff"
-            font { pixelSize: 12; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
         }
 
         MouseArea {
@@ -63,6 +63,6 @@ Column {
         wrapMode: Text.Wrap
         text: notice.network.wifiToggleError
         color: notice.secondaryColor
-        font.pixelSize: 11
+        font.pixelSize: AppearanceTokens.typography.px(11)
     }
 }

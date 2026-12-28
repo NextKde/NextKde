@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Effects
 import Kos.Icons as Symbols
 import "../components" as Controls
@@ -233,7 +234,7 @@ Item {
         elide: Text.ElideRight
         text: tile.title
         color: tile.textColor
-        font.pixelSize: 11
+        font.pixelSize: Foundation.AppTheme.px(11)
         font.weight: Font.Medium
     }
     Text {
@@ -246,7 +247,7 @@ Item {
         elide: Text.ElideRight
         text: tile.detail
         color: tile.secondaryColor
-        font.pixelSize: 9
+        font.pixelSize: Foundation.AppTheme.px(9)
     }
 
     HoverHandler {

@@ -125,7 +125,7 @@ Item {
             text: row.label
             elide: Text.ElideRight
             font.family: AppearanceTokens.typography.displayChain
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
             font.weight: Font.DemiBold
             color: row.foregroundColor
             opacity: row.itemEnabled ? 1.0 : 0.6

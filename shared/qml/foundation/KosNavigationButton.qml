@@ -12,7 +12,7 @@ Button {
     hoverEnabled: true
     leftPadding: 14
     rightPadding: 14
-    implicitHeight: Math.round((AppTheme.modernDesign ? 38 : 42) * AppTheme.densityScale)
+    implicitHeight: Math.round((AppTheme.modernDesign ? 38 : 42) * AppTheme.densityScale) + AppTheme.extra(13)
     transformOrigin: Item.Center
     scale: !enabled ? 1 : (down ? AppTheme.pressScale
                                : (hovered ? AppTheme.hoverScale : 1))

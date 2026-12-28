@@ -47,10 +47,11 @@ Ubuntu runtime acceptance does not establish SELinux acceptance.
 
 ## Appearance boundary
 
-Shell settings live in its pinned state directory; standalone apps read
-`QSettings("NextKde", "KosApplications")` through `ApplicationPreferences`.
-They are not automatically synchronized. Existing `KOS_APPEARANCE` / `KOS_MATERIAL` /
-`KOS_ACCENT` environment overrides are a possible bridge, not an implemented synchronization claim.
+The Shell owns its pinned appearance state. Settings follows the Shell's Text Scale
+through the appearance bridge and applies it to its own AppTheme. Widget hosts expose
+`appearance.textScale`. Other standalone apps can have their own QSettings via
+`ApplicationPreferences`. They do not automatically receive this preference.
+`KOS_APPEARANCE` / `KOS_MATERIAL` / `KOS_ACCENT` remain independent overrides.
 Use application-safe `KosTextField` and `AppTheme` in portable apps.
 
 ## Release boundary
