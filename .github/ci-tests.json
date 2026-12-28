@@ -134,6 +134,7 @@
     "kos-shell.notification-open",
     "kos-shell.outside-text-runtime",
     "kos-shell.cjk-glyph-cache",
+    "kos-ui.sddm-sign-in",
     "kos-ui.interaction-controls",
     "kos-ui.shared-motion",
     "kos-ui.kinetic-scroll",
