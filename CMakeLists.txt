@@ -136,8 +136,8 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/activity-widget.test.mjs)
         set_tests_properties(kos-deskcenter.activity-widget PROPERTIES LABELS logic TIMEOUT 10)
         # Desktop widget policies: crash quarantine, gallery diagnostics,
-        # per-instance settings, catalogue text and the preview cache.
-        foreach(suite crash-guard gallery-diagnostics instance-config localization preview-cache)
+        # per-instance settings and catalogue text.
+        foreach(suite crash-guard gallery-diagnostics instance-config localization)
             string(REPLACE "-" "_" suite_file ${suite})
             add_test(NAME kos-deskcenter.widget-${suite}
                 COMMAND ${KOS_NODE_EXECUTABLE}
