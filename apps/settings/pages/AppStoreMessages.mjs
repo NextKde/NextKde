@@ -220,6 +220,8 @@ export function appFailureText(i18n, app) {
 export function appError(i18n, code) {
     switch (code) {
     case "WIDGET_IMPORT_INVALID": return i18n.tr("This archive does not contain a valid plugin. Choose another TGZ file.");
+    case "WIDGET_IMPORT_ROLLED_BACK": return i18n.tr("The plugin import failed. Changes were rolled back.");
+    case "WIDGET_IMPORT_ROLLBACK_FAILED": return i18n.tr("The plugin import failed. Check the installation before retrying.");
     case "WIDGET_IMPORT_CHANGED": return i18n.tr("The installed plugin changed. Select the archive again before importing.");
     case "CATALOG_CHANGED": return i18n.tr("The app source changed. Refresh and prepare a new installation plan.");
     case "RECEIPT_WRITE_FAILED": return i18n.tr("The app was deployed but its source record could not be saved. Check the log before retrying.");
