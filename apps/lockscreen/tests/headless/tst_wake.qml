@@ -148,6 +148,28 @@ Item {
             tryCompare(channel, "starts", 2)
         }
 
+        function test_typingAfterRejectionSurvivesTheRestart() {
+            loadScreen()
+            keyClick(Qt.Key_X)
+            keyClick(Qt.Key_Return)
+            tryCompare(authenticator, "lastResponded", "x")
+            compare(authenticator.startCount, 1)
+            authenticator.failed(0, null)
+            compare(screen.item.entry, "")
+            keyClick(Qt.Key_A)
+            keyClick(Qt.Key_B)
+            // Allow the 50 ms activity timer to fire during the rejection delay.
+            wait(150)
+            compare(authenticator.startCount, 1)
+            compare(screen.item.entry, "ab")
+            // The conversation for the next attempt starts three seconds later.
+            tryCompare(authenticator, "startCount", 2)
+            compare(screen.item.entry, "ab")
+            keyClick(Qt.Key_C)
+            keyClick(Qt.Key_Return)
+            tryCompare(authenticator, "lastResponded", "abc")
+        }
+
         function test_idleGroupHonorsPamDelay() {
             authenticator.graceLocked = false
             authenticator.loginFailedDelayStarted(0, null, 350000)
