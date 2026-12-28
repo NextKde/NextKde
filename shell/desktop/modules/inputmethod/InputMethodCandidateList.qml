@@ -21,6 +21,7 @@ Item {
     property bool hasPrev: false
     property bool hasNext: false
     signal candidateSelected(int candidateIndex)
+    signal candidateContextMenuRequested(int candidateIndex, real anchorX, real anchorY, real anchorWidth, real anchorHeight)
     signal previousPage()
     signal nextPage()
 
@@ -245,8 +246,16 @@ Item {
                 id: mouse
                 anchors.fill: parent
                 hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
-                onClicked: root.candidateSelected(entry.index)
+                onClicked: (event) => {
+                    if (event.button === Qt.RightButton) {
+                        const pt = entry.mapToItem(root, 0, 0)
+                        root.candidateContextMenuRequested(entry.index, pt.x, pt.y, entry.width, entry.height)
+                    } else {
+                        root.candidateSelected(entry.index)
+                    }
+                }
             }
         }
     }

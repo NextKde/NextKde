@@ -209,11 +209,29 @@ bool extractLocalWidget(const QByteArray& bytes, const QString& root)
     return status == ARCHIVE_EOF && count > 0;
 }
 
-QJsonObject widgetMetadata(const QString& directory)
+QJsonObject widgetMetadata(const QString& directory, QString* error = nullptr)
 {
     QFile file(QDir(directory).filePath(QStringLiteral("metadata.json")));
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 256 * 1024) return {};
-    return QJsonDocument::fromJson(file.readAll()).object();
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error) *error = file.exists() ? QStringLiteral("Cannot open metadata.json") : QStringLiteral("Missing metadata.json");
+        return {};
+    }
+    if (file.size() > 256 * 1024) {
+        if (error) *error = QStringLiteral("metadata.json exceeds the 256 KiB import read limit");
+        return {};
+    }
+    const auto bytes = file.readAll();
+    if (file.error() != QFile::NoError) {
+        if (error) *error = QStringLiteral("Cannot read metadata.json");
+        return {};
+    }
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(bytes, &parseError);
+    if (error && parseError.error != QJsonParseError::NoError)
+        *error = QStringLiteral("Invalid JSON in metadata.json at byte %1: %2").arg(parseError.offset).arg(parseError.errorString());
+    else if (error && !document.isObject())
+        *error = QStringLiteral("metadata.json is not a JSON object");
+    return document.object();
 }
 
 QStringList existingWidgetPaths(const QString& id)
@@ -267,11 +285,17 @@ WidgetPackages::WidgetPackages(QObject* parent)
         QMap<QString, QString> invalidReasons;
         for (const auto& value : snapshot.value(QStringLiteral("invalidPackages")).toArray()) {
             const auto inv = value.toObject();
-            const auto id = inv.value(QStringLiteral("id")).toString();
-            const auto reason = inv.value(QStringLiteral("reason")).toString();
-            if (!reason.isEmpty() && reason != m_invalidReasons.value(id))
-                qWarning() << "Widget plugin validation:" << id << reason;
-            invalidReasons.insert(id, reason);
+            const auto packageId = QFileInfo(inv.value("path").toString()).fileName();
+            const auto widgetId = inv.value("id").toString();
+            const auto reason = inv.value("reason").toString();
+            auto& details = invalidReasons[packageId];
+            if (!details.isEmpty()) details += '\n';
+            if (widgetId != packageId) details += widgetId + ": ";
+            details += reason;
+        }
+        for (auto it = invalidReasons.cbegin(); it != invalidReasons.cend(); ++it) {
+            if (it.value() != m_invalidReasons.value(it.key()))
+                qWarning() << "Widget plugin validation:" << it.key() << it.value();
         }
         if (m_indexedVersions != indexedVersions || m_invalidReasons != invalidReasons) {
             m_indexedVersions = indexedVersions;
@@ -300,7 +324,7 @@ WidgetPackages::WidgetPackages(QObject* parent)
             }
         }
         refresh();
-        if (importing) emit importFinished(result.code);
+        if (importing) emit importFinished(result.code, result.message);
         if (!activeName.isEmpty())
             emit taskFinished(activeName, result.code);
     });
@@ -308,7 +332,8 @@ WidgetPackages::WidgetPackages(QObject* parent)
         m_inspectingImport = false;
         m_import = m_importWatcher.result();
         emit changed();
-        emit importPrepared(m_import.error.isEmpty() ? m_import.info : QVariantMap{{"code", m_import.error}});
+        emit importPrepared(m_import.error.isEmpty() ? m_import.info
+            : QVariantMap{{"code", m_import.error}, {"detail", m_import.detail}});
         if (!m_import.error.isEmpty()) discardImport();
     });
 }
@@ -328,6 +353,7 @@ WidgetPackages::ImportPackage WidgetPackages::inspectImport(const QString& path)
     const auto invalid = [&result](const QString& detail) {
         qWarning() << "Widget import:" << detail;
         result.error = QStringLiteral("WIDGET_IMPORT_INVALID");
+        result.detail = detail;
         return result;
     };
     QFile file(path);
@@ -357,11 +383,15 @@ WidgetPackages::ImportPackage WidgetPackages::inspectImport(const QString& path)
         if (dirs.size() != 1) return invalid("Archive does not have one plugin metadata root");
         source += '/' + dirs.first();
     }
-    const auto metadata = widgetMetadata(source);
+    QString metadataError;
+    const auto metadata = widgetMetadata(source, &metadataError);
+    if (!metadataError.isEmpty()) return invalid(metadataError);
     const auto id = metadata.value("id").toString();
     const auto version = metadata.value("version").toString();
-    if (!validWidgetId(id) || !parseSemver(version).valid)
-        return invalid("Plugin ID or version is invalid");
+    if (!validWidgetId(id))
+        return invalid("metadata.json 'id' must be a reverse-domain name such as org.example.Clock");
+    if (!parseSemver(version).valid)
+        return invalid("metadata.json 'version' must be a semantic version such as 1.0.0");
     const auto dataRoot = result.staging->path() + "/verify";
     result.directory = dataRoot + "/kos/widgets/" + id;
     if (!QDir().mkpath(QFileInfo(result.directory).absolutePath()) || !QDir().rename(source, result.directory))
@@ -443,8 +473,13 @@ bool WidgetPackages::confirmImport(bool replace)
         const bool hadTarget = existing.exists() || existing.isSymLink();
         if (hadTarget && !QFile::rename(target, backup))
             return {"PERMISSION_DENIED", "Could not preserve the previous plugin", {}};
+        const auto rollbackFailure = [&]() -> DeployResult {
+            const auto detail = hadTarget ? QStringLiteral("Could not restore the previous plugin. Backup: %1").arg(backup)
+                                          : QStringLiteral("Could not remove the unrecorded plugin at %1").arg(target);
+            return {"WIDGET_IMPORT_ROLLBACK_FAILED", detail, {}};
+        };
         if (!QDir().rename(pending.directory, target)) {
-            if (hadTarget) QFile::rename(backup, target);
+            if (hadTarget && !QFile::rename(backup, target)) return rollbackFailure();
             return {"PERMISSION_DENIED", "Could not install the imported plugin", {}};
         }
         auto widgetIds = pending.widgetIds + AppCatalog::widgetReceipt(id).value("widgetIds").toStringList();
@@ -452,9 +487,9 @@ bool WidgetPackages::confirmImport(bool replace)
         if (!AppCatalog::recordWidgetInstallation(id, {{"entry", pending.entry}, {"sourceId", "local-import"},
                 {"version", version}, {"widgetIds", widgetIds},
                 {"installedAt", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}})) {
-            QDir().rename(target, pending.directory);
-            if (hadTarget) QFile::rename(backup, target);
-            return {"RECEIPT_WRITE_FAILED", "Could not save local plugin installation record", {}};
+            if (!QDir().rename(target, pending.directory) || (hadTarget && !QFile::rename(backup, target)))
+                return rollbackFailure();
+            return {"WIDGET_IMPORT_ROLLED_BACK", "Could not save local plugin installation record", {}};
         }
         if (hadTarget) {
             const QFileInfo old(backup);

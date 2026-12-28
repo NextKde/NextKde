@@ -17,7 +17,7 @@ try {
     cpSync(join(repo,'shared/Icons'),join(prefix,'share/shared/Icons'),{recursive:true});
     const installed=join(prefix,'bin/kos-settings'); copyFileSync(binary,installed);
     const config=join(root,'config'); mkdirSync(config);
-    writeFileSync(join(config,'kwinrc'),'[org.kde.kdecoration2]\nlibrary=third_party\ntheme=original\n');
+    writeFileSync(join(config,'kwinrc'),'[Plugins]\nkos_dock_window_animationEnabled=true\n[org.kde.kdecoration2]\nlibrary=third_party\ntheme=original\n');
     // Registered Firefox profiles must sync from embedded resources, without
     // requiring tools or CSS in the installed checkout.
     const firefox=join(root,'firefox-profile'); mkdirSync(join(firefox,'chrome'),{recursive:true});
@@ -53,6 +53,9 @@ try {
     env.XDG_CONFIG_HOME=config;
     copyFileSync(gtk4Observer,installedObserver);
     run('--install-window-defaults');
+    const installedKwinrc=readFileSync(join(config,'kwinrc'),'utf8');
+    assert.match(installedKwinrc,/kos_dock_window_animationEnabled=true/);
+    assert.doesNotMatch(installedKwinrc,/squashEnabled=|magiclampEnabled=|NativeEffectsManaged=/);
     const startup=join(config,'plasma-workspace/env/kos-gtk-window-controls.sh');
     assert.ok(readFileSync(startup,'utf8').includes(installedModule));
     assert.ok(readFileSync(startup,'utf8').includes(installedObserver));
@@ -69,6 +72,8 @@ try {
     assert.match(readFileSync(join(firefox,'chrome/userChrome.css'),'utf8'),/NextKde Firefox buttons: begin/);
     assert.match(readFileSync(join(firefox,'user.js'),'utf8'),/legacyUserProfileCustomizations.stylesheets/);
     run('--restore-window-defaults');
+    const restoredKwinrc=readFileSync(join(config,'kwinrc'),'utf8');
+    assert.doesNotMatch(restoredKwinrc,/squashEnabled=|magiclampEnabled=|NativeEffectsManaged=/);
     assert.equal(existsSync(startup),false);
     assert.equal(readFileSync(join(firefox,'chrome/userChrome.css'),'utf8'),personalCss);
     run('--install-window-defaults');
