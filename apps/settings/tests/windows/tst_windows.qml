@@ -1,10 +1,11 @@
 import QtQuick
 import QtTest
+import ".." as Fixtures
 Item {
     id: harness
     property var windowSettings: backend
     property var settingsBridge: bridgeBackend
-    QtObject {
+    Fixtures.WindowBridgeStub {
         id: bridgeBackend
         property var apps: []
         property int runningAppsRequests: 0

@@ -10,7 +10,7 @@ Foundation.KosDialog {
         padding: 0
         bottomPadding: 8
         color: Foundation.AppTheme.text
-        font.pixelSize: 17
+        font.pixelSize: Foundation.AppTheme.px(17)
         font.weight: Font.DemiBold
     }
     background: LiquidSurface { radius: 24; readability: 0.60 }
