@@ -2748,6 +2748,7 @@ PanelWindow {
 
                                     MouseArea {
                                         id: folderAppMouse
+                                        objectName: "launcher-folder-app-input"
                                         anchors.fill: parent
                                         enabled: root.editingApplication === null
                                         hoverEnabled: true
