@@ -2461,6 +2461,7 @@ Item {
                     text: "♪ " + (root.med ? String(root.med.lyric ?? "") : "")
                     color: root.ink
                     font { pixelSize: Math.max(8, Math.round(root.height * 0.20)); weight: Font.Medium }
+                    textFormat: Text.PlainText
                 }
             }
         }
@@ -2578,6 +2579,7 @@ Item {
                                 easing.type: Easing.InOutSine
                             }
                         }
+                        textFormat: Text.PlainText
                     }
                 }
             }
