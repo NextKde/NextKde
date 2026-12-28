@@ -14,7 +14,7 @@ fixture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fixture)
 
 
-def run(script, marker, base_env=None):
+def run(script, marker, base_env=None, platform=None):
     env = dict(os.environ if base_env is None else base_env)
     with tempfile.TemporaryDirectory(prefix=f'kos-{script.parent.name}-') as directory:
         root = Path(directory)
@@ -23,6 +23,9 @@ def run(script, marker, base_env=None):
         shutil.copy(script.with_name('shell.qml'), root / 'shell.qml')
         env.update(KOS_PLATFORM_SOCKET=str(root / 'absent-platform.sock'),
                    KOS_DATA_SOCKET=str(root / 'absent-data.sock'), QT_QPA_PLATFORM='wayland')
+        if platform:
+            env['KOS_PLATFORM_SOCKET'] = str(root / 'platform.sock')
+            platform(env['KOS_PLATFORM_SOCKET'])
         status, output = drive(['quickshell', '--path', str(root), '--no-color'], env, timeout=45)
         assert status == 0 and marker in output, output
         assert not any(error in output for error in
@@ -30,11 +33,12 @@ def run(script, marker, base_env=None):
         print(f'PASS: {script.parent.name}')
 
 
-def main(filename, marker):
+def main(filename, marker, platform=None):
+    """`platform` starts a stand-in for the daemon on the socket path it is given."""
     if '--private-compositor' not in sys.argv:
         raise SystemExit("This test requires --private-compositor; never send input to a user's desktop")
     # The private bus re-executes the original fixture, which selects its own QML.
     fixture.__file__ = filename
-    fixture.run = lambda env: run(Path(filename), marker, env)
+    fixture.run = lambda env: run(Path(filename), marker, env, platform)
     allow_fake_input()
     fixture.main()

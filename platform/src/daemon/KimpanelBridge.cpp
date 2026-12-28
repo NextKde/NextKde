@@ -763,6 +763,36 @@ void KimpanelBridge::onRemoveProperty(const QString &prop)
     notifyState();
 }
 
+void KimpanelBridge::storeInputMethod(const QString &shortText, const QString &icon,
+                                      const QString &longText, const QString &type)
+{
+    static const QString labelKey = QStringLiteral(",label=");
+    const qsizetype at = type.indexOf(labelKey);
+    if (at < 0) {
+        // Other Kimpanel clients send the label itself as the short text.
+        if (!shortText.isEmpty() && shortText != QStringLiteral("不可用"))
+            m_imLabel = shortText;
+        if (!icon.isEmpty())
+            m_imIcon = icon;
+        if (!longText.isEmpty())
+            m_imName = longText;
+        return;
+    }
+
+    // Fcitx 5 sends the name and the mode of the engine, or with "Prefer Text
+    // Icon" the label, no icon and the name.
+    const QString label = type.mid(at + labelKey.size());
+    const QString name = icon.isEmpty() ? longText : shortText;
+    const QString mode = icon.isEmpty() ? QString() : longText;
+    // Without a text field in focus there is no input method, only the
+    // translated words "Not available". Keep showing the last one.
+    if (label.isEmpty() && (icon.isEmpty() || icon.startsWith(QStringLiteral("input-keyboard"))))
+        return;
+    m_imLabel = label.isEmpty() ? name.left(1) : label;
+    m_imIcon = icon;
+    m_imName = mode.isEmpty() ? name : name + QStringLiteral(" · ") + mode;
+}
+
 void KimpanelBridge::parseAndStoreProperty(const QString &prop)
 {
     const QStringList parts = prop.split(QLatin1Char(':'));
@@ -773,17 +803,12 @@ void KimpanelBridge::parseAndStoreProperty(const QString &prop)
     const QString shortText = parts.value(1);
     const QString icon = parts.value(2);
     const QString label = parts.value(3);
-    const QString type = parts.value(4);
+    // "menu", or for the input method of Fcitx 5 "menu,label=<its label>".
+    const QString type = parts.mid(4).join(QLatin1Char(':'));
     const QString key = id.startsWith(QStringLiteral("/Fcitx/")) ? id.mid(7) : id;
 
-    if (key == QStringLiteral("im")) {
-        if (!shortText.isEmpty() && shortText != QStringLiteral("不可用"))
-            m_imLabel = shortText;
-        if (!icon.isEmpty())
-            m_imIcon = icon;
-        if (!label.isEmpty())
-            m_imName = label;
-    }
+    if (key == QStringLiteral("im"))
+        storeInputMethod(shortText, icon, label, type);
 
     QJsonObject propObj{
         {QStringLiteral("id"), id},
@@ -791,7 +816,7 @@ void KimpanelBridge::parseAndStoreProperty(const QString &prop)
         {QStringLiteral("shortText"), shortText},
         {QStringLiteral("icon"), icon},
         {QStringLiteral("label"), label},
-        {QStringLiteral("isMenu"), type == QStringLiteral("menu")}
+        {QStringLiteral("isMenu"), type.section(QLatin1Char(','), 0, 0) == QStringLiteral("menu")}
     };
 
     bool replaced = false;
@@ -818,7 +843,8 @@ void KimpanelBridge::onExecMenu(const QStringList &items)
         menuItems.append(QJsonObject{
             {QStringLiteral("id"), id},
             {QStringLiteral("text"), text},
-            {QStringLiteral("icon"), icon}
+            {QStringLiteral("icon"), icon},
+            {QStringLiteral("isMenu"), parts.value(4) == QStringLiteral("menu")}
         });
     }
     emit menuRequested(QJsonObject{{QStringLiteral("items"), menuItems}});
@@ -937,7 +963,19 @@ void KimpanelBridge::configure()
     emit m_adaptor->Configure();
 }
 
+void KimpanelBridge::toggle()
+{
+    // The same as a click on Fcitx's own tray icon. Kimpanel has no such call:
+    // triggering "/Fcitx/im" only asks for the list of input methods.
+    callController(QStringLiteral("Toggle"));
+}
+
 void KimpanelBridge::reloadConfig()
+{
+    callController(QStringLiteral("ReloadConfig"));
+}
+
+void KimpanelBridge::callController(const QString &method)
 {
     auto bus = QDBusConnection::sessionBus();
     if (!bus.isConnected())
@@ -947,7 +985,7 @@ void KimpanelBridge::reloadConfig()
         return;
     QDBusMessage msg = QDBusMessage::createMethodCall(
         owner, QStringLiteral("/controller"),
-        QStringLiteral("org.fcitx.Fcitx.Controller1"), QStringLiteral("ReloadConfig"));
+        QStringLiteral("org.fcitx.Fcitx.Controller1"), method);
     bus.call(msg, QDBus::NoBlock);
 }
 

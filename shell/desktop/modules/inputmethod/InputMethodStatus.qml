@@ -7,6 +7,7 @@ import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import qs.desktop.modules.bar
 import "../../../Kos/Ui"
+import "InputMethodLabel.mjs" as InputMethodLabel
 
 Item {
     id: root
@@ -16,13 +17,8 @@ Item {
     property bool verticalDock: false
     property real iconSize: 18
 
-    readonly property string displayLabel: {
-        const raw = InputMethodService.imLabel || "中";
-        if (raw.indexOf("中") >= 0) return "中";
-        if (raw.toLowerCase().indexOf("en") >= 0 || raw.indexOf("英") >= 0) return "英";
-        if (raw === "不可用") return "中";
-        return raw.length > 2 ? raw.slice(0, 1) : raw;
-    }
+    readonly property string displayLabel: InputMethodLabel.displayLabel(
+        InputMethodService.imLabel, InputMethodService.imName, I18n.language)
 
     rotation: verticalDock ? -90 : 0
     implicitWidth: Math.max(24, badgeText.implicitWidth + 10)
@@ -34,6 +30,20 @@ Item {
     readonly property var targetScreen: root.QsWindow?.window?.screen ?? ScreenLifecycle.activeScreen
 
     property bool menuOpen: false
+    // An entry with a menu of its own, such as the schemas of Rime, makes Fcitx
+    // send that menu. Its entries then take the place of the main ones.
+    property var submenu: []
+
+    readonly property bool showFallback: root.submenu.length === 0
+        && (!InputMethodService.properties || InputMethodService.properties.length <= 1)
+
+    Connections {
+        target: InputMethodService
+        function onMenuReceived(items) {
+            if (root.menuOpen)
+                root.submenu = InputMethodService.copyList(items)
+        }
+    }
 
     QtObject {
         id: menuCoordinatorAdapter
@@ -46,6 +56,7 @@ Item {
     }
 
     onMenuOpenChanged: {
+        root.submenu = []
         if (root.menuOpen) {
             ContextMenuCoordinator.open(menuCoordinatorAdapter)
         } else {
@@ -278,6 +289,8 @@ Item {
                 // Dynamic Rime Properties list from Fcitx5 Kimpanel
                 Repeater {
                     model: {
+                        if (root.submenu.length > 0)
+                            return root.submenu;
                         const all = InputMethodService.properties;
                         if (!Array.isArray(all)) return [];
                         return all.filter(p => p && p.id !== "/Fcitx/im" && (p.label || p.shortText));
@@ -285,10 +298,12 @@ Item {
 
                     delegate: MenuItemDelegate {
                         readonly property var prop: modelData
-                        text: prop.label ? (prop.label + (prop.shortText ? " (" + prop.shortText + ")" : "")) : prop.shortText
+                        text: prop.text || (prop.label ? (prop.label + (prop.shortText ? " (" + prop.shortText + ")" : "")) : prop.shortText)
                         iconName: prop.icon || "system-run"
                         onTriggered: {
-                            root.menuOpen = false;
+                            // Stay open for the menu that Fcitx sends back.
+                            if (!prop.isMenu)
+                                root.menuOpen = false;
                             InputMethodService.triggerProperty(prop.id);
                         }
                     }
@@ -296,17 +311,17 @@ Item {
 
                 // If no dynamic properties loaded yet, show core Rime fallback actions
                 MenuItemDelegate {
-                    visible: !InputMethodService.properties || InputMethodService.properties.length <= 1
+                    visible: root.showFallback
                     text: I18n.tr("Redeploy (Rime)")
                     iconName: "system-run"
                     onTriggered: {
                         root.menuOpen = false;
-                        InputMethodService.triggerProperty("/Fcitx/rime-deploy");
+                        InputMethodService.triggerProperty("/Fcitx/fcitx-rime-deploy");
                     }
                 }
 
                 MenuItemDelegate {
-                    visible: !InputMethodService.properties || InputMethodService.properties.length <= 1
+                    visible: root.showFallback
                     text: I18n.tr("Toggle Simplified/Traditional Chinese")
                     iconName: "character-set"
                     onTriggered: {

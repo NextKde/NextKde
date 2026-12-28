@@ -30,6 +30,9 @@ if '--serve' in sys.argv:
         @dbus.service.method('org.fcitx.Fcitx.Controller1')
         def ReloadConfig(self):
             pass
+        @dbus.service.method('org.fcitx.Fcitx.Controller1')
+        def Toggle(self):
+            record('toggle')
     class Panel(dbus.service.Object):
         @dbus.service.method('org.nextkde.FcitxPanel1', out_signature='u')
         def Version(self):
@@ -156,6 +159,13 @@ with tempfile.TemporaryDirectory(prefix='kos-kimpanel-') as directory:
             assert trace() == [], 'legacy negotiation must not call addons or actions'
             (root / legacy).unlink()
             clear_choice()
+        run('status')
+        deadline = time.monotonic() + 5
+        while not trace() and time.monotonic() < deadline:
+            time.sleep(.01)
+        assert trace() == ['toggle'], 'a click on the button did not switch the input method'
+        (root / 'trace').write_text('')
+        clear_choice()
         run('actions')
         (root / 'legacy-v3').unlink()
         assert trace() == [{'action': [1, 0]}], 'candidate action was not forwarded to panel adapter'
@@ -179,7 +189,7 @@ with tempfile.TemporaryDirectory(prefix='kos-kimpanel-') as directory:
         config = configparser.RawConfigParser()
         config.read(root / 'config/kwinrc')
         assert config['Wayland']['InputMethod'] == str(desktop)
-        print('PASS: default-off, incompatible adapter rollback, lease-only toggle, Shell loss, no crash residue, one-shot legacy addon recovery')
+        print('PASS: status of the input method, toggle, default-off, incompatible adapter rollback, lease-only toggle, Shell loss, no crash residue, one-shot legacy addon recovery')
     finally:
         fixture.terminate()
         fixture.wait(timeout=5)

@@ -29,6 +29,33 @@ int main(int argc, char **argv)
         QTextStream(stderr) << QJsonDocument(bridge.currentState()).toJson();
         return 3;
     }
+    if (mode == "status") {
+        // Properties as Fcitx 5 sends them: name, icon and mode of the input
+        // method, and its label at the end.
+        const auto shows = [&](const char *property, const char *label, const char *name) {
+            QMetaObject::invokeMethod(&bridge, "onUpdateProperty", Q_ARG(QString, QString::fromUtf8(property)));
+            const auto state = bridge.currentState();
+            const bool ok = state.value(QStringLiteral("imLabel")).toString() == QString::fromUtf8(label)
+                && state.value(QStringLiteral("imName")).toString() == QString::fromUtf8(name);
+            if (!ok)
+                QTextStream(stderr) << property << ": " << QJsonDocument(state).toJson();
+            return ok;
+        };
+        if (!shows("/Fcitx/im:Keyboard - French:input-keyboard::menu,label=fr", "fr", "Keyboard - French")
+            || !shows("/Fcitx/im:中州韵:fcitx-rime:朙月拼音:menu,label=朙", "朙", "中州韵 · 朙月拼音")
+            || !shows("/Fcitx/im:Mozc:fcitx-mozc:Hiragana:menu,label=あ", "あ", "Mozc · Hiragana")
+            // No text field has the focus: the last input method stays.
+            || !shows("/Fcitx/im:Not available:input-keyboard::menu,label=", "あ", "Mozc · Hiragana")
+            // The option "Prefer Text Icon" of Fcitx.
+            || !shows("/Fcitx/im:en::Keyboard - English (US):menu,label=en", "en", "Keyboard - English (US)")
+            || !shows("/Fcitx/im:::Not available:menu,label=", "en", "Keyboard - English (US)")
+            // An engine without a label, and another Kimpanel client.
+            || !shows("/Fcitx/im:Unikey:fcitx-unikey::menu,label=", "U", "Unikey")
+            || !shows("/Fcitx/im:Pinyin:fcitx-pinyin:Pinyin Input Method", "Pinyin", "Pinyin Input Method"))
+            return 16;
+        bridge.toggle();
+        return bridge.setUserEnabled(false) ? 0 : 4;
+    }
     if (mode == "actions") {
         if (!bridge.candidateActionsSupported()
             || !bridge.currentState().value(QStringLiteral("candidateActionsSupported")).toBool())

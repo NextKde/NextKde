@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { runInNewContext } from "node:vm";
+import { displayLabel } from "./InputMethodLabel.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const statusQml = readFileSync(join(here, "InputMethodStatus.qml"), "utf8");
@@ -95,5 +96,20 @@ assert.deepEqual(visibleKeys({ enabled: true }, ["inputmethod"]), withoutInputMe
 assert.deepEqual(visibleKeys({ enabled: false }, [], false),
     withoutInputMethod.filter(key => key !== "battery"),
     "input method visibility preserves the battery presence policy");
+
+// What Fcitx calls a layout or an engine, its name, and the button in English and Chinese.
+for (const [label, name, english, chinese] of [
+    ["en", "Keyboard - English (US)", "EN", "英"],
+    ["fr", "Keyboard - French", "FR", "FR"],
+    ["pt", "Keyboard - Portuguese (Brazil)", "PT", "PT"],
+    ["A", "中州韵 · Latin Mode", "A", "英"],
+    ["朙", "中州韵 · 朙月拼音", "中", "中"],
+    ["拼", "拼音", "拼", "拼"],
+    ["あ", "Mozc · Hiragana", "あ", "あ"],
+    ["", "", "中", "中"],
+]) {
+    assert.equal(displayLabel(label, name, "en"), english, `${name} in English`);
+    assert.equal(displayLabel(label, name, "zh-CN"), chinese, `${name} in Chinese`);
+}
 
 console.log("input method status visibility, dismissal & blur contract: ok");

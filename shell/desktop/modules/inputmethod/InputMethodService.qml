@@ -328,7 +328,6 @@ QtObject {
     }
 
     function toggleInputMethod() {
-        // Toggle engine or primary property
-        triggerProperty("/Fcitx/im");
+        PlatformClient.request("inputmethod.toggle", {});
     }
 }

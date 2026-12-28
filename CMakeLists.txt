@@ -877,7 +877,10 @@ if(BUILD_TESTING)
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/menu-keyboard/run.py --private-compositor)
         add_test(NAME kos-applauncher.folder-input
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/applauncher/run.py --private-compositor)
-        set_tests_properties(kos-ui.popup-input kos-ui.menu-keyboard kos-applauncher.folder-input PROPERTIES
+        add_test(NAME kos-ui.inputmethod-badge
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/inputmethod-badge/run.py --private-compositor)
+        set_tests_properties(kos-ui.popup-input kos-ui.menu-keyboard kos-applauncher.folder-input
+            kos-ui.inputmethod-badge PROPERTIES
             ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml"
             LABELS "ui;real-input" TIMEOUT 90 RUN_SERIAL TRUE)
         add_test(NAME kos-ui.status-panels

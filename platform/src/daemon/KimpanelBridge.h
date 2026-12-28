@@ -83,6 +83,7 @@ public:
     void pageUp();
     void pageDown();
     void triggerProperty(const QString &property);
+    void toggle();
     void configure();
     void reloadConfig();
 
@@ -125,6 +126,9 @@ private:
     void queryKWinCaret();
     void notifyState(bool immediate = true);
     void parseAndStoreProperty(const QString &prop);
+    void storeInputMethod(const QString &shortText, const QString &icon,
+                          const QString &longText, const QString &type);
+    void callController(const QString &method);
 
     bool acquireTakeover();
     void releaseTakeover();
