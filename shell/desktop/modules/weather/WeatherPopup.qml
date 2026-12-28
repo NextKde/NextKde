@@ -12,8 +12,21 @@ AnimatedPopupWindow {
     property bool pointerInside: popupMouse.containsMouse
     motionOrigin: Item.Bottom
 
-    implicitWidth: 336
-    implicitHeight: 196
+    // Reserve space before showing the Wayland popup. The weather can change while it is open.
+    readonly property int textExtra: AppearanceTokens.typography.extra(12)
+    TextMetrics {
+        id: readingLabels
+        font.pixelSize: AppearanceTokens.typography.px(11)
+        text: I18n.tr("Humidity") + I18n.tr("Wind speed") + I18n.tr("Wind direction")
+    }
+    TextMetrics {
+        id: updateLabel
+        font.pixelSize: AppearanceTokens.typography.px(10)
+        text: I18n.tr("Just updated")
+    }
+    implicitWidth: Math.max(336 + 26 * textExtra,
+                            Math.ceil(2 * 16 + 3 * 20 + readingLabels.advanceWidth + updateLabel.advanceWidth))
+    implicitHeight: 196 + 12 * textExtra
     color: "transparent"
     grabFocus: false
 
@@ -44,6 +57,7 @@ AnimatedPopupWindow {
             anchors { top: parent.top; left: parent.left; right: parent.right; margins: 16 }
             spacing: 14
             Text {
+                id: symbol
                 text: WeatherService.conditionSymbol(WeatherService.weatherCode, WeatherService.isDay)
                 color: ThemeService.foregroundColor
                 font.pixelSize: 54
@@ -51,11 +65,12 @@ AnimatedPopupWindow {
                 horizontalAlignment: Text.AlignHCenter
             }
             Column {
+                width: parent.width - symbol.width - parent.spacing
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
-                Text { text: WeatherService.cityName; textFormat: Text.PlainText; color: ThemeService.foregroundColor; font.pixelSize: 14 }
-                Text { text: WeatherService.temperature; color: ThemeService.foregroundColor; font.pixelSize: 32; font.weight: Font.Bold }
-                Text { text: WeatherService.conditionText(WeatherService.weatherCode) + " · " + I18n.tr("Feels like %1").arg(WeatherService.apparentTemperature); color: ThemeService.foregroundColor; opacity: 0.72; font.pixelSize: 12 }
+                Text { width: parent.width; elide: Text.ElideRight; text: WeatherService.cityName; textFormat: Text.PlainText; color: ThemeService.foregroundColor; font.pixelSize: AppearanceTokens.typography.px(14) }
+                Text { text: WeatherService.temperature; color: ThemeService.foregroundColor; font.pixelSize: AppearanceTokens.typography.px(32); font.weight: Font.Bold }
+                Text { width: parent.width; elide: Text.ElideMiddle; text: WeatherService.conditionText(WeatherService.weatherCode) + " · " + I18n.tr("Feels like %1").arg(WeatherService.apparentTemperature); color: ThemeService.foregroundColor; opacity: 0.72; font.pixelSize: AppearanceTokens.typography.px(12) }
             }
         }
 
@@ -64,7 +79,7 @@ AnimatedPopupWindow {
                 left: parent.left
                 right: parent.right
                 top: parent.top
-                topMargin: 112
+                topMargin: 112 + 7 * popup.textExtra
                 margins: 16
             }
             height: 1
@@ -83,13 +98,21 @@ AnimatedPopupWindow {
                 delegate: Column {
                     required property var modelData
                     spacing: 3
-                    Text { text: modelData.label; color: ThemeService.foregroundColor; opacity: 0.55; font.pixelSize: 11 }
-                    Text { text: modelData.value; color: ThemeService.foregroundColor; font.pixelSize: 13 }
-                    Text { visible: modelData.sub !== ""; text: modelData.sub; color: ThemeService.foregroundColor; opacity: 0.5; font.pixelSize: 10 }
+                    Text { text: modelData.label; color: ThemeService.foregroundColor; opacity: 0.55; font.pixelSize: AppearanceTokens.typography.px(11) }
+                    Text { text: modelData.value; color: ThemeService.foregroundColor; font.pixelSize: AppearanceTokens.typography.px(13) }
+                    Text { visible: modelData.sub !== ""; text: modelData.sub; color: ThemeService.foregroundColor; opacity: 0.5; font.pixelSize: AppearanceTokens.typography.px(10) }
                 }
             }
-            Item { width: 1; height: 1 }
-            Text { text: WeatherService.errorMessage || (WeatherService.stale ? I18n.tr("Cached data") : I18n.tr("Just updated")); color: ThemeService.foregroundColor; opacity: 0.5; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.min(implicitWidth, Math.max(1, parent.width - x))
+                elide: Text.ElideRight
+                text: WeatherService.errorMessage || (WeatherService.stale ? I18n.tr("Cached data") : I18n.tr("Just updated"))
+                textFormat: Text.PlainText
+                color: ThemeService.foregroundColor
+                opacity: 0.5
+                font.pixelSize: AppearanceTokens.typography.px(10)
+            }
         }
     }
 }
