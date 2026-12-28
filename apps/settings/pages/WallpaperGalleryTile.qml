@@ -1,4 +1,5 @@
 import "../../../shared/qml/i18n"
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 import QtQuick
 import Kos.Demo as Demo
 import Kos.Icons as Symbols
@@ -42,8 +43,7 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: tile.border.width
         source: tile.isSwatch ? "" : (tile.thumbSource
-            || (tile.imagePath.startsWith("/")
-                ? "file://" + tile.imagePath : tile.imagePath))
+            || FileUrl.fromPath(tile.imagePath))
         // 缩略图按原生尺寸直载(生成时已按 dpr 烘好);原图限幅到瓦片尺寸
         // (Qt 内部再乘 dpr,不手动 ×2 翻倍内存)。
         sourceSize: tile.thumbSource.length > 0
