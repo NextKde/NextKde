@@ -87,7 +87,12 @@ ShellRoot {
     }
     Timer {
         interval: 350; running: true; repeat: true
+        property bool advancing: false
         onTriggered: {
+            // QtTest input may process another timer event before this step commits.
+            if (advancing)
+                return
+            advancing = true
             try {
                 if (!AppearanceConfigService.ready || desktop.widgetCatalog.length === 0) return
                 const repeat = find(desktop.contentItem, "desktop-widget-repeater")
@@ -408,6 +413,8 @@ ShellRoot {
             } catch (error) {
                 console.error("WIDGET_RESIZE_FAIL: " + error)
                 Qt.quit()
+            } finally {
+                advancing = false
             }
         }
     }
