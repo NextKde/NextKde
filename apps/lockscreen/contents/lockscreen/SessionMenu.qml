@@ -39,10 +39,6 @@ Item {
     readonly property int menuWidth: Math.round(Screen.height * 0.21)
 
     property bool open: false
-    // The entry that was clicked once and waits for the second click.
-    property Item pending: null
-
-    onOpenChanged: menu.pending = null
 
     function close() {
         menu.open = false
@@ -51,6 +47,10 @@ Item {
     SessionManagement {
         id: sessions
     }
+
+    // The entry that was clicked once and waits for the second click.
+    property Item pending: null
+    onOpenChanged: menu.pending = null
 
     // Anywhere-but-the-menu dismisses it, the way tapping the wallpaper does
     // on a real lock screen. Disabled while closed, so the password field
