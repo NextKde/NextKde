@@ -80,8 +80,9 @@ ShellRoot {
         Item { id: entry; x: 80; y: 20; width: 40; height: 30 }
         BarStatusArea { id: statusArea; x: 40; y: 100; dockHosted: true }
     }
-    BatteryPanel { id: battery; battery: sampleBattery; batteryPowered: false }
-    NetworkTrafficPanel { id: traffic }
+    // No real input here, and Qt grants no popup grab without it; see tests/popup-input.
+    BatteryPanel { id: battery; battery: sampleBattery; batteryPowered: false; grabFocus: false }
+    NetworkTrafficPanel { id: traffic; grabFocus: false }
     Timer {
         id: stepTimer
         running: true; repeat: true; interval: 150
