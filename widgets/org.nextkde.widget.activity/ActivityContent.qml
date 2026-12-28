@@ -152,6 +152,8 @@ Item {
                     : root.formatDuration(root.todaySeconds)
                 color: root.headerInk
                 font { pixelSize: Math.round(20 * root.textScale); weight: Font.DemiBold }
+                fontSizeMode: root.textScale > 1 ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 20
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -220,8 +222,9 @@ Item {
                         : ((root.isZh ? "在线：" : root.isPt ? "Ativo: " : "Uptime: ") + root.formatDuration(root.todaySeconds))
                     color: root.headerInk
                     font { pixelSize: Math.round(13 * root.textScale); weight: Font.DemiBold }
-                    fontSizeMode: root.isPt && root.hoveredDay ? Text.HorizontalFit : Text.FixedSize
-                    minimumPixelSize: 10
+                    fontSizeMode: root.textScale > 1 || (root.isPt && root.hoveredDay)
+                        ? Text.HorizontalFit : Text.FixedSize
+                    minimumPixelSize: root.isPt && root.hoveredDay ? 10 : 13
                     elide: Text.ElideRight
                     style: root.textStyle
                     styleColor: root.textStyleColor
@@ -332,6 +335,7 @@ Item {
                     visible: root.topApps.length === 0
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
                     text: root.isZh ? "暂无应用使用记录" : root.isPt ? "Nenhum uso de apps ainda" : "No app usage yet"
                     color: root.subtleInk
                     font.pixelSize: Math.round(10 * root.textScale)
@@ -360,6 +364,8 @@ Item {
                     : ((root.isZh ? "今日在线：" : root.isPt ? "Ativo: " : "Uptime: ") + root.formatDuration(root.todaySeconds))
                 color: root.headerInk
                 font { pixelSize: Math.round(15 * root.textScale); weight: Font.DemiBold }
+                fontSizeMode: root.textScale > 1 ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 15
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -484,7 +490,7 @@ Item {
                         Text {
                             id: tallDur
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            width: 52
+                            width: Math.max(52, implicitWidth)
                             horizontalAlignment: Text.AlignRight
                             text: root.formatDuration(modelData?.seconds ?? 0)
                             color: root.subtleInk
