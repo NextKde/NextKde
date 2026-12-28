@@ -71,6 +71,33 @@ Item {
             }
         }
 
+        function test_scaledPortugueseWidgets() {
+            const appearance = {locale: "pt-BR", textScale: 1.5}
+            const popup = widget("dock.weather/Popup", {appearance, width: 300,
+                snapshot: {locationName: "São José dos Campos", windSpeed: "22.5 km/h"}})
+            const city = label(popup, "São José dos Campos")
+            const heading = city.parent.children.find(child => child.text === "Clima")
+            verify(heading !== undefined)
+            compare(heading.font.pixelSize, 21)
+            verify(city.x + city.width <= city.parent.width)
+
+            const card = widget("widget.activity/ActivityContent", {appearance,
+                activityData: {todayUptimeSeconds: 8400}})
+            const empty = label(card, "Nenhum uso de apps ainda")
+            verify(empty.contentWidth <= empty.width)
+            verify(!label(card, "Ativo: 2h 20min").truncated)
+            card.hoveredDay = {key: "2026-11-26", seconds: 8400}
+            const date = label(card, "26/11/2026 · 2h 20min")
+            compare(date.font.pixelSize, 20)
+            compare(date.fontSizeMode, Text.HorizontalFit)
+            compare(date.minimumPixelSize, 10)
+
+            const tall = widget("widget.activity/ActivityContent", {appearance,
+                activityData: {todayApps: [{name: "Dolphin", seconds: 8400}]}}, [2, 2])
+            const duration = label(tall, "2h 20min")
+            verify(duration.contentWidth <= duration.width)
+        }
+
         function test_dueDates() {
             const todo = widget("widget.todo/TodoContent", {pimData: {
                 ready: true, today: "2026-12-01", pendingTodos: [

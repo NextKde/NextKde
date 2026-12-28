@@ -42,7 +42,7 @@ Item {
     readonly property font rateFont: {
         const spec = Qt.font({
             family: AppearanceTokens.typography.displayFamily,
-            pixelSize: 9,
+            pixelSize: AppearanceTokens.typography.px(9),
             weight: Font.DemiBold
         })
         try {
@@ -114,7 +114,7 @@ Item {
     implicitWidth: directionGlyph.width + trafficContent.spacing
         + labelColumnWidth + columnGap + numberColumnWidth
         + columnGap + unitColumnWidth
-    implicitHeight: 22
+    implicitHeight: 22 + 2 * AppearanceTokens.typography.extra(9)
     width: implicitWidth
     height: implicitHeight
     visible: NetworkService.available && NetworkService.deviceState === "connected"
@@ -128,6 +128,7 @@ Item {
         // NetworkStatus on transparent glass, independent of icon themes.
         Canvas {
             id: directionGlyph
+            anchors.verticalCenter: parent.verticalCenter
             width: 13
             height: 18
             // glyphInk lives on the root item, so the change signal is

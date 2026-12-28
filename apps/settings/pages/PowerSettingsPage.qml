@@ -1,6 +1,6 @@
-import Kos.Demo as Demo
 import "../components" as Controls
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import Kos.Icons as Symbols
 import QtQuick.Layouts
 import "../../../shared/qml/i18n"
@@ -41,12 +41,12 @@ ColumnLayout {
                 page.backend.refresh();
         }
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Power mode")
         backgroundColor: page.colors.card
         Repeater {
             model: page.modes
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: modeRow
                 required property var modelData
                 readonly property bool supported: (page.snapshot.profiles || []).includes(modelData.key)
@@ -82,7 +82,7 @@ ColumnLayout {
         text: page.snapshot.busy ? I18n.tr(page.snapshot.pendingProfile ? "Changing power mode…" : "Loading power modes…") : page.snapshot.error ? I18n.tr(page.snapshot.error) : I18n.tr("Only power modes supported by this computer can be selected.")
         wrapMode: Text.Wrap
         color: page.colors.secondaryText
-        font.pixelSize: 11
+        font.pixelSize: Foundation.AppTheme.px(11)
     }
     Text {
         visible: !!page.snapshot.degraded
@@ -92,6 +92,6 @@ ColumnLayout {
         text: I18n.tr("Performance is limited: %1").arg(page.snapshot.degraded || "")
         wrapMode: Text.Wrap
         color: page.colors.secondaryText
-        font.pixelSize: 11
+        font.pixelSize: Foundation.AppTheme.px(11)
     }
 }
