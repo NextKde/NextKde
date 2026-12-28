@@ -449,15 +449,25 @@ void SettingsBridge::startIntegrationProbe(const QVariantMap& replyMap)
                     QStringLiteral("org.kde.kwin.Effects"), QStringLiteral("loadedEffects"));
                 kwinAvailable = propertyReply.type() == QDBusMessage::ReplyMessage;
                 if (kwinAvailable && !propertyReply.arguments().isEmpty()) {
-                    const QDBusArgument argument
-                        = qvariant_cast<QDBusArgument>(propertyReply.arguments().constFirst());
-                    argument.beginArray();
-                    while (!argument.atEnd()) {
-                        QDBusVariant element;
-                        argument >> element;
-                        loadedEffects.append(element.variant().toString());
+                    // Properties.Get replies with the property wrapped in an
+                    // extra (QDBusVariant ...) layer; unwrap it to reach the
+                    // QStringList. Keep the argument form as a fallback for
+                    // replies that hand back a raw array.
+                    QVariant value = propertyReply.arguments().constFirst();
+                    while (value.metaType() == QMetaType::fromType<QDBusVariant>())
+                        value = value.value<QDBusVariant>().variant();
+                    if (value.metaType() == QMetaType::fromType<QDBusArgument>()) {
+                        const QDBusArgument argument = value.value<QDBusArgument>();
+                        argument.beginArray();
+                        while (!argument.atEnd()) {
+                            QDBusVariant element;
+                            argument >> element;
+                            loadedEffects.append(element.variant().toString());
+                        }
+                        argument.endArray();
+                    } else {
+                        loadedEffects = value.toStringList();
                     }
-                    argument.endArray();
                 }
             }
             result.insert(
