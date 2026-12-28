@@ -1443,6 +1443,7 @@ export const catalog = {
     "Stage sidebar toggle request failed": "Falha na solicitação para alternar a barra lateral do Stage Manager",
     "Stage scheduling parameters response is invalid": "A resposta dos parâmetros do Stage Manager é inválida",
     "Failed to write stage scheduling parameters": "Falha ao gravar os parâmetros do Stage Manager",
+    "Appearance settings are unavailable until the profile loads.": "As configurações de aparência ficam indisponíveis até o perfil ser carregado.",
     "Appearance settings request failed": "Falha na solicitação das configurações de aparência",
     "Unknown KWin parameter: %1": "Parâmetro do KWin desconhecido: %1",
     "This parameter is decided by the appearance design value and cannot be changed here": "Este parâmetro é definido pelo valor do design da aparência e não pode ser alterado aqui",

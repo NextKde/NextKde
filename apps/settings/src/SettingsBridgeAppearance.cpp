@@ -10,6 +10,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QtConcurrentRun>
 #include <QtNumeric>
 #include <utility>
 
@@ -136,12 +137,23 @@ void SettingsBridge::initializeTextScale()
         m_scaleWatcher.addPath(parent.path());
     };
     watch();
-    connect(&m_scaleWatcher, &QFileSystemWatcher::directoryChanged, this, [this, watch, savedScale] {
+    // Atomic replacement can generate several directory events. Only the
+    // initial seed needs synchronous I/O. A later read only invalidates the
+    // cached scale, and never publishes a disk value over the live Shell.
+    auto* settle = new QTimer(this);
+    settle->setSingleShot(true);
+    settle->setInterval(100);
+    connect(&m_scaleWatcher, &QFileSystemWatcher::directoryChanged, this, [watch, settle] {
         watch();
-        if (m_appearanceReadBusy)
-            m_scaleFileChanged = true;
-        else if (!m_scaleRetry.isActive() && (savedScale() != m_textScale || !m_textScaleAvailable))
-            refreshTextScale();
+        settle->start();
+    });
+    connect(settle, &QTimer::timeout, this, [this, savedScale] {
+        QtConcurrent::run(savedScale).then(this, [this](double saved) {
+            if (m_appearanceReadBusy)
+                m_scaleFileChanged = true;
+            else if (!m_scaleRetry.isActive() && (saved != m_textScale || !m_textScaleAvailable))
+                refreshTextScale();
+        });
     });
     m_scaleRetry.setSingleShot(true);
     connect(&m_scaleRetry, &QTimer::timeout, this, [this] {
@@ -164,10 +176,10 @@ void SettingsBridge::refreshTextScale()
 {
     if (m_appearanceReadBusy)
         return;
-    // Keep the scope of a pending retry. During recovery, availability
-    // is false even when the interrupted read was background-only.
+    // Only an explicit page request can promote a background read to a full
+    // snapshot. Keep the scope of any pending retry, including a lost write.
     if (!m_scaleRetry.isActive()) {
-        m_scaleOnly = m_textScaleAvailable;
+        m_scaleOnly = true;
         m_scaleAttempts = 0;
     }
     requestAppearanceState({ QStringLiteral("snapshot") });
@@ -221,14 +233,13 @@ void SettingsBridge::requestAppearanceState(const QStringList& arguments)
                 m_nextScale.clear();
             }
 
-            // A newer font or preset may have been confirmed while this
-            // request was in flight. Do not roll it back with an older reply.
-            if (!crossed) {
-                // A background read must still gate an open font picker,
-                // without replacing unrelated appearance previews.
+            // An intervening preset reply can supersede the snapshot, but
+            // cannot make a disconnected font picker safe to confirm.
+            if (crossed && retry) {
+                emit desktopFontSnapshotReceived({});
+            } else if (!crossed) {
                 if (m_scaleOnly)
-                    emit desktopFontAvailabilityReceived(
-                        !retry && state.value("desktopFontAvailable").toBool());
+                    emit desktopFontSnapshotReceived(state);
                 else
                     emit appearanceSnapshotChanged(state);
             }
@@ -246,7 +257,7 @@ void SettingsBridge::requestAppearanceState(const QStringList& arguments)
                 const bool changed = std::exchange(m_scaleFileChanged, false);
                 if (crossed && !m_scaleOnly)
                     appearanceSnapshot();
-                else if (changed)
+                else if (crossed || changed)
                     refreshTextScale();
             }
         });
@@ -513,7 +524,12 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload, 
     const QString barVisibility
         = object.value(QStringLiteral("barVisibilityMode")).toString(QStringLiteral("always"));
 
-    setLastError({ });
+    // Missing on older Shells. A rejected edit returns the unchanged snapshot
+    // so the page can restore its controls and explain why the edit failed.
+    if (!object.value("profileLoaded").toBool(true))
+        setLastError(QStringLiteral("Appearance settings are unavailable until the profile loads."));
+    else
+        setLastError({ });
     // Also the source glassDebugSpecs() reads the active preset from: this
     // object carries every preset field, while the map below hand-picks the
     // ones the appearance pages consume.

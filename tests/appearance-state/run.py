@@ -13,6 +13,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 async def run(mode, original):
+    print("Starting", mode, repr(original) if mode == "invalid" else "", flush=True)
     writes = []
     reads = 0
     strict = []
@@ -98,24 +99,34 @@ async def run(mode, original):
             assert not effects, (mode, effects, log)
         if mode == "reconnect":
             assert set(effects) == {("theme.sync-glass", 6), ("theme.sync-dock-animation", 6)}, effects
-        print(mode, "writes", [data["textScale"] for data in writes])
+        print(mode, "writes", [data["textScale"] for data in writes], flush=True)
         return writes
 
 
 async def main():
-    assert not await run("early", '{"version":38,"future":1}')
-    for data in ("", '{"themeMode":"dark",', "null", "[]", '{"version":38,"future":1}',
-                 '{"version":"v80"}', '{"version":null}', '{"version":1.5}'):
-        assert not await run("invalid", data), data
-    migrated, = await run("cold-start", None)
-    assert migrated["version"] == 37 and migrated["widgetStyle"] in ("color", "glass")
+    group = sys.argv[2] if len(sys.argv) > 2 else "all"
+    if group not in ("all", "invalid", "startup", "writes"):
+        raise ValueError(group)
+    if group in ("all", "invalid"):
+        assert not await run("early", '{"version":38,"future":1}')
+        for data in ("", '{"themeMode":"dark",', "null", "[]", '{"version":38,"future":1}',
+                     '{"version":"v80"}', '{"version":null}', '{"version":1.5}'):
+            assert not await run("invalid", data), data
+        if group == "invalid":
+            return
+    # Seed each independent group with a real, fully migrated profile.
     first, = await run("first", None)
     assert first["version"] == 37 and first["textScale"] == 1.25
-    legacy, = await run("first", '{"version":"36","themeMode":"dark"}')
-    assert legacy["version"] == 37 and legacy["themeMode"] == "dark"
     profile = json.dumps(first)
-    assert not await run("incomplete", profile)
-    assert not await run("reconnect", profile)
+    if group in ("all", "startup"):
+        migrated, = await run("cold-start", None)
+        assert migrated["version"] == 37 and migrated["widgetStyle"] in ("color", "glass")
+        legacy, = await run("first", '{"version":"36","themeMode":"dark"}')
+        assert legacy["version"] == 37 and legacy["themeMode"] == "dark"
+        assert not await run("incomplete", profile)
+        assert not await run("reconnect", profile)
+        if group == "startup":
+            return
     for mode, expected in (("burst", [1.1, 1.5]), ("late", [1.1, 1.5]),
                            ("presets", [1.1, 1.5]), ("same", [1.1]),
                            ("return", [1.1, 1.1]),

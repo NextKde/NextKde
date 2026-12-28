@@ -40,7 +40,8 @@ Schema 37 adds `textScale` as a JSON number. Settings → Theme → Fonts offers
 Missing or malformed values load as 1. Invalid and redundant updates are ignored.
 The Shell is the sole writer. Only a confirmed missing file starts a new profile.
 An empty file, malformed JSON, a non-object or an unsupported schema blocks
-migration, saves and effect synchronization until a successful reload. Repair
+migration, edits, saves and effect synchronization until a successful reload.
+The Shell reports `profileLoaded` and returns unchanged values for rejected edits. Repair
 the profile before restarting the Shell. The matching platform daemon also
 rejects invalid UTF-8 for this read. A transport failure triggers bounded
 retries. Reconnecting retries the read or schedules an unsaved snapshot.
@@ -52,8 +53,9 @@ capable Shell confirms readiness. An older Shell selects 100%. During a failed
 request the last confirmed value stays visible. The bridge serializes scale
 requests and retains just the newest pending choice. After a lost reply it
 reads before replaying a change, with up to three retries at 0.5, 1 and 2 s.
-While the Shell is ready, a profile replacement or window activation refreshes
-the scale without resetting unrelated previews. The Shell submits the first
+Settings coalesces directory changes and reads the saved scale in the background.
+Window activation refreshes scale and font names without resetting unrelated
+previews, even after retries run out. The Shell submits the first
 change immediately and coalesces subsequent choices for 350 ms. A reply from
 `updateTextScale` confirms the in-memory value. Exiting abruptly can still
 lose a pending write. Settings does not maintain a second preference file.

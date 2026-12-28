@@ -16,6 +16,7 @@ ShellRoot {
         onTriggered: {
             if (test.profile.ready)
                 return test.fail("appearance read was not delayed")
+            test.checkBlockedEdits()
             if (test.profile.updateWidgetStyle("glass"))
                 return test.fail("accepted an edit before loading the profile")
         }
@@ -32,6 +33,7 @@ ShellRoot {
             if (test.blocked) {
                 if (test.profile.textScaleReady || test.profile.updateTextScale(1.25))
                     return test.fail("unreadable appearance profile became writable")
+                test.checkBlockedEdits()
                 // An unrelated edit must not trigger a write of defaults either.
                 test.profile.updateWidgetStyle("color")
             } else if (test.mode === "cold-start") {
@@ -95,6 +97,18 @@ ShellRoot {
             else
                 test.done()
         }
+    }
+
+    function checkBlockedEdits() {
+        const style = profile.shellStyle
+        const motion = profile.reduceMotion
+        const blur = profile.globalBlurStrength
+        profile.updateStartupMotion(!motion, 900)
+        if (profile.updateShellStyle(style === "material" ? "macos" : "material")
+                || profile.updateGlobalBlurStrength(blur > 0.5 ? 0 : 1)
+                || profile.shellStyle !== style || profile.reduceMotion !== motion
+                || profile.globalBlurStrength !== blur)
+            fail("an unreadable profile accepted edits")
     }
 
     function fail(message) {

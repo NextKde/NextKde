@@ -186,7 +186,9 @@ QtObject {
     // Empty means follow KDE General font; this override changes only family.
     property string desktopFontFamily: ""
     property real textScale: 1
-    readonly property bool textScaleReady: ready && !_readFailed && _widgetStyleResolved
+    // Startup may finish with defaults while the profile is still unreadable.
+    readonly property bool profileLoaded: ready && !_readFailed
+    readonly property bool textScaleReady: profileLoaded && _widgetStyleResolved
     property bool _readFailed: false
     property bool _loading: false
     property int _readAttempts: 0
@@ -235,6 +237,8 @@ QtObject {
     }
 
     function setPointerEffectsEnabled(id, enabled) {
+        if (!profileLoaded)
+            return false
         const surfaceId = String(id)
         if (!service.isValidPointerEffectSurface(surfaceId))
             return false
@@ -259,7 +263,7 @@ QtObject {
 
     function updateWidgetStyle(rawStyle) {
         const style = String(rawStyle)
-        if (!ready || _readFailed || !isValidWidgetStyle(style))
+        if (!profileLoaded || !isValidWidgetStyle(style))
             return false
         const changed = widgetStyle !== style || !_widgetStyleResolved
         _widgetStyleResolved = true
@@ -272,7 +276,7 @@ QtObject {
     // v29 takes a one-time copy of the old icon-driven appearance. Wait for
     // both asynchronous loads so startup order cannot change the migration.
     function _migrateWidgetStyle() {
-        if (!ready || _readFailed || _widgetStyleResolved || !IconAppearanceService.ready)
+        if (!profileLoaded || _widgetStyleResolved || !IconAppearanceService.ready)
             return
         updateWidgetStyle(IconAppearanceService.mode === "color" ? "color" : "glass")
     }
@@ -338,6 +342,8 @@ QtObject {
     // `visible` is the requested state, so the callers stay declarative: a
     // switch holds the surface's wanted value, not its stored inverse.
     function setDeskCenterWidgetVisible(id, visible) {
+        if (!profileLoaded)
+            return false
         const next = VisibilityPolicy.withVisibility(
             service.hiddenDeskCenterWidgets, id, visible,
             VisibilityPolicy.deskCenterWidgetIds)
@@ -349,6 +355,8 @@ QtObject {
     }
 
     function setStatusCellVisible(id, visible) {
+        if (!profileLoaded)
+            return false
         const next = VisibilityPolicy.withVisibility(
             service.hiddenStatusCells, id, visible,
             VisibilityPolicy.statusCellIds)
@@ -384,6 +392,8 @@ QtObject {
     }
 
     function updateGlobalBlurStrength(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _normalized(rawValue)
         if (!Number.isFinite(value)
                 || Math.abs(globalBlurStrength - value) <= 0.001)
@@ -400,6 +410,8 @@ QtObject {
     }
 
     function updateGlobalLiquidStrength(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _normalized(rawValue)
         if (!Number.isFinite(value)
                 || Math.abs(globalLiquidStrength - value) <= 0.001)
@@ -413,6 +425,8 @@ QtObject {
     }
 
     function updateGlassStyle(rawStyle) {
+        if (!profileLoaded)
+            return false
         const style = String(rawStyle)
         if (!isValidGlassStyle(style) || glassStyle === style)
             return false
@@ -443,6 +457,8 @@ QtObject {
     })
 
     function updateGlassPresetParameter(rawName, rawValue) {
+        if (!profileLoaded)
+            return false
         const name = String(rawName)
         // Not `_normalized`: that helper clamps to 0..1, which is right for the
         // four unit-range fields and wrong for every optical one -- it would turn
@@ -465,6 +481,8 @@ QtObject {
     }
 
     function resetGlassPreset(rawStyle) {
+        if (!profileLoaded)
+            return false
         const style = String(rawStyle)
         if (!isValidGlassStyle(style))
             return false
@@ -524,6 +542,8 @@ QtObject {
     }
 
     function updateShellStyle(rawStyle) {
+        if (!profileLoaded)
+            return false
         const style = String(rawStyle)
         if (!isValidShellStyle(style) || shellStyle === style)
             return false
@@ -547,6 +567,9 @@ QtObject {
     }
 
     function updateThemeMode(rawMode) {
+        // Dock can supply its legacy theme before the initial appearance read.
+        if (_readFailed)
+            return false
         const mode = String(rawMode)
         if (!isValidThemeMode(mode) || themeMode === mode)
             return false
@@ -556,6 +579,8 @@ QtObject {
     }
 
     function updateMaterialColorScheme(rawScheme) {
+        if (!profileLoaded)
+            return false
         const scheme = String(rawScheme)
         if (!isValidMaterialColorScheme(scheme)
                 || materialColorScheme === scheme)
@@ -566,6 +591,8 @@ QtObject {
     }
 
     function updateBarIntegratedWithDock(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (barIntegratedWithDock === value)
             return false
@@ -575,6 +602,8 @@ QtObject {
     }
 
     function updateGlassFollowsAppearanceMode(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (glassFollowsAppearanceMode === value)
             return false
@@ -584,6 +613,8 @@ QtObject {
     }
 
     function updateSpatialServiceEnabled(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (spatialServiceEnabled === value) return false
         spatialServiceEnabled = value
@@ -592,6 +623,8 @@ QtObject {
     }
 
     function updateSpatialWallpaperEnabled(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (spatialWallpaperEnabled === value)
             return false
@@ -601,6 +634,8 @@ QtObject {
     }
 
     function updateBarVisibilityMode(rawMode) {
+        if (!profileLoaded)
+            return false
         const mode = String(rawMode)
         if (!isValidBarVisibilityMode(mode) || barVisibilityMode === mode)
             return false
@@ -610,6 +645,8 @@ QtObject {
     }
 
     function updateBarLayoutMode(rawMode) {
+        if (!profileLoaded)
+            return false
         const mode = String(rawMode)
         if (!isValidBarLayoutMode(mode) || barLayoutMode === mode)
             return false
@@ -619,6 +656,8 @@ QtObject {
     }
 
     function updateBarMacStyle(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (barMacStyle === value)
             return false
@@ -628,6 +667,8 @@ QtObject {
     }
 
     function updateBarMacTint(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _normalized(rawValue)
         if (!Number.isFinite(value)
                 || Math.abs(barMacTint - value) <= 0.001)
@@ -638,13 +679,15 @@ QtObject {
     }
 
     function updateStartupMotion(reduced, duration) {
-        if (!ready || !Number.isFinite(duration)) return
+        if (!profileLoaded || !Number.isFinite(duration)) return
         reduceMotion = !!reduced
         startupRevealDuration = Math.round(Math.max(800, Math.min(2000, duration)))
         saveTimer.restart()
     }
 
     function updateDockWindowAnimationStyle(rawStyle) {
+        if (!profileLoaded)
+            return false
         const style = String(rawStyle)
         if (!isValidDockWindowAnimationStyle(style)
                 || dockWindowAnimationStyle === style)
@@ -670,6 +713,8 @@ QtObject {
     }
 
     function updateDesktopFontFamily(rawFamily) {
+        if (!profileLoaded)
+            return false
         const family = String(rawFamily ?? "").trim()
         if (family !== "" && Qt.fontFamilies().indexOf(family) < 0)
             return false
@@ -685,6 +730,8 @@ QtObject {
     }
 
     function updateSplashBackgroundMode(rawMode) {
+        if (!profileLoaded)
+            return false
         const mode = String(rawMode)
         if (!service.isValidSplashBackgroundMode(mode)
                 || service.splashBackgroundMode === mode)
@@ -699,6 +746,8 @@ QtObject {
     // so the mode follows in the same save: the user does not need a second
     // trip through the mode dropdown to make the choice visible.
     function updateSplashBackgroundImage(rawPath) {
+        if (!profileLoaded)
+            return false
         const path = SplashBackgroundPolicy.normalizeImagePath(rawPath)
         const unchanged = service.splashBackgroundImage === path
             && service.splashBackgroundMode === "image"
@@ -711,6 +760,8 @@ QtObject {
     }
 
     function resetStrengths() {
+        if (!profileLoaded)
+            return false
         const globalBlurChanged = Math.abs(globalBlurStrength - 0.42) > 0.001
         const globalLiquidChanged = Math.abs(globalLiquidStrength - 1.0) > 0.001
 
@@ -785,7 +836,7 @@ QtObject {
 
     function _save() {
         // Save only after reading the existing state or confirming first run.
-        if (!service.ready || service._readFailed || !service._widgetStyleResolved)
+        if (!service.profileLoaded || !service._widgetStyleResolved)
             return
         service.saveTimer.stop()
         service.saveRetry.stop()
@@ -869,7 +920,7 @@ QtObject {
     function _syncGlassEffect() {
         // A reconnect can wake the timers before a retry has read the
         // profile. Keep the existing KWin settings until a successful load.
-        if (!service.ready || service._readFailed)
+        if (!service.profileLoaded)
             return
         const contentBlurLevel = service.compositorBlurLevel(
             service.globalBlurStrength)
@@ -907,7 +958,7 @@ QtObject {
     }
 
     function _syncDockWindowAnimationEffect() {
-        if (!service.ready || service._readFailed)
+        if (!service.profileLoaded)
             return
         PlatformClient.request("theme.sync-dock-animation", {
             style: service.dockWindowAnimationStyle,

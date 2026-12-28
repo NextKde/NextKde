@@ -1683,6 +1683,7 @@ export const catalog = {
     "Stage sidebar toggle request failed": "台前侧栏开关请求失败",
     "Stage scheduling parameters response is invalid": "台前调度参数返回无效",
     "Failed to write stage scheduling parameters": "台前调度参数写入失败",
+    "Appearance settings are unavailable until the profile loads.": "外观配置尚未加载，暂时无法修改外观设置。",
     "Appearance settings request failed": "外观设置请求失败",
     "Unknown KWin parameter: %1": "未知的 KWin 参数：%1",
     "This parameter is decided by the appearance design value and cannot be changed here": "该参数由外观设计值决定，无法在此修改",

@@ -57,7 +57,7 @@ Item {
         property bool textScaleAvailable: false
         property var writes: []
         signal appearanceSnapshotChanged(var state)
-        signal desktopFontAvailabilityReceived(bool available)
+        signal desktopFontSnapshotReceived(var state)
         function appearanceSnapshot() {}
         function updateTextScale(value) { writes = writes.concat([value]) }
     }
@@ -616,6 +616,14 @@ Item {
             verify(!page.desktopFontAvailable)
             compare(page.desktopFontFamily, "Noto Sans")
             compare(page.currentSystemFamily, "Sans Serif")
+            scaleBridge.desktopFontSnapshotReceived({desktopFontAvailable: true,
+                desktopFontFamily: "New", systemFontFamily: "Fallback"})
+            compare(page.desktopFontFamily, "New")
+            compare(page.currentSystemFamily, "Fallback")
+            verify(picker.validSelection)
+            scaleBridge.desktopFontSnapshotReceived({})
+            verify(!picker.validSelection)
+            compare(page.desktopFontFamily, "New")
             scaleBridge.appearanceSnapshotChanged({desktopFontAvailable: false})
             verify(!page.desktopFontAvailable)
             compare(page.desktopFontFamily, "")
@@ -631,19 +639,29 @@ Item {
             page.bridge = scaleBridge
             verify(select.enabled)
             compare(select.currentIndex, 1)
+            const label = findChild(select, "select-label")
+            const menu = findChild(select, "select-menu")
+            verify(label !== null && menu !== null)
             const oldScale = Foundation.AppTheme.textScale
             const density = Foundation.AppTheme.densityScale
             const desktop = findChild(page, "choose-desktop-font")
             try {
                 const sizes = [11, 12, 13, 15, 18]
                 for (let index = 0; index < sizes.length; ++index) {
-                    select.selectionChanged(index)
+                    select.select(index)
                     const requested = [0.9, 1, 1.1, 1.25, 1.5][index]
                     compare(scaleBridge.writes[index], requested)
                     scaleBridge.textScale = requested
                     Foundation.AppTheme.textScale = requested
                     compare(select.currentIndex, index)
                     compare(desktop.titleFont.pixelSize, sizes[index])
+                    const option = findChild(menu.contentItem, "select-option-" + index)
+                    verify(option !== null)
+                    compare(label.text, select.model[index])
+                    compare(option.text, label.text)
+                    compare(label.font.pixelSize, Math.round(13 * requested))
+                    compare(option.font.pixelSize, label.font.pixelSize)
+                    verify(option.parent.height >= option.implicitHeight)
                     compare(Foundation.AppTheme.densityScale, density)
                 }
                 const family = findChild(page, "desktop-font-value")
@@ -662,7 +680,7 @@ Item {
                 verify(desktop.stacked && family.truncated && family.width > 0)
                 verify(family.x + family.width <= chevron.x)
                 scaleBridge.textScaleAvailable = false
-                select.selectionChanged(1)
+                select.activated(1)
                 compare(scaleBridge.writes.length, 5)
                 compare(select.currentIndex, 4)
                 scaleBridge.textScale = 42

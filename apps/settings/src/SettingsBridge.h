@@ -210,7 +210,7 @@ signals:
     void dockRevealIndicatorVisibilityChanged(const QVariantMap& snapshot);
     void dockAutoHideAppChanged(const QVariantMap& snapshot);
     void textScaleChanged();
-    void desktopFontAvailabilityReceived(bool available);
+    void desktopFontSnapshotReceived(const QVariantMap& state);
     void appearanceSnapshotChanged(const QVariantMap& snapshot);
     void launcherSnapshotChanged(const QVariantMap& snapshot);
     void shortcutsSnapshotChanged(const QVariantMap& snapshot);

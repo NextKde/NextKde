@@ -10,6 +10,7 @@ QtObject {
     property real textScale: 1
     property int scaleRefreshes: 0
     signal appearanceSnapshotChanged(var state)
+    signal desktopFontSnapshotReceived(var state)
     signal integrationSnapshotChanged(var state)
 
     function appearanceSnapshot() {

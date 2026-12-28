@@ -113,6 +113,8 @@
     "kos-shell.system-font",
     "kos-shell.inputmethod-motion",
     "kos-shell.appearance-state",
+    "kos-shell.appearance-state-invalid",
+    "kos-shell.appearance-state-writes",
     "kos-shell.weather-refresh",
     "kos-shell.widget-open",
     "kos-shell.pim-refresh",

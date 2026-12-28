@@ -1,5 +1,6 @@
 import QtQuick
 import "../../../shared/qml/foundation" as Foundation
+import "../../../shared/qml/controls" as LiquidControls
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
@@ -60,7 +61,7 @@ ColumnLayout {
     Connections {
         target: page.bridge
         function onAppearanceSnapshotChanged(state) { page.applyState(state); }
-        function onDesktopFontAvailabilityReceived(available) { page.desktopFontAvailable = available; }
+        function onDesktopFontSnapshotReceived(state) { page.applyState(state); }
     }
     Connections {
         target: Qt.application
@@ -100,13 +101,16 @@ ColumnLayout {
             titleColor: page.colors.primaryText
             descriptionColor: page.colors.secondaryText
             enabled: page.bridge?.textScaleAvailable === true
-            Controls.SettingsSelect {
+            LiquidControls.LiquidSelect {
                 objectName: "text-scale-select"
-                colors: page.colors
+                appearanceMode: page.colors.dark ? "dark" : "light"
+                materialForm: page.materialForm
+                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                Layout.minimumWidth: 0
                 Accessible.name: I18n.tr("Text Scale")
                 model: TextScalePolicy.steps.map(value => Math.round(value * 100) + "%")
                 currentIndex: TextScalePolicy.steps.indexOf(TextScalePolicy.normalize(page.bridge?.textScale))
-                onSelectionChanged: index => {
+                onActivated: index => {
                     if (enabled && index >= 0 && index < model.length)
                         page.bridge.updateTextScale(TextScalePolicy.steps[index]);
                 }

@@ -572,6 +572,7 @@ Item {
                 desktopFontFamily: AppearanceConfigService.desktopFontFamily,
                 textScale: AppearanceConfigService.textScale,
                 textScaleReady: AppearanceConfigService.textScaleReady,
+                profileLoaded: AppearanceConfigService.profileLoaded,
                 // Same reason as materialColorSwatches above: these are arrays,
                 // and a plain JSON string crosses the hand-written C++ whitelist
                 // with no conversion left to get wrong. They carry the *hidden*

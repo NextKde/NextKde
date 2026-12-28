@@ -17,6 +17,7 @@ try {
 Window {
     id: test
     property int step: 0
+    property int unavailableReplies: 0
     function expect(scale, available) {
         if (settingsBridge.textScale !== scale || settingsBridge.textScaleAvailable !== available) {
             console.error("SCALE_FAIL", step, settingsBridge.textScale, settingsBridge.textScaleAvailable)
@@ -32,9 +33,13 @@ Window {
         target: settingsBridge
         function onAppearanceSnapshotChanged(state) {
             switch (++test.step) {
-            case 1: test.expect(1.25, false); break // loading, retry
+            case 1:
+                test.expect(1.25, false)
+                if (!settingsBridge.lastError) console.error("SCALE_FAIL", "missing profile error")
+                break
             case 2:
                 test.expect(1, true)
+                if (settingsBridge.lastError) console.error("SCALE_FAIL", "stale profile error")
                 Qt.callLater(function() {
                     settingsBridge.updateTextScale(1)
                     settingsBridge.updateTextScale(1.25)
@@ -57,14 +62,7 @@ Window {
                 settingsBridge.updateTextScale(1.25)
                 console.log("SCALE_REPLACE")
                 break
-            case 8:
-                test.expect(1.1, true)
-                Qt.callLater(function() {
-                    settingsBridge.updateTextScale(1.25)
-                    settingsBridge.updateTextScale(0.9)
-                    settingsBridge.updateTextScale(1.5)
-                })
-                break
+            case 8: console.error("SCALE_FAIL", "legacy refresh reset appearance"); break
             case 9: test.expect(1.1, false); break // write reply lost during a burst
             case 10: test.expect(1.1, true); break // read before replaying 1.5
             case 11:
@@ -90,13 +88,26 @@ Window {
             default: console.error("SCALE_FAIL", "background read reset appearance")
             }
         }
-        function onTextScaleChanged() {
-            if (test.step === 18 && settingsBridge.textScale === 1.5) {
+        function onDesktopFontSnapshotReceived(state) {
+            if (test.step === 7) {
+                test.expect(1.1, true)
+                ++test.step
                 Qt.callLater(function() {
-                    test.expect(1.5, true)
-                    console.log("SCALE_PASS")
-                    Qt.quit()
+                    settingsBridge.updateTextScale(1.25)
+                    settingsBridge.updateTextScale(0.9)
+                    settingsBridge.updateTextScale(1.5)
                 })
+            } else if (test.step === 18 && !settingsBridge.textScaleAvailable) {
+                test.expect(0.9, false)
+                // Reactivate after the initial failure and all three retries.
+                if (++test.unavailableReplies === 4)
+                    Qt.callLater(function() { settingsBridge.refreshTextScale() })
+            } else if (test.step === 18 && test.unavailableReplies === 4) {
+                test.expect(1.5, true)
+                console.log("SCALE_PASS")
+                Qt.quit()
+            } else {
+                console.error("SCALE_FAIL", "unexpected font reply", test.step)
             }
         }
     }
@@ -104,8 +115,10 @@ Window {
 `);
     const snapshot = { globalBlurStrength: 0, globalLiquidStrength: 1, shellStyle: "macos",
         barIntegratedWithDock: false, dockWindowAnimationStyle: "genie" };
-    const replies = [{ textScale: 1, textScaleReady: false }, 1, 1.25, 1.5, null, 0.9, {}, 1.1,
-        null, 1.1, 1.5, null, 1.25, { textScale: 1, textScaleReady: false }, 1.25, 0.9, 2.8, 0.9, 1.5];
+    const replies = [{ textScale: 1, textScaleReady: false, profileLoaded: false },
+        1, 1.25, 1.5, null, 0.9, {}, 1.1,
+        null, 1.1, 1.5, null, 1.25, { textScale: 1, textScaleReady: false }, 1.25, 0.9, 2.8, 0.9,
+        null, null, null, null, 1.5];
     const fake = join(root, "quickshell");
     writeFileSync(fake, `#!/bin/sh
 [ "$5" = appearance-settings ] || exit 2
@@ -148,8 +161,11 @@ esac
             if (!background && log.includes("SCALE_BACKGROUND")) {
                 background = true;
                 const replacement = join(root, "state/config.new");
-                writeFileSync(replacement, '{"textScale":1.5}');
-                renameSync(replacement, file);
+                // Several directory invalidations should produce one refresh.
+                for (const scale of [1, 1.1, 1.5]) {
+                    writeFileSync(replacement, JSON.stringify({textScale: scale}));
+                    renameSync(replacement, file);
+                }
             }
         });
     assert.equal(await new Promise(resolve => child.once("close", resolve)), 0, log);
@@ -160,7 +176,8 @@ esac
             "snapshot", "snapshot", "snapshot", "snapshot",
             "updateTextScale 1.25", "snapshot", "updateTextScale 1.5",
             "updateTextScale 1.25", "snapshot", "updateTextScale 0.9", "snapshot",
-            "updateTextScale 0.9", "snapshot", "snapshot", "snapshot"]);
+            "updateTextScale 0.9", "snapshot", "snapshot", "snapshot",
+            "snapshot", "snapshot", "snapshot", "snapshot"]);
 
     const good = { ...snapshot, textScaleReady: true };
     const loading = { textScale: 1, textScaleReady: false };
@@ -286,6 +303,7 @@ ApplicationWindow {
                         if (!test.confirm.enabled || !settingsBridge.textScaleAvailable)
                             console.error("PICKER_FAIL initial selection")
                         settingsBridge.refreshTextScale()
+                        settingsBridge.updateGlassDebugValue("RefractionStrength", 2)
                     })
                     page.chooseDesktopFont()
                     test.picker.selectFamily("New")
@@ -296,12 +314,14 @@ ApplicationWindow {
                 }
             })
         }
+        function onGlassDebugSnapshotChanged() { console.log("GLASS_CONFIRMED") }
         function onTextScaleChanged() {
             if (!test.picker) return
             Qt.callLater(function() {
                 const ready = settingsBridge.textScaleAvailable
                 if (!test.picker.opened || test.confirm.enabled !== ready
-                        || page.desktopFontFamily !== "Old" || test.picker.desktopFamily !== "New")
+                        || page.desktopFontFamily !== (ready ? "External" : "Old")
+                        || test.picker.desktopFamily !== "New")
                     console.error("PICKER_FAIL", ready, test.confirm.enabled, page.desktopFontFamily)
                 if (ready) {
                     test.picker.accept()
@@ -317,11 +337,21 @@ ApplicationWindow {
 `);
     writeFileSync(fake, `#!/bin/sh
 [ "$5" = appearance-settings ] || exit 2
+if [ "$6" = updateGlassPresetParameter ]; then
+    echo '${JSON.stringify(prior)}'
+    exit 0
+fi
 printf '%s %s\\n' "$6" "$7" >> "$KOS_SCALE_LOG"
 case $(wc -l < "$KOS_SCALE_LOG") in
   1) echo '${JSON.stringify({ ...snapshot, desktopFontFamily: "Old" })}' ;;
-  2|4) echo '${JSON.stringify(prior)}' ;;
-  3) echo '${JSON.stringify({ ...prior, ...loading, desktopFontFamily: "Pending" })}' ;;
+  2) echo '${JSON.stringify(prior)}' ;;
+  3) tries=0
+     while [ ! -f "$KOS_SCALE_LOG.glass" ]; do
+         tries=$((tries+1)); [ "$tries" -lt 150 ] || exit 4
+         sleep 0.02
+     done
+     echo '${JSON.stringify({ ...prior, ...loading, desktopFontFamily: "Pending" })}' ;;
+  4) echo '${JSON.stringify({ ...prior, desktopFontFamily: "External" })}' ;;
   5) echo '${JSON.stringify(current)}' ;;
   *) exit 3 ;;
 esac
@@ -330,9 +360,13 @@ esac
     const picker = spawn(process.argv[2], args, options);
     let trace = "";
     for (const stream of [picker.stdout, picker.stderr])
-        stream.on("data", chunk => { trace += chunk; });
+        stream.on("data", chunk => {
+            trace += chunk;
+            if (trace.includes("GLASS_CONFIRMED")) writeFileSync(calls + ".glass", "");
+        });
     assert.equal(await new Promise(resolve => picker.once("close", resolve)), 0, trace);
     assert.doesNotMatch(trace, /PICKER_FAIL|ReferenceError|TypeError|Binding loop|QProcess: Destroyed/);
+    assert.match(trace, /GLASS_CONFIRMED/);
     assert.match(trace, /PICKER_PASS/);
     assert.deepEqual(readFileSync(calls, "utf8").trim().split("\n").map(s => s.trim()),
         ["snapshot", "snapshot", "snapshot", "snapshot", "updateDesktopFontFamily New"]);

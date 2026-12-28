@@ -49,7 +49,7 @@ public:
     }
 signals:
     void appearanceSnapshotChanged(const QVariantMap &state);
-    void desktopFontAvailabilityReceived(bool available);
+    void desktopFontSnapshotReceived(const QVariantMap &state);
 };
 
 class FontsTest : public QObject {
