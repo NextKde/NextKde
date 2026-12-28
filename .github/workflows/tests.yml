@@ -394,7 +394,7 @@ jobs:
             extra-cmake-modules wayland wayland-protocols plasma-workspace libplasma kpackage \
             kwindowsystem kiconthemes kglobalaccel kio kconfig \
             go dbus nodejs python opencv onnxruntime-cpu xorg-server-xvfb xorg-xauth \
-            quickshell kwin wl-clipboard fcitx5 python-pillow python-dbus python-gobject mesa vulkan-swrast libcap \
+            quickshell kwin wl-clipboard fcitx5 noto-fonts-cjk python-pillow python-dbus python-gobject mesa vulkan-swrast libcap \
             ccache
 
       # Arch gives KWin CAP_SYS_NICE, which Docker's default capability
