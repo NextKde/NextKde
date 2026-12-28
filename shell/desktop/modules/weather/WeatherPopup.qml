@@ -53,7 +53,7 @@ AnimatedPopupWindow {
             Column {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
-                Text { text: WeatherService.cityName; color: ThemeService.foregroundColor; font.pixelSize: 14 }
+                Text { text: WeatherService.cityName; textFormat: Text.PlainText; color: ThemeService.foregroundColor; font.pixelSize: 14 }
                 Text { text: WeatherService.temperature; color: ThemeService.foregroundColor; font.pixelSize: 32; font.weight: Font.Bold }
                 Text { text: WeatherService.conditionText(WeatherService.weatherCode) + " · " + I18n.tr("Feels like %1").arg(WeatherService.apparentTemperature); color: ThemeService.foregroundColor; opacity: 0.72; font.pixelSize: 12 }
             }

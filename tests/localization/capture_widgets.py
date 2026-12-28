@@ -18,7 +18,7 @@ parser.add_argument("--size", choices=["small", "medium", "large"], default="")
 args = parser.parse_args()
 OUTPUT = REPO / ".build/language-qa"
 OUTPUT.mkdir(parents=True, exist_ok=True)
-for language in ["zh_CN", "en_US", "fr_FR"]:
+for language in ["zh_CN", "en_US", "pt_BR", "fr_FR"]:
     with tempfile.TemporaryDirectory(prefix="kos-widget-language-") as directory:
         root = Path(directory)
         for name in ["config", "state", "runtime", "data"]:
