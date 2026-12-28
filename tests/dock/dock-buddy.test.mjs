@@ -545,6 +545,7 @@ test("DockWidgetSettingsWindow reopens cleanly after WM close, Escape close, and
             "QtObject {",
             "    readonly property bool resolvedAppearanceIsDark: true",
             "    readonly property bool isMaterial: false",
+            "    readonly property QtObject typography: QtObject { function px(base) { return base } }",
             "    readonly property var colors: ({ surfaceContainer: '#222' })",
             "}",
         ].join("\n") + "\n");
