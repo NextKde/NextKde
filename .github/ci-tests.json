@@ -160,6 +160,7 @@
     "kos-deskcenter.group-by-type-runtime",
     "kos-lockscreen.theme-resolution",
     "kos-lockscreen.media-selection",
+    "kos-lockscreen.session-menu",
     "kos-lockscreen.weather",
     "kos-lockscreen.wake-authentication",
     "kos-settings.window-page",

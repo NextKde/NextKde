@@ -39,6 +39,10 @@ Item {
     readonly property int menuWidth: Math.round(Screen.height * 0.21)
 
     property bool open: false
+    // The entry that was clicked once and waits for the second click.
+    property Item pending: null
+
+    onOpenChanged: menu.pending = null
 
     function close() {
         menu.open = false
@@ -216,18 +220,20 @@ Item {
             SessionAction {
                 label: qsTr("注销")
                 visible: sessions.canLogout
+                needsConfirmation: true
                 onTriggered: {
                     menu.close()
-                    sessions.requestLogout()
+                    sessions.requestLogout(SessionManagement.Skip)
                 }
             }
 
             SessionAction {
                 label: qsTr("重启")
                 visible: sessions.canReboot
+                needsConfirmation: true
                 onTriggered: {
                     menu.close()
-                    sessions.requestReboot()
+                    sessions.requestReboot(SessionManagement.Skip)
                 }
             }
 
@@ -235,9 +241,10 @@ Item {
                 label: qsTr("关机")
                 dangerous: true
                 visible: sessions.canShutdown
+                needsConfirmation: true
                 onTriggered: {
                     menu.close()
-                    sessions.requestShutdown()
+                    sessions.requestShutdown(SessionManagement.Skip)
                 }
             }
         }
@@ -253,11 +260,16 @@ Item {
         onActivated: menu.close()
     }
 
+    // Ending the session takes two clicks. KDE would ask instead, but its
+    // dialog is an ordinary window, and the compositor shows none of those
+    // before the screen is unlocked.
     component SessionAction: Item {
         id: entry
 
         required property string label
         property bool dangerous: false
+        property bool needsConfirmation: false
+        readonly property bool asking: menu.pending === entry
         signal triggered()
 
         width: parent ? parent.width : 0
@@ -267,7 +279,8 @@ Item {
             anchors.fill: parent
             anchors.margins: 2
             radius: 9
-            color: entryArea.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
+            color: entry.asking ? Qt.rgba(1, 1, 1, 0.20)
+                : entryArea.containsMouse ? Qt.rgba(1, 1, 1, 0.10) : "transparent"
 
             Behavior on color {
                 ColorAnimation {
@@ -279,7 +292,7 @@ Item {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             x: 16
-            text: entry.label
+            text: entry.asking ? entry.label + "?" : entry.label
             color: entry.dangerous
                 ? Qt.rgba(1, 0.66, 0.66, 0.96)
                 : Qt.rgba(1, 1, 1, 0.94)
@@ -292,7 +305,12 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: entry.triggered()
+            onClicked: {
+                if (entry.needsConfirmation && !entry.asking)
+                    menu.pending = entry
+                else
+                    entry.triggered()
+            }
         }
     }
 }
