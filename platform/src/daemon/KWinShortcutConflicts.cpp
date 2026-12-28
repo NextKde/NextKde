@@ -7,6 +7,8 @@
 #include <QKeyCombination>
 #include <QKeySequence>
 #include <QSet>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QVariant>
 
 namespace KosPlatform {
@@ -110,7 +112,8 @@ bool parseShortcutInfos(const QVariant &value, QList<KWinShortcut> *out)
 
 } // namespace
 
-QStringList repairKWinKeyConflicts(const QStringList &combos, QString *error)
+QStringList repairKWinKeyConflicts(const QStringList &combos, QString *error,
+                                   const QString &desktopCombo)
 {
     if (error)
         error->clear();
@@ -120,7 +123,13 @@ QStringList repairKWinKeyConflicts(const QStringList &combos, QString *error)
         if (key != 0)
             comboKeys.append(key);
     }
-    if (comboKeys.isEmpty())
+    QSettings state(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)
+                        + QStringLiteral("/kos/show-desktop.ini"), QSettings::IniFormat);
+    const QString savedKey = QStringLiteral("borrowed");
+    const QString keptKeys = QStringLiteral("remaining");
+    const int borrowed = state.value(savedKey).toInt();
+    const int desktopKey = combinedKey(desktopCombo);
+    if (comboKeys.isEmpty() && !borrowed)
         return {};
 
     const QDBusConnection bus = QDBusConnection::sessionBus();
@@ -144,31 +153,40 @@ QStringList repairKWinKeyConflicts(const QStringList &combos, QString *error)
 
     QStringList repaired;
     for (const KWinShortcut &shortcut : shortcuts) {
+        const bool desktop = shortcut.actionId.at(1) == QLatin1String("Show Desktop");
+        QList<int> current = shortcut.keys;
+        current.removeAll(0);
+        QList<int> remaining = current;
         QList<int> releasedKeys;
-        QList<int> remaining;
-        for (const int key : shortcut.keys) {
-            if (key == 0)
+        if (desktop) {
+            // Only hand off the exact key used by the configurable KOS action.
+            // A user's other KWin bindings (or an unbound action) stay intact.
+            if (borrowed && borrowed != desktopKey && !comboKeys.contains(borrowed)
+                    && state.value(keptKeys).toString() == keyListText(current))
+                remaining.append(borrowed);
+            if (desktopKey && remaining.removeAll(desktopKey))
+                releasedKeys.append(desktopKey);
+            if (remaining == current) {
+                if (borrowed && borrowed != desktopKey && !comboKeys.contains(borrowed))
+                    state.clear(); // KWin was edited independently.
                 continue;
-            if (comboKeys.contains(key))
-                releasedKeys.append(key);
-            else
-                remaining.append(key);
-        }
-        bool collidesEver = false;
-        for (const int key : shortcut.defaultKeys) {
-            if (comboKeys.contains(key)) {
-                collidesEver = true;
-                break;
             }
+        } else {
+            // Do not displace unrelated KWin actions for a custom desktop key.
+            for (int key : current) {
+                if (key != desktopKey && comboKeys.contains(key)) {
+                    releasedKeys.append(key);
+                    remaining.removeAll(key);
+                }
+            }
+            bool collidesEver = false;
+            for (int key : shortcut.defaultKeys) {
+                if (key != desktopKey && comboKeys.contains(key))
+                    collidesEver = true;
+            }
+            if (remaining.isEmpty() || (releasedKeys.isEmpty() && !collidesEver))
+                continue;
         }
-        // Touch exactly two kinds of action: those currently holding a KOS
-        // key (release it) and those whose defaults involve one (heal a lost
-        // present state). Everything else — including actions fully replaced
-        // by KOS, where nothing would remain — is left to KGlobalAccel.
-        if (releasedKeys.isEmpty() && !collidesEver)
-            continue;
-        if (remaining.isEmpty())
-            continue;
 
         QDBusMessage setCall = QDBusMessage::createMethodCall(
             kAccelService, kAccelPath, kAccelInterface,
@@ -193,8 +211,9 @@ QStringList repairKWinKeyConflicts(const QStringList &combos, QString *error)
                 || (acceptedValue.canConvert<QDBusArgument>()
                     && acceptedValue.value<QDBusArgument>().currentSignature()
                         == QLatin1String("ai")));
-        const QList<int> accepted = validKeys
+        QList<int> accepted = validKeys
             ? qdbus_cast<QList<int>>(acceptedValue) : QList<int>{};
+        accepted.removeAll(0);
         if (!validKeys || QSet<int>(accepted.begin(), accepted.end())
                 != QSet<int>(remaining.begin(), remaining.end())) {
             const QString message = QStringLiteral("KWin shortcut %1 did not accept the requested keys (requested %2, returned %3)")
@@ -206,6 +225,15 @@ QStringList repairKWinKeyConflicts(const QStringList &combos, QString *error)
             continue;
         }
 
+        if (desktop) {
+            if (releasedKeys.isEmpty()) {
+                state.clear();
+            } else {
+                state.setValue(savedKey, desktopKey);
+                state.setValue(keptKeys, keyListText(remaining));
+            }
+            state.sync();
+        }
         if (!releasedKeys.isEmpty()) {
             repaired.append(QStringLiteral("%1: released %2 (kept %3)")
                                 .arg(shortcut.actionId.at(1),
