@@ -212,6 +212,8 @@ private:
     void runClipboardThumb(QLocalSocket *socket, const QJsonObject &request,
                            const QString &record);
     void runClipboardPinnedList(QLocalSocket *socket, const QJsonObject &request);
+    void runClipboardPinnedId(QLocalSocket *socket, const QJsonObject &request,
+                              const QString &record);
     void runClipboardPinnedAdd(QLocalSocket *socket, const QJsonObject &request,
                                const QString &record, const QString &preview);
     void runClipboardPinnedRemove(QLocalSocket *socket, const QJsonObject &request,

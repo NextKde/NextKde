@@ -668,6 +668,11 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
         runClipboardPinnedList(socket, request);
         return true;
     }
+    if (op == QStringLiteral("clipboard.pinned.id")) {
+        runClipboardPinnedId(socket, request,
+                             clipboardPayload.value(QStringLiteral("record")).toString());
+        return true;
+    }
     if (op == QStringLiteral("clipboard.pinned.add")) {
         runClipboardPinnedAdd(socket, request,
                               clipboardPayload.value(QStringLiteral("record")).toString(),

@@ -159,17 +159,78 @@ QtObject {
         })
     }
 
-    // cliphist ids rotate with the history, so a pinned entry is matched by
-    // what the user actually sees: the preview text and its type.
+    // record -> the id a pin of its content has.
+    property var _contentIds: ({})
+
+    // cliphist ids rotate with the history, so a pinned entry is recognised by
+    // its content. The preview text alone does not do: full-screen screenshots
+    // often share theirs, as do long texts with the same beginning. Only the
+    // entries that look like a pin are worth asking the platform about.
     function pinIdFor(entry) {
-        if (!entry)
+        if (!entry || !service.pinned.some(item => item.preview === entry.preview
+                                                  && item.isImage === entry.isImage))
             return ""
-        for (let i = 0; i < service.pinned.length; i++) {
-            const item = service.pinned[i]
-            if (item.preview === entry.preview && item.isImage === entry.isImage)
-                return item.pinId
-        }
-        return ""
+        const contentId = service._contentIds[entry.record]
+        if (contentId === undefined)
+            service._want("clipboard.pinned.id", entry.record)
+        return service.pinned.some(item => item.pinId === contentId) ? contentId : ""
+    }
+
+    // ============================================================== lookups
+    // What the rows want to know about a record. The platform decodes the whole
+    // entry for each answer, so they are asked for one at a time, the rows seen
+    // last first. One without an answer must not hold up the others. The rows
+    // read this list, so it is changed in place: replacing it would update them
+    // all once per answer.
+    readonly property var _wanted: []
+    property bool _asking: false
+
+    function _want(operation, record) {
+        const wanted = { operation: operation, record: String(record) }
+        if (service._wanted.some(item => item.operation === wanted.operation
+                                         && item.record === wanted.record))
+            return
+        service._wanted.push(wanted)
+        // Asking is a side effect that the bindings of the rows must not have.
+        Qt.callLater(service._askNext)
+    }
+
+    function _dropWanted(test) {
+        for (let i = service._wanted.length - 1; i >= 0; i--)
+            if (test(service._wanted[i])) service._wanted.splice(i, 1)
+    }
+
+    function _askNext() {
+        if (service._asking || !service._wanted.length)
+            return
+        const wanted = service._wanted[service._wanted.length - 1]
+        service._asking = true
+        PlatformClient.request(wanted.operation, { record: wanted.record },
+            function(response) {
+            service._asking = false
+            service._dropWanted(item => item === wanted)
+            // A transport error means the record was never even decoded, so
+            // leave it retryable or every preview would go blank after a
+            // restart.
+            const code = String(response?.error?.code || "")
+            if (code === "disconnected" || code === "queue-overflow") {
+                service._dropWanted(() => true)
+                return
+            }
+            if (code !== "timeout") {
+                if (wanted.operation === "clipboard.thumb")
+                    service._setThumbnail(wanted.record, response?.result?.path ?? "")
+                else
+                    service._setContentId(wanted.record, response?.result?.pinId ?? "")
+            }
+            service._askNext()
+        })
+    }
+
+    function _setContentId(record, contentId) {
+        service._contentIds[record] = contentId
+        if (service.pinned.some(item => item.pinId === contentId))
+            service.pinnedRevision += 1
     }
 
     // ============================================================== previews
@@ -179,7 +240,6 @@ QtObject {
     property var thumbnails: ({})
     property int thumbnailRevision: 0
     property var _thumbFailed: ({})
-    property var _thumbPending: ({})
 
     function thumbnailSourceFor(entry) {
         if (!entry || !entry.isImage || !entry.record)
@@ -187,44 +247,21 @@ QtObject {
         const cached = service.thumbnails[entry.record]
         if (cached !== undefined)
             return cached
-        if (service._thumbFailed[entry.record]
-            || service._thumbPending[entry.record])
-            return ""
-        // Requesting is a side effect, and the result-list binding reads both
-        // bookkeeping maps, so writing _thumbPending inline makes that binding
-        // invalidate itself — QML reports it as a binding loop and rebuilds
-        // every row once per image. Deferring to the next event-loop turn keeps
-        // the binding pure; the guard is re-checked there because several rows
-        // can be evaluated before the first deferred call runs.
-        Qt.callLater(service._requestThumbnail, String(entry.record))
+        if (!service._thumbFailed[entry.record])
+            service._want("clipboard.thumb", entry.record)
         return ""
     }
 
-    function _requestThumbnail(record) {
-        if (service._thumbFailed[record] || service._thumbPending[record])
+    function _setThumbnail(record, path) {
+        if (!path) {
+            // Remembered so a non-image row never re-spawns a decoder.
+            service._thumbFailed[record] = true
             return
-        service._thumbPending[record] = true
-        PlatformClient.request("clipboard.thumb", { record: String(record) },
-            function(response) {
-            delete service._thumbPending[record]
-
-            const path = response?.ok ? (response.result?.path ?? "") : ""
-            if (path) {
-                const next = Object.assign({}, service.thumbnails)
-                next[record] = "file://" + path
-                service.thumbnails = next
-                service.thumbnailRevision += 1
-            } else {
-                // Remembered so a non-image row never re-spawns a decoder —
-                // but only for a genuine daemon-side failure. A transport
-                // error means the record was never even decoded, so leave it
-                // retryable or every preview would go blank after a restart.
-                const code = String(response?.error?.code || "")
-                if (code !== "disconnected" && code !== "timeout"
-                        && code !== "queue-overflow")
-                    service._thumbFailed[record] = true
-            }
-        })
+        }
+        const next = Object.assign({}, service.thumbnails)
+        next[record] = "file://" + path
+        service.thumbnails = next
+        service.thumbnailRevision += 1
     }
 
     // The platform already deleted the file; this drops its cached URL so the
@@ -316,7 +353,7 @@ QtObject {
                 // Every preview went with the history it described.
                 service.thumbnails = ({})
                 service._thumbFailed = ({})
-                service._thumbPending = ({})
+                service._contentIds = ({})
                 service.thumbnailRevision += 1
                 service.refresh()
             } else {
@@ -366,8 +403,9 @@ QtObject {
         }
         for (const record in service._thumbFailed)
             if (!live[record]) delete service._thumbFailed[record]
-        for (const record in service._thumbPending)
-            if (!live[record]) delete service._thumbPending[record]
+        for (const record in service._contentIds)
+            if (!live[record]) delete service._contentIds[record]
+        service._dropWanted(item => !live[item.record])
     }
 
     property Connections platformTransport: Connections {
@@ -382,6 +420,7 @@ QtObject {
                 // guards too so the panel can never be stuck "refreshing".
                 service._listProcess = null
                 service._pinnedInFlight = false
+                service._asking = false
             }
         }
     }

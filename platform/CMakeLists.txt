@@ -365,6 +365,11 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_media_feedback.py
                 $<TARGET_FILE:kos-platform>)
         set_tests_properties(kos-platform.media-feedback PROPERTIES LABELS platform TIMEOUT 60)
+        add_test(NAME kos-platform.clipboard-pins
+            COMMAND ${KOS_PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_clipboard_pins.py
+                $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.clipboard-pins PROPERTIES LABELS platform TIMEOUT 30)
         add_test(NAME kos-platform.file-copy
             COMMAND ${KOS_PYTHON_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_file_copy.py

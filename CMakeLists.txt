@@ -499,6 +499,13 @@ if(BUILD_TESTING)
             set_tests_properties(kos-deskcenter.density-runtime PROPERTIES
                 LABELS "ui;headless" TIMEOUT 20
                 ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
+            add_test(NAME kos-shell.clipboard-entries
+                COMMAND ${KOS_NODE_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/clipboard-entries/run.mjs
+                    ${KOS_QUICKSHELL_EXECUTABLE})
+            set_tests_properties(kos-shell.clipboard-entries PROPERTIES
+                LABELS "ui;headless" TIMEOUT 20
+                ENVIRONMENT "QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
             # The grouped widget content: tabs, counts, search filtering,
             # snapshot reconciliation and the selected-tab setting. The card,
             # placement and edit mode belong to the widget system.
