@@ -35,6 +35,8 @@ QtObject {
         property bool takeoverEnabled: false
         property bool slideshowEnabled: false
         property int slideshowIntervalMinutes: 15
+        // When the slideshow last changed the picture, in ms since the epoch.
+        property real slideshowChangedAt: 0
         property string slideshowFolder: ""
         // 轮播的运行时播放列表缓存,由设置程序按图集里的文件夹展开后推送;
         // 运行中文件失效由 reportImageFailed 剪除。
@@ -375,6 +377,8 @@ QtObject {
         }
         if (playlist.length < 2)
             return false
+        if (!config.slideshowEnabled || config.slideshowIntervalMinutes !== cadence)
+            config.slideshowChangedAt = Date.now()
         config.slideshowJson = JSON.stringify(playlist)
         config.slideshowIntervalMinutes = cadence
         readyOutputNames = []
@@ -395,6 +399,7 @@ QtObject {
         const current = localPath(wallpaperUrl)
         let index = images.indexOf(current)
         index = (index + 1) % images.length
+        config.slideshowChangedAt = Date.now()
         chooseImage(images[index], false)
     }
 
@@ -433,13 +438,24 @@ QtObject {
         config.sync()
     }
 
+    // Go by the clock. A timer over the whole interval starts again with every
+    // login and stands still during sleep, so "every day" might never come.
+    function checkSlideshow() {
+        const elapsed = Date.now() - config.slideshowChangedAt
+        // The minute can be a few milliseconds short. A clock that was set back
+        // must not stop the slideshow.
+        if (elapsed < 0 || elapsed >= config.slideshowIntervalMinutes * 60000 - 1000)
+            advanceSlideshow()
+    }
+
     property Timer slideshowTimer: Timer {
-        interval: Math.max(1, service.slideshowIntervalMinutes) * 60000
+        interval: 60000
         repeat: true
+        triggeredOnStart: true
         running: service.slideshowEnabled && service.takeoverEnabled
             && !WallpaperPreviewService.active
             && service.slideshowImages.length > 1
-        onTriggered: service.advanceSlideshow()
+        onTriggered: service.checkSlideshow()
     }
 
     function migratePlasmaWallpaper() {
