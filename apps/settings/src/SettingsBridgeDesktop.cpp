@@ -442,7 +442,7 @@ void SettingsBridge::startIntegrationProbe(const QVariantMap& replyMap)
             bool kwinAvailable = false;
             if (!interrupted) {
                 QDBusInterface effectsService(QStringLiteral("org.kde.KWin"),
-                    QStringLiteral("/org/kde/KWin"),
+                    QStringLiteral("/Effects"),
                     QStringLiteral("org.freedesktop.DBus.Properties"), sessionBus);
                 effectsService.setTimeout(kDbusProbeTimeoutMs);
                 const QDBusMessage propertyReply = effectsService.call(QStringLiteral("Get"),
