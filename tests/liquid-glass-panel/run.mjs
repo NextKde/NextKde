@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { withoutTeardownWarnings } from "../support/quickshell-output.mjs";
 
 // Loads LiquidGlassPanel.qml under a real Quickshell, offscreen.
 //
@@ -78,7 +79,7 @@ try {
     // QML resolves types and property names at load time, so this catches the
     // panel drifting away from the body it forwards to, from SquircleMask, or
     // from its own registration in modules/common/qmldir.
-    assert.doesNotMatch(output,
+    assert.doesNotMatch(withoutTeardownWarnings(output, "LIQUID_GLASS_PANEL_PASS"),
         /is not a type|is not a function|Cannot assign|Unable to assign|ReferenceError|TypeError|ShaderEffect/,
         output);
     console.log("LiquidGlassPanel offscreen: shape switch, forwarding and "

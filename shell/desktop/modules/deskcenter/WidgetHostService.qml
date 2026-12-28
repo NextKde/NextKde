@@ -204,6 +204,7 @@ QtObject {
         const c = AppearanceTokens.colors
         return {
             isDark: AppearanceTokens.isDarkTheme,
+            textScale: AppearanceTokens.typography.textScale,
             foreground: AppearanceTokens.surface.widgetForeground,
             transparent: AppearanceConfigService.widgetStyle === "glass"
                 && !AppearanceTokens.surface.paintInQml,

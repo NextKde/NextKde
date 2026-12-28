@@ -1,4 +1,3 @@
-import Kos.Demo as Demo
 import QtQuick
 import Kos.Icons as Symbols
 import QtQuick.Controls
@@ -20,6 +19,33 @@ ColumnLayout {
     property var snapshot: ({})
     property var stageSnapshot: ({})
     property var runningApps: []
+    // A preset writes several keys independently. A successful reply must
+    // not hide a failed sibling write or a resource configuration error.
+    property var errors: ({})
+    readonly property bool hasSchedulingResult: !!bridge && typeof bridge.schedulingResult === "function"
+    onVisibleChanged: if (!visible)
+        errors = ({})
+    onBridgeChanged: errors = ({})
+    Connections {
+        target: fgSchedPage.hasSchedulingResult ? fgSchedPage.bridge : null
+        enabled: fgSchedPage.visible
+        function onSchedulingResult(operation, error) {
+            const next = Object.assign({}, fgSchedPage.errors);
+            if (error)
+                next[operation] = error;
+            else
+                delete next[operation];
+            fgSchedPage.errors = next;
+        }
+    }
+    Connections {
+        // Older bridges expose only lastError. Never subscribe to it on the current bridge.
+        target: fgSchedPage.hasSchedulingResult ? null : fgSchedPage.bridge
+        enabled: fgSchedPage.visible
+        function onLastErrorChanged() {
+            fgSchedPage.errors = fgSchedPage.bridge.lastError ? { legacy: fgSchedPage.bridge.lastError } : {};
+        }
+    }
 
     function stageSet(key, value) {
         if (bridge)
@@ -163,7 +189,10 @@ ColumnLayout {
         if (!bridge)
             return;
         bridge.fgSchedSnapshot();
-        bridge.fgSchedRunningApps();
+        if (hasSchedulingResult)
+            bridge.fgSchedRunningApps(true);
+        else
+            bridge.fgSchedRunningApps();
         bridge.fgSchedMemStatus();
         bridge.stageConfigSnapshot();
     }
@@ -204,17 +233,29 @@ ColumnLayout {
 
     Component.onCompleted: refresh()
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Stage scheduling")
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: !fgSchedPage.snapshot.resourceSchedulingAvailable ? I18n.tr("The stage sidebar works on its own. Resource scheduling additionally requires fg-schedd to be installed and running; it was not detected.") : I18n.tr("While the external scheduler daemon runs, foreground apps get high CPU priority and kill protection; 10 seconds after going to the background ") + I18n.tr("Lower resource priority automatically (nice ") + (fgSchedPage.snapshot.bgNice !== undefined ? "+" + fgSchedPage.snapshot.bgNice : "+5") + I18n.tr(" and disk I/O is lowered in priority") + I18n.tr("; on hybrid CPUs background is limited to efficiency cores automatically).") + I18n.tr("Apps on the list stay at full speed in the background. Changes apply within about 5 seconds.")
         }
     }
-    Demo.SettingsGroup {
+    // Near the top: this page is long, and a refused change would go unnoticed
+    // at the bottom.
+    Text {
+        objectName: "schedulingError"
+        Layout.fillWidth: true
+        Layout.leftMargin: 13
+        text: Array.from(new Set(Object.values(fgSchedPage.errors).map(key => I18n.tr(key)))).join("\n")
+        visible: text.length > 0
+        color: "#ff453a"
+        font.pixelSize: Foundation.AppTheme.px(12)
+        wrapMode: Text.Wrap
+    }
+    Controls.SettingsGroup {
         title: I18n.tr("Stage sidebar")
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Enable stage-manager sidebar")
             description: I18n.tr("A window-card rail docked to the screen edge: tap a card to promote it, collected apps shrink into glass cards") + I18n.tr(" (also toggleable from the control center in the top right).")
             Controls.SettingsSwitch {
@@ -227,12 +268,12 @@ ColumnLayout {
             }
         }
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Style preset")
         backgroundColor: colors.card
         Repeater {
             model: fgSchedPage.stagePresets
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: presetRow
                 required property var modelData
                 readonly property bool selected: fgSchedPage.stagePresetActive(modelData)
@@ -254,7 +295,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: I18n.tr("A preset sets the whole look — card size and spacing, tilt, glass, fan and icon row, motion tempo — in one click. ") + I18n.tr("Nothing highlights while the live values match no preset. Fine-tuning is not exposed on purpose; the remaining behavior switches keep their stored values.")
         }
     }
