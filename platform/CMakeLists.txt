@@ -21,7 +21,6 @@ find_package(KF6CoreAddons REQUIRED)
 find_package(KF6Config REQUIRED)
 find_package(KF6IconThemes REQUIRED)
 find_package(KF6GlobalAccel REQUIRED)
-find_package(KF6GuiAddons REQUIRED)
 find_package(KF6KIO REQUIRED)
 if(NOT TARGET kos-flatpak-client)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/flatpak-client ${CMAKE_CURRENT_BINARY_DIR}/flatpak-client)
@@ -212,7 +211,6 @@ target_link_libraries(kos-platform PRIVATE
     KF6::ConfigCore
     KF6::IconThemes
     KF6::GlobalAccel
-    KF6::GuiAddons
     kos-clipboard-protocol
     KF6::KIOGui
     kos-flatpak-client
@@ -346,6 +344,7 @@ if(BUILD_TESTING)
         )
         # Real clipboard clients on a private virtual KWin: data-control is a
         # compositor protocol, so the offscreen platform cannot show the loss.
+        find_package(KF6GuiAddons REQUIRED)
         qt_add_executable(kos-clipboard-source tests/clipboard_source.cpp tests/clipboard_stream.cpp)
         target_link_libraries(kos-clipboard-source PRIVATE Qt6::Gui KF6::GuiAddons kos-clipboard-protocol)
         add_test(NAME kos-platform.clipboard-keeper

@@ -2,8 +2,6 @@
 #include "PlatformPaths.h"
 #include "clipboard-client.h"
 
-#include <KSystemClipboard>
-#include <QClipboard>
 #include <QGuiApplication>
 #include <QSocketNotifier>
 #include <QtGui/qguiapplication_platform.h>
@@ -11,6 +9,8 @@
 
 #include <cerrno>
 #include <fcntl.h>
+#include <pthread.h>
+#include <signal.h>
 #include <unistd.h>
 #include <utility>
 
@@ -46,6 +46,63 @@ QStringList formatsToKeep(const QStringList &offered)
     return formats;
 }
 
+// A paste target can stop reading or close early. Keep writes nonblocking,
+// and suppress SIGPIPE only around the write, never for the whole daemon.
+class PipeWriter final : public QSocketNotifier
+{
+public:
+    PipeWriter(int fd, QByteArray bytes, QObject *parent)
+        : QSocketNotifier(fd, Write, parent), m_bytes(std::move(bytes))
+    {
+        const int flags = fcntl(fd, F_GETFL);
+        if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+            setEnabled(false);
+            deleteLater();
+            return;
+        }
+        connect(this, &QSocketNotifier::activated, this, &PipeWriter::sendChunk);
+        QTimer::singleShot(10000, this, &QObject::deleteLater);
+    }
+
+    ~PipeWriter() override
+    {
+        setEnabled(false);
+        close(socket());
+    }
+
+private:
+    void sendChunk()
+    {
+        sigset_t mask, previous;
+        sigemptyset(&mask);
+        sigaddset(&mask, SIGPIPE);
+        if (pthread_sigmask(SIG_BLOCK, &mask, &previous) != 0) {
+            setEnabled(false);
+            deleteLater();
+            return;
+        }
+        const auto n = write(socket(), m_bytes.constData() + m_offset, m_bytes.size() - m_offset);
+        const int error = errno;
+        if (n < 0 && error == EPIPE && !sigismember(&previous, SIGPIPE)) {
+            const timespec now{};
+            while (sigtimedwait(&mask, nullptr, &now) < 0 && errno == EINTR) {}
+        }
+        pthread_sigmask(SIG_SETMASK, &previous, nullptr);
+        if (n < 0 && (error == EINTR || error == EAGAIN))
+            return;
+        if (n > 0) {
+            m_offset += n;
+            if (m_offset < m_bytes.size())
+                return;
+        }
+        setEnabled(false);
+        deleteLater();
+    }
+
+    QByteArray m_bytes;
+    qsizetype m_offset = 0;
+};
+
 void closeReader(QSocketNotifier *reader)
 {
     reader->setEnabled(false);
@@ -56,7 +113,7 @@ void closeReader(QSocketNotifier *reader)
 } // namespace
 
 ClipboardKeeper::ClipboardKeeper(QObject *parent)
-    : QObject(parent), m_clipboard(KSystemClipboard::instance())
+    : QObject(parent)
 {
     // An exiting application may clear first and disconnect shortly afterwards.
     // KWin 6.8 refuses Klipper's replacement while the owner is still connected.
@@ -84,8 +141,11 @@ ClipboardKeeper::ClipboardKeeper(QObject *parent)
 ClipboardKeeper::~ClipboardKeeper()
 {
     forget();
+    releaseSource();
     if (m_device)
         ext_data_control_device_v1_destroy(m_device);
+    if (m_manager)
+        ext_data_control_manager_v1_destroy(m_manager);
     if (m_registry)
         wl_registry_destroy(m_registry);
 }
@@ -95,10 +155,9 @@ void ClipboardKeeper::bindDevice(wl_registry *registry, uint32_t name)
     auto *seat = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>()->seat();
     if (!seat || m_device)
         return;
-    auto *manager = static_cast<ext_data_control_manager_v1 *>(
+    m_manager = static_cast<ext_data_control_manager_v1 *>(
         wl_registry_bind(registry, name, &ext_data_control_manager_v1_interface, 1));
-    m_device = ext_data_control_manager_v1_get_data_device(manager, seat);
-    ext_data_control_manager_v1_destroy(manager);
+    m_device = ext_data_control_manager_v1_get_data_device(m_manager, seat);
 
     // The protocol sends data_offer, its MIME types and the selection event
     // consecutively. Never request the primary (mouse selection) clipboard.
@@ -120,7 +179,10 @@ void ClipboardKeeper::bindDevice(wl_registry *registry, uint32_t name)
         [](void *data, ext_data_control_device_v1 *device) {
             auto *self = static_cast<ClipboardKeeper *>(data);
             self->forget();
+            self->releaseSource();
             ext_data_control_device_v1_destroy(device);
+            ext_data_control_manager_v1_destroy(self->m_manager);
+            self->m_manager = nullptr;
             self->m_device = nullptr;
         },
         [](void *, auto *, ext_data_control_offer_v1 *offer) {
@@ -134,15 +196,22 @@ void ClipboardKeeper::bindDevice(wl_registry *registry, uint32_t name)
 void ClipboardKeeper::clear()
 {
     forget();
-    m_restored.clear();
-    m_clipboard->clear(QClipboard::Clipboard);
+    if (m_device)
+        ext_data_control_device_v1_set_selection(m_device, nullptr);
+    releaseSource();
+}
+
+void ClipboardKeeper::releaseSource()
+{
+    if (m_source)
+        ext_data_control_source_v1_destroy(m_source);
+    m_source = nullptr;
+    m_restored.reset();
 }
 
 const QMimeData *ClipboardKeeper::restoredData() const
 {
-    // Never synchronously fetch a foreign offer on the daemon's main thread.
-    return m_restored && m_clipboard->mimeData(QClipboard::Clipboard) == m_restored.data()
-        ? m_restored.data() : nullptr;
+    return m_restored.get();
 }
 
 void ClipboardKeeper::forget()
@@ -160,7 +229,7 @@ void ClipboardKeeper::forget()
 void ClipboardKeeper::selectionChanged(ext_data_control_offer_v1 *offer)
 {
     if (!offer) {
-        m_restored.clear();
+        releaseSource();
         m_empty = true;
         m_restoreTimer.start();
         return;
@@ -168,7 +237,7 @@ void ClipboardKeeper::selectionChanged(ext_data_control_offer_v1 *offer)
     forget();
     if (m_formats.contains(kRestoredMime))
         return;
-    m_restored.clear();
+    releaseSource();
     if (m_formats.contains(kSecretMime))
         return;
 
@@ -232,14 +301,31 @@ void ClipboardKeeper::restore()
     // Either the grace period or the last pipe can finish first.
     if (!m_empty || m_restoreTimer.isActive() || !m_readers.isEmpty() || m_data.isEmpty())
         return;
-    auto *copy = new QMimeData;
-    for (auto it = m_data.cbegin(); it != m_data.cend(); ++it)
-        copy->setData(it.key(), it.value());
+    // Publish the original bytes directly. Older KGuiAddons tries to encode
+    // every image from a QImage and sends nothing for an encoded PNG.
+    m_restored = std::make_unique<QMimeData>();
+    m_source = ext_data_control_manager_v1_create_data_source(m_manager);
+    static const ext_data_control_source_v1_listener listener{
+        [](void *data, auto *, const char *type, int32_t fd) {
+            auto *self = static_cast<ClipboardKeeper *>(data);
+            auto *copy = self->m_restored.get();
+            if (copy->children().size() >= kMaxFormats) {
+                close(fd);
+                return;
+            }
+            new PipeWriter(fd, copy->data(QString::fromUtf8(type)), copy);
+        },
+        [](void *data, auto *) { static_cast<ClipboardKeeper *>(data)->releaseSource(); }
+    };
+    ext_data_control_source_v1_add_listener(m_source, &listener, this);
     // All supported KWin versions reject this offer if a newer copy exists.
-    copy->setData(kRestoredMime, QByteArrayLiteral("1"));
+    m_data.insert(kRestoredMime, QByteArrayLiteral("1"));
+    for (auto it = m_data.cbegin(); it != m_data.cend(); ++it) {
+        m_restored->setData(it.key(), it.value());
+        ext_data_control_source_v1_offer(m_source, it.key().toUtf8().constData());
+    }
     forget();
-    m_restored = copy;
-    m_clipboard->setMimeData(copy, QClipboard::Clipboard);
+    ext_data_control_device_v1_set_selection(m_device, m_source);
 }
 
 } // namespace KosPlatform

@@ -210,7 +210,24 @@ def text_keeps_every_type(session):
 
 def picture_keeps_its_bytes(session):
     picture = png(3840, 2160)
-    session.close(session.copy(settle=0, **{"image/png": picture}))
+    # An independent byte source also works with KF 6.26, where a QMimeData
+    # containing encoded bytes alone cannot serve an image through KGuiAddons.
+    path = session.root / "screenshot.png"
+    path.write_bytes(picture)
+    with path.open("rb") as image:
+        app = session.start(["wl-copy", "--foreground", "--type", "image/png"],
+                            session.env, stdin=image)
+    session.wait_for(lambda: session.paste("image/png") == picture, "original 4K screenshot")
+    app.terminate()
+    app.wait(timeout=10)
+    session.wait_for(lambda: "application/x-kde-onlyReplaceEmpty" in session.types(), "restored PNG")
+    assert session.paste("image/png") == picture, session.types()
+    # A cancelled paste must not terminate the daemon or discard the offer.
+    reader = subprocess.Popen(["wl-paste", "--type", "image/png"], env=session.env,
+                              stdout=subprocess.PIPE, stderr=session.log)
+    assert reader.stdout.read(1) == picture[:1]
+    reader.stdout.close()
+    reader.wait(timeout=10)
     assert session.paste("image/png") == picture, session.types()
 
 
@@ -283,7 +300,7 @@ def clearing_the_history_forgets_the_copy(session):
 
 
 def main():
-    if not shutil.which("kwin_wayland") or not shutil.which("wl-paste"):
+    if not all(shutil.which(tool) for tool in ("kwin_wayland", "wl-paste", "wl-copy")):
         print("SKIP: needs kwin_wayland and wl-clipboard")
         return 77
     failed = 0
