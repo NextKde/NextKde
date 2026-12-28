@@ -11,6 +11,7 @@ import qs.desktop.modules.platform
 import "../../../Kos/Ui"
 import "../../../shared/qml/controls" as LiquidControls
 import "LauncherGeometry.mjs" as LauncherGeometry
+import "LauncherSearch.mjs" as LauncherSearch
 
 // Output-bound application-launcher surface. The panel itself spans the
 // output only to make centering reliable. The visible glass card follows Dock
@@ -194,7 +195,7 @@ PanelWindow {
     function rebuildApplications() {
         AppPresentationService.catalogRevision;
         AppPresentationService.revision;
-        const catalogue = AppPresentationService.catalog();
+        const catalogue = AppPresentationService.catalog(true);
         const apps = [];
         const hidden = [];
         for (let i = 0; i < catalogue.length; i++) {
@@ -215,7 +216,9 @@ PanelWindow {
                 name: presentation.displayName,
                 icon: presentation.iconSource,
                 defaultName: presentation.defaultName,
-                defaultIcon: presentation.defaultIcon
+                defaultIcon: presentation.defaultIcon,
+                genericName: presentation.genericName,
+                keywords: presentation.keywords
             });
         }
         applications = apps;
@@ -382,58 +385,14 @@ PanelWindow {
         onTriggered: root.fullscreenSwipeSuppressClick = false
     }
 
-    function searchScore(app, needle) {
-        const name = String(app.name || "").toLowerCase();
-        const appId = String(app.id || "").toLowerCase();
-        if (name === needle)
-            return 0;
-        if (name.startsWith(needle))
-            return 1;
-        // Treat spaces and common desktop-entry separators as word breaks.
-        // This lets e.g. "code" find "Visual Studio Code" before a loose
-        // substring while still behaving sensibly for non-Latin app names.
-        // ⚠️ 字符类必须单反斜杠：`[\\s]` 在 JS 正则里是"字面反斜杠+
-        // 字母 s"——空格不分割、每个小写 s 反而当分隔符（"Visual Studio
-        // Code" 被切成 Vi/ual…，词首匹配从未生效，实测踩过）
-        const words = name.split(/[\s._-]+/);
-        for (let i = 0; i < words.length; i++) {
-            if (words[i].startsWith(needle))
-                return 2;
-        }
-        if (appId.startsWith(needle))
-            return 3;
-        if (name.includes(needle))
-            return 4;
-        return appId.includes(needle) ? 5 : 6;
-    }
-
     readonly property var filteredApplications: {
         const needle = query.trim().toLowerCase();
         if (!needle)
             return rootGridItems;
-        const ranked = [];
-        for (let i = 0; i < orderedApplications.length; i++) {
-            const app = orderedApplications[i];
-            const score = searchScore(app, needle);
-            if (score < 6)
-                ranked.push({
-                    app: app,
-                    score: score,
-                    originalIndex: i
-                });
-        }
-        // Preserve the user's existing order whenever two results are equally
-        // relevant. Search ranking is therefore ephemeral presentation, not a
-        // hidden rewrite of the launcher layout.
-        ranked.sort(function (left, right) {
-            return left.score !== right.score ? left.score - right.score : left.originalIndex - right.originalIndex;
-        });
-        return ranked.map(function (result) {
-            return {
-                type: "app",
-                app: result.app
-            };
-        });
+        return LauncherSearch.search(orderedApplications, needle).map(app => ({
+            type: "app",
+            app: app
+        }));
     }
 
     function launchApplication(app, feedbackItem) {
@@ -461,6 +420,8 @@ PanelWindow {
         appContextMenu.anchorItem = anchorItem
         appContextMenu.clear()
         appContextMenu.addItem("application-open", I18n.tr("Open app"), "open")
+        for (const item of AppActionService.actionItems(app.id, false))
+            appContextMenu.addItem(item.icon, item.label, item.cmd)
         appContextMenu.addItem("launcher.menu.sendToDesktop",
             I18n.tr("Send to Desktop"), "send-to-desktop")
         appContextMenu.addItem("edit-rename", I18n.tr("Edit app"), "edit")
@@ -1022,7 +983,10 @@ PanelWindow {
             dismissApplicationMenu();
             editMode = false;
             folderEditMode = false;
-            // A panel left open must not survive into the next launcher open.
+            // The window stays alive while hidden, so whatever is left open or
+            // typed would greet the user the next time.
+            clearSearch();
+            closeApplicationEditor();
             hiddenAppsOpen = false;
             openFolder = null;
             displayedFolder = null;
@@ -1149,7 +1113,9 @@ PanelWindow {
             const app = application;
             if (!app)
                 return;
-            if (name === "open")
+            if (AppActionService.runActionItem(app.id, name))
+                AppLauncherService.hide();
+            else if (name === "open")
                 root.launchApplication(app);
             else if (name === "send-to-desktop")
                 AppActionService.sendToDesktop(app.id);
@@ -2473,7 +2439,7 @@ PanelWindow {
                                     visible: !root.folderRenameActive
                                     text: root.displayedFolder ? root.displayedFolder.name : I18n.tr("Folder")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 16
@@ -2554,7 +2520,7 @@ PanelWindow {
                                     }
                                     text: I18n.tr("Done")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 13
@@ -2782,17 +2748,26 @@ PanelWindow {
 
                                     MouseArea {
                                         id: folderAppMouse
+                                        objectName: "launcher-folder-app-input"
                                         anchors.fill: parent
                                         enabled: root.editingApplication === null
                                         hoverEnabled: true
                                         preventStealing: !root.folderEditMode
                                         cursorShape: Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                                         onPressed: folderAppDelegate.heldForEdit = false
-                                        onPressAndHold: {
+                                        onPressAndHold: (mouse) => {
+                                            if (mouse.button !== Qt.LeftButton)
+                                                return;
                                             folderAppDelegate.heldForEdit = true;
                                             root.folderEditMode = true;
                                         }
-                                        onClicked: {
+                                        onClicked: (mouse) => {
+                                            if (mouse.button === Qt.RightButton) {
+                                                if (!root.folderEditMode)
+                                                    root.showApplicationMenu(modelData, folderAppDelegate);
+                                                return;
+                                            }
                                             if (!root.folderEditMode && !folderAppDelegate.heldForEdit)
                                                 root.launchApplication(modelData, folderAppDelegate);
                                         }
@@ -2920,7 +2895,7 @@ PanelWindow {
                                     }
                                     text: I18n.tr("Hidden apps")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 17
@@ -3095,7 +3070,7 @@ PanelWindow {
                                         }
                                         text: I18n.tr("Edit app")
                                         color: AppLauncherService.dockForegroundColor
-                                        style: Text.Outline
+                                        style: Text.Raised
                                         styleColor: Qt.rgba(0, 0, 0, 0.38)
                                         font {
                                             pixelSize: 17

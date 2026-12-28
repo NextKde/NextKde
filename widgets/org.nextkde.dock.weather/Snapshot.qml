@@ -12,6 +12,7 @@ QtObject {
             isDay: true,
             conditionSymbol: "☀",
             conditionText: "Clear",
+            conditionTextPt: "Céu limpo",
             humidity: "48%",
             windSpeed: "12 km/h"
         }
