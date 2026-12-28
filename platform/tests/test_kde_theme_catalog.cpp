@@ -45,14 +45,15 @@ QString makeArchive(const QString& root, const QString& dirName, const QString& 
             return {};
         index.write("[Icon Theme]\nName=Test Icons\nDirectories=16x16/apps\n");
         index.close();
-    } else if (kind == QLatin1String("cursor")) {
+    } else if (kind == QLatin1String("cursor") || kind == QLatin1String("both")) {
         // An XCursor theme: a cursors/ subdirectory is the distinguishing
         // marker; the index.theme is optional but names the set.
         if (!QDir().mkpath(package + QStringLiteral("/cursors")))
             return {};
         if (!index.open(QIODevice::WriteOnly))
             return {};
-        index.write("[Icon Theme]\nName=Test Cursors\nDirectories=cursors\n");
+        index.write("[Icon Theme]\nName=Test Cursors\nDirectories=cursors");
+        index.write(kind == QLatin1String("both") ? ",16x16/apps\n" : "\n");
         index.close();
     } else {
         // Non-theme package: metadata.json declares an unsupported structure.
@@ -206,6 +207,31 @@ int main(int argc, char **argv)
     assert(QDir(homeRoot + "/.icons/testcursors").exists());
     // The host's real cursor root is never touched by the install.
     assert(QDir(homeRoot + "/.icons").exists());
+
+    // ── Installing a set again replaces it, as an update does, and leaves
+    // neither old files nor its working directory behind.
+    const QString both = makeArchive(fixtures.path(), "testboth", "both",
+                                     fixtures.path() + "/both.tar.gz");
+    assert(QFileInfo::exists(both));
+    const QStringList updated{ dataRoot + "/icons/testicontheme",
+        homeRoot + "/.icons/testcursors", homeRoot + "/.icons/testboth",
+        dataRoot + "/icons/testboth" };
+    for (int round = 0; round < 2; ++round) {
+        for (const QString& archive : { icon, cursor, both }) {
+            error.clear();
+            assert(!KdeThemeCatalog::installFromFile(archive, &error).id.isEmpty());
+            assert(error.isEmpty());
+        }
+        for (const QString& root : updated) {
+            assert(QFileInfo::exists(root + "/index.theme"));
+            QFile outdated(root + "/outdated.svg");
+            assert(!outdated.exists());
+            assert(outdated.open(QIODevice::WriteOnly));
+        }
+    }
+    for (const QString& root : { dataRoot + "/icons", homeRoot + "/.icons" })
+        assert(QDir(root).entryList({ ".*" }, QDir::AllEntries | QDir::Hidden
+                                    | QDir::NoDotAndDotDot).isEmpty());
 
     // ── A non-theme package (wrong KPackageStructure) is rejected.
     error.clear();

@@ -625,6 +625,30 @@ bool copyDirectory(const QString& source, const QString& target, QString* error)
     return true;
 }
 
+// Installs `source` as `target`, in place of an installed version. The copy is
+// completed next to it first, so a failure leaves that version as it was.
+bool installDirectory(const QString& source, const QString& target, QString* error)
+{
+    const QFileInfo installed(target);
+    QDir().mkpath(installed.absolutePath());
+    QTemporaryDir staging(installed.absolutePath() + QStringLiteral("/.kos-theme-XXXXXX"));
+    if (!staging.isValid()) {
+        if (error) *error = QStringLiteral("无法创建安装目录");
+        return false;
+    }
+    const QString fresh = staging.filePath(QStringLiteral("new"));
+    const QString previous = staging.filePath(QStringLiteral("old"));
+    if (!copyDirectory(source, fresh, error))
+        return false;
+    const bool replaces = installed.exists() || installed.isSymLink();
+    if ((!replaces || QDir().rename(target, previous)) && QDir().rename(fresh, target))
+        return true;
+    if (replaces && !QFileInfo::exists(target))
+        QDir().rename(previous, target);
+    if (error) *error = QStringLiteral("无法创建安装目录");
+    return false;
+}
+
 QString packagePreview(const QString& packageRoot)
 {
     const QStringList candidates{
@@ -923,17 +947,19 @@ Theme installFromFile(const QString& archivePath, QString* error)
         name = iconThemeName(packageRoot);
         const QString target = installRoot(kind) + QLatin1Char('/') + id;
         QString copyError;
-        if (!copyDirectory(packageRoot, target, &copyError)) {
+        const bool wasInstalled = QFileInfo::exists(target);
+        if (!installDirectory(packageRoot, target, &copyError)) {
             if (error) *error = copyError;
             return {};
         }
         if (dualIconCursor) {
             const QString iconTarget =
                 installRoot(ThemeKind::IconTheme) + QLatin1Char('/') + id;
-            if (!copyDirectory(packageRoot, iconTarget, &copyError)) {
+            if (!installDirectory(packageRoot, iconTarget, &copyError)) {
                 // Roll the cursor copy back so a half-installed theme (visible
                 // in one section, missing from the other) is not left behind.
-                QDir(target).removeRecursively();
+                if (!wasInstalled)
+                    QDir(target).removeRecursively();
                 if (error) *error = copyError;
                 return {};
             }
