@@ -24,6 +24,7 @@ ShellRoot {
             if (selectedVisible(child)) return true
         return false
     }
+    function elided(item) { return item.truncated === true || item.children.some(elided) }
     function labels() { return menu.page.items.map(item => item.label ?? "-").join() }
 
     // `input` runs once the step before it has settled; `until` says when it has.
@@ -70,7 +71,13 @@ ShellRoot {
         { run: () => menu.replaceItems([{ id: 9, label: "New" }].concat(entries)),
           until: () => menu.currentIndex === 5 && selectedVisible(menu.contentItem) },
         { run: () => menu.replaceItems([{ id: 4, label: "More", enabled: false }]),
-          until: () => menu.currentIndex === -1 },
+          until: () => menu.currentIndex === -1 && menu.width === 240 },
+
+        // A long label widens the menu, up to a limit.
+        { run: () => menu.replaceItems([{ id: 4, label: "Move Current Line Down in Selection", children: [{ label: "A" }] }]),
+          until: () => menu.width > 240 && menu.width < menu.menuMaxWidth && !elided(menu.contentItem) },
+        { run: () => menu.replaceItems([{ id: 4, label: "Move Current Line Down ".repeat(9) }]),
+          until: () => menu.width === menu.menuMaxWidth && elided(menu.contentItem) },
         { input: "key escape", until: () => !menu.visible },
 
         // A press elsewhere dismisses it, and the next one starts afresh.

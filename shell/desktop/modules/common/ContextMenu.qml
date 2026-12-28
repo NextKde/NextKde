@@ -338,7 +338,46 @@ PopupWindow {
     readonly property real menuSurfaceHeight: Math.min(root.menuContentHeight,
         root.menuMaxHeight)
 
-    implicitWidth: 240
+    // Fit the labels of the page on show, so that a long entry of an
+    // application or a translation can be read. A longer one is still elided.
+    property real menuMinWidth: 240
+    readonly property real menuMaxWidth: Math.max(root.menuMinWidth,
+        Math.min(480, Math.round((root.menuScreen?.width || 1000) * 0.4)))
+    readonly property real menuContentWidth: {
+        const items = root.displayedPage.items || []
+        let widest = root.displayedPage.parents.length > 0
+            ? rowMetrics.rowWidth(I18n.tr("Back"), true, false) : 0
+        for (let i = 0; i < items.length; ++i) {
+            const item = items[i]
+            const entry = item?.entry ?? null
+            if (entry ? entry.isSeparator : !!item?.separator)
+                continue
+            const icon = BundledIcons.has(item?.icon || "")
+                || String((entry ? entry.icon : item?.iconSource) || "").length > 0
+            const trailing = root.childrenFor(item).length > 0
+                || (entry ? entry.checkState !== Qt.Unchecked : !!item?.checked)
+            widest = Math.max(widest, rowMetrics.rowWidth(
+                entry ? (entry.text || "") : (item?.label || ""), icon, trailing))
+        }
+        return widest
+    }
+    FontMetrics {
+        id: rowMetrics
+        // The label of MenuItemRow.
+        font {
+            family: AppearanceTokens.typography.displayChain
+            pixelSize: AppearanceTokens.typography.px(13)
+            weight: Font.DemiBold
+        }
+        // The spacing is that of MenuItemRow, inside the 6 px inset of the list.
+        function rowWidth(label, icon, trailing) {
+            void font // advanceWidth() alone does not follow a change of font
+            return Math.ceil(advanceWidth(label)) + 2 + 24
+                + (icon || root.reserveIconSpace ? 27 : 0) + (trailing ? 24 : 0) + 12
+        }
+    }
+
+    implicitWidth: Math.max(root.menuMinWidth, Math.min(root.menuContentWidth, root.menuMaxWidth))
     implicitHeight: root.menuSurfaceHeight + 12
     color: "transparent"
     // Not tied to the opening motion: Quickshell reads this once, while it creates
