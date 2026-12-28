@@ -98,6 +98,7 @@ Item {
 - **图库预览与独立预览器**：在图库预览中，`WidgetPreviewHost` 会调用 `Snapshot.qml.getSnapshot(size)` 并把返回值传进 `snapshot`，同时传入 `host.isPreview === true`（各数据快照字段为 `null`）；在仓库里的独立预览器（`qml examples/widgets/ClockPreview.qml` 等）中，`host` 保持默认 `null`。因此组件用 `readonly property bool liveMode: Boolean(host && !host.isPreview)` 即可自然区分真实桌面与预览，同一份 `Widget.qml` 既能脱离 Shell 单独预览，也能落到桌面直接绑定实时数据。
 - **图库与桌面同壳同视图（仅数据不同）**：图库预览与桌面落位不仅加载同一份 `Widget.qml`，外层卡片也共用同一份 `DeskWidgetCard.qml`（图库侧启用 `preview: true`，按桌面逻辑网格尺寸——2× 缩略图尺寸，例如 2×1 为 `316×152` px——渲染后再等比 `scale: 0.5` 缩放进缩略图框），确保超椭圆圆角、渐变与 Material/玻璃外罩规则完全一致。开发者只需按正常桌面尺寸与像素字号编写一份 `Widget.qml`，无需为图库缩略图单独适配一套外观或迷你字号。
 - **热刷新与错误提示**：每次进入编辑模式 / 打开图库都会立即刷新包索引，平台索引会为每个包计算内容修订号 `revision` 并附带在 QML URL 查询参数（`?rev=...`）上绕过 `QQmlEngine` 编译缓存，改完 `Widget.qml` / `Snapshot.qml` / `Settings.qml` 保存后重新打开图库即可看到最新结果。若 QML 存在编译或运行期错误，桌面卡片与图库预览都会直接展示具体错误原因与行列号，不再静默空白。
+- **校验失败的原因**：在 **设置 → 应用与服务** 中导入 TGZ 被拒绝，或已安装的插件未通过校验时，页面会直接显示具体原因，例如 `metadata.json` 中哪个字段有误。
 - **桌面正式实例**：`WidgetPackageHost` 会把同一个只读 `host` 对象注入 `Widget.qml`，组件直接绑定 `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` 与 `host.settings` 即可，不需要再写一份 per-package 的 `*WidgetDataService.qml`。
 - **响应式尺寸 `widgetSize`**：`widgetSize` 在组件的生命周期里会变化，不是只在创建时赋值一次。用户把已落位的组件拖拽调整尺寸后，宿主只按 `metadata.json` 的 `sizes` 离散吸附，并用新的 `[列, 行]` 更新同一个 `Widget.qml` 实例的 `widgetSize`，组件应响应式重新布局。
 
@@ -252,6 +253,8 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 - **`host.system`**：`{ status, cpuUsage, cpuFrequencyMhz, memoryUsedBytes, memoryTotalBytes, diskUsedBytes, diskTotalBytes, temperatureMilliC, temperatureMaxMilliC, cpuHistory, memoryHistory, frequencyHistory }`。
 - **`host.activity`**：`{ status, todayKey, todayUptimeSeconds, recentUptimeDays, todayApps: [{ id, name, icon, seconds }] }`。`todayApps` 只包含当前仍能解析到桌面条目的应用（数据服务的当天账本会保留已卸载应用）。普通图标主题名仅在系统 provider 能解析时转换为 `image://icon` 地址，判断覆盖当前主题、继承主题和 Qt 回退。自定义绝对路径探测成功后保留 provider 包装地址，探测失败时裸路径转为 `file://`，包装地址则变为空字符串。带 `fallback` 的 provider 地址仅在主名称或有效 fallback 可解析时保留。`path`、`size`、未知或重复参数及非法百分号编码不被接受。调用方应在 `icon` 为空时回退到自绘占位图标。
 - **`host.pim`**：`{ status, available, ready, cached, today, errorMessage, todayEvents, pendingTodos }`。
+
+歌名、歌词、日程标题、应用名等文字来自组件之外。用 `Text` 显示时请设置 `textFormat: Text.PlainText`，否则其中的 HTML 标记会被解析，例如 `<img>` 会让 Shell 去加载对应的网络图片。
 
 ### 7.3 R11：反向动作通道（Widget → Host）
 
