@@ -412,6 +412,7 @@ QtObject {
                 entry.type === "image" && localPath(entry.path) === path))
             config.libraryJson = JSON.stringify(library.filter(entry =>
                 !(entry.type === "image" && localPath(entry.path) === path)))
+        const position = Math.max(0, slideshowImages.indexOf(path))
         const playlist = slideshowImages.filter(item => item !== path)
         if (playlist.length !== slideshowImages.length) {
             if (playlist.length > 1 && slideshowEnabled) {
@@ -423,7 +424,8 @@ QtObject {
             }
         }
         if (slideshowEnabled && slideshowImages.length > 1) {
-            advanceSlideshow()
+            // The next picture has moved up to the place of the missing one.
+            chooseImage(slideshowImages[position % slideshowImages.length], false)
             return
         }
         if (config.image === path) {

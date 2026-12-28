@@ -48,6 +48,25 @@ assert.deepEqual(selected.at(-1), {
     path: "/wallpapers/two.jpg", userSelected: false,
 });
 
+// A picture that no longer exists leaves the playlist, and the slideshow goes
+// on behind it instead of starting over.
+Object.assign(context, { library: [], slideshowEnabled: true });
+Object.defineProperty(context, "slideshowImages", {
+    get: () => JSON.parse(config.slideshowJson),
+});
+const abc = ["/wallpapers/a.jpg", "/wallpapers/b.jpg", "/wallpapers/c.jpg"];
+for (const [missing, next] of [[0, 1], [1, 2], [2, 0]]) {
+    config.slideshowJson = JSON.stringify(abc);
+    context.wallpaperUrl = abc[missing];
+    context.reportImageFailed(abc[missing]);
+    assert.equal(selected.at(-1).path, abc[next], `after ${abc[missing]}`);
+    assert.equal(JSON.parse(config.slideshowJson).includes(abc[missing]), false);
+}
+config.slideshowJson = JSON.stringify(abc);
+context.wallpaperUrl = "/wallpapers/single.jpg";
+context.reportImageFailed("/wallpapers/single.jpg");
+assert.equal(selected.at(-1).path, abc[0], "a picture outside the playlist");
+
 assert.equal(context.setSlideshow(false, 60, "[]"), true);
 assert.equal(config.slideshowEnabled, false);
 assert.equal(config.slideshowIntervalMinutes, 60);
