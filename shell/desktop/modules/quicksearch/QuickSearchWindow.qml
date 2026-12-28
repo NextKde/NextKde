@@ -7,6 +7,8 @@ import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import "../../../Kos/Ui"
 import "ClipboardPlacement.mjs" as ClipboardPlacement
+import "ClipboardHistory.mjs" as ClipboardHistory
+import "GridSelection.mjs" as GridSelection
 
 // Focusable full-screen layer containing search or anchored clipboard history.
 PanelWindow {
@@ -231,6 +233,35 @@ PanelWindow {
     // Clipboard list is narrowed to the pin store.
     property bool clipboardPinnedOnly: false
 
+    readonly property string clearAction: open ? ClipboardHistory.clearAction(mode, resultCount,
+        clipboardPinnedOnly, query, ClipboardService.historyTruncated) : "hidden"
+    onClearActionChanged: {
+        if (clearAction !== "confirm" && clearDialog?.requestedOpen)
+            clearDialog.close();
+    }
+
+    function requestClearHistory() {
+        if (clearAction === "confirm") {
+            clipboardSettingsOpen = false;
+            clearDialog.open();
+        } else if (clearAction === "clear") {
+            ClipboardService.clearAll();
+        }
+    }
+
+    readonly property DesktopConfirmDialog clearDialog: DesktopConfirmDialog {
+        targetScreen: root.screen
+        iconName: "clipboard.text"
+        titleText: I18n.tr("Clear clipboard history?")
+        bodyText: I18n.tr("This will delete all history, including entries not shown here. Pinned items will be kept.")
+        confirmText: I18n.tr("Clear all")
+        confirmEnabled: requestedOpen && root.clearAction === "confirm"
+        onAccepted: {
+            if (confirmEnabled)
+                ClipboardService.clearAll();
+        }
+    }
+
     // Star toggles the pin; the platform owns both the payload and its preview
     // file, so unpinning is also what deletes them from disk.
     function togglePin(item) {
@@ -281,6 +312,23 @@ PanelWindow {
             else
                 resultView.positionViewAtBeginning();
         }
+    }
+
+    // Plain arrow keys follow the grid, as in the launcher. With a modifier
+    // they keep moving and selecting inside the search text.
+    function moveInGrid(event) {
+        if (viewMode !== "grid" || resultCount < 2 || searchInput.inputMethodComposing
+                || (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier
+                | Qt.AltModifier | Qt.MetaModifier)))
+            return false;
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+            moveSelection(event.key === Qt.Key_Left ? -1 : 1);
+        else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+            moveSelection(GridSelection.rowStep(selectedIndex, event.key === Qt.Key_Up ? -1 : 1,
+                resultCount, gridColumnCount) - selectedIndex);
+        else
+            return false;
+        return true;
     }
 
     function deleteCurrentSelection() {
@@ -515,11 +563,16 @@ PanelWindow {
                     root.selectedIndex = 0;
                 }
                 Keys.onPressed: function (event) {
+                    if (root.moveInGrid(event)) {
+                        event.accepted = true;
+                        return;
+                    }
                     const control = (event.modifiers & Qt.ControlModifier) !== 0;
-                    if (event.key === Qt.Key_Down || (control && event.key === Qt.Key_N)) {
+                    const list = root.viewMode === "list";
+                    if ((list && event.key === Qt.Key_Down) || (control && event.key === Qt.Key_N)) {
                         root.moveSelection(1);
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Up || (control && event.key === Qt.Key_P)) {
+                    } else if ((list && event.key === Qt.Key_Up) || (control && event.key === Qt.Key_P)) {
                         root.moveSelection(-1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -554,7 +607,7 @@ PanelWindow {
                     font: searchInput.font
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
             }
@@ -590,7 +643,7 @@ PanelWindow {
                 text: modeHintFull.advanceWidth <= budget ? fullText : shortText
                 color: AppearanceTokens.content.glassInk(0.46)
                 font.pixelSize: 11
-                style: ThemeService.isDark ? Text.Outline : Text.Normal
+                style: ThemeService.isDark ? Text.Raised : Text.Normal
                 styleColor: dialog.textOutlineColor
             }
 
@@ -603,9 +656,9 @@ PanelWindow {
                 }
                 spacing: 6
 
-                // Clear all clipboard history button
                 Item {
-                    visible: root.mode === "clipboard" && root.resultCount > 0
+                    objectName: "quicksearch-clear-history"
+                    visible: root.clearAction !== "hidden"
                     width: clearText.implicitWidth + 12
                     height: 22
                     anchors.verticalCenter: parent.verticalCenter
@@ -626,7 +679,7 @@ PanelWindow {
                             ? "#ff453a"
                             : AppearanceTokens.content.glassInk(0.60)
                         font.pixelSize: 11
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -635,7 +688,7 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: ClipboardService.clearAll()
+                        onClicked: root.requestClearHistory()
                     }
                 }
 
@@ -668,7 +721,7 @@ PanelWindow {
                             ? (ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.96) : "#0066cc")
                             : AppearanceTokens.content.glassInk(0.60)
                         font.pixelSize: 11
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -814,7 +867,7 @@ PanelWindow {
                         text: I18n.tr("Clipboard Preferences")
                         font { pixelSize: 13; bold: true; family: AppearanceTokens.typography.textFamily }
                         color: ThemeService.foregroundColor
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                     BundledIcon {
@@ -853,7 +906,7 @@ PanelWindow {
                             text: I18n.tr("Monitor image content")
                             font { pixelSize: 12; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                             color: ThemeService.foregroundColor
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                         GlassText {
@@ -862,7 +915,7 @@ PanelWindow {
                             text: I18n.tr("Automatically record screenshots and copied images")
                             font.pixelSize: 10
                             color: AppearanceTokens.content.glassInk(0.55)
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                     }
@@ -904,7 +957,7 @@ PanelWindow {
                         text: I18n.tr("History size")
                         font { pixelSize: 12; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                         color: ThemeService.foregroundColor
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -933,7 +986,7 @@ PanelWindow {
                                     color: ClipboardService.maxItems === modelData
                                         ? (ThemeService.isDark ? "#64b5ff" : "#0066cc")
                                         : ThemeService.foregroundColor
-                                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                                     styleColor: dialog.textOutlineColor
                                 }
 
@@ -976,7 +1029,7 @@ PanelWindow {
                             text: I18n.tr("⌨ Configure global shortcut (Meta+V)")
                             font { pixelSize: 11; family: AppearanceTokens.typography.textFamily }
                             color: ThemeService.foregroundColor
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                         BundledIcon {
@@ -1119,7 +1172,7 @@ PanelWindow {
                             pixelSize: 14
                             weight: Font.DemiBold
                         }
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -1129,7 +1182,7 @@ PanelWindow {
                         color: AppearanceTokens.content.glassInk(0.68)
                         elide: Text.ElideRight
                         font.pixelSize: 11
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                 }
@@ -1167,7 +1220,7 @@ PanelWindow {
                             color: ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.94) : Qt.rgba(0.0, 0.45, 0.85, 1.0)
                             font.pixelSize: 9
                             font.weight: Font.DemiBold
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                     }
@@ -1287,6 +1340,17 @@ PanelWindow {
         GridView {
             id: gridView
             visible: root.viewMode === "grid"
+            property point lastPointer: Qt.point(-1, -1)
+            onVisibleChanged: lastPointer = Qt.point(-1, -1)
+
+            // Scrolling can send hover events to a new delegate under a stationary pointer.
+            function hoverResult(index, position) {
+                if (Math.abs(position.x - lastPointer.x) < 0.5 && Math.abs(position.y - lastPointer.y) < 0.5)
+                    return;
+                lastPointer = position;
+                root.selectedIndex = index;
+            }
+
             anchors {
                 top: searchHeader.bottom
                 left: parent.left
@@ -1363,7 +1427,7 @@ PanelWindow {
                         color: ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.96) : Qt.rgba(0.0, 0.45, 0.85, 1.0)
                         font.pixelSize: 8
                         font.weight: Font.DemiBold
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                 }
@@ -1470,7 +1534,7 @@ PanelWindow {
                         pixelSize: 11
                         weight: Font.DemiBold
                     }
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
 
@@ -1490,7 +1554,7 @@ PanelWindow {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     font.pixelSize: 9
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
 
@@ -1499,7 +1563,10 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                    onEntered: root.selectedIndex = gridResultItem.index
+                    onPositionChanged: function (mouse) {
+                        if (containsMouse && !pressed)
+                            gridView.hoverResult(gridResultItem.index, mapToItem(null, mouse.x, mouse.y));
+                    }
                     onClicked: function (mouse) {
                         root.selectedIndex = gridResultItem.index;
                         root.activateSelection((mouse.modifiers & Qt.ControlModifier) !== 0
@@ -1530,7 +1597,7 @@ PanelWindow {
                     : I18n.tr("No matching windows"))
             color: AppearanceTokens.content.glassInk(0.52)
             font.pixelSize: 13
-            style: ThemeService.isDark ? Text.Outline : Text.Normal
+            style: ThemeService.isDark ? Text.Raised : Text.Normal
             styleColor: dialog.textOutlineColor
         }
     }

@@ -42,6 +42,6 @@ Quickshell binary. Use `--size small` to check compact widgets. The render windo
 is temporary; widget settings are never written to the installed shell.
 `KOS_SHELL_DIR` can select a staged or installed shell tree.
 
-All captures cover Chinese, English, and French (English fallback), writing
+Captures cover Chinese, English, Brazilian Portuguese, and French (English fallback), writing
 PNGs and logs to `.build/language-qa`. Visually inspect the screenshots as well
 as the log checks: text can be clipped without causing a QML warning.

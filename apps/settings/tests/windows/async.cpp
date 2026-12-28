@@ -1,4 +1,6 @@
 #include "WindowSettings.h"
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusContext>
@@ -36,7 +38,11 @@ int main(int argc, char **argv) {
     CHECK(temporary.isValid());
     qputenv("XDG_CONFIG_HOME", temporary.path().toUtf8());
     QCoreApplication app(argc, argv);
+    const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    KConfigGroup(config, "Plugins").writeEntry("kos_dock_window_animationEnabled", true);
+    CHECK(config->sync());
     SlowKWin kwin;
+    kwin.loaded["kos_dock_window_animation"] = true;
     auto bus = QDBusConnection::sessionBus();
     CHECK(bus.registerService("org.kde.KWin"));
     CHECK(bus.registerObject("/Effects", &kwin, QDBusConnection::ExportAllSlots));
