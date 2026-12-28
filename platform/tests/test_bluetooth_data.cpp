@@ -45,11 +45,12 @@ int main(int argc, char **argv)
         assert(obj.value(QStringLiteral("battery")).toInt(-1) == 95);
     }
 
-    // 2. Disconnected device keeps its icon but omits stale battery.
+    // 2. Disconnected device renamed by the user; keeps its icon but omits stale battery.
     {
         const QVariantMap device{
             {QStringLiteral("Address"), QStringLiteral("DC:35:62:2F:90:5B")},
             {QStringLiteral("Name"), QStringLiteral("AULA-F108Pro-1")},
+            {QStringLiteral("Alias"), QStringLiteral("Desk keyboard")},
             {QStringLiteral("Icon"), QStringLiteral("input-keyboard")},
             {QStringLiteral("Paired"), true},
             {QStringLiteral("Connected"), false},
@@ -58,6 +59,7 @@ int main(int argc, char **argv)
             {QStringLiteral("Percentage"), QVariant::fromValue(static_cast<uchar>(50))},
         };
         const QJsonObject obj = KosPlatform::buildBluetoothDeviceObject(device, battery, supplies.path());
+        assert(obj.value(QStringLiteral("name")).toString() == QStringLiteral("Desk keyboard"));
         assert(obj.value(QStringLiteral("icon")).toString() == QStringLiteral("input-keyboard"));
         assert(!obj.contains(QStringLiteral("battery")));
     }
