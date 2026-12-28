@@ -469,6 +469,11 @@ if(BUILD_TESTING)
         else()
             message(STATUS "Skipping kos-settings.notifications-bridge: Quickshell is unavailable")
         endif()
+        add_test(NAME kos-settings.text-scale
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/text-scale/run.mjs
+                $<TARGET_FILE:kos-settings>)
+        set_tests_properties(kos-settings.text-scale PROPERTIES LABELS ui TIMEOUT 25)
         add_test(NAME kos-settings.window-install
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/windows/installed.mjs
                 $<TARGET_FILE:kos-settings> $<TARGET_FILE:kos-gtk-window-controls>

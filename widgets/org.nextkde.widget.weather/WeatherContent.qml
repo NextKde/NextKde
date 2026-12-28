@@ -5,6 +5,10 @@ Item {
 
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     required property var weatherData
     property var host: null
     readonly property bool portuguesePreview: isPt && (!host || host.isPreview)
@@ -247,7 +251,7 @@ Item {
                 ? (root.isZh ? "正在更新天气…" : root.isPt ? "Atualizando o clima…" : "Updating weather…")
                 : (root.isZh ? "天气不可用" : root.isPt ? "Clima indisponível" : "Weather unavailable")
             color: root.primaryInk
-            font { pixelSize: 13; weight: Font.DemiBold }
+            font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
             style: root.textStyle
             styleColor: root.textStyleColor
         }
@@ -257,7 +261,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: String(root.weatherData?.errorMessage || root.weatherData?.sourceMessage || "")
             color: root.subtleInk
-            font.pixelSize: 10
+            font.pixelSize: Math.round(10 * root.compactScale)
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight
@@ -417,7 +421,7 @@ Item {
                         ? (root.isZh ? "正在加载 7 日预报…" : root.isPt ? "Carregando a previsão de 7 dias…" : "Loading 7-day forecast…")
                         : (root.isZh ? "暂无 7 日预报" : root.isPt ? "Sem previsão de 7 dias" : "No 7-day forecast"))
                 color: root.subtleInk
-                font.pixelSize: 11
+                font.pixelSize: Math.round(11 * root.compactScale)
                 style: root.textStyle
                 styleColor: root.textStyleColor
             }
