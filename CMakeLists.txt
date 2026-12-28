@@ -858,6 +858,11 @@ if(BUILD_TESTING)
         set_tests_properties(kos-ui.tray-color PROPERTIES
             ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml"
             LABELS "ui;compositor" TIMEOUT 30 RUN_SERIAL TRUE)
+        add_test(NAME kos-ui.input-method-menu
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/input-method-menu/run.py --private-compositor)
+        set_tests_properties(kos-ui.input-method-menu PROPERTIES
+            ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml"
+            LABELS "ui;real-input" TIMEOUT 90 RUN_SERIAL TRUE)
         # Clicks and keys go through KWin, unlike TestEvent, which popup grabs and
         # input regions never see.
         add_test(NAME kos-ui.popup-input

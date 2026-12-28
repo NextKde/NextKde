@@ -185,7 +185,8 @@ Item {
         property Item anchorItem: root
         requestedOpen: root.menuOpen
         grabFocus: true
-        implicitWidth: 200
+        implicitWidth: Math.max(200, Math.min(480, menuColumn.widestEntry
+            + menuColumn.anchors.leftMargin + menuColumn.anchors.rightMargin))
         implicitHeight: menuColumn.implicitHeight + 20
         color: "transparent"
         contentItem.scale: 1
@@ -253,15 +254,26 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 spacing: 4
+                // The entries fill the column, so its own implicit width says nothing.
+                readonly property real widestEntry: {
+                    let widest = 0;
+                    for (let i = 0; i < children.length; ++i)
+                        widest = Math.max(widest, children[i].implicitWidth);
+                    return Math.ceil(widest);
+                }
 
                 // Header
                 Item {
                     width: parent.width
+                    implicitWidth: headerText.implicitWidth + 12
                     height: 24
                     GlassText {
+                        id: headerText
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: 6
+                        width: parent.width - 12
+                        elide: Text.ElideRight
                         text: InputMethodService.imName || "中州韵 (Rime)"
                         font.pixelSize: AppearanceTokens.typography.px(12)
                         font.weight: Font.DemiBold
@@ -349,6 +361,7 @@ Item {
         signal triggered()
 
         width: parent ? parent.width : 160
+        implicitWidth: visible ? miText.implicitWidth + 16 : 0
         height: visible ? 28 : 0
         implicitHeight: visible ? 28 : 0
 
@@ -361,9 +374,12 @@ Item {
         }
 
         GlassText {
+            id: miText
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             anchors.leftMargin: 8
+            width: parent.width - 16
+            elide: Text.ElideRight
             text: mi.text
             font.pixelSize: AppearanceTokens.typography.px(13)
         }
