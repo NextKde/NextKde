@@ -91,6 +91,8 @@ qt_add_executable(kos-settings
     src/SettingsBridgeCustomTheme.cpp
     src/SettingsBridgeWallpaper.cpp
     src/SettingsBridgeScheduling.cpp
+    src/SchedulingConfig.cpp
+    src/SchedulingConfig.h
     src/SettingsProbeTasks.cpp
     src/ShellIpcClient.cpp
     src/CustomThemeIpcClient.cpp
@@ -286,6 +288,7 @@ if(BUILD_TESTING)
 
     add_executable(kos-settings-backend-test
         tests/backend/ModulesTest.cpp
+        src/SchedulingConfig.cpp
         src/SettingsProbeTasks.cpp
         src/ShellIpcClient.cpp
         src/WallpaperLibrary.cpp
