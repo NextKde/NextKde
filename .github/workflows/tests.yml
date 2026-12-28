@@ -337,8 +337,6 @@ jobs:
         run: python3 tools/tests/test_fcitx_panel_install.py
       - name: Test OpenSUSE required dependency selection
         run: python3 tools/tests/test_kosctl_opensuse.py
-      - name: Check KWin plugin installation and ABI handling
-        run: python3 tools/tests/test_kosctl_kwin_abi.py
       - name: Check KMusic catalogue preparation
         run: python3 -m unittest discover -s tools/tests -p 'test_kmusic_catalog.py'
       - name: Check project contracts and documentation
@@ -668,6 +666,12 @@ jobs:
             -DKOS_BUILD_PLATFORM=OFF \
             -DBUILD_TESTING=OFF
 
+      - name: Check KWin plugin installation and ABI handling
+        run: |
+          command -v kreadconfig6
+          command -v kwriteconfig6
+          python tools/tests/test_kosctl_kwin_abi.py
+
       - name: Build the KWin plugins
         run: cmake --build .build/kwin --parallel "$(nproc)"
 
@@ -695,7 +699,8 @@ jobs:
           cmake --build .build/clipboard --target kos-animation-lifecycle-test
           plugin=$(find .build/kwin -name '*kos_dock_window_animation.so' -type f -print -quit)
           test -n "$plugin"
-          timeout 60s dbus-run-session -- .build/clipboard/kos-animation-lifecycle-test "$plugin"
+          QT_FORCE_STDERR_LOGGING=1 timeout 60s dbus-run-session -- \
+            .build/clipboard/kos-animation-lifecycle-test "$plugin" "${{ matrix.series }}"
 
       - name: Check official KWin API headers
         env:

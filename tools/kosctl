@@ -1541,8 +1541,9 @@ enable_kwin_effects() {
     # selection. No effect binary is loaded into the running compositor here.
     for effect in kos_bridge kos_dock_window_animation kos_context_menu_input glass; do
         # An explicit opt-out in KDE System Settings survives start and upgrades.
+        # kreadconfig6 --type bool reports its result via the exit status.
         if [[ "$effect" == kos_dock_window_animation ]] && command -v kreadconfig6 >/dev/null 2>&1 \
-                && [[ "$(kreadconfig6 --file kwinrc --group Plugins --key "${effect}Enabled" --default true --type bool)" == false ]]; then
+                && ! kreadconfig6 --file kwinrc --group Plugins --key "${effect}Enabled" --default true --type bool; then
             continue
         fi
         # --notify is a flag, so even "--notify false" would notify KWin.

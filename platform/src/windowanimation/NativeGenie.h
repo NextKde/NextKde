@@ -26,6 +26,7 @@ class EffectRuntime {
 public:
     virtual ~EffectRuntime() = default;
     virtual bool available() = 0;
+    virtual bool sessionRunning() { return available(); }
     virtual std::optional<bool> dockLoaded() = 0;
     virtual bool supported(const QString &name) = 0;
     virtual bool setEnabled(const QString &name, bool enabled) = 0;
@@ -52,6 +53,17 @@ public:
         // This also verifies the effects endpoint without introspection.
         const QDBusReply<bool> reply = call(QStringLiteral("isEffectLoaded"), {QStringLiteral("magiclamp")});
         return reply.isValid();
+    }
+    bool sessionRunning() override {
+        // A slow compositor still owns its plugin. Only allow an offline
+        // uninstall when the bus is absent or confirms KWin has gone away.
+        if (!m_bus.isConnected()) return false;
+        auto request = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.DBus"),
+            QStringLiteral("/org/freedesktop/DBus"), QStringLiteral("org.freedesktop.DBus"),
+            QStringLiteral("NameHasOwner"));
+        request << QStringLiteral("org.kde.KWin");
+        const QDBusReply<bool> reply = m_bus.call(request, QDBus::Block, 1000);
+        return !reply.isValid() || reply.value();
     }
     std::optional<bool> dockLoaded() override {
         const QDBusReply<bool> reply = call(QStringLiteral("isEffectLoaded"), {QStringLiteral("kos_dock_window_animation")});
@@ -269,7 +281,7 @@ inline bool restoreDefaultsWithRuntime(const KSharedConfigPtr &config, EffectRun
     if (!animation.readEntry("NativeEffectsManaged", false)
         && !animation.readEntry("NativeRestorePending", false)) return true;
 
-    const bool connected = runtime.available();
+    const bool connected = runtime.sessionRunning();
     if (connected && !runtime.setEnabled(QStringLiteral("kos_dock_window_animation"), false)) {
         error = QStringLiteral("Could not unload the Dock animation; retry before removing its plugin");
         return false;

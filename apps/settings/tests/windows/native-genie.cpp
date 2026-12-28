@@ -10,6 +10,7 @@ class FakeKWin : public KOS::WindowAnimation::EffectRuntime {
 public:
     std::function<void()> onFailure;
     bool connected = true;
+    bool unresponsive = false;
     bool supportsLamp = true;
     bool failLampLoad = false;
     bool failDock = false;
@@ -25,9 +26,11 @@ public:
     bool failSquashDisableOnce = false;
     QMap<QString, bool> loaded{{"magiclamp", false}, {"squash", true},
                               {"kos_dock_window_animation", true}};
-    bool available() override { return connected; }
+    bool available() override { return connected && !unresponsive; }
+    bool sessionRunning() override { return connected; }
     bool supported(const QString &name) override { return name == "magiclamp" && supportsLamp; }
     bool setEnabled(const QString &name, bool enabled) override {
+        if (unresponsive) return false;
         if (name == "kos_dock_window_animation") {
             if (enabled) ++dockLoads;
             else if (failDockUnload) return false;
@@ -280,6 +283,10 @@ int main(int argc, char **argv)
         CHECK(config->sync());
         CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
         kwin.failDock = true;
+        kwin.unresponsive = true;
+        CHECK(!KOS::WindowAnimation::restoreDefaultsWithRuntime(config, kwin, error));
+        CHECK(animation.readEntry("NativeEffectsManaged", false));
+        kwin.unresponsive = false;
         kwin.failDockUnload = true;
         CHECK(!KOS::WindowAnimation::restoreDefaultsWithRuntime(config, kwin, error));
         CHECK(error.contains("unload") && animation.readEntry("NativeEffectsManaged", false));
