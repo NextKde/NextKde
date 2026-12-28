@@ -91,6 +91,14 @@ Exec=/bin/true
 Name=New Private Window
 Exec=/bin/true
 `);
+    // Steam and two games as its client writes them to the application menu.
+    for (const [file, name, command, icon] of [
+        ["steam", "zzz Steam", "/bin/true %U", "/steam.svg"],
+        ["Hades", "zzz Hades", "/bin/true steam://rungameid/1145360", "/hades.svg"],
+        ["Portal 2", "zzz Portal 2", "/bin/true steam://rungameid/620", "/portal.svg"],
+    ])
+        writeFileSync(join(directory, `data/applications/${file}.desktop`),
+            `[Desktop Entry]\nType=Application\nName=${name}\nExec=${command}\nIcon=${icon}\n`);
     await new Promise((resolve) => server.listen(socket, resolve));
     const { target, second } = await run();
     const requestsFor = (desktopId) =>

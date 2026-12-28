@@ -85,6 +85,20 @@ Item {
                 check(AppActionService.actionItems("kos-missing-entry", true).length === 0,
                     "a missing entry has no actions")
 
+                // Proton games carry the number of the game as their window class.
+                const game = AppIdentityService.resolve("steam_app_1145360")
+                check(game.desktopId === "Hades.desktop" && game.name === "zzz Hades"
+                    && game.iconSource === "file:///hades.svg",
+                    "a Steam game must be itself, not " + JSON.stringify(game))
+                check(!AppIdentityService.sameApp("steam_app_620", "steam_app_1145360"),
+                    "two Steam games must not share an identity")
+                check(AppIdentityService.sameApp("steam_app_620", "Portal 2.desktop"),
+                    "a pinned Steam game must recognise its window")
+                check(AppIdentityService.resolve("steam").desktopId === "steam.desktop",
+                    "Steam itself must stay Steam")
+                check(AppIdentityService.resolve("steam_app_62").desktopId === "steam.desktop",
+                    "a game without a menu entry must stay with Steam")
+
                 // The Dock's "new window" action used to branch on the entry it
                 // had cached on the identity. It must now resolve the entry
                 // itself and still reach the daemon with the canonical id.

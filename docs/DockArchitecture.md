@@ -287,6 +287,10 @@ clearCache()
 data and must not be persisted. `normalizedId` is only for comparisons and
 must not be written to configuration.
 
+A game started by Steam through Proton reports `steam_app_<number>`. It resolves
+to the menu entry whose command opens `steam://rungameid/<number>`; without such
+an entry it belongs to Steam.
+
 Icon resolution order:
 
 ```text

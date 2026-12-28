@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import qs.desktop.modules.common
 import "ProcessIdentity.mjs" as ProcessIdentity
+import "SteamGames.mjs" as SteamGames
 
 // AppIdentityService — the single identity boundary for applications.
 //
@@ -116,6 +117,11 @@ QtObject {
             } catch (e) {}
         }
 
+        const entries = DesktopEntries.applications?.values || [];
+        const game = SteamGames.steamGameEntry(entries, rawId);
+        if (game)
+            return game;
+
         // Quickshell's heuristic lookup handles common startup/app ID forms.
         // Keep a no-icon result only as a final fallback: handler desktop
         // files (such as cc-switch-handler.desktop) can otherwise shadow the
@@ -137,7 +143,6 @@ QtObject {
         // vs "code.desktop" when the provider changes capitalization or
         // punctuation.
         const wanted = normalize(rawId);
-        const entries = DesktopEntries.applications?.values || [];
         for (let i = 0; i < entries.length; i++) {
             const entry = entries[i];
             if (entry && normalize(entry.id) === wanted)

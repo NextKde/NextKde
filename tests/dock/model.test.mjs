@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { matchEntryByHints, parseProbeOutput, probeCommand } from "../../shell/desktop/modules/dock/ProcessIdentity.mjs";
+import { steamGameEntry } from "../../shell/desktop/modules/dock/SteamGames.mjs";
 import { indexWindowRecords } from "../../shell/desktop/modules/dock/WindowRecordIndex.mjs";
 import { toArray } from "../../shell/desktop/modules/dock/PayloadArray.mjs";
 import { indexAt, parse } from "../../shell/desktop/modules/common/TimedLyrics.mjs";
@@ -175,6 +176,24 @@ test("process identity", async () => {
         "the uniqueness guard must hold for array-like input too");
 
     console.log("process identity: ok");
+});
+
+test("steam games resolve through the number in their command", () => {
+    const entries = [
+        { id: "steam", command: ["/usr/bin/steam", "%U"] },
+        { id: "Portal", command: ["steam", "steam://rungameid/400"] },
+        { id: "Hades", command: ["flatpak", "run", "com.valvesoftware.Steam",
+            "steam://rungameid/1145360"] },
+        { id: "broken" },
+        null,
+    ];
+    assert.equal(steamGameEntry(entries, "steam_app_400")?.id, "Portal");
+    assert.equal(steamGameEntry(entries, "steam_app_1145360")?.id, "Hades");
+    // Another game whose number only starts or ends the same way.
+    for (const windowClass of ["steam_app_40", "steam_app_4000", "steam_app_360",
+        "steam_app_default", "steam", "400", "", null])
+        assert.equal(steamGameEntry(entries, windowClass), null, String(windowClass));
+    assert.equal(steamGameEntry(undefined, "steam_app_400"), null);
 });
 
 test("unpin identity", async () => {
