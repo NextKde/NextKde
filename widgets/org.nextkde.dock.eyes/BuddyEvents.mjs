@@ -309,11 +309,13 @@ export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
             for (let i = 0; i < pim.todayEvents.length; ++i) {
                 const ev = pim.todayEvents[i];
                 if (!ev || typeof ev !== "object") continue;
-                const evKey = String(ev.id ?? ev.uid ?? ((ev.title ?? ev.summary ?? "") + "@" + (ev.start ?? ev.time ?? ev.startMs ?? ev.startTime ?? "")));
-                if (evKey.length === 0 || t.seenPimKeys[evKey]) continue;
-
                 const startMs = parseEventStartMs(ev, nowMs);
                 if (!Number.isFinite(startMs)) continue;
+                // Every date of a repeating event has the same id. A moved
+                // event keeps its id, too.
+                const evKey = String(ev.id ?? ev.uid ?? ev.title ?? ev.summary ?? "") + "@" + startMs;
+                if (t.seenPimKeys[evKey]) continue;
+
                 const diff = startMs - nowMs;
                 if (diff > 0 && diff <= leadMs) {
                     t.seenPimKeys[evKey] = true;
