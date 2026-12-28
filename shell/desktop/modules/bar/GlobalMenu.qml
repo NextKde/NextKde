@@ -51,7 +51,7 @@ Item {
     FontMetrics {
         id: labelMetrics
         font.family: AppearanceTokens.typography.displayChain
-        font.pixelSize: 13
+        font.pixelSize: AppearanceTokens.typography.px(13)
         font.weight: Font.DemiBold
     }
 

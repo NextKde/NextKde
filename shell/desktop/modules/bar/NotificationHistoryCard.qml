@@ -67,7 +67,9 @@ Item {
             Math.max(0, bottom - top) * height / bounds.height)
     }
     implicitHeight: {
-        let base = detailsExpanded && showPreview ? Math.max(compactHeight, message.implicitHeight + 54) : compactHeight
+        let base = compactHeight
+        if ((detailsExpanded && showPreview) || AppearanceTokens.typography.textScale > 1)
+            base = Math.max(base, message.y + message.implicitHeight + 16)
         if (actionRows.visible)
             base += actionRows.implicitHeight + 6
         return base
@@ -248,7 +250,7 @@ Item {
         textFormat: Text.PlainText
         color: card.ink
         opacity: 1
-        font { pixelSize: 11; weight: Font.DemiBold }
+        font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
         elide: Text.ElideRight
     }
     GlassText {
@@ -266,11 +268,11 @@ Item {
         }
         color: card.ink
         opacity: 0.85
-        font.pixelSize: 11
+        font.pixelSize: AppearanceTokens.typography.px(11)
     }
     Column {
         id: message
-        x: 16; y: 38
+        x: 16; y: 38 + AppearanceTokens.typography.extra(11)
         width: Math.max(0, parent.width - 32)
         spacing: 4
         GlassText {
@@ -279,7 +281,7 @@ Item {
             text: card.showPreview ? card.summary || I18n.tr("Notification") : I18n.tr("Notification received")
             textFormat: Text.PlainText
             color: card.ink
-            font { pixelSize: 15; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(15); weight: Font.DemiBold }
             wrapMode: Text.Wrap
             maximumLineCount: card.detailsExpanded ? 2 : 1
             elide: Text.ElideRight
@@ -292,7 +294,7 @@ Item {
             textFormat: Text.PlainText
             color: card.ink
             opacity: 1
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
             lineHeight: 1.15
             wrapMode: Text.Wrap
             maximumLineCount: card.detailsExpanded ? 7 : 2

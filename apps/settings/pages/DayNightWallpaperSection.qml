@@ -1,4 +1,5 @@
 import "../components" as SettingsControls
+import "../../../shared/qml/foundation" as Foundation
 import "../../../shared/qml/i18n"
 import QtQuick
 import QtQuick.Layouts
@@ -61,7 +62,7 @@ RowLayout {
                     visible: card.image.length === 0
                     text: I18n.tr("Choose an image below")
                     color: section.colors.secondaryText
-                    font.pixelSize: 12
+                    font.pixelSize: Foundation.AppTheme.px(12)
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                 }
@@ -77,13 +78,13 @@ RowLayout {
                     Layout.fillWidth: true
                     text: card.title
                     color: section.colors.primaryText
-                    font.pixelSize: 13
+                    font.pixelSize: Foundation.AppTheme.px(13)
                     elide: Text.ElideRight
                 }
                 Text {
                     text: I18n.tr("Starts at")
                     color: section.colors.secondaryText
-                    font.pixelSize: 12
+                    font.pixelSize: Foundation.AppTheme.px(12)
                 }
                 SettingsControls.SettingsSelect {
                     objectName: card.modelData + "WallpaperStart"
