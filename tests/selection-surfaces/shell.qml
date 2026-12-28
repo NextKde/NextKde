@@ -1,4 +1,5 @@
 import QtQuick
+import QtTest
 import Quickshell
 import qs.desktop.modules.common
 import qs.desktop.modules.bar
@@ -11,7 +12,11 @@ ShellRoot {
     property var folderHighlights: []
     property real closedBlurSigma: -1
     property real launcherBlurSetting: -1
-    AppLauncherWindow { id: launcher; outputAvailable: true }
+    AppLauncherWindow {
+        id: launcher
+        outputAvailable: true
+        TestEvent { id: events }
+    }
     ControlCenterPanel { id: center }
     function check(value, message) {
         if (!value) throw new Error(message)
@@ -119,6 +124,59 @@ ShellRoot {
                     const controls = namedItems(center.contentItem, "control-center-selection-highlight")
                     check(controls.length >= 10, "shipping control center wires main cards and navigation")
                     check(controls.every(h => h.pointer !== null), "card highlights observe existing input handlers")
+                    AppLauncherConfigService.displayMode = "fullscreen"
+                } else if (phase === 8) {
+                    // Fit two rows exactly so enlarged labels move row two
+                    // onto a new page regardless of the compositor height.
+                    const area = namedItems(launcher.contentItem, "launcher-root-content")[0]
+                    const grid = area.children.find(item => item.fullscreenAvailableHeight !== undefined)
+                    AppLauncherService.dockHeight = grid.parent.height - grid.fullscreenTopClearance
+                        - AppLauncherService.barHeight - 15 - 2 * grid.cellHeight
+                } else if (phase === 9) {
+                    const count = launcher.fullscreenPageSize
+                    const apps = []
+                    for (let i = 0; i < count; ++i)
+                        apps.push({id: "selection-" + i + ".desktop", name: "Fixture " + i, icon: "",
+                            genericName: i === 0 ? "Mail Reader" : "", keywords: i === 1 ? "Email;Mailbox" : ""})
+                    launcher.applications = apps
+                    launcher.applicationsDirty = false
+                    launcher.query = "mail"
+                    check(launcher.filteredApplications.length === 2
+                        && launcher.filteredApplications[0].app.id === apps[0].id
+                        && launcher.filteredApplications[1].app.id === apps[1].id,
+                        "metadata search ranks generic names before keywords")
+                    launcher.query = ""
+                    launcher.moveSelection(-count)
+                    AppearanceConfigService.textScale = 1.5
+                } else if (phase === 10) {
+                    check(launcher.fullscreenPageCount === 2 && launcher.pagerGridAtSlot(1).clampedPage === 1,
+                        "enlarging labels populates the new adjacent page")
+                    launcher.moveSelection(launcher.applications.length - 1)
+                    AppearanceConfigService.textScale = 1
+                } else if (phase === 11) {
+                    check(launcher.fullscreenPage === 0, "restoring 100% returns to the only page")
+                    AppearanceConfigService.textScale = 1.5
+                } else if (phase === 12) {
+                    const current = launcher.pagerGridAtSlot(0)
+                    check(launcher.fullscreenPage === 1 && current.clampedPage === 1,
+                        "reflow keeps the selected app on the visible page")
+                    check(namedItems(current, "launcher-app-selection-highlight").filter(h => h.selected).length === 1,
+                        "keyboard highlight survives repagination")
+                    // Drag above the search field, clear of every app tile.
+                    const area = launcher.contentItem
+                    events.mousePress(area, 12, 10, Qt.LeftButton, Qt.NoModifier, 5)
+                    events.mouseMove(area, 52, 10, 10, Qt.LeftButton, Qt.NoModifier)
+                    events.mouseMove(area, 96, 10, 10, Qt.LeftButton, Qt.NoModifier)
+                } else if (phase === 13) {
+                    check(launcher.fullscreenSwipeState === 1 && launcher.fullscreenSwipeSuppressClick,
+                        "horizontal drag suppresses the pending click")
+                    AppearanceConfigService.textScale = 1
+                } else if (phase === 14) {
+                    check(launcher.fullscreenPageCount === 1 && launcher.fullscreenSwipeState === 0,
+                        "repagination cancels the held swipe")
+                    events.mouseRelease(launcher.contentItem, 96, 10, Qt.LeftButton, Qt.NoModifier, 5)
+                } else if (phase === 15) {
+                    check(!launcher.fullscreenSwipeSuppressClick, "the next click must work after repagination")
                     console.log("SELECTION_SURFACES_PASS")
                     Qt.quit()
                 }
