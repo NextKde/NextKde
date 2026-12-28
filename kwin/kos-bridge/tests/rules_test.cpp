@@ -680,6 +680,21 @@ void testTileMenu()
         CHECK(tilePresetRect(preset, offArea).isEmpty());
     }
 
+    // Restore goes back to the size the window had, not to another third.
+    const QRectF own(150, 90, 640, 480);
+    const QRectF left = tilePresetRect(TilePreset::LeftThird, area);
+    const QRectF right = tilePresetRect(TilePreset::RightThird, area);
+    const PlacementUndo first = placementUndo(std::nullopt, own, left);
+    CHECK(first.before == own && first.placed == left);
+    const PlacementUndo second = placementUndo(first, left, right);
+    CHECK(second.before == own && second.placed == right);
+    // The same cell twice, on a scale that leaves sub-pixel jitter behind.
+    CHECK(placementUndo(second, right.adjusted(0, 0, 0.2, 0), right).before == own);
+    // A window moved by hand in between has a new size of its own.
+    CHECK(placementUndo(second, own, left).before == own);
+    const QRectF moved = right.translated(-40, 0);
+    CHECK(placementUndo(second, moved, left).before == moved);
+
     // The invariant the rounding is for: a third and the complement of a third
     // tile the work area exactly, for widths that divide evenly and for widths
     // that do not.

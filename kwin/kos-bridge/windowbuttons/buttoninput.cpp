@@ -52,17 +52,6 @@ QRectF toQt(const KWin::RectF &rect)
     return QRectF(rect.x(), rect.y(), rect.width(), rect.height());
 }
 
-// Whether two rectangles are the same place, to within the sub-pixel jitter a
-// fractional scale leaves behind (KWin reports a restored width of
-// 1345.9999999999998).
-bool sameRect(const QRectF &a, const QRectF &b)
-{
-    constexpr qreal Tolerance = 0.5;
-    return qAbs(a.x() - b.x()) <= Tolerance && qAbs(a.y() - b.y()) <= Tolerance
-        && qAbs(a.width() - b.width()) <= Tolerance
-        && qAbs(a.height() - b.height()) <= Tolerance;
-}
-
 // The area a window on this screen may occupy: the one maximizing it would use,
 // so that a third of the screen is a third of what a maximized window covers --
 // struts (a panel, a dock) excluded, on the screen the window is on rather than
@@ -958,7 +947,10 @@ void ButtonInput::performTilePreset(KWin::EffectWindow *window, TilePreset prese
         // should put it back.
         const QRectF before = toQt(w->moveResizeGeometry());
         leaveWholeWindowState(w);
-        m_placements[window] = PlacementUndo{before, target};
+        const auto previous = m_placements.constFind(window);
+        m_placements[window] = placementUndo(
+            previous == m_placements.constEnd() ? std::nullopt : std::optional(*previous),
+            before, target);
         w->moveResize(target);
         return;
     }

@@ -113,19 +113,7 @@ private:
     // The keys whose press was consumed while adjusting, for the same reason.
     QSet<int> m_consumedKeys;
 
-    // What a third replaced, for the one preset that has to put it back.
-    //
-    // A half is a KWin tile and the whole area is a maximize, so KWin itself
-    // remembers the geometry to return to and Restore only has to take the
-    // window out of that state. A third is a placement this effect made, so
-    // there is nobody else to remember: this is that memory, and it is used
-    // only while the window is still where the placement left it -- a window
-    // the user has moved or resized since is a window whose previous geometry
-    // is no longer what "back to how it was" means.
-    struct PlacementUndo {
-        QRectF before;
-        QRectF placed;
-    };
+    // What the thirds replaced, for Restore.
     QHash<KWin::EffectWindow *, PlacementUndo> m_placements;
 };
 

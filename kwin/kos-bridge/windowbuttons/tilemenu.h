@@ -91,4 +91,29 @@ std::optional<TilePreset> tileMenuPresetAt(const QRectF &menuRect,
 // placed that way meet with no seam and no overlap.
 QRectF tilePresetRect(TilePreset, const QRectF &workArea);
 
+// What a third replaced, for the one preset that has to put it back.
+//
+// A half is a KWin tile and the whole area is a maximize, so KWin itself
+// remembers the geometry to return to and Restore only has to take the window
+// out of that state. A third is a placement this effect made, so there is
+// nobody else to remember: this is that memory, and it is used only while the
+// window is still where the placement left it -- a window the user has moved or
+// resized since is a window whose previous geometry is no longer what "back to
+// how it was" means.
+struct PlacementUndo {
+    QRectF before;
+    QRectF placed;
+};
+
+// Whether two rectangles are the same place, to within the sub-pixel jitter a
+// fractional scale leaves behind (KWin reports a restored width of
+// 1345.9999999999998).
+bool sameRect(const QRectF &a, const QRectF &b);
+
+// The memory for placing a window at `target` that is now at `current`. Going
+// from one third to another keeps what the first one replaced: a third is never
+// the size the window had.
+PlacementUndo placementUndo(const std::optional<PlacementUndo> &previous,
+                            const QRectF &current, const QRectF &target);
+
 } // namespace KOS

@@ -139,4 +139,19 @@ QRectF tilePresetRect(TilePreset preset, const QRectF &workArea)
     return QRectF();
 }
 
+bool sameRect(const QRectF &a, const QRectF &b)
+{
+    constexpr qreal Tolerance = 0.5;
+    return qAbs(a.x() - b.x()) <= Tolerance && qAbs(a.y() - b.y()) <= Tolerance
+        && qAbs(a.width() - b.width()) <= Tolerance
+        && qAbs(a.height() - b.height()) <= Tolerance;
+}
+
+PlacementUndo placementUndo(const std::optional<PlacementUndo> &previous,
+                            const QRectF &current, const QRectF &target)
+{
+    const bool stillPlaced = previous && sameRect(current, previous->placed);
+    return {stillPlaced ? previous->before : current, target};
+}
+
 } // namespace KOS
