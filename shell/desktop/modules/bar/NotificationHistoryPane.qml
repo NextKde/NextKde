@@ -255,13 +255,18 @@ Item {
         }
     }
     GlassText {
+        id: titleText
+        objectName: "notification-history-title"
         x: 2; y: 7
         text: I18n.tr("Notifications")
         color: pane.ink
         font { pixelSize: 16; weight: Font.DemiBold }
     }
     GlassText {
-        x: 44; y: 10
+        objectName: "notification-history-count"
+        // The title is about three times as wide in English as in Chinese.
+        anchors { left: titleText.right; leftMargin: 10 }
+        y: 10
         text: NotificationHistoryService.count || ""
         color: pane.ink; opacity: 0.85
         font.pixelSize: 11
