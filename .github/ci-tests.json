@@ -15,6 +15,7 @@
     "kos-platform.startup",
     "kos-platform.media-feedback",
     "kos-platform.file-copy",
+    "kos-platform.file-names",
     "kos-platform.clipboard-keeper",
     "kos-platform.trash-watcher",
     "kos-platform.desktop-shortcut",

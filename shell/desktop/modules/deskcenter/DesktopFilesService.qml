@@ -238,7 +238,7 @@ QtObject {
     function createUntitledFolder(callback, output) {
         if (!directory)
             return
-        _platform("file.create-folder", { directory: directory }, function(result) {
+        _platform("file.create-folder", { directory: directory, name: I18n.tr("untitled folder") }, function(result) {
             placeEntries([result.path], output, function() {
                 if (callback)
                     callback(result.path)
@@ -249,7 +249,7 @@ QtObject {
     function createUntitledFile(callback, output) {
         if (!directory)
             return
-        _platform("file.create-file", { directory: directory }, function(result) {
+        _platform("file.create-file", { directory: directory, name: I18n.tr("untitled file.txt") }, function(result) {
             placeEntries([result.path], output, function() {
                 if (callback)
                     callback(result.path)

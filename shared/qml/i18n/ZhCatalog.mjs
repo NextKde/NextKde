@@ -1000,6 +1000,8 @@ export const catalog = {
     "Edit Widgets": "编辑小组件",
     "New File": "新建文件",
     "New Folder": "新建文件夹",
+    "untitled folder": "新建文件夹",
+    "untitled file.txt": "新建文件.txt",
     "Paste": "粘贴",
     "Grouped View": "聚合显示",
     "App shortcuts": "快捷方式",

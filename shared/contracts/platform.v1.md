@@ -53,6 +53,8 @@ Current operation groups are:
   `file.create-file`, `file.create-desktop-shortcut`, `file.transfer`,
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
   `file.open-with`, `file.set-default`, `file.open-kde`
+  (`file.create-folder` and `file.create-file` take `{directory, name?}`; a
+  name that is taken gets a number)
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.effects.status` (read-only compositor material probe. When both
   KWin calls return booleans, returns `{available:true, glassLoaded, glassSupported}`.

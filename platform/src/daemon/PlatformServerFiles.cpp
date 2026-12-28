@@ -109,20 +109,29 @@ bool emptyTrashDirectory(const QString &directory)
     return true;
 }
 
-QString uniquePath(const QString &destination, const QString &baseName)
+// A free path for `baseName` in `destination`. A copy next to its original is
+// numbered "a (copy 1).txt", a new file or folder "a 2.txt".
+enum class NewEntry { Copy, Created };
+QString uniquePath(const QString &destination, const QString &baseName, bool isDir, NewEntry kind)
 {
     QString candidate = QDir(destination).filePath(baseName);
     if (!QFileInfo::exists(candidate) && !QFileInfo(candidate).isSymLink())
         return candidate;
-    const QFileInfo sourceInfo(baseName);
-    const QString suffix = sourceInfo.suffix();
-    const QString stem = suffix.isEmpty() ? baseName
-                                          : baseName.left(baseName.size() - suffix.size() - 1);
+    // The number goes before the extension. A folder has none, and what follows
+    // the dot of a hidden file is its name. "tar.gz" counts as one.
+    qsizetype stemSize = baseName.size();
+    if (!isDir) {
+        QString suffix = QMimeDatabase().suffixForFileName(baseName);
+        if (suffix.isEmpty())
+            suffix = QFileInfo(baseName).suffix();
+        if (!suffix.isEmpty() && suffix.size() + 1 < baseName.size())
+            stemSize -= suffix.size() + 1;
+    }
     for (int index = 1; index < 10000; ++index) {
-        const QString copyName = suffix.isEmpty()
-            ? QStringLiteral("%1 (copy %2)").arg(stem).arg(index)
-            : QStringLiteral("%1 (copy %2).%3").arg(stem).arg(index).arg(suffix);
-        candidate = QDir(destination).filePath(copyName);
+        const QString number = kind == NewEntry::Copy
+            ? QStringLiteral(" (copy %1)").arg(index) : QStringLiteral(" %1").arg(index + 1);
+        candidate = QDir(destination).filePath(
+            baseName.left(stemSize) + number + baseName.mid(stemSize));
         if (!QFileInfo::exists(candidate) && !QFileInfo(candidate).isSymLink())
             return candidate;
     }
@@ -365,11 +374,19 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
             respond(socket, request, false, {}, QStringLiteral("invalid-path"), QStringLiteral("文件路径无效"), false);
             return true;
         }
-        const QString baseName = op.endsWith(QStringLiteral("folder"))
-            ? QStringLiteral("untitled folder") : QStringLiteral("untitled file.txt");
-        QString path = uniquePath(directory, baseName);
+        const bool folder = op.endsWith(QStringLiteral("folder"));
+        // The caller may name it in the language of its UI.
+        QString baseName = payload.value(QStringLiteral("name")).toString().trimmed();
+        if (baseName.isEmpty())
+            baseName = folder ? QStringLiteral("untitled folder") : QStringLiteral("untitled file.txt");
+        if (baseName.contains(QLatin1Char('/')) || baseName.contains(QChar(u'\0'))
+            || baseName == QLatin1String(".") || baseName == QLatin1String("..")) {
+            respond(socket, request, false, {}, QStringLiteral("invalid-path"), QStringLiteral("文件路径无效"), false);
+            return true;
+        }
+        QString path = uniquePath(directory, baseName, folder, NewEntry::Created);
         const bool ok = path.isEmpty() ? false
-            : (op.endsWith(QStringLiteral("folder")) ? QDir().mkpath(path)
+            : (folder ? QDir().mkpath(path)
                : [&path] { QFile file(path); return file.open(QIODevice::WriteOnly); }());
         if (ok)
             respond(socket, request, true, QJsonObject{{QStringLiteral("path"), path}});
@@ -473,7 +490,14 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
         watcher->setFuture(QtConcurrent::run(&m_copyPool, [paths, destination, move] {
             QStringList transferred;
             for (const QString &source : paths) {
-                const QString target = uniquePath(destination, QFileInfo(source).fileName());
+                const QFileInfo info(source);
+                // Cut and pasted where it already is. There is nothing to do.
+                if (move && QFileInfo(info.absolutePath()).canonicalFilePath()
+                        == QFileInfo(destination).canonicalFilePath()) {
+                    transferred.append(source);
+                    continue;
+                }
+                const QString target = uniquePath(destination, info.fileName(), info.isDir(), NewEntry::Copy);
                 if (target.isEmpty() || target == source || !moveOrCopy(source, target, move))
                     return TransferResult(false, transferred);
                 transferred.append(target);
