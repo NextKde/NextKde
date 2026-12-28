@@ -75,6 +75,12 @@ installing them, and records active hashes in `~/.local/state/kos/ai/models-mani
 `kos-ai-worker` verifies local files offline against that manifest and rejects a
 mismatched input signature.
 
+The agent validates remote catalogs before caching them and again before use.
+Only the bundled catalog assigns generated-cache directories to services.
+Uninstall uses the local installation record, checks every deletion target
+before cleanup, and preserves models still used by other services. A later
+catalog update cannot change the list of files an uninstall removes.
+
 | Property | Pinned value |
 | --- | --- |
 | Asset | `depth_anything_v2_vits_dynamic.onnx` |
