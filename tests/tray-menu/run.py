@@ -36,7 +36,12 @@ def run(base_env=None):
                     diagnostics = provider_log.read()
                     assert result.returncode == 0 and 'TRAY_MENU_PASS' in output, output + diagnostics
                     assert not any(error in output for error in ['ReferenceError', 'TypeError', 'Cannot assign', 'Binding loop']), output
-                    assert (root / 'events').read_text().splitlines() == ['slow'], 'wrong application action dispatched'
+                    events = (root / 'events').read_text().splitlines()
+                    assert [event for event in events if not event.startswith('scroll ')] == ['slow'], \
+                        'wrong application action dispatched'
+                    assert [event for event in events if event.startswith('scroll ')] == \
+                        ['scroll fast 120 vertical', 'scroll fast -240 vertical', 'scroll slow 120 horizontal'], \
+                        f'wheel turns did not reach the application: {events}'
                 finally:
                     provider.terminate()
                     provider.wait(timeout=5)
