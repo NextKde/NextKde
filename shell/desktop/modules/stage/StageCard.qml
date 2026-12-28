@@ -647,13 +647,13 @@ Item {
                     verticalCenter: parent.verticalCenter
                 }
                 // 名称可关（stage-config showCardTitle）：关=纯窗口内容。
-                // 沉浸缩略图上白字需要描边兜可读性
+                // 给缩略图上的白字加单向阴影，避免小字号描边糊成一团。
                 visible: StageConfigService.showCardTitle
                 text: card.count > 1
                     ? (card.appName || card.title || I18n.tr("App")) + " ×" + card.count
                     : (card.appName || card.title || I18n.tr("App"))
                 color: "white"
-                style: Text.Outline
+                style: Text.Raised
                 styleColor: Qt.rgba(0, 0, 0, 0.55)
                 font { pixelSize: 11; weight: Font.Bold }
                 elide: Text.ElideRight
