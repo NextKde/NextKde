@@ -40,6 +40,16 @@ static bool parseThemeKind(const QString& kind, KdeThemeCatalog::ThemeKind* out)
     return true;
 }
 
+// Makes KWin read kwinrc again. Fire-and-forget: the reply is unused, so never
+// block the loop.
+static void reconfigureKWin()
+{
+    QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                        QStringLiteral("org.kde.KWin"));
+    if (kwin.isValid())
+        kwin.asyncCall(QStringLiteral("reconfigure"));
+}
+
 // Converts a catalog theme into the IPC payload shared by every
 // theme.custom-* response.
 static QJsonObject themePayload(const KdeThemeCatalog::Theme &theme)
@@ -161,11 +171,7 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
     const QString op = operation(request);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     if (op == QStringLiteral("theme.reconfigure")) {
-        QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
-                            QStringLiteral("org.kde.KWin"));
-        // Fire-and-forget: the reply is unused, so never block the loop.
-        if (kwin.isValid())
-            kwin.asyncCall(QStringLiteral("reconfigure"));
+        reconfigureKWin();
         respond(socket, request, true, QJsonObject{{QStringLiteral("reconfigured"), true}});
         return true;
     }
@@ -434,6 +440,10 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
             // that owns it, and this is where the session bus lives.
             if (*applied && themeKind == KdeThemeCatalog::ThemeKind::IconTheme)
                 notifyIconThemeChanged();
+            // KWin was told by lookandfeeltool, before the window controls of
+            // KOS were written back.
+            if (*applied && themeKind == KdeThemeCatalog::ThemeKind::LookAndFeel)
+                reconfigureKWin();
         });
         return true;
     }
@@ -450,7 +460,7 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
                 preserveEffects, &error);
             return std::make_pair(
                 QJsonObject{{QStringLiteral("applied"), ok}}, error);
-        });
+        }, reconfigureKWin);
         return true;
     }
     if (op == QStringLiteral("theme.custom-remove")) {

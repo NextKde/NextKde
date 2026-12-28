@@ -192,7 +192,7 @@ if(BUILD_TESTING)
         tests/custom_theme_ipc.cpp
         src/CustomThemeIpcClient.cpp src/CustomThemeIpcClient.h)
     target_include_directories(kos-custom-theme-ipc-test PRIVATE src)
-    target_link_libraries(kos-custom-theme-ipc-test PRIVATE Qt6::Core Qt6::Network)
+    target_link_libraries(kos-custom-theme-ipc-test PRIVATE Qt6::Core Qt6::DBus Qt6::Network)
     # Subdirectory configurations build the Settings tests without the platform
     # daemon, so the end-to-end test only exists where the daemon target does.
     if(TARGET kos-platform)

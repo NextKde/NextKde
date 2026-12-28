@@ -1,4 +1,5 @@
 #include "../src/CustomThemeIpcClient.h"
+#include "FakeKWin.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -242,6 +243,8 @@ int main(int argc, char **argv)
               QStringLiteral("kos_decoration") });
 
         // ── theme.custom-apply on the installed theme.
+        FakeKWin kwin;
+        require(kwin.start(), "stand-in for KWin");
         auto applied = request(client, QStringLiteral("theme.custom-apply"),
             { { QStringLiteral("kind"), QStringLiteral("lookandfeel") },
               { QStringLiteral("id"), QStringLiteral("org.kde.testipc.desktop") } });
@@ -255,6 +258,8 @@ int main(int argc, char **argv)
               QStringLiteral("--key"), QStringLiteral("library") });
         require(decoration == QStringLiteral("kos_decoration"),
                 "global theme apply stripped KOS window decoration");
+        require(until([&] { return kwin.reconfigured > 0; }),
+                "KWin not told after a global theme");
 
         // lookandfeeltool records the selected package but only rewrites kwinrc while
         // a Plasma session is running. In a headless runner the expectations
@@ -291,7 +296,9 @@ int main(int argc, char **argv)
 
         // ── theme.custom-preserve-effects re-states only the decoration for
         // the active theme: back ON restores KOS's controls, back OFF returns
-        // the theme's (from its defaults), without a full theme re-apply.
+        // the theme's (from its defaults), without a full theme re-apply. KWin
+        // shows either only after it has read kwinrc again.
+        kwin.reconfigured = 0;
         auto preserveOn = request(client, QStringLiteral("theme.custom-preserve-effects"),
             { { QStringLiteral("preserveEffects"), true } });
         require(preserveOn.ok, "theme.custom-preserve-effects (on) failed");
@@ -301,6 +308,9 @@ int main(int argc, char **argv)
               QStringLiteral("--key"), QStringLiteral("library") });
         require(onDecoration == QStringLiteral("kos_decoration"),
                 "preserve-effects toggle on must restore KOS decoration");
+        require(until([&] { return kwin.reconfigured > 0; }),
+                "KWin not told after preserve-effects on");
+        kwin.reconfigured = 0;
 
         auto preserveOff = request(client, QStringLiteral("theme.custom-preserve-effects"),
             { { QStringLiteral("preserveEffects"), false } });
@@ -311,6 +321,8 @@ int main(int argc, char **argv)
               QStringLiteral("--key"), QStringLiteral("library") });
         require(offDecoration == QStringLiteral("org.kde.breeze"),
                 "preserve-effects toggle off must apply the theme's decoration");
+        require(until([&] { return kwin.reconfigured > 0; }),
+                "KWin not told after preserve-effects off");
 
         daemon.kill();
         daemon.waitForFinished();
