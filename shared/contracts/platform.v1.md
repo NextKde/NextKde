@@ -200,7 +200,10 @@ Current operation groups are:
   Returns `{"names": {"<itemId>": "<friendly name>"}}`; an item whose name
   cannot be derived is omitted rather than mapped to an empty string, and the
   Shell keeps its own fallback for those)
-- `network.*` (including `network.traffic` for read-only interface counters),
+- `network.*` (including `network.traffic` for read-only interface counters;
+  `network.refresh` returns `wifiSsid` and `wifiSignalStrength` for the network
+  Wi-Fi is connected to, also while the selected device is a cable, or `""` and
+  `-1` without a connection),
   `audio.*` (including `audio.applications`,
   `audio.application.set-volume`, and `audio.application.set-mute` for
   per-application PipeWire/PulseAudio sink-input control), `bluetooth.*`
@@ -215,10 +218,6 @@ properties alongside `ipv4`, `ssid`, `connectionName` and `signalStrength`.
 An unavailable hardware address is an empty string. `network.traffic` counters
 are interface lifetime bytes, not per-process totals; a UI may subtract a local
 reset baseline without changing the counters or network configuration.
-
-`network.refresh` returns `wifiSsid` and `wifiSignalStrength` for the network
-Wi-Fi is connected to, also while the selected device is a cable. Without a
-connection they are `""` and `-1`.
 
 KWin events are sent to subscribers as `window.snapshot`, `desktops`,
 `thumbnail`, `animation.started`, and related event names. KWin's internal script-to-daemon channel
