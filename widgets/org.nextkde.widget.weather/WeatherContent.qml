@@ -11,6 +11,7 @@ Item {
     readonly property real compactScale: Math.min(1.2, textScale)
     required property var weatherData
     property var host: null
+    readonly property bool portuguesePreview: isPt && (!host || host.isPreview)
     property bool showAmbientArtwork: true
     property color primaryInk: "#ffffff"
     property color subtleInk: Qt.rgba(1, 1, 1, 0.74)
@@ -20,6 +21,7 @@ Item {
     readonly property bool compact: spanCols <= 1
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
@@ -60,7 +62,7 @@ Item {
         const today = raw[0]
         if (today?.high === undefined || today?.high === null || today?.low === undefined || today?.low === null)
             return ""
-        return (root.isZh ? "最高 " : "High ") + today.high + "°  " + (root.isZh ? "最低 " : "Low ") + today.low + "°"
+        return (root.isZh ? "最高 " : root.isPt ? "Máx. " : "High ") + today.high + "°  " + (root.isZh ? "最低 " : root.isPt ? "Mín. " : "Low ") + today.low + "°"
     }
 
     MouseArea {
@@ -246,8 +248,8 @@ Item {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: root.loading
-                ? (root.isZh ? "正在更新天气…" : "Updating weather…")
-                : (root.isZh ? "天气不可用" : "Weather unavailable")
+                ? (root.isZh ? "正在更新天气…" : root.isPt ? "Atualizando o clima…" : "Updating weather…")
+                : (root.isZh ? "天气不可用" : root.isPt ? "Clima indisponível" : "Weather unavailable")
             color: root.primaryInk
             font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
             style: root.textStyle
@@ -280,7 +282,7 @@ Item {
                 topMargin: root.compact ? 10 : 12
                 right: weatherConditionSymbol.left; rightMargin: 8
             }
-            text: String(root.weatherData?.locationName || (root.isZh ? "本地" : "Local"))
+            text: String(root.weatherData?.locationName || (root.isZh ? "本地" : root.isPt ? "Local" : "Local"))
             textFormat: Text.PlainText
             color: root.primaryInk
             font { pixelSize: root.compact ? 13 : 15; weight: Font.DemiBold }
@@ -329,7 +331,8 @@ Item {
                 top: weatherConditionSymbol.bottom
                 topMargin: 2
             }
-            text: String(root.weatherData?.conditionText || "")
+            text: String((root.portuguesePreview && root.weatherData?.conditionTextPt)
+                || root.weatherData?.conditionText || "")
             color: root.primaryInk
             font { pixelSize: root.compact ? 11 : 15; weight: Font.DemiBold }
             elide: Text.ElideRight
@@ -375,7 +378,8 @@ Item {
                         width: parent.width - 2
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        text: String(modelData?.label ?? "")
+                        text: String((root.portuguesePreview && root.weatherData?.forecastLabelsPt?.[index])
+                            || modelData?.label || "")
                         color: root.subtleInk
                         font { pixelSize: root.compact ? 9 : 10; weight: Font.DemiBold }
                         style: root.textStyle
@@ -414,8 +418,8 @@ Item {
                 text: (!root.weatherData?.sourceMessage ? "" : String(root.weatherData.sourceMessage))
                     || String(root.weatherData?.errorMessage || "")
                     || (root.loading
-                        ? (root.isZh ? "正在加载 7 日预报…" : "Loading 7-day forecast…")
-                        : (root.isZh ? "暂无 7 日预报" : "No 7-day forecast"))
+                        ? (root.isZh ? "正在加载 7 日预报…" : root.isPt ? "Carregando a previsão de 7 dias…" : "Loading 7-day forecast…")
+                        : (root.isZh ? "暂无 7 日预报" : root.isPt ? "Sem previsão de 7 dias" : "No 7-day forecast"))
                 color: root.subtleInk
                 font.pixelSize: Math.round(11 * root.compactScale)
                 style: root.textStyle

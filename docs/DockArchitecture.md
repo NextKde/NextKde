@@ -440,9 +440,13 @@ Magic Lamp; the old water-drop mesh has been removed. `HideAnimationSelection`
 stores the user's choice while `HideAnimation=none` prevents even an older
 resident KOS effect from running its deformation. Settings and the legacy theme
 adapter share `platform/src/windowanimation/NativeGenie.h` for this transition.
-Legacy and saved `genie` are reconciled at daemon/Settings startup. Explicit
-None and Scale are preserved. The adapter saves/restores the presence and values
-of Magic Lamp and Squash plugin keys while it owns minimize effects.
+Installation records the Dock plugin selection offline and respects an explicit
+opt-out. Startup waits for an enabled, loaded Dock effect before taking over
+minimization. Scale disables Squash and Magic Lamp together. Genie uses Magic
+Lamp alone. None, a missing or disabled plugin, and uninstall release the saved
+native settings, preserving absent keys, later manual choices and custom lamp
+duration. A failed live restore remains pending for retry. Installation and
+restoration never hot-load the Dock binary.
 Missing/unsupported Magic Lamp, a disconnected compositor, or a failed native
 load configures the project-provided Scale fallback and persists a visible reason
 under `NativeGenieFallback`. `HideAnimationSelection=genie` retains intent;

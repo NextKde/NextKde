@@ -15,17 +15,19 @@ Item {
     readonly property var weatherData: liveMode ? (host.weather ?? snapshot) : snapshot
     readonly property bool material: appearance?.style === "material"
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property var pal: material ? (appearance?.palette ?? ({})) : ({})
     readonly property color ink: material
         ? (pal.onSurface ?? appearance?.foreground ?? "#1e293b")
         : (appearance?.foreground ?? (appearance?.isDark ? "#fbfcff" : "#0e1015"))
 
     readonly property var rows: [
-        { label: isZh ? "天气" : "Weather", value: String(weatherData?.conditionText || "--") },
-        { label: isZh ? "温度" : "Temperature", value: String(weatherData?.temperatureText || "--°") },
-        { label: isZh ? "体感" : "Feels like", value: String(weatherData?.apparentTemperature || "--°") },
-        { label: isZh ? "湿度" : "Humidity", value: String(weatherData?.humidity || "--") },
-        { label: isZh ? "风速" : "Wind speed", value: String(weatherData?.windSpeed || "--") }
+        { label: isZh ? "天气" : isPt ? "Clima" : "Weather",
+            value: String((!liveMode && isPt && snapshot?.conditionTextPt) || weatherData?.conditionText || "--") },
+        { label: isZh ? "温度" : isPt ? "Temperatura" : "Temperature", value: String(weatherData?.temperatureText || "--°") },
+        { label: isZh ? "体感" : isPt ? "Sensação térmica" : "Feels like", value: String(weatherData?.apparentTemperature || "--°") },
+        { label: isZh ? "湿度" : isPt ? "Umidade" : "Humidity", value: String(weatherData?.humidity || "--") },
+        { label: isZh ? "风速" : isPt ? "Velocidade do vento" : "Wind speed", value: String(weatherData?.windSpeed || "--") }
     ]
 
     implicitHeight: col.implicitHeight + 28
@@ -40,7 +42,7 @@ Item {
             spacing: 8
             Text {
                 id: heading
-                text: root.isZh ? "天气" : "Weather"
+                text: root.isZh ? "天气" : root.isPt ? "Clima" : "Weather"
                 color: root.ink
                 font { pixelSize: Math.round(14 * root.textScale); weight: Font.DemiBold }
             }

@@ -24,6 +24,8 @@ SettingsDialogBase {
         return (map && id && map[id]) ? map[id] : (id ? { id: id, name: "" } : ({}));
     }
     readonly property string effectiveId: itemData.id || targetId || ""
+    readonly property bool hasOperationResult: !!itemData.code && itemData.code !== "EXTERNALLY_MANAGED"
+    readonly property string validationReason: isWidget ? itemData.invalidReason || "" : ""
     readonly property bool blocked: !!(page && page.store && page.store.anyBusy)
     readonly property bool testMode: !!itemData.testPackage
     readonly property string repositoryUrl: itemData.repository || ""
@@ -428,10 +430,10 @@ SettingsDialogBase {
                 Layout.topMargin: detailsDialog.isWidget ? 12 : 14
                 visible: text.length > 0
                 text: page
-                    ? (detailsDialog.itemData.code && detailsDialog.itemData.code !== "EXTERNALLY_MANAGED"
+                    ? (detailsDialog.hasOperationResult
                         ? page.appFailureText(detailsDialog.itemData)
-                        : detailsDialog.isWidget && detailsDialog.itemData.invalidReason
-                        ? I18n.tr("The installed plugin failed validation. View the log for details.")
+                        : detailsDialog.validationReason
+                        ? I18n.tr("The installed plugin failed validation.")
                         : (!detailsDialog.isWidget && page.store && page.store.catalogError)
                         ? page.catalogMessage(page.store.catalogError)
                         : "")
@@ -439,6 +441,37 @@ SettingsDialogBase {
                 color: detailsDialog.errorColor
                 font.pixelSize: Foundation.AppTheme.px(12)
                 font.weight: Font.Medium
+                wrapMode: Text.Wrap
+            }
+
+            // Plugins keep no log to open, so the reason stands here. It is
+            // English and meant for the plugin's author.
+            Text {
+                textFormat: Text.PlainText
+                objectName: detailsDialog.effectiveId + "WidgetErrorDetail"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: {
+                    const item = detailsDialog.itemData;
+                    if (!detailsDialog.hasOperationResult) return detailsDialog.validationReason;
+                    if (!detailsDialog.isWidget || item.code === "CANCELLED" || item.message === detailsDialog.validationReason)
+                        return "";
+                    return item.message || "";
+                }
+                color: detailsDialog.secondaryTextColor
+                font.pixelSize: Foundation.AppTheme.px(11)
+                wrapMode: Text.Wrap
+            }
+
+            Text {
+                objectName: detailsDialog.effectiveId + "WidgetValidationError"
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                visible: detailsDialog.hasOperationResult && detailsDialog.validationReason.length > 0
+                textFormat: Text.PlainText
+                text: I18n.tr("The installed plugin failed validation.") + "\n" + detailsDialog.validationReason
+                color: detailsDialog.errorColor
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
             }
 

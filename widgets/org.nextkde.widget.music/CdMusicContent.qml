@@ -29,6 +29,7 @@ Item {
         return Math.round(Math.max(minimum, Math.round(unit * ratio)) * compactScale)
     }
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
@@ -45,11 +46,11 @@ Item {
     readonly property string displayTitle: {
         const title = String(mediaData?.title ?? "").trim()
         if (ready && title.length > 0) return title
-        return isZh ? "未在播放" : "Nothing playing"
+        return isZh ? "未在播放" : isPt ? "Nada tocando" : "Nothing playing"
     }
     readonly property string displayArtist: ready
         ? String(mediaData?.artist || mediaData?.album || "")
-        : (isZh ? "点击打开播放器" : "Tap to open player")
+        : (isZh ? "点击打开播放器" : isPt ? "Clique para abrir o player" : "Tap to open player")
     readonly property string artworkUrl: ready ? String(mediaData?.artworkUrl ?? "") : ""
 
     readonly property bool isPreview: Boolean(host && host.isPreview)
@@ -67,8 +68,8 @@ Item {
             return
         }
         _feedbackText = result.code === "unavailable"
-            ? (root.isZh ? "当前播放器不可用" : "Player unavailable")
-            : String(result.message || (root.isZh ? "操作失败" : "Action failed"))
+            ? (root.isZh ? "当前播放器不可用" : root.isPt ? "Player indisponível" : "Player unavailable")
+            : String(result.message || (root.isZh ? "操作失败" : root.isPt ? "A ação falhou" : "Action failed"))
         feedbackClearTimer.restart()
     }
     function triggerAction(action, payload) {
@@ -376,9 +377,9 @@ Item {
                     primary: index === 1
                     iconName: index === 0 ? "previous" : index === 2 ? "next"
                         : root.playing ? "pause" : "play"
-                    text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                        : index === 2 ? (root.isZh ? "下一首" : "Next")
-                        : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                    text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                        : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                        : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                     enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
                         : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
                     busy: primary && Boolean(root.mediaData?.loading)

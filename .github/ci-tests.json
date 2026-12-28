@@ -15,6 +15,7 @@
     "kos-platform.startup",
     "kos-platform.media-feedback",
     "kos-platform.file-copy",
+    "kos-platform.clipboard-keeper",
     "kos-platform.trash-watcher",
     "kos-platform.desktop-shortcut",
     "kos-platform.independent-app-widgets",
@@ -106,6 +107,7 @@
     "kos-ui.widget-resize"
   ],
   "headless": [
+    "kos-widgets.language",
     "kos-widgets.media-controls",
     "kos-settings.fonts",
     "kos-shell.system-font",

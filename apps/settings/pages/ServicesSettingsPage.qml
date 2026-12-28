@@ -1162,8 +1162,10 @@ GridLayout {
         objectName: "widgetImportDialog"
         property var info: ({})
         property string errorCode: ""
+        property string errorDetail: ""
         property bool working: false
         width: Math.min(420, parent ? parent.width - 32 : 420)
+        height: Math.min(implicitHeight, parent ? parent.height - 32 : implicitHeight)
         colors: page.colors
         title: info.exists ? I18n.tr("Replace existing plugin?") : I18n.tr("Import plugin")
         closePolicy: working ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -1171,6 +1173,8 @@ GridLayout {
         function inspect(file) {
             info = ({});
             errorCode = "";
+            errorDetail = "";
+            contentItem.contentY = 0;
             working = true;
             open();
             if (!page.store.prepareWidgetImport(file)) {
@@ -1180,33 +1184,56 @@ GridLayout {
         }
 
         onClosed: if (page.store) page.store.discardWidgetImport()
-        contentItem: ColumnLayout {
-            spacing: 8
-            Text {
-                Layout.fillWidth: true
-                visible: text.length > 0
-                textFormat: Text.PlainText
-                text: widgetImportDialog.info.appId
-                    ? widgetImportDialog.info.name + "\n" + widgetImportDialog.info.appId + " · " + widgetImportDialog.info.version
-                    : widgetImportDialog.working ? I18n.tr("Checking plugin archive…") : ""
-                color: page.colors.primaryText
-                wrapMode: Text.Wrap
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: widgetImportDialog.info.exists === true
-                textFormat: Text.PlainText
-                text: I18n.tr("A plugin with this ID already exists. Replacing it keeps your desktop layout and plugin settings.")
-                color: page.colors.secondaryText
-                wrapMode: Text.Wrap
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: text.length > 0
-                textFormat: Text.PlainText
-                text: widgetImportDialog.errorCode ? page.appError(widgetImportDialog.errorCode) : ""
-                color: page.errorColor
-                wrapMode: Text.Wrap
+        contentItem: Flickable {
+            implicitHeight: importContent.implicitHeight
+            contentWidth: width
+            contentHeight: importContent.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+            ColumnLayout {
+                id: importContent
+                width: parent.width
+                spacing: 8
+                Text {
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    textFormat: Text.PlainText
+                    text: widgetImportDialog.info.appId
+                        ? widgetImportDialog.info.name + "\n" + widgetImportDialog.info.appId + " · " + widgetImportDialog.info.version
+                        : widgetImportDialog.working ? I18n.tr("Checking plugin archive…") : ""
+                    color: page.colors.primaryText
+                    wrapMode: Text.Wrap
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: widgetImportDialog.info.exists === true
+                    textFormat: Text.PlainText
+                    text: I18n.tr("A plugin with this ID already exists. Replacing it keeps your desktop layout and plugin settings.")
+                    color: page.colors.secondaryText
+                    wrapMode: Text.Wrap
+                }
+                Text {
+                    objectName: "widgetImportError"
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    textFormat: Text.PlainText
+                    text: widgetImportDialog.errorCode ? page.appError(widgetImportDialog.errorCode) : ""
+                    color: page.errorColor
+                    wrapMode: Text.Wrap
+                }
+                Text {
+                    objectName: "widgetImportDetail"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    visible: text.length > 0
+                    textFormat: Text.PlainText
+                    text: widgetImportDialog.errorDetail
+                    color: page.colors.secondaryText
+                    font.pixelSize: Foundation.AppTheme.px(11)
+                    wrapMode: Text.Wrap
+                }
             }
         }
         footer: Item {
@@ -1247,10 +1274,12 @@ GridLayout {
                 widgetImportDialog.working = false;
                 widgetImportDialog.info = info;
                 widgetImportDialog.errorCode = info.code || "";
+                widgetImportDialog.errorDetail = info.detail || "";
             }
-            function onWidgetImportFinished(code) {
+            function onWidgetImportFinished(code, detail) {
                 widgetImportDialog.working = false;
                 widgetImportDialog.errorCode = code;
+                widgetImportDialog.errorDetail = detail;
                 if (!code) widgetImportDialog.accept();
             }
         }
