@@ -98,6 +98,28 @@ class KosctlQdbusAndKWinAbiTests(unittest.TestCase):
             self.assertEqual(clean.returncode, 0, clean.stderr)
             self.assertEqual(clean.stdout.strip(), '')
 
+    def test_install_leaves_live_and_native_effects_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bin_dir = Path(directory) / 'bin'
+            bin_dir.mkdir()
+            for name, command in [('kwriteconfig6', 'echo "$@"'),
+                                  ('kreadconfig6', 'echo "$DOCK_ENABLED"'),
+                                  ('kos-settings', 'echo "$@"')]:
+                tool = bin_dir / name
+                tool.write_text('#!/bin/sh\n' + command + '\n')
+                tool.chmod(0o755)
+            script = '\n'.join(['remember_blur_state() { :; }',
+                                function('enable_kwin_effects'), 'enable_kwin_effects'])
+            for enabled in ('true', 'false'):
+                result = subprocess.run(
+                    [shutil.which('bash'), '-euc', script], text=True, capture_output=True,
+                    env={'prefix': directory, 'PATH': str(bin_dir), 'DOCK_ENABLED': enabled})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual('kos_dock_window_animationEnabled true' in result.stdout,
+                                 enabled == 'true')
+                self.assertIn('--install-window-defaults', result.stdout)
+                self.assertNotRegex(result.stdout, r'--notify|squashEnabled|magiclampEnabled')
+
     def test_kwin_rebuild_requires_plugins_enabled(self):
         # The rebuild subcommand must refuse to run when KWin plugin building is
         # disabled rather than silently configuring a tree without the effect

@@ -582,7 +582,8 @@ bool WindowSettings::removeWindowButtonRule(const QString &ruleId) {
 }
 bool WindowSettings::installDefaults() {
     m_error.clear();
-    if (!KOS::WindowAnimation::installDefaults(m_error)) return false;
+    // kosctl writes the plugin selection offline. Only the running daemon
+    // can confirm the Dock effect loaded and safely take over minimization.
     QString error;
     const auto integration = read(path(QStringLiteral("window-integration.json")), &error);
     if (!error.isEmpty()) { m_error = error; return false; }
