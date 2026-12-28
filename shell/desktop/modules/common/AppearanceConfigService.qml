@@ -1259,7 +1259,7 @@ QtObject {
             service._migrateWidgetStyle()
             service.effectSyncTimer.restart()
             service.dockAnimationEffectSyncTimer.restart()
-        }, { strictUtf8: true })
+        }, { strictUtf8: true, retry: false })
     }
 
     Component.onCompleted: _load()
