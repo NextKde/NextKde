@@ -65,6 +65,14 @@ QtObject {
         delete retiredIds[notifId]
     }
 
+    // The sender updated a notification that may show a banner. Its banner can
+    // be long gone, and the update is news: bring it back, with a full slot.
+    signal renewed(var notification)
+    function renew(notification) {
+        delete retiredIds[notification.id]
+        renewed(notification)
+    }
+
     // Cheap liveness probe: a destroyed object's dismiss is no longer a
     // function and appName reads undefined (same pattern as
     // NotificationGroupService._isAlive).

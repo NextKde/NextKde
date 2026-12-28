@@ -42,6 +42,8 @@ Scope {
         NotificationHistoryService.registerLive(notification)
         if (!mayBanner)
             NotificationHistoryService.retire(notification.id)
+        else if (!firstArrival)
+            NotificationHistoryService.renew(notification)
         // Metadata/replacement updates still refresh history, but do not chime.
         if (firstArrival && soundService) soundService.play(notification)
         AppNotificationService.recordNotification({

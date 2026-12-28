@@ -10,7 +10,7 @@ if (!process.argv.includes("--session")) {
     console.log(result.stdout.trim());
 } else {
     const directory = mkdtempSync(join(tmpdir(), "nextkde-notification-production-"));
-    let shell, output = "";
+    let shell, monitor, signals = "", output = "";
     const quickshell = process.argv.at(-1);
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     function fixture(module, entries) {
@@ -43,13 +43,15 @@ if (!process.argv.includes("--session")) {
         return Number(result.stdout.match(/uint32 (\d+)/)[1]);
     }
     async function start() {
-        output = "";
+        output = signals = ""; // A new server counts its ids from 1 again.
         shell = spawn(quickshell, ["-p", directory], {env: {...process.env, QT_QPA_PLATFORM: "offscreen", QT_QUICK_BACKEND: "software", KOS_NOTIFICATION_TEST_STATE_ROOT: join(directory, "state")}, stdio: ["ignore", "pipe", "pipe"]});
         shell.stdout.on("data", chunk => { output += chunk; });
         shell.stderr.on("data", chunk => { output += chunk; });
         await waitFor(() => output.includes("Configuration Loaded"));
         await waitFor(() => stats().ready);
     }
+    // What the senders hear: the ids the server reported as closed.
+    function closed() { return [...signals.matchAll(/NotificationClosed \(uint32 (\d+)/g)].map(match => Number(match[1])); }
     async function stop() {
         shell.kill("SIGTERM");
         await new Promise(resolve => shell.once("exit", resolve));
@@ -62,7 +64,7 @@ if (!process.argv.includes("--session")) {
         const common = fixture("common", [
             ["AppNotificationService", "@../../shell/desktop/modules/common/AppNotificationService.qml", true],
             ["AppPresentationService", 'pragma Singleton\nimport QtQuick\nQtObject { function normalize(value) { return String(value || "").toLowerCase() } }', true],
-            ["ScreenLifecycle", 'pragma Singleton\nimport QtQuick\nQtObject { property var activeScreen: null; property bool outputAvailable: false; property int testBannerCount: 0; property int testSoundCount: 0 }', true]]);
+            ["ScreenLifecycle", 'pragma Singleton\nimport QtQuick\nQtObject { property var activeScreen: null; property bool outputAvailable: false; property int testBannerCount: 0; property string testBannerSummary; property int testSoundCount: 0; signal testBanner(string action) }', true]]);
         copyFileSync(new URL("../../shell/desktop/modules/common/NotificationCountMatch.mjs", import.meta.url), join(common, "NotificationCountMatch.mjs"));
         fixture("bar", [["ControlCenterService", 'pragma Singleton\nimport QtQuick\nQtObject { property bool doNotDisturbEnabled: false }', true]]);
         const notificationDir = fixture("notifications", [
@@ -82,10 +84,13 @@ QtObject {
     }
     function cancel() { busy = false; end.stop() }
 }`, false],
-            ["NotificationWindow", 'import QtQuick\nimport qs.desktop.modules.common\nQtObject { property var screen; property bool visible; property var groupService; property Timer timer: Timer { running: true; repeat: true; interval: 30; onTriggered: ScreenLifecycle.testBannerCount = groupService.groupsModel.count } }', false]]);
+            ["NotificationWindow", 'import QtQuick\nimport qs.desktop.modules.common\nQtObject { property var screen; property bool visible; property var groupService; property Timer timer: Timer { running: true; repeat: true; interval: 30; onTriggered: { const shown = groupService.groupsModel; ScreenLifecycle.testBannerCount = shown.count; ScreenLifecycle.testBannerSummary = shown.count ? shown.get(0).latestSummary : "" } }\nproperty Connections control: Connections { target: ScreenLifecycle\nfunction onTestBanner(action) { groupService[action + "GroupByKey"](groupService.groupsModel.get(0).groupKey) } } }', false]]);
         copyFileSync(new URL("../../shell/desktop/modules/notifications/NotificationIdentity.mjs", import.meta.url),
             join(notificationDir, "NotificationIdentity.mjs"));
         await start();
+        monitor = spawn("gdbus", ["monitor", "--session", "--dest", "org.freedesktop.Notifications"], {stdio: ["ignore", "pipe", "inherit"]});
+        monitor.stdout.on("data", chunk => { signals += chunk; });
+        await waitFor(() => signals.includes("is owned by"));
         assert.equal(stats().soundEnabled, false, "new profiles default to silent");
         assert.equal(stats().soundBackendLoaded, false, "disabled profiles do not load multimedia");
         const id = notify("Same Name", 0, "first", "old", "org.test.one");
@@ -174,6 +179,29 @@ QtObject {
         assert.deepEqual(stats().unread, beforeFallback.unread);
         notify("Fallback", 0, "desktop source", "allowed", "org.test.fallback");
         await waitFor(() => stats().rows.length === beforeFallback.rows.length + 1);
+        // An update after the banner expired is news, so it gets a banner again.
+        ipc("clear");
+        await waitFor(() => stats().rows.length === 0 && stats().banners === 0);
+        const updatedId = notify("Updates", 0, "arrival", "", "org.test.updates");
+        await waitFor(() => stats().bannerSummary === "arrival");
+        ipc("banner", "expire");
+        await waitFor(() => stats().banners === 0);
+        notify("Updates", updatedId, "update", "", "org.test.updates");
+        await waitFor(() => stats().bannerSummary === "update");
+        assert.equal(stats().rows.length, 1);
+        // It also counts as the newest one of its app, whichever came first.
+        notify("Updates", 0, "later", "", "org.test.updates");
+        await waitFor(() => stats().bannerSummary === "later");
+        notify("Updates", updatedId, "newest", "", "org.test.updates");
+        await waitFor(() => stats().bannerSummary === "newest");
+        ipc("dnd", true);
+        await waitFor(() => stats().banners === 0);
+        notify("Updates", updatedId, "quiet update", "", "org.test.updates");
+        await waitFor(() => stats().rows[0].summary === "quiet update");
+        await sleep(150);
+        assert.equal(stats().banners, 0, "do not disturb also covers updates");
+        assert(!closed().includes(updatedId));
+        ipc("dnd", false);
         // Exercise sound on real D-Bus arrivals with a counted backend, without
         // requiring an audio device or QtMultimedia on the CI worker.
         await sleep(2200);
@@ -230,6 +258,7 @@ QtObject {
         assert(stats().ready, "multimedia failure does not break notifications");
         console.log("Production NotificationCenter: normal, DND, identity isolation, block/replacement, unblock, persisted policy and global notification sound controls passed");
     } finally {
+        monitor?.kill("SIGTERM");
         shell?.kill("SIGTERM");
         rmSync(directory, {recursive: true, force: true});
     }

@@ -106,6 +106,27 @@ QtObject {
         }
     }
 
+    // Quickshell updates a replaced notification in place: the source model
+    // keeps it where it first arrived. Track the order in which things last
+    // happened instead, so an updated notification counts as the newest.
+    property var _order: ({})
+    property int _orderCount: 0
+    function _byRecency(notifications) {
+        const next = {}
+        for (const n of notifications)
+            next[n.id] = svc._order[n.id] ?? ++svc._orderCount
+        svc._order = next
+        return notifications.slice().sort((a, b) => next[a.id] - next[b.id])
+    }
+    property Connections _renewals: Connections {
+        target: NotificationHistoryService
+        function onRenewed(notification) {
+            svc._byRecency(svc._collectNotifications())
+            svc._order[notification.id] = ++svc._orderCount
+            svc._scheduleUpdate()
+        }
+    }
+
     // A count poll as a safety net: some providers don't emit per-item
     // signals reliably. Mirrors WindowService._countPoll.
     property Timer _countPoll: Timer {
@@ -378,7 +399,7 @@ QtObject {
         // server) but must never come back to the banner: filter them out
         // before grouping, so a sidecar refresh after retirement cannot
         // resurrect the card.
-        const notifications = svc._collectNotifications()
+        const notifications = svc._byRecency(svc._collectNotifications())
             .filter(n => !NotificationHistoryService.isRetired(n.id))
         const nextGroups = svc._buildGroups(notifications)
         svc._applyGroups(nextGroups)
