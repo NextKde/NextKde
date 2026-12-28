@@ -4,6 +4,7 @@ import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import "../../../Kos/Ui"
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 
 // Opt-in orchestration for the desktop wallpaper pipeline. The generator and
 // model live in the platform's child process; this service only tracks which
@@ -26,7 +27,7 @@ QtObject {
     property bool waitingForResources: false
     readonly property bool enabled: AppearanceConfigService.spatialWallpaperEnabled
     readonly property url wallpaperUrl: WallpaperPreviewService.active
-        ? WallpaperPreviewService.image : WallpaperService.wallpaperUrl
+        ? FileUrl.fromPath(WallpaperPreviewService.image) : WallpaperService.wallpaperUrl
     // The preview draft may be an image while the committed desktop is a theme.
     readonly property bool imageMode: WallpaperPreviewService.active
         ? WallpaperPreviewService.mode === "image" : WallpaperService.mode !== "theme"

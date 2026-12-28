@@ -77,7 +77,7 @@ Item {
 
         function snapshot(): string {
             return JSON.stringify({
-                image: WallpaperService.wallpaperUrl.toString(),
+                image: WallpaperService.localPath(WallpaperService.wallpaperUrl),
                 wallpaperMode: WallpaperService.mode,
                 themeId: WallpaperService.themeId,
                 themeEconomical: WallpaperService.themeEconomical,

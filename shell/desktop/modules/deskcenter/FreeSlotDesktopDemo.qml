@@ -1,5 +1,6 @@
 import QtQuick
 import "../../../shared/qml/i18n"
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 import "DesktopGridMetrics.mjs" as DesktopGridMetrics
 import "DesktopOrder.mjs" as DesktopOrder
 import Qt5Compat.GraphicalEffects
@@ -1082,7 +1083,7 @@ Item {
                             source: root.visible && delegateRoot.visible
                                     && delegateRoot.entry
                                     && delegateRoot.entry.kind === "image"
-                                ? "file://" + delegateRoot.entry.path : ""
+                                ? FileUrl.fromPath(delegateRoot.entry.path) : ""
                             fillMode: Image.PreserveAspectCrop
                             // Desktop images can be many thousands of pixels
                             // wide, while this surface draws a ~60 px icon.

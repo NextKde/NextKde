@@ -1,5 +1,6 @@
 import QtQuick
 import qs.desktop.modules.common
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 
 // Shared by popup artwork and history/source badges. Notification images are
 // content, not app identity: never replace them with a theme icon. For identity
@@ -41,7 +42,7 @@ Item {
         // Render actual content URLs/files directly, without the common
         // resolver's app-brand aliases or icon-provider path wrapping.
         const content = String(image || "").trim()
-        if (content.startsWith("/")) append("file://" + content)
+        if (content.startsWith("/")) append(FileUrl.fromPath(content))
         else if (/^[a-z][a-z0-9+.-]*:/i.test(content) || content.startsWith(":")) append(content)
         else append(AppPresentationService.iconSource(content))
         const entry = desktopEntry ? AppPresentationService.entryFor(desktopEntry) : null

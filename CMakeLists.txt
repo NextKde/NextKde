@@ -136,6 +136,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/shortcut-alignment.test.mjs)
         set_tests_properties(kos-deskcenter.shortcut-alignment PROPERTIES LABELS logic TIMEOUT 10)
+        # A picture named "wall #1.png" must not be looked for as "wall ".
+        add_test(NAME kos-ui.file-url
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shared/qml/foundation/test_file_url.mjs)
+        set_tests_properties(kos-ui.file-url PROPERTIES LABELS logic TIMEOUT 10)
         # Arrange by Name must follow the icon label, not the on-disk file name.
         add_test(NAME kos-deskcenter.arrange-by-name
             COMMAND ${KOS_NODE_EXECUTABLE}
