@@ -11,6 +11,9 @@ namespace KosPlatform {
 // XDG_DATA_HOME is not an absolute path.
 QString freedesktopTrashRoot();
 bool trashHasItems(const QString &root);
+// Deletes everything in the trash that can be deleted. False if something is
+// left. Can take long: do not call it on the event loop.
+bool emptyTrash(const QString &root);
 
 // Reports when the trash gets its first item or loses its last one, whichever
 // program did it.

@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -15,6 +16,27 @@ bool isPlainDirectory(const QString &path)
 {
     const QFileInfo info(path);
     return info.isDir() && !info.isSymLink();
+}
+
+constexpr QDir::Filters kEveryEntry = QDir::NoDotAndDotDot | QDir::AllEntries
+    | QDir::Hidden | QDir::System;
+
+// QDir::removeRecursively() cannot clear a read-only folder, and makes the
+// target of a link it cannot delete writable.
+bool removeEntry(const QString &path)
+{
+    if (!isPlainDirectory(path))
+        return QFile::remove(path);
+    constexpr auto access = QFileDevice::ReadOwner | QFileDevice::WriteOwner
+        | QFileDevice::ExeOwner;
+    const QFileDevice::Permissions permissions = QFile::permissions(path);
+    if ((permissions & access) != access)
+        QFile::setPermissions(path, permissions | access);
+    bool removed = true;
+    const QStringList names = QDir(path).entryList(kEveryEntry, QDir::Unsorted);
+    for (const QString &name : names)
+        removed = removeEntry(path + QLatin1Char('/') + name) && removed;
+    return removed && QDir().rmdir(path);
 }
 
 } // namespace
@@ -35,8 +57,37 @@ bool trashHasItems(const QString &root)
 {
     const QString files = root + QStringLiteral("/files");
     return isPlainDirectory(files)
-        && QDirIterator(files, QDir::NoDotAndDotDot | QDir::AllEntries
-                                   | QDir::Hidden | QDir::System).hasNext();
+        && QDirIterator(files, kEveryEntry).hasNext();
+}
+
+bool emptyTrash(const QString &root)
+{
+    if (root.isEmpty())
+        return false;
+    const QString files = root + QStringLiteral("/files");
+    const QString info = root + QStringLiteral("/info");
+    for (const QString &directory : {files, info}) {
+        if (QFileInfo::exists(directory) && !isPlainDirectory(directory))
+            return false;
+    }
+    // Listed first: a program that trashes something writes the record before
+    // it moves the item, and a record made from now on is not ours to delete.
+    const QStringList records = QDir(info).entryList(kEveryEntry, QDir::Unsorted);
+    const QStringList items = QDir(files).entryList(kEveryEntry, QDir::Unsorted);
+    // One item that cannot be deleted must not keep the others.
+    bool emptied = true;
+    for (const QString &item : items)
+        emptied = removeEntry(files + QLatin1Char('/') + item) && emptied;
+    for (const QString &record : records) {
+        // What is still there keeps its record, which says where it came from.
+        const QFileInfo item(files + QLatin1Char('/')
+                             + QFileInfo(record).completeBaseName());
+        if (record.endsWith(QLatin1String(".trashinfo"))
+            && (item.exists() || item.isSymLink()))
+            continue;
+        emptied = removeEntry(info + QLatin1Char('/') + record) && emptied;
+    }
+    return emptied;
 }
 
 TrashWatcher::TrashWatcher(const QString &root, QObject *parent)

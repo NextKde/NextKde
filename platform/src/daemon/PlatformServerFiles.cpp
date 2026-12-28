@@ -84,31 +84,6 @@ QString resolveApplicationDesktopFile(const QString &desktopId)
     return fallback.isApplication() ? candidate : QString();
 }
 
-bool removeTrashEntry(const QString &path)
-{
-    const QFileInfo info(path);
-    if (info.isSymLink() || !info.isDir())
-        return QFile::remove(path);
-    return QDir(path).removeRecursively();
-}
-
-bool emptyTrashDirectory(const QString &directory)
-{
-    const QFileInfo rootInfo(directory);
-    if (!rootInfo.exists())
-        return true;
-    if (!rootInfo.isDir() || rootInfo.isSymLink())
-        return false;
-    QDirIterator iterator(directory, QDir::NoDotAndDotDot | QDir::AllEntries
-                          | QDir::Hidden | QDir::System);
-    while (iterator.hasNext()) {
-        iterator.next();
-        if (!removeTrashEntry(iterator.filePath()))
-            return false;
-    }
-    return true;
-}
-
 QString uniquePath(const QString &destination, const QString &baseName)
 {
     QString candidate = QDir(destination).filePath(baseName);
@@ -325,15 +300,27 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
         return true;
     }
     if (op == QStringLiteral("file.empty-trash")) {
-        const QString root = freedesktopTrashRoot();
-        if (root.isEmpty() || !emptyTrashDirectory(root + QStringLiteral("/files"))
-            || !emptyTrashDirectory(root + QStringLiteral("/info"))) {
-            respond(socket, request, false, {}, QStringLiteral("trash-empty-failed"),
-                    QStringLiteral("无法清空回收站"), true);
+        // Thousands of small files take as long as a big copy; keep them off
+        // the socket/event loop as well.
+        if (!admitCopyJob(socket, request))
             return true;
-        }
-        respond(socket, request, true,
-                QJsonObject{{QStringLiteral("emptied"), true}});
+        auto *watcher = new QFutureWatcher<bool>(this);
+        const QPointer<QLocalSocket> guardedSocket(socket);
+        connect(watcher, &QFutureWatcherBase::finished, this,
+                [this, watcher, guardedSocket, request] {
+            watcher->deleteLater();
+            releaseCopyJob();
+            if (watcher->result()) {
+                respond(guardedSocket.data(), request, true,
+                        QJsonObject{{QStringLiteral("emptied"), true}});
+            } else {
+                respond(guardedSocket.data(), request, false, {},
+                        QStringLiteral("trash-empty-failed"),
+                        QStringLiteral("无法清空回收站"), true);
+            }
+        });
+        watcher->setFuture(QtConcurrent::run(&m_copyPool, emptyTrash,
+                                             freedesktopTrashRoot()));
         return true;
     }
     if (op == QStringLiteral("file.open-trash")) {

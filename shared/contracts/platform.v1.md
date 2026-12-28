@@ -384,6 +384,11 @@ state changes. A query samples immediately and can trigger a broadcast before
 its reply. Match replies by `requestId`. Changes that cancel out between
 samples produce no event.
 
+`file.empty-trash` deletes every item it can, read-only folders included, and
+replies `{emptied: true}`. If something is left, the reply is
+`trash-empty-failed` and that item keeps its `.trashinfo` record. Other
+requests are answered meanwhile.
+
 ### Status panel operations
 
 - `network.applications` (read): returns `{scope: "user-tcp", sockets: [{id, name, pid, rxBytes, txBytes}]}` from `ss -tinpeOH`. Visible-owner TCP counters are sampled per socket before grouping by process name. Local proxy connections may count the same traffic twice. UDP/QUIC, inaccessible owners, and connections closed between samples are excluded. These totals are independent of interface totals.
