@@ -31,6 +31,17 @@ Item {
                 width: brightnessDisplayList.width
                 height: 82
                 property real preview: Number(modelData.percent || 0)
+                function showConfirmed() {
+                    preview = Qt.binding(() => Number(displayBrightnessRow.modelData.percent || 0))
+                }
+                // Nothing else changes the row when the display refuses.
+                Connections {
+                    target: brightnessSubmenuView.service
+                    function onBrightnessChangeInProgressChanged() {
+                        if (!brightnessSubmenuView.service.brightnessChangeInProgress)
+                            displayBrightnessRow.showConfirmed()
+                    }
+                }
 
                 GlassText {
                     anchors { left: parent.left; right: displayBrightnessPercent.left; top: parent.top; rightMargin: 8 }
@@ -60,9 +71,7 @@ Item {
                     onPreviewChanged: function(v) {
                         displayBrightnessRow.preview = Math.round(v * 100)
                     }
-                    onCanceled: displayBrightnessRow.preview = Qt.binding(function() {
-                        return Number(displayBrightnessRow.modelData.percent || 0)
-                    })
+                    onCanceled: displayBrightnessRow.showConfirmed()
                     onCommitRequested: function(v) {
                         brightnessSubmenuView.service.setDisplayBrightness(
                             displayBrightnessRow.modelData.id, Math.round(v * 100))
