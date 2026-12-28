@@ -326,17 +326,16 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
             scheme = settings.value(
                 QStringLiteral("General/ColorScheme")).toString();
         }
+        // The colors decide. A dark scheme does not have to be called dark.
         bool currentlyDark = scheme.contains(
             QStringLiteral("dark"), Qt::CaseInsensitive);
-        if (!currentlyDark && scheme.isEmpty()) {
-            const QStringList background = settings.value(
-                QStringLiteral("Colors:Window/BackgroundNormal")).toStringList();
-            if (background.size() >= 3) {
-                const int red = background[0].toInt();
-                const int green = background[1].toInt();
-                const int blue = background[2].toInt();
-                currentlyDark = (red * 299 + green * 587 + blue * 114) / 1000 < 128;
-            }
+        const QStringList background = settings.value(
+            QStringLiteral("Colors:Window/BackgroundNormal")).toStringList();
+        if (background.size() >= 3) {
+            const int red = background[0].toInt();
+            const int green = background[1].toInt();
+            const int blue = background[2].toInt();
+            currentlyDark = (red * 299 + green * 587 + blue * 114) / 1000 < 128;
         }
         applySystemTheme(socket, request, !currentlyDark);
         return true;

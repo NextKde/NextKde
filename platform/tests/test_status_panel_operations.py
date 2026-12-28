@@ -23,10 +23,16 @@ elif sys.argv[1]=='set':
 printf '%s\\n' 'ESTAB 0 0 a b users:(("browser",pid=111,fd=2)) ino:222 bytes_sent:3000 bytes_received:5000'
 ''')
     ss.chmod(0o755)
+    apply_scheme = root / 'plasma-apply-colorscheme'
+    apply_scheme.write_text('#!/bin/sh\nprintf %s "$1" > "$XDG_CONFIG_HOME/applied"\n')
+    apply_scheme.chmod(0o755)
+    config = root / 'config'
+    config.mkdir()
     runtime = root / 'runtime'
     runtime.mkdir(mode=0o700)
     env = dict(os.environ, PATH=directory+':'+os.environ['PATH'],
-               TEST_POWER_STATE=str(state), XDG_RUNTIME_DIR=str(runtime), QT_QPA_PLATFORM='offscreen')
+               TEST_POWER_STATE=str(state), XDG_RUNTIME_DIR=str(runtime), QT_QPA_PLATFORM='offscreen',
+               XDG_CONFIG_HOME=str(config))
     private_bus = subprocess.Popen([shutil.which('dbus-daemon'), '--session', '--nofork',
                                     '--nopidfile', '--print-address=1'], stdout=subprocess.PIPE,
                                    text=True)
@@ -67,6 +73,18 @@ printf '%s\\n' 'ESTAB 0 0 a b users:(("browser",pid=111,fd=2)) ino:222 bytes_sen
         assert not call('power.profile.set',{'profile':'performance'})['ok']
         assert call('power.profiles')['result']['activeProfile']=='power-saver'
         assert not call('power.profile.set',{'profile':'invalid'})['ok']
+        # The dark mode button always leads to the other side. The colors tell
+        # which one is in use: a dark scheme may have any name.
+        for scheme, window, expected in [
+                ('Nordic', '46,52,64', 'BreezeLight'), ('BreezeDark', '32,35,38', 'BreezeLight'),
+                ('Solarized', '253,246,227', 'BreezeDark'), ('Darkness', '239,240,241', 'BreezeDark'),
+                ('BreezeDark', '', 'BreezeLight'), ('', '32,35,38', 'BreezeLight'), ('', '', 'BreezeDark')]:
+            (config / 'kdeglobals').write_text(
+                (f'[Colors:Window]\nBackgroundNormal={window}\n\n' if window else '')
+                + (f'[General]\nColorScheme={scheme}\n' if scheme else ''))
+            toggled = call('theme.toggle')
+            assert toggled['ok'], toggled
+            assert (config / 'applied').read_text() == expected, (scheme, window, toggled)
         # Start a delayed D-Bus service and make the present CLI unstartable.
         # This exercises the real daemon's FailedToStart fallback, not just a helper.
         service = subprocess.Popen([str(pathlib.Path(sys.argv[2]).resolve()), '--serve', 'freedesktop'],
@@ -95,7 +113,7 @@ printf '%s\\n' 'ESTAB 0 0 a b users:(("browser",pid=111,fd=2)) ino:222 bytes_sen
         helper.write_text('#!/bin/sh\nexit 1\n')
         assert not call('power.profiles')['ok']
         client.close()
-        print('status panel operations: application counters, power read/set, rejection and failure recovery passed')
+        print('status panel operations: application counters, power read/set, rejection and failure recovery, dark mode passed')
     finally:
         process.terminate()
         try: process.wait(timeout=5)
