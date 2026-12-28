@@ -408,16 +408,21 @@ class AiAgentTests(unittest.TestCase):
                     ["python3", str(AGENT), "--install-service", "spatial-wallpaper"],
                     env=self.env,
                     text=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
                 )
-                self.assertTrue(partial_started.wait(timeout=5))
-                time.sleep(0.05)
-                busy_status = self.read_status()
-                self.assertEqual(busy_status["state"], "busy")
-                self.assertEqual(busy_status["pid"], proc.pid)
-                proc.terminate()
-                proc.wait(timeout=5)
+                try:
+                    self.assertTrue(partial_started.wait(timeout=5))
+                    time.sleep(0.05)
+                    busy_status = self.read_status()
+                    self.assertEqual(busy_status["state"], "busy")
+                    self.assertEqual(busy_status["pid"], proc.pid)
+                    proc.terminate()
+                    proc.wait(timeout=5)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait()
                 self.assertEqual(proc.returncode, 1)
                 final_status = self.read_status()
                 self.assertEqual(final_status["errorCode"], "CANCELLED")
@@ -738,6 +743,27 @@ class AiAgentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.read_status()["errorCode"], "NOT_INSTALLED")
         self.assertTrue(extra.exists())
+
+    def test_update_cannot_replace_another_services_shared_model(self):
+        self.install_fake_worker()
+        sid = "spatial-wallpaper"
+        self.assertEqual(self.run_agent("--install-service", sid).returncode, 0)
+        state = self.state / "installed.json"
+        installed = json.loads(state.read_text())
+        model = installed["services"][sid]["files"][0]
+        installed["services"]["other"] = {"files": [model]}
+        state.write_text(json.dumps(installed))
+        catalog = json.loads(self.catalog_path.read_text())
+        service = catalog["services"][0]
+        service["version"] = "2.0.0"
+        service["files"][0].update(url=(self.www / "a-v2.onnx").as_uri(),
+                                    sha256=hashlib.sha256(self.model_a_v2).hexdigest())
+        self.catalog_path.write_text(json.dumps(catalog))
+        result = self.run_agent("--update-service", sid)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.read_status()["errorCode"], "MODEL_CONFLICT")
+        self.assertEqual(json.loads(state.read_text()), installed)
+        self.assertEqual((self.cache / "liquid-shell/models" / model["name"]).read_bytes(), self.model_a)
 
     def test_preflight_rejects_late_invalid_target_before_any_changes(self):
         self.install_fake_worker()
