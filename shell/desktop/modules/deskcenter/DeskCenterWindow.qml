@@ -1861,8 +1861,8 @@ PanelWindow {
                 freeSlotDesktop.selectAll()
             else if (event.key === Qt.Key_Delete && plain && selected.length)
                 trashSelection()
-            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_F2)
-                     && plain && selected.length === 1)
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                      || event.key === Qt.Key_F2) && plain && selected.length === 1)
                 beginInlineRename(selected[0])
             else
                 return false

@@ -7,7 +7,7 @@ const source = readFileSync(new URL(
 const handlers = source.slice(source.indexOf("function handleIconKey(event)"),
     source.indexOf("function setSelectedPaths(paths)"));
 
-const Qt = { Key_A: 65, Key_Delete: 16777223, Key_Return: 16777220, Key_F2: 16777265,
+const Qt = { Key_A: 65, Key_Delete: 16777223, Key_Return: 16777220, Key_Enter: 16777221, Key_F2: 16777265,
     ControlModifier: 0x04000000, ShiftModifier: 0x02000000, KeypadModifier: 0x20000000 };
 
 // Press a key with the given files selected and return what it did.
@@ -48,7 +48,7 @@ assert.deepEqual(press(Qt.Key_Delete, Qt.KeypadModifier, ["a"]), [["trash", 1]])
 assert.deepEqual(press(Qt.Key_Delete, 0, []), []);
 // Shift+Delete means "delete for good" elsewhere, which the desktop cannot do.
 assert.deepEqual(press(Qt.Key_Delete, Qt.ShiftModifier, ["a"]), []);
-for (const key of [Qt.Key_F2, Qt.Key_Return]) {
+for (const key of [Qt.Key_F2, Qt.Key_Return, Qt.Key_Enter]) {
     assert.deepEqual(press(key, 0, ["a"]), [["rename", "/Desktop/a"]]);
     assert.deepEqual(press(key, 0, ["a", "b"]), []);
 }
