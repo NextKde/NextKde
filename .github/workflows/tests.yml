@@ -666,6 +666,12 @@ jobs:
             -DKOS_BUILD_PLATFORM=OFF \
             -DBUILD_TESTING=OFF
 
+      - name: Check KWin plugin installation and ABI handling
+        run: |
+          command -v kreadconfig6
+          command -v kwriteconfig6
+          python tools/tests/test_kosctl_kwin_abi.py
+
       - name: Build the KWin plugins
         run: cmake --build .build/kwin --parallel "$(nproc)"
 
@@ -687,6 +693,14 @@ jobs:
           cmake --build .build/clipboard --parallel "$(nproc)" --target kos-platform kos-clipboard-source
           timeout 120s dbus-run-session -- python platform/tests/test_clipboard_keeper.py \
             .build/clipboard/kos-platform .build/clipboard/kos-clipboard-source
+
+      - name: Exercise minimize effects on KWin ${{ matrix.series }}
+        run: |
+          cmake --build .build/clipboard --target kos-animation-lifecycle-test
+          plugin=$(find .build/kwin -name '*kos_dock_window_animation.so' -type f -print -quit)
+          test -n "$plugin"
+          QT_FORCE_STDERR_LOGGING=1 timeout 60s dbus-run-session -- \
+            .build/clipboard/kos-animation-lifecycle-test "$plugin" "${{ matrix.series }}"
 
       - name: Check official KWin API headers
         env:

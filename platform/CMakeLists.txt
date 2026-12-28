@@ -273,6 +273,10 @@ if(BUILD_TESTING)
     endif()
     find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
     if(DBUS_RUN_SESSION_EXECUTABLE)
+        # CI supplies a Dock effect built against this exact virtual KWin.
+        add_executable(kos-animation-lifecycle-test EXCLUDE_FROM_ALL tests/animation_lifecycle.cpp)
+        target_link_libraries(kos-animation-lifecycle-test PRIVATE Qt6::Core Qt6::DBus KF6::ConfigCore)
+
         qt_add_executable(kos-desktop-transition-test
             tests/test_desktop_transition.cpp
             src/kwin/DesktopTransitionMonitor.cpp
