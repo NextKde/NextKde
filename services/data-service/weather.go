@@ -221,8 +221,7 @@ func normalizeWeatherState(state *WeatherState) {
 		state.Units = weatherUnitsMetric
 	}
 	if !validWeatherLocation(state.Location) {
-		fallback := defaultWeatherState()
-		state.Location = fallback.Location
+		state.Location = firstWeatherLocation(systemTimezone())
 	}
 	if len(state.Locations) == 0 {
 		state.Locations = []WeatherLocation{state.Location}

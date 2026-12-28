@@ -16,6 +16,7 @@ import (
 )
 
 func TestNormalizeWeatherStateMigratesLegacyEmptyState(t *testing.T) {
+	t.Setenv("TZ", "UTC")
 	var state WeatherState
 	normalizeWeatherState(&state)
 
