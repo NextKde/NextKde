@@ -340,10 +340,10 @@ ColumnLayout {
             Demo.LiquidTextField {
                 id: manualExclusionInput
                 objectName: "windowButtonExclusionInput"
-                implicitWidth: 180
+                implicitWidth: 280
                 implicitHeight: 24
                 Layout.minimumWidth: 80
-                Layout.preferredWidth: 180
+                Layout.preferredWidth: 280
                 placeholderText: I18n.tr("Application class, e.g. md.obsidian.Obsidian")
                 onAccepted: windowPage.addManualExclusion()
             }

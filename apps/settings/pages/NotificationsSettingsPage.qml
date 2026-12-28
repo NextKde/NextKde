@@ -113,7 +113,7 @@ ColumnLayout {
         SettingsControls.SettingsItem {
             title: I18n.tr("Search")
             Demo.LiquidTextField {
-                Layout.preferredWidth: 240
+                Layout.preferredWidth: 280
                 implicitHeight: 24
                 materialForm: true
                 placeholderText: I18n.tr("Search apps that sent notifications")

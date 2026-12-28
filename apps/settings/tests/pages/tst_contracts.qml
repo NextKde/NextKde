@@ -251,6 +251,42 @@ Item {
             }
             tryVerify(() => page.implicitHeight > 0)
         }
+        // A field for a class name is no help when its example is cut off.
+        function test_field_hints_are_readable_data() {
+            const rows = []
+            for (const name of ["DockSettingsPage", "WindowAnimationSettingsPage", "NotificationsSettingsPage"])
+                for (const language of ["en", "zh-CN", "pt-BR"])
+                    rows.push({tag: name + " " + language, name: name, language: language})
+            return rows
+        }
+        function test_field_hints_are_readable(data) {
+            const oldLanguage = I18n.language
+            const compact = Demo.AppTheme.compactDesign
+            try {
+                I18n.language = data.language
+                Demo.AppTheme.compactDesign = true // as in main.qml
+                const page = makePage(data.name)
+                verify(waitForItemPolished(page))
+                let hints = 0
+                const pending = [page]
+                while (pending.length) {
+                    const item = pending.pop()
+                    if (!item.visible)
+                        continue
+                    if (item.placeholderText) {
+                        const hint = item.children.find(child => child.text === item.placeholderText)
+                        verify(hint !== undefined, item.placeholderText)
+                        verify(!hint.truncated, item.placeholderText)
+                        hints++
+                    }
+                    pending.push(...item.children)
+                }
+                verify(hints > 0, "the page has a text field")
+            } finally {
+                I18n.language = oldLanguage
+                Demo.AppTheme.compactDesign = compact
+            }
+        }
         function collectSettingsItems(root) {
             let items = []
             if (root.isSettingsItem === true && root.visible) items.push(root)
