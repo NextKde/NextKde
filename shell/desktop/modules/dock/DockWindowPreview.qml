@@ -261,6 +261,7 @@ PopupWindow {
                         pixelSize: 12
                         weight: Font.DemiBold
                     }
+                    textFormat: Text.PlainText
                 }
 
                 Rectangle {
@@ -485,7 +486,7 @@ PopupWindow {
                                         text: cardDelegate.thumbUrl
                                             ? I18n.tr("Refreshing…") : I18n.tr("Loading preview…")
                                         color: ThemeService.foregroundColor
-                                        style: Text.Outline
+                                        style: Text.Raised
                                         styleColor: Qt.rgba(0, 0, 0, 0.40)
                                         opacity: 0.72
                                         font {
@@ -510,7 +511,7 @@ PopupWindow {
                                 text: cardDelegate.winTitle || preview.appName
                                     || I18n.tr("Window")
                                 color: ThemeService.foregroundColor
-                                style: Text.Outline
+                                style: Text.Raised
                                 styleColor: Qt.rgba(0, 0, 0, 0.45)
                                 font {
                                     pixelSize: 11
@@ -518,6 +519,7 @@ PopupWindow {
                                 }
                                 elide: Text.ElideRight
                                 horizontalAlignment: Text.AlignHCenter
+                                textFormat: Text.PlainText
                             }
 
                             // Close button '×'

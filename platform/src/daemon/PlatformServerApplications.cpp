@@ -207,13 +207,32 @@ bool PlatformServer::handleApplication(QLocalSocket *socket,
         return true;
     }
 
-    launchDesktopService(socket, request, service, urls, newWindowValue.toBool());
+    // An action has its own Exec line, which takes neither URLs nor the
+    // new-window handling below.
+    std::optional<KServiceAction> action;
+    const QJsonValue actionValue = payload.value(QStringLiteral("action"));
+    if (!actionValue.isUndefined()) {
+        if (!actionValue.isString() || !urls.isEmpty() || newWindowValue.toBool()) {
+            respond(socket, request, false, {}, QStringLiteral("invalid-action"),
+                    QStringLiteral("应用动作参数无效"), false);
+            return true;
+        }
+        action = NewWindowLaunch::declaredAction(service, actionValue.toString());
+        if (!action) {
+            respond(socket, request, false, {}, QStringLiteral("action-not-found"),
+                    QStringLiteral("应用没有声明此动作"), false);
+            return true;
+        }
+    }
+
+    launchDesktopService(socket, request, service, urls, newWindowValue.toBool(), {}, action);
     return true;
 }
 
 void PlatformServer::launchDesktopService(QLocalSocket *socket, const QJsonObject &request,
                                           const KService::Ptr &service, const QList<QUrl> &urls,
-                                          bool newWindow, const QString &widgetKey)
+                                          bool newWindow, const QString &widgetKey,
+                                          const std::optional<KServiceAction> &action)
 {
     if (!service || !service->isApplication()) {
         m_widgetOpening.remove(widgetKey);
@@ -222,7 +241,9 @@ void PlatformServer::launchDesktopService(QLocalSocket *socket, const QJsonObjec
         return;
     }
     KJob *job = nullptr;
-    if (newWindow) {
+    if (action) {
+        job = new KIO::ApplicationLauncherJob(*action, this);
+    } else if (newWindow) {
         const NewWindowLaunch::Plan plan = NewWindowLaunch::plan(
             service, urls, NewWindowLaunch::desktopFileLaunchAllowed(service));
         job = NewWindowLaunch::createJob(plan, service, this);
