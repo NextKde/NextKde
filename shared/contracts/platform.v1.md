@@ -375,7 +375,8 @@ not write desktop files directly; the data service's watcher or an explicit
 named directory entry itself. Their source paths canonicalise the parent
 directory but do not resolve the final component, so renaming, copying, moving
 or trashing a shortcut symlink leaves the installed `.desktop` file it points at
-untouched. A symlink is not followed to its target by these operations.
+untouched. A symlink is not followed to its target by these operations, and
+`clipboard.read` returns the entries on the clipboard, not their targets.
 
 Query `file.trash-state` on connection and reconnection for the current home
 trash state `{hasItems}`. The daemon coalesces directory changes for 200 ms
