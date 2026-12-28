@@ -116,6 +116,12 @@ class FakeInput:
                 self.move(next(words), next(words))
             elif word == 'click':
                 self.click(next(words))
+            elif word in ('down', 'up'):
+                # Hold until the fixture observes pressAndHold, independent of
+                # the desktop's hold interval or the runner's rendering speed.
+                button = BUTTONS[next(words)]
+                self._send(self._input, 2, struct.pack('=II', button, int(word == 'down')))
+                self._roundtrip()
             elif word == 'key':
                 self.key(next(words))
             else:
