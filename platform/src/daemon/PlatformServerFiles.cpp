@@ -167,6 +167,11 @@ bool copyRecursively(const QString &source, const QString &target)
 bool moveOrCopy(const QString &source, const QString &destination, bool move)
 {
     const QFileInfo sourceInfo(source);
+    // Transfer a link as a link, wherever it points. On another file system
+    // QFile::rename() copies the target instead, and removing a link to a
+    // folder like a folder would delete everything inside that folder.
+    if (sourceInfo.isSymLink())
+        return copyRecursively(source, destination) && (!move || QFile::remove(source));
     if (!sourceInfo.exists())
         return false;
     if (sourceInfo.isDir() && destination.startsWith(sourceInfo.absoluteFilePath() + QDir::separator()))

@@ -13,7 +13,7 @@ The contract under test:
   * repeating the request leaves the existing link in place and reports
     created:false,
   * rename, move and trash operate on the link itself and leave the installed
-    entry intact,
+    entry intact, also when a move ends on another file system,
   * an existing regular file is never replaced,
   * invalid ids, unknown entries, non-application entries and hidden entries
     are rejected,
@@ -234,6 +234,13 @@ def main():
         except (OSError, subprocess.TimeoutExpired):
             pass
 
+    # A second file system for the cross-device moves, where there is one.
+    other = None
+    if os.path.isdir("/dev/shm") and os.stat("/dev/shm").st_dev != os.stat(root).st_dev:
+        other = tempfile.mkdtemp(prefix="ksd-", dir="/dev/shm")
+    else:
+        print("SKIP: no second file system for cross-device moves")
+
     proc, output, ready = start_daemon(binary, env)
     try:
         if not ready:
@@ -296,6 +303,33 @@ def main():
             fail("move-link: the shortcut link was not moved")
         if not os.path.isfile(source_path):
             fail("move-link: the installed entry was moved instead")
+
+        # 3b2. A move to another file system copies and then removes. For a link
+        # to a folder that must never reach the files in the folder.
+        folder = os.path.join(home, "Documents")
+        write(os.path.join(folder, "keep.txt"), b"keep\n")
+        targets = {"FolderLink": folder, "FileLink": source_path,
+                   "BrokenLink": os.path.join(home, "missing")}
+        places = [("same", subdir)]
+        if other is not None:
+            places.append(("other", other))
+        for place, destination in places:
+            for name, target in targets.items():
+                link = os.path.join(desktop, name)
+                os.symlink(target, link)
+                tag = name + "-" + place
+                response = request(sock_path, tag, "file.transfer",
+                                   {"paths": [link], "destination": destination,
+                                    "mode": "move"})
+                arrived = os.path.join(destination, name)
+                if not response.get("ok"):
+                    fail(tag + ": expected success, got " + str(response))
+                if os.path.lexists(link) or not os.path.islink(arrived) \
+                        or os.readlink(arrived) != target:
+                    fail(tag + ": the link was not moved as a link")
+                if read(os.path.join(folder, "keep.txt")) != b"keep\n" \
+                        or not os.path.isfile(source_path):
+                    fail(tag + ": the move touched what the link points to")
 
         # 3c. Trash removes the link and leaves the installed entry intact.
         response = request(sock_path, "trash-link", "file.trash",
@@ -377,6 +411,8 @@ def main():
         if group_pids(proc.pid):
             kill_daemon(proc)
         shutil.rmtree(root, ignore_errors=True)
+        if other is not None:
+            shutil.rmtree(other, ignore_errors=True)
 
     print("PASS: desktop shortcuts link installed entries, stay bounded and "
           "keep file operations on the link")
