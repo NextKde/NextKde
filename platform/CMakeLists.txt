@@ -337,9 +337,6 @@ if(BUILD_TESTING)
         add_test(NAME kos-platform.status-panel-operations
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_status_panel_operations.py $<TARGET_FILE:kos-platform> $<TARGET_FILE:kos-power-profiles-bus-test>)
         set_tests_properties(kos-platform.status-panel-operations PROPERTIES LABELS platform TIMEOUT 30)
-        add_test(NAME kos-platform.network-wifi-beside-cable
-            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_network_wifi_beside_cable.py $<TARGET_FILE:kos-platform>)
-        set_tests_properties(kos-platform.network-wifi-beside-cable PROPERTIES LABELS platform TIMEOUT 40)
         add_test(NAME kos-platform.startup
             COMMAND ${KOS_PYTHON_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_platform_startup.py
@@ -349,6 +346,9 @@ if(BUILD_TESTING)
             LABELS platform
             TIMEOUT 60
         )
+        add_test(NAME kos-platform.network-wifi-beside-cable
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_network_wifi_beside_cable.py $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.network-wifi-beside-cable PROPERTIES LABELS platform TIMEOUT 40)
         # Real clipboard clients on a private virtual KWin: data-control is a
         # compositor protocol, so the offscreen platform cannot show the loss.
         find_package(KF6GuiAddons REQUIRED)
