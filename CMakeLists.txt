@@ -382,6 +382,10 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_wallpaper_slideshow.mjs
         )
         set_tests_properties(kos-shell.wallpaper-slideshow PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-shell.spatial-messages
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_spatial_messages.mjs)
+        set_tests_properties(kos-shell.spatial-messages PROPERTIES LABELS logic TIMEOUT 10)
         add_test(NAME kos-shell.wallpaper-handoff
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_wallpaper_handoff.mjs)

@@ -4,6 +4,7 @@ import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import "../../../Kos/Ui"
+import "SpatialMessages.mjs" as Messages
 
 // Opt-in orchestration for the desktop wallpaper pipeline. The generator and
 // model live in the platform's child process; this service only tracks which
@@ -255,7 +256,7 @@ QtObject {
                 + " retryable=" + retryable)
             if ((root.enabled || root.preparationRequested)
                     && sourcePath === root.imagePath) {
-                root.errorMessage = message
+                root.errorMessage = Messages.errorText(I18n, message)
                 root.preparationRequested = false
                 root.activationPending = false
                 if (root.enabled && retryable
