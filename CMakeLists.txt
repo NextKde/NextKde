@@ -123,6 +123,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/icon-size.test.mjs)
         set_tests_properties(kos-deskcenter.icon-size PROPERTIES LABELS logic TIMEOUT 10)
+        # Each failure of the file services needs a text in the language of the UI.
+        add_test(NAME kos-deskcenter.desktop-errors
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_errors.mjs)
+        set_tests_properties(kos-deskcenter.desktop-errors PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: the 2x2/2x1 activity cards clipped app rows against the
         # bottom boundary, uninstalled apps (with retired theme icons) stayed in
         # the usage list, and an empty catalogue was mistaken for "not loaded".
@@ -757,11 +762,6 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_outputs.mjs
         )
         set_tests_properties(kos-deskcenter.desktop-outputs PROPERTIES TIMEOUT 10)
-        add_test(NAME kos-deskcenter.desktop-errors
-            COMMAND ${KOS_NODE_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_errors.mjs
-        )
-        set_tests_properties(kos-deskcenter.desktop-errors PROPERTIES TIMEOUT 10)
         add_test(NAME kos-notifications.activation
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/notifications/test_notification_activation.mjs
@@ -1049,7 +1049,6 @@ if(BUILD_TESTING)
             kos-shell.stage-geometry kos-shell.stage-groups kos-shell.stage-effects kos-shell.stage-protocol
             kos-shell.stage-visibility
             kos-shell.appearance-config
-            kos-deskcenter.desktop-errors
             kos-deskcenter.desktop-outputs
             kos-shell.screen-selection
             kos-ui.visual-contract kos-ui.color-scheme
