@@ -134,15 +134,15 @@ std::filesystem::path nativePath(const QString &path)
     return QFile::encodeName(path).toStdString();
 }
 
-// Gives a finished copy the date of its original and, for a folder, the same
-// permissions; QFile::copy() keeps those of a file. Some file systems have
-// neither, which is no reason to fail.
+// Gives a finished copy the date and the permissions of its original. Some file
+// systems have neither, which is no reason to fail.
 void copyAttributes(const QString &source, const QString &target)
 {
     std::error_code error;
     const auto status = std::filesystem::status(nativePath(source), error);
-    if (!error && std::filesystem::is_directory(status))
-        std::filesystem::permissions(nativePath(target), status.permissions(), error);
+    if (!error)
+        std::filesystem::permissions(nativePath(target),
+                                     status.permissions() & std::filesystem::perms::all, error);
     const auto modified = std::filesystem::last_write_time(nativePath(source), error);
     if (!error)
         std::filesystem::last_write_time(nativePath(target), modified, error);
