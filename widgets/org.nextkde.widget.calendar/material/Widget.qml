@@ -6,6 +6,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
 
     readonly property int spanCols: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[0]) : 2
@@ -20,6 +24,7 @@ Item {
     readonly property var pimData: liveMode ? (host.pim ?? snapshot) : snapshot
     readonly property string isoDate: liveMode ? String(host.clock?.isoDate ?? "") : String(snapshot?.today ?? "")
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
 
     readonly property var pal: appearance?.palette ?? ({})
     readonly property color onSurface: pal.onSurface ?? appearance?.foreground ?? "#1e293b"
@@ -45,12 +50,14 @@ Item {
     readonly property string headerText: year + "/" + (month + 1 < 10 ? "0" : "") + (month + 1)
     readonly property string weekdayLabel: {
         const zh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const pt = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
         const en = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
-        return (isZh ? zh : en)[((weekday % 7) + 7) % 7]
+        return (isZh ? zh : isPt ? pt : en)[((weekday % 7) + 7) % 7]
     }
     readonly property string subtitleText: isZh
         ? (weekdayLabel + " · " + (month + 1) + "月" + dayOfMonth + "日")
-        : (weekdayLabel + " · " + (month + 1) + "/" + dayOfMonth)
+        : (weekdayLabel + " · " + (isPt ? dayOfMonth + "/" + (month + 1)
+            : (month + 1) + "/" + dayOfMonth))
 
     readonly property var todayEvents: {
         const raw = pimData?.todayEvents
@@ -83,7 +90,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: root.headerText
             color: root.accentCol
-            font { pixelSize: 13; weight: Font.Bold }
+            font { pixelSize: Math.round(13 * root.compactScale); weight: Font.Bold }
         }
 
         Column {
@@ -103,7 +110,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.weekdayLabel
                 color: root.accentCol
-                font { pixelSize: 12; weight: Font.DemiBold }
+                font { pixelSize: Math.round(12 * root.compactScale); weight: Font.DemiBold }
             }
         }
 
@@ -113,9 +120,10 @@ Item {
             elide: Text.ElideRight
             text: root.todayEvents.length > 0
                 ? ("• " + String(root.todayEvents[0]?.title || ""))
-                : (root.isZh ? "今日无日程" : "No events")
+                : (root.isZh ? "今日无日程" : root.isPt ? "Sem eventos" : "No events")
             color: root.onSurfaceVariant
-            font.pixelSize: 10
+            font.pixelSize: Math.round(10 * root.compactScale)
+            textFormat: Text.PlainText
         }
     }
 
@@ -135,7 +143,7 @@ Item {
                 anchors { left: parent.left; right: parent.right; top: parent.top }
                 text: root.headerText
                 color: root.accentCol
-                font { pixelSize: root.tall ? 14 : 12; weight: Font.Bold }
+                font { pixelSize: Math.round((root.tall ? 14 : 12) * root.compactScale); weight: Font.Bold }
             }
 
             Text {
@@ -151,7 +159,7 @@ Item {
                 text: root.subtitleText
                 color: root.onSurfaceVariant
                 elide: Text.ElideRight
-                font { pixelSize: root.tall ? 12 : 10; weight: Font.DemiBold }
+                font { pixelSize: Math.round((root.tall ? 12 : 10) * root.compactScale); weight: Font.DemiBold }
             }
 
             Column {
@@ -163,21 +171,22 @@ Item {
                     delegate: Text {
                         required property var modelData
                         width: parent.width
-                        text: "• " + String(modelData?.title || (root.isZh ? "日程" : "Event"))
+                        text: "• " + String(modelData?.title || (root.isZh ? "日程" : root.isPt ? "Evento" : "Event"))
                         color: root.onSurface
                         opacity: 0.86
                         elide: Text.ElideRight
-                        font.pixelSize: root.tall ? 11 : 10
+                        font.pixelSize: Math.round((root.tall ? 11 : 10) * root.compactScale)
+                        textFormat: Text.PlainText
                     }
                 }
 
                 Text {
                     visible: root.todayEvents.length === 0
                     width: parent.width
-                    text: root.isZh ? "今日无日程" : "No events today"
+                    text: root.isZh ? "今日无日程" : root.isPt ? "Sem eventos hoje" : "No events today"
                     color: root.onSurfaceVariant
                     elide: Text.ElideRight
-                    font.pixelSize: root.tall ? 11 : 10
+                    font.pixelSize: Math.round((root.tall ? 11 : 10) * root.compactScale)
                 }
             }
         }
@@ -202,6 +211,7 @@ Item {
                 Repeater {
                     model: root.isZh
                         ? ["一", "二", "三", "四", "五", "六", "日"]
+                        : root.isPt ? ["S", "T", "Q", "Q", "S", "S", "D"]
                         : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
                     delegate: Text {
                         required property var modelData

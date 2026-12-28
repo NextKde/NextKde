@@ -647,16 +647,17 @@ Item {
                     verticalCenter: parent.verticalCenter
                 }
                 // 名称可关（stage-config showCardTitle）：关=纯窗口内容。
-                // 沉浸缩略图上白字需要描边兜可读性
+                // 给缩略图上的白字加单向阴影，避免小字号描边糊成一团。
                 visible: StageConfigService.showCardTitle
                 text: card.count > 1
                     ? (card.appName || card.title || I18n.tr("App")) + " ×" + card.count
                     : (card.appName || card.title || I18n.tr("App"))
                 color: "white"
-                style: Text.Outline
+                style: Text.Raised
                 styleColor: Qt.rgba(0, 0, 0, 0.55)
-                font { pixelSize: 11; weight: Font.Bold }
+                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Bold }
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
             }
 
             // 拆分钮视觉在根层 splitHit 内（见下）——原画在 plane 头部，
@@ -893,9 +894,10 @@ Item {
                 width: Math.min(parent.width - 16, contentWidth)
                 text: card.title || I18n.tr("Window")
                 color: Qt.rgba(1, 1, 1, 0.40)
-                font.pixelSize: 10
+                font.pixelSize: AppearanceTokens.typography.px(10)
                 elide: Text.ElideRight
                 horizontalAlignment: Text.AlignHCenter
+                textFormat: Text.PlainText
             }
         }
 
@@ -1186,7 +1188,7 @@ Item {
             x: card.rightSide ? -width - 5 : parent.width + 5
             text: "+" + (card.iconPairs.length - iconRow.visibleCount)
             color: Qt.rgba(1, 1, 1, 0.65)
-            font { pixelSize: 10; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
         }
     }
 }

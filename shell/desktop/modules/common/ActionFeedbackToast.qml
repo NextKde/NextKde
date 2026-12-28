@@ -65,8 +65,9 @@ LiquidGlassPanel {
             anchors.verticalCenter: parent.verticalCenter
             text: root.message
             color: root.foregroundColor
-            font.pixelSize: 12
+            font.pixelSize: AppearanceTokens.typography.px(12)
             font.weight: Font.Medium
+            textFormat: Text.PlainText
         }
     }
     HoverHandler {
