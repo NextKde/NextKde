@@ -292,6 +292,7 @@ Item {
         }
 
         Text {
+            id: temperatureLabel
             anchors {
                 left: parent.left; top: parent.top
                 leftMargin: root.compact ? 11 : 15
@@ -325,12 +326,17 @@ Item {
         }
 
         Text {
+            objectName: "weather-condition"
             anchors {
-                right: parent.right
+                left: temperatureLabel.right; right: parent.right
+                leftMargin: 4
                 rightMargin: root.compact ? 12 : 16
                 top: weatherConditionSymbol.bottom
                 topMargin: 2
             }
+            horizontalAlignment: Text.AlignRight
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
             text: String((root.portuguesePreview && root.weatherData?.conditionTextPt)
                 || root.weatherData?.conditionText || "")
             color: root.primaryInk
@@ -375,8 +381,11 @@ Item {
 
                     Text {
                         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
-                        width: parent.width - 2
+                        // "Tomorrow" is wider than a column, but its neighbours are short.
+                        width: parent.width + 5
                         horizontalAlignment: Text.AlignHCenter
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 7
                         elide: Text.ElideRight
                         text: String((root.portuguesePreview && root.weatherData?.forecastLabelsPt?.[index])
                             || modelData?.label || "")

@@ -129,6 +129,38 @@ Item {
             label(dock, "Max")
         }
 
+        // Fixed labels are read in full; they get smaller before they are cut off.
+        function test_fixedLabels() {
+            const appearance = textScale => ({locale: "en", textScale})
+            const days = ["Today", "Tomorrow", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                .map(label => ({label, symbol: "☀", high: 24, low: 15}))
+            const weather = {available: true, status: "ready", locationName: "Berlin", temperatureText: "-27°",
+                conditionSymbol: "⛈", conditionText: "Thunderstorm", forecastDays: days}
+            for (const span of [[1, 1], [2, 1], [2, 2]]) {
+                const card = widget("widget.weather/WeatherContent", {weatherData: weather,
+                    host: {isPreview: false}, appearance: appearance(1)}, span)
+                for (const text of ["Tomorrow", "Thunderstorm"]) {
+                    const item = label(card, text)
+                    waitForItemPolished(item)
+                    verify(!item.truncated && item.contentWidth <= item.width, text + " in " + span)
+                }
+                const tomorrow = label(card, "Tomorrow")
+                for (const day of [label(card, "Today"), label(card, "Wed")])
+                    verify(Math.abs(day.parent.x - tomorrow.parent.x) >= (day.contentWidth + tomorrow.contentWidth) / 2 + 4, "in " + span)
+                const condition = label(card, "Thunderstorm")
+                const degrees = label(card, "-27°")
+                verify(condition.x + condition.width - condition.contentWidth >= degrees.x + degrees.contentWidth, "in " + span)
+            }
+            for (const row of [["widget.music/macos/CdWidget", "pt-BR", "Clique para abrir o player"],
+                    ["widget.music/material/Widget", "en", "Nothing playing"],
+                    ["widget.activity/material/ArchWidget", "pt-BR", "Tempo ativo hoje"]]) {
+                const card = widget(row[0], {appearance: {locale: row[1], textScale: 1.5}}, [1, 1])
+                const item = label(card, row[2])
+                waitForItemPolished(item)
+                verify(!item.truncated && item.contentWidth <= item.width, row[2])
+            }
+        }
+
         function test_weather() {
             const desktop = load("widget.weather/Snapshot", {}).getSnapshot([2, 1])
             const dock = load("dock.weather/Snapshot", {}).getSnapshot([4, 1])

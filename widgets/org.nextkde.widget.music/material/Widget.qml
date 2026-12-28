@@ -127,6 +127,8 @@ Item {
                 text: root.displayTitle
                 color: root.onSurface
                 font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
+                fontSizeMode: root.ready ? Text.FixedSize : Text.HorizontalFit
+                minimumPixelSize: 9
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
             }
