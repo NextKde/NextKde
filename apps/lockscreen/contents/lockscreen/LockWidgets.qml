@@ -5,6 +5,7 @@
 */
 
 import QtQuick
+import QtQuick.Window
 
 // The widget column: weather, the month, and a dial, stacked down the left
 // edge the way the reference lock screen does it -- a rail of reports running
@@ -29,15 +30,28 @@ Item {
 
     property date now: new Date()
 
+    readonly property int feedInterval: 5 * 60 * 1000
+    readonly property int feedLifetime: 60 * 60 * 1000
+    property double feedReadAt: Date.now()
+    readonly property var currentWeather: {
+        const data = feed.item
+        // Older publishers timestamped the placeholder as a real reading.
+        if (!data || !data.weatherTemperature || data.weatherTemperature === "--°")
+            return null
+        const generatedAt = Number(data.generatedAt)
+        const age = widgets.now.getTime() - generatedAt
+        return generatedAt > 0 && age >= 0 && age < feedLifetime ? data : null
+    }
+
     // Written by the desktop, not by this package. See LockScreen.qml. The
     // names match what the Dock's weather page reads, so the two views of the
     // same data cannot drift apart.
-    property string feedSymbol: feed.item ? String(feed.item.weatherSymbol ?? "") : ""
-    property string feedTemperature: feed.item ? String(feed.item.weatherTemperature ?? "") : ""
-    property string feedCity: feed.item ? String(feed.item.weatherCity ?? "") : ""
-    property string feedCondition: feed.item ? String(feed.item.weatherCondition ?? "") : ""
-    property string feedApparent: feed.item ? String(feed.item.weatherApparent ?? "") : ""
-    property string feedHumidity: feed.item ? String(feed.item.weatherHumidity ?? "") : ""
+    property string feedSymbol: currentWeather ? String(currentWeather.weatherSymbol ?? "") : ""
+    property string feedTemperature: currentWeather ? String(currentWeather.weatherTemperature ?? "") : ""
+    property string feedCity: currentWeather ? String(currentWeather.weatherCity ?? "") : ""
+    property string feedCondition: currentWeather ? String(currentWeather.weatherCondition ?? "") : ""
+    property string feedApparent: currentWeather ? String(currentWeather.weatherApparent ?? "") : ""
+    property string feedHumidity: currentWeather ? String(currentWeather.weatherHumidity ?? "") : ""
 
     readonly property bool hasWeather: feedSymbol !== "" || feedTemperature !== ""
 
@@ -74,15 +88,22 @@ Item {
     width: implicitWidth
     height: implicitHeight
 
+    // Each distinct feed URL costs engine cache space. Catch up on show.
+    readonly property bool refreshEnabled: visible && !!Window.window && Window.window.visible
     Timer {
         interval: 30000
-        running: true
+        running: widgets.refreshEnabled
         repeat: true
         triggeredOnStart: true
-        onTriggered: {
-            widgets.now = new Date()
-            dial.requestPaint()
-        }
+        onTriggered: widgets.tick()
+    }
+
+    function tick() {
+        widgets.now = new Date()
+        dial.requestPaint()
+        const elapsed = widgets.now.getTime() - widgets.feedReadAt
+        if (refreshEnabled && (elapsed < 0 || elapsed >= feedInterval))
+            feed.reread()
     }
 
     // Optional, and loaded rather than declared: a missing or broken feed is
@@ -90,6 +111,14 @@ Item {
     Loader {
         id: feed
         source: "LockFeed.qml"
+
+        // The engine keeps what it has read of a URL, so the same one would
+        // return the weather from when the screen was locked.
+        property int revision: 0
+        function reread() {
+            widgets.feedReadAt = widgets.now.getTime()
+            source = Qt.resolvedUrl("LockFeed.qml?" + widgets.feedReadAt + "-" + (++revision))
+        }
     }
 
     Row {

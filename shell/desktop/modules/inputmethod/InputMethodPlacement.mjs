@@ -166,3 +166,10 @@ export function placeCandidatePopup(safeBounds, anchorRect, popupWidth, popupHei
         height: h
     };
 }
+
+export function placeCandidateContextMenu(safeBounds, itemRect, menuWidth, menuHeight, gap = 6) {
+    const safe = safeBounds || { x: 0, y: 0, width: 1920, height: 1080 };
+    const anchor = itemRect || { x: safe.x, y: safe.y, width: 0, height: 24 };
+    const height = Math.min(menuHeight || 40, Math.max(1, safe.height - 2 * gap));
+    return placeCandidatePopup(safe, anchor, Math.min(menuWidth || 140, safe.width), height, gap);
+}
