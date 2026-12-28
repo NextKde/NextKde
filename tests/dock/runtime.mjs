@@ -157,6 +157,32 @@ ListModel {
             rmSync(directory, { recursive: true, force: true });
         }
     },
+    "preview-side": () => {
+        // Offscreen, Quickshell places popups itself, by the same edges and
+        // gravity a compositor gets. No window or service is needed for that.
+        const repository = fileURLToPath(new URL("../..", import.meta.url));
+        const directory = mkdtempSync(join(tmpdir(), "kos-dock-preview-side-"));
+        try {
+            copyFileSync(new URL("./preview-side.qml", import.meta.url), join(directory, "shell.qml"));
+            for (const name of ["desktop", "shared", "Kos"])
+                symlinkSync(join(repository, "shell", name), join(directory, name), "dir");
+            const result = spawnSync(process.argv[3] || "quickshell", ["-p", directory, "--no-color"], {
+                encoding: "utf8", timeout: 20000,
+                env: { ...process.env, QT_QPA_PLATFORM: "offscreen", QT_QUICK_BACKEND: "software",
+                    XDG_CONFIG_HOME: join(directory, "config"), XDG_STATE_HOME: join(directory, "state"),
+                    KOS_PLATFORM_SOCKET: join(directory, "absent-platform.sock"),
+                    KOS_DATA_SOCKET: join(directory, "absent-data.sock"),
+                    WAYLAND_DISPLAY: "", DISPLAY: "" },
+            });
+            const output = (result.stdout || "") + (result.stderr || "");
+            assert.equal(result.error, undefined, String(result.error) + "\n" + output);
+            assert.equal(result.status, 0, output);
+            assert.match(output, /DOCK_PREVIEW_SIDE_PASS/, output);
+            console.log("Dock preview: opens beside a Dock at the left, right and bottom edge");
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    },
     "highlight": async () => {
         // Test the shipping paint-only component without importing the Dock's
         // Quickshell-only service registry into a plain Qt Quick Test process.

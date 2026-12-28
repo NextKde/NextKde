@@ -625,6 +625,7 @@ Item {
         DockWindowPreview {
             id: preview
             anchorItem: icon
+            dockEdge: icon.dockEdge
             onPointerInsideChanged: {
                 // Re-entering the preview while it is closing must cancel the
                 // close and hand off, not restart the glass from zero.

@@ -11,6 +11,10 @@ PopupWindow {
     id: preview
 
     property Item anchorItem: null
+    // The strip opens away from the Dock, like the tooltip and widget cards.
+    property string dockEdge: "bottom"
+    readonly property int openingSide: dockEdge === "left" ? Edges.Right
+        : dockEdge === "right" ? Edges.Left : Edges.Top
     property string appId: ""
     property string windowId: ""
     // Group label for the strip: the owning application's display name. The
@@ -200,9 +204,11 @@ PopupWindow {
     PopupAnchorBinding { popupAnchor: preview.anchor; sourceItem: preview.anchorItem }
 
     anchor {
-        edges: Edges.Top
-        gravity: Edges.Top
-        margins.top: -6
+        edges: preview.openingSide
+        gravity: preview.openingSide
+        margins.top: preview.dockEdge === "bottom" ? -6 : 0
+        margins.right: preview.dockEdge === "left" ? -6 : 0
+        margins.left: preview.dockEdge === "right" ? -6 : 0
     }
 
     LiquidGlassPanel {
@@ -214,9 +220,13 @@ PopupWindow {
         scale: DockAnimation.windowPreviewExitScale
             + (1.0 - DockAnimation.windowPreviewExitScale)
                 * preview.revealProgress
-        transformOrigin: Item.Bottom
+        transformOrigin: preview.dockEdge === "left" ? Item.Left
+            : preview.dockEdge === "right" ? Item.Right : Item.Bottom
         transform: Translate {
-            y: (1.0 - preview.revealProgress) * 7
+            readonly property real retreat: (1.0 - preview.revealProgress) * 7
+            x: preview.dockEdge === "left" ? -retreat
+                : preview.dockEdge === "right" ? retreat : 0
+            y: preview.dockEdge === "bottom" ? retreat : 0
         }
         radius: 14
         cornerExponent: AppearanceTokens.shape.cornerExponent

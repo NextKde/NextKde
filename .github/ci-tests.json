@@ -140,6 +140,7 @@
     "kos-ui.kinetic-input",
     "kos-shell.dock-surface",
     "kos-shell.dock-builtins",
+    "kos-shell.dock-preview-side",
     "kos-shell.dock-startup",
     "kos-shell.dock-reveal-indicator",
     "kos-shell.dock-hover-hit",
