@@ -1,4 +1,5 @@
 #include "../src/daemon/BluetoothData.h"
+#include "../src/daemon/BluetoothRfkill.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -105,6 +106,36 @@ int main(int argc, char **argv)
         const QJsonObject obj = KosPlatform::buildBluetoothDeviceObject(device, battery, supplies.path());
         assert(!obj.contains(QStringLiteral("icon")));
         assert(!obj.contains(QStringLiteral("battery")));
+    }
+
+    // 6. Only a software block of a Bluetooth radio counts, not one of Wi-Fi.
+    {
+        QTemporaryDir radios;
+        assert(radios.isValid());
+        const auto writeRadio = [&radios](const QString &name, const char *type, const char *soft) {
+            assert(QDir(radios.path()).mkpath(name));
+            for (const auto &[file, contents] : {std::pair("type", type), std::pair("soft", soft)}) {
+                QFile entry(radios.path() + QLatin1Char('/') + name + QLatin1Char('/') + QLatin1String(file));
+                assert(entry.open(QIODevice::WriteOnly) && entry.write(contents) > 0);
+            }
+        };
+        assert(!KosPlatform::isBluetoothBlocked(radios.path()));
+        writeRadio(QStringLiteral("rfkill0"), "wlan\n", "1\n");
+        writeRadio(QStringLiteral("rfkill1"), "bluetooth\n", "0\n");
+        assert(!KosPlatform::isBluetoothBlocked(radios.path()));
+        writeRadio(QStringLiteral("rfkill2"), "bluetooth\n", "1\n");
+        assert(KosPlatform::isBluetoothBlocked(radios.path()));
+    }
+
+    // 7. Lifting the block is one event for all Bluetooth radios.
+    {
+        const QString device = supplies.filePath(QStringLiteral("rfkill"));
+        assert(!KosPlatform::unblockBluetooth(device));
+        QFile file(device);
+        assert(file.open(QIODevice::ReadWrite));
+        assert(KosPlatform::unblockBluetooth(device));
+        const QByteArray event = file.readAll();
+        assert(event == QByteArray::fromHex("0000000002030000"));
     }
 
     return 0;

@@ -1,5 +1,6 @@
 #include "PlatformServer.h"
 #include "BluetoothData.h"
+#include "BluetoothRfkill.h"
 #include "PlatformDbus.h"
 
 #include <QDBusArgument>
@@ -10,7 +11,9 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QMetaType>
+#include <QPointer>
 #include <QRegularExpression>
+#include <QTimer>
 #include <QVariant>
 
 namespace KosPlatform {
@@ -19,6 +22,7 @@ using namespace Detail;
 namespace {
 
 constexpr int kBluetoothCacheTtlMs = 20000;
+constexpr int kBluetoothUnblockDelayMs = 300;
 
 } // namespace
 
@@ -108,9 +112,17 @@ bool PlatformServer::handleBluetoothOperation(QLocalSocket *socket, const QJsonO
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     if (op == QStringLiteral("bluetooth.power")) {
         invalidateReplies(QStringLiteral("bluetooth."));
-        runCommand(socket, request, QStringLiteral("bluetoothctl"),
-                   {QStringLiteral("power"), payload.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("on") : QStringLiteral("off")},
-                   {}, 15000);
+        const bool enabled = payload.value(QStringLiteral("enabled")).toBool();
+        const auto power = [this, enabled, request, peer = QPointer<QLocalSocket>(socket)] {
+            runCommand(peer.data(), request, QStringLiteral("bluetoothctl"),
+                       {QStringLiteral("power"), enabled ? QStringLiteral("on") : QStringLiteral("off")},
+                       {}, 15000);
+        };
+        // BlueZ hears of the lifted block a moment later.
+        if (enabled && isBluetoothBlocked() && unblockBluetooth())
+            QTimer::singleShot(kBluetoothUnblockDelayMs, this, power);
+        else
+            power();
         return true;
     }
     if (op == QStringLiteral("bluetooth.list")) {
