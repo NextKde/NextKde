@@ -195,15 +195,15 @@ NetworkWorkerResult networkRefreshWorker()
         if (type == 2 && wifiDeviceName.isEmpty())
             wifiDeviceName = device.value(QStringLiteral("Interface")).toString();
         const uint state = device.value(QStringLiteral("State")).toUInt();
-        if (type == 2 && state == 100
-            && device.value(QStringLiteral("Interface")).toString() == wifiDeviceName) {
-            wifiDevice = device;
-            wifiPath = devicePath.path();
-        }
         if (selected.isEmpty()
             || (state == 100 && selected.value(QStringLiteral("State")).toUInt() != 100)) {
             selected = device;
             selectedPath = devicePath.path();
+        }
+        if (type == 2 && state == 100
+            && device.value(QStringLiteral("Interface")).toString() == wifiDeviceName) {
+            wifiDevice = device;
+            wifiPath = devicePath.path();
         }
     }
 
@@ -270,12 +270,12 @@ NetworkWorkerResult networkRefreshWorker()
                    : type == 1 ? QStringLiteral("ethernet") : QStringLiteral("none")},
         {QStringLiteral("deviceName"), selected.value(QStringLiteral("Interface")).toString()},
         {QStringLiteral("wifiDeviceName"), wifiDeviceName},
+        {QStringLiteral("wifiSsid"), wifiSsid},
+        {QStringLiteral("wifiSignalStrength"), wifiSignalStrength},
         {QStringLiteral("connectionName"), connectionName},
         {QStringLiteral("deviceState"), deviceState},
         {QStringLiteral("ssid"), ssid},
         {QStringLiteral("signalStrength"), signalStrength},
-        {QStringLiteral("wifiSsid"), wifiSsid},
-        {QStringLiteral("wifiSignalStrength"), wifiSignalStrength},
         {QStringLiteral("ipv4"), ipv4}};
     out.ok = true;
     out.watchPaths = watched.values();

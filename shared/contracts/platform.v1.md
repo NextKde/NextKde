@@ -210,15 +210,15 @@ Current operation groups are:
   `power_supply`), `display.*`, `session.*`,
   `theme.*`, and `screenshot.*`
 
-`network.refresh` returns `wifiSsid` and `wifiSignalStrength` for the network
-Wi-Fi is connected to, also while the selected device is a cable. Without a
-connection they are `""` and `-1`.
-
 `network.details {device}` includes `macAddress` from NetworkManager's device
 properties alongside `ipv4`, `ssid`, `connectionName` and `signalStrength`.
 An unavailable hardware address is an empty string. `network.traffic` counters
 are interface lifetime bytes, not per-process totals; a UI may subtract a local
 reset baseline without changing the counters or network configuration.
+
+`network.refresh` returns `wifiSsid` and `wifiSignalStrength` for the network
+Wi-Fi is connected to, also while the selected device is a cable. Without a
+connection they are `""` and `-1`.
 
 KWin events are sent to subscribers as `window.snapshot`, `desktops`,
 `thumbnail`, `animation.started`, and related event names. KWin's internal script-to-daemon channel
