@@ -2355,8 +2355,12 @@ PanelWindow {
             onDropped: function(drop) {
                 if (!drop.hasUrls || drop.source)
                     return
-                root.desktopFiles.dropExternalUrls(drop.urls, root.desktopOutput)
-                drop.acceptProposedAction()
+                const action = freeSlotDesktop.acceptedExternalDropAction(drop)
+                if (action === Qt.IgnoreAction)
+                    return
+                root.desktopFiles.importExternalUrls(drop.urls, action, root.desktopOutput)
+                // The source must know which of the two was done.
+                drop.accept(action)
             }
         }
 

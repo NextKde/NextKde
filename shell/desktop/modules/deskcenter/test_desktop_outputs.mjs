@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { outputNames, entriesForOutput, localPaths, isDesktopPath } from "./DesktopOutputs.mjs";
 
 const screens = [
@@ -51,3 +52,13 @@ assert.equal(isDesktopPath("/Desktop2/App.desktop", "/Desktop"), false);
 assert.equal(isDesktopPath("/Desktop/subfolder/file.txt", "/Desktop"), false);
 assert.equal(isDesktopPath("/Desktop/../secret.txt", "/Desktop"), false);
 console.log("Desktop outputs: unique ownership, mixed layouts/scales, hotplug fallback and local drag paths passed.");
+
+// The window only reaches the file service by name, so a wrong name shows up
+// as a TypeError in the middle of a drop.
+const read = name => readFileSync(new URL(name, import.meta.url), "utf8");
+const service = read("DesktopFilesService.qml");
+const used = new Set([...read("DeskCenterWindow.qml").matchAll(/\broot\.desktopFiles\.(\w+)/g)].map(match => match[1]));
+assert.ok(used.has("importExternalUrls"));
+for (const name of used)
+    assert.match(service, new RegExp(`\\b(?:function|property [\\w<>.]+|signal) ${name}\\b`),
+        `DesktopFilesService has no ${name}`);
