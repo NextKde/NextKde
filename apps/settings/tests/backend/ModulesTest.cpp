@@ -6,9 +6,11 @@
 #include <QDir>
 #include <QFile>
 #include <QImage>
+#include <QImageWriter>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPainter>
 #include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -451,6 +453,54 @@ private slots:
         QVERIFY(library.wallpaperThumbnail(source, 4096, 36, 8).isEmpty());
         QTest::qWait(20);
         QCOMPARE(ready.count(), 1); // Cache lookup and invalid sizes schedule no work.
+    }
+
+    // A portrait or a panorama used to be scaled down too far and then up
+    // again, which blurred it.
+    void thumbnailsOfEveryShapeAreSharp_data()
+    {
+        QTest::addColumn<QSize>("size");
+        QTest::addColumn<int>("stripe");
+        QTest::addColumn<bool>("rotated");
+        // The stripe is what two pixels of a 160x90 thumbnail show.
+        QTest::newRow("screen") << QSize(1920, 1080) << 24 << false;
+        QTest::newRow("portrait") << QSize(960, 1700) << 12 << false;
+        QTest::newRow("panorama") << QSize(4000, 450) << 10 << false;
+        // Stored lying down, with a note to show it upright.
+        QTest::newRow("camera") << QSize(1700, 960) << 12 << true;
+    }
+
+    void thumbnailsOfEveryShapeAreSharp()
+    {
+        QFETCH(QSize, size);
+        QFETCH(int, stripe);
+        QFETCH(bool, rotated);
+        QImage image(size, QImage::Format_RGB32);
+        image.fill(Qt::white);
+        QPainter painter(&image);
+        for (int at = 0; at < (rotated ? size.height() : size.width()); at += 2 * stripe)
+            painter.fillRect(rotated ? QRect(0, at, size.width(), stripe)
+                                     : QRect(at, 0, stripe, size.height()), Qt::black);
+        painter.end();
+        QTemporaryDir directory;
+        const QString source = directory.filePath(rotated ? "picture.jpg" : "picture.png");
+        QImageWriter writer(source);
+        writer.setQuality(100);
+        if (rotated)
+            writer.setTransformation(QImageIOHandler::TransformationRotate90);
+        QVERIFY(writer.write(image));
+
+        WallpaperLibrary library;
+        QSignalSpy ready(&library, &WallpaperLibrary::thumbnailReady);
+        QVERIFY(library.wallpaperThumbnail(source, 160, 90, 0).isEmpty());
+        QTRY_COMPARE(ready.count(), 1);
+        const QImage thumbnail(QUrl(library.wallpaperThumbnail(source, 160, 90, 0, false)).toLocalFile());
+        QCOMPARE(thumbnail.size(), QSize(160, 90));
+        int contrast = 0;
+        for (int x = 40; x < 120; x += 2)
+            contrast += qAbs(qGray(thumbnail.pixel(x, 45)) - qGray(thumbnail.pixel(x + 2, 45)));
+        contrast /= 40;
+        QVERIFY2(contrast > 200, qPrintable(QString::number(contrast)));
     }
 
 private:
