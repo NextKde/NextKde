@@ -1,10 +1,10 @@
 pragma Singleton
 import QtQuick
+import "SpatialMessages.mjs" as Messages
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import "../../../Kos/Ui"
-import "SpatialMessages.mjs" as Messages
 
 // Opt-in orchestration for the desktop wallpaper pipeline. The generator and
 // model live in the platform's child process; this service only tracks which
