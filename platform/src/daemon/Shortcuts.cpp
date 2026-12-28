@@ -24,6 +24,7 @@ namespace {
 // Desktop files written by superseded shortcut layouts: one-file-per-shortcut
 // generations and the single-Action-file experiment. User created entries
 // (net.local.qs*) are left alone.
+const QString kDesktopAction = QStringLiteral("net.local.kos-show-desktop");
 const QStringList kLegacyDesktopIds = {
     QStringLiteral("net.local.kos"),
     QStringLiteral("net.local.kos-launcher"),
@@ -31,7 +32,7 @@ const QStringList kLegacyDesktopIds = {
     QStringLiteral("net.local.kos-control-center"),
     QStringLiteral("net.local.kos-overview"),
     QStringLiteral("net.local.kos-clipboard"),
-    QStringLiteral("net.local.kos-show-desktop"),
+    kDesktopAction,
     QStringLiteral("net.local.quickshell-search"),
     QStringLiteral("net.local.quickshell-launcher"),
     QStringLiteral("net.local.quickshell-control-center"),
@@ -185,9 +186,10 @@ void removeShortcuts()
     for (QAction *action : actions) {
         if (!action->property("kosShortcut").toBool())
             continue;
-        accel->setShortcut(action, {});
+        accel->setShortcut(action, {}, KGlobalAccel::NoAutoloading);
         action->deleteLater();
     }
+    repairKWinKeyConflicts({});
 }
 
 bool applyShortcutSet(const QJsonArray &shortcuts, QString *error)
@@ -248,20 +250,28 @@ bool applyShortcutSet(const QJsonArray &shortcuts, QString *error)
     // present state (a non-present shortcut stops firing while the registry
     // still lists everything) is revived here. A failure is logged but must
     // not stop the KOS shortcuts from applying.
+    KGlobalAccel *accel = KGlobalAccel::self();
     QStringList comboList;
-    comboList.reserve(requests.size());
-    for (const Request &request : requests)
+    QString desktopCombo;
+    for (const Request &request : requests) {
         comboList.append(request.combo);
+        if (request.id == kDesktopAction) {
+            desktopCombo = request.combo;
+            // Release our old chord before giving it back to KWin.
+            QAction *old = QGuiApplication::instance()->findChild<QAction *>(kDesktopAction);
+            if (old && !accel->shortcut(old).contains(QKeySequence(desktopCombo)))
+                accel->setShortcut(old, {}, KGlobalAccel::NoAutoloading);
+        }
+    }
     QString conflictError;
     const QStringList repaired =
-        repairKWinKeyConflicts(comboList, &conflictError);
+        repairKWinKeyConflicts(comboList, &conflictError, desktopCombo);
     if (!conflictError.isEmpty())
         qWarning().noquote() << "[kos-platform] KWin shortcut repair:"
                              << conflictError;
     for (const QString &line : repaired)
         qInfo().noquote() << "[kos-platform] KWin shortcut repaired:" << line;
 
-    KGlobalAccel *accel = KGlobalAccel::self();
     for (const Request &request : requests) {
         QAction *action = QGuiApplication::instance()->findChild<QAction *>(
             request.id);
@@ -288,6 +298,12 @@ bool applyShortcutSet(const QJsonArray &shortcuts, QString *error)
         if (created)
             accel->setDefaultShortcut(action, {sequence});
         accel->setShortcut(action, {sequence}, KGlobalAccel::NoAutoloading);
+        if (request.id == kDesktopAction && !accel->shortcut(action).contains(sequence)) {
+            repairKWinKeyConflicts({});
+            if (error)
+                *error = QStringLiteral("Show Desktop shortcut unavailable: %1").arg(desktopCombo);
+            return false;
+        }
     }
     return true;
 }
