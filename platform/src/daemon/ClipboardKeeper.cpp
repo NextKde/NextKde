@@ -1,6 +1,6 @@
 #include "ClipboardKeeper.h"
 #include "PlatformPaths.h"
-#include "wayland-ext-data-control-v1-client-protocol.h"
+#include "clipboard-client.h"
 
 #include <KSystemClipboard>
 #include <QClipboard>

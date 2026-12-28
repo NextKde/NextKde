@@ -183,19 +183,20 @@ endif()
 
 # Receive the clipboard offer directly. A separate wl-paste invocation can
 # race the next owner or miss a short-lived screenshot application entirely.
-find_package(ECM REQUIRED NO_MODULE)
-list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
-find_package(WaylandScanner REQUIRED)
-find_package(Wayland REQUIRED COMPONENTS Client)
 find_package(PkgConfig REQUIRED)
+pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols>=1.39)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
-ecm_add_wayland_client_protocol(clipboard_protocol
-    PROTOCOL "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml"
-    BASENAME ext-data-control-v1 PRIVATE_CODE)
-add_library(kos-clipboard-protocol STATIC ${clipboard_protocol})
+find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
+set(clipboard_xml "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml")
+add_custom_command(OUTPUT clipboard-client.h clipboard-protocol.c
+    COMMAND ${WAYLAND_SCANNER} client-header "${clipboard_xml}" clipboard-client.h
+    COMMAND ${WAYLAND_SCANNER} private-code "${clipboard_xml}" clipboard-protocol.c
+    DEPENDS "${clipboard_xml}" VERBATIM)
+add_library(kos-clipboard-protocol STATIC clipboard-client.h clipboard-protocol.c)
+set_target_properties(kos-clipboard-protocol PROPERTIES AUTOMOC OFF)
 target_include_directories(kos-clipboard-protocol PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
-target_link_libraries(kos-clipboard-protocol PUBLIC Wayland::Client)
+target_link_libraries(kos-clipboard-protocol PUBLIC PkgConfig::WAYLAND_CLIENT)
 
 qt_add_executable(kos-platform ${kos_platform_sources})
 set_target_properties(kos-platform PROPERTIES

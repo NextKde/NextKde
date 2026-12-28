@@ -1,7 +1,7 @@
 // A short-lived Wayland client. Hand the requested pipes to the Python test
 // and disconnect immediately, so the test controls EOF independently of the
-// selection owner. Neither cliphist watcher requests JSON or XML.
-#include "wayland-ext-data-control-v1-client-protocol.h"
+// selection owner. Use file metadata so the text/image history watchers never request these pipes.
+#include "clipboard-client.h"
 #include <wayland-client.h>
 
 #include <cstring>
@@ -17,7 +17,7 @@ struct Source {
 
 void sendPipe(void *data, ext_data_control_source_v1 *, const char *mime, int32_t fd)
 {
-    char type = !std::strcmp(mime, "application/json") ? 'J' : 'X';
+    char type = !std::strcmp(mime, "x-special/gnome-copied-files") ? 'G' : 'K';
     iovec buffer{&type, 1};
     alignas(cmsghdr) char control[CMSG_SPACE(sizeof(fd))]{};
     msghdr message{};
@@ -65,9 +65,9 @@ int streamClipboard(int count)
         sendPipe, [](void *, auto *) { _exit(1); }
     };
     ext_data_control_source_v1_add_listener(source, &listener, &state);
-    ext_data_control_source_v1_offer(source, "application/json");
+    ext_data_control_source_v1_offer(source, "x-special/gnome-copied-files");
     if (count == 2)
-        ext_data_control_source_v1_offer(source, "application/xml");
+        ext_data_control_source_v1_offer(source, "application/x-kde-cutselection");
     ext_data_control_device_v1_set_selection(device, source);
     while (state.remaining > 0 && wl_display_dispatch(display) >= 0) {}
     wl_display_disconnect(display);

@@ -150,20 +150,20 @@ def copy_after_a_desktop_file_copy_is_kept(session):
 def immediate_exit(session):
     # No read-back or sleep before the owner disconnects.
     with session.streams() as writers:
-        writers[b"J"].write(b'{"quick":true}')
-    session.wait_for(lambda: session.paste("application/json") == b'{"quick":true}', "quick exit")
+        writers[b"G"].write(b"copy\nfile:///tmp/quick")
+    session.wait_for(lambda: session.paste("x-special/gnome-copied-files") == b"copy\nfile:///tmp/quick", "quick exit")
 
 
 def late_transfer(session):
     with session.streams(2) as writers:
-        writers[b"J"].write(b'{"first":true}')
-        writers[b"J"].close()
+        writers[b"G"].write(b"cut\nfile:///tmp/first")
+        writers[b"G"].close()
         session.wait_for(lambda: not session.types(), "source disconnect")
         time.sleep(0.4)  # Deliberately beyond the 200 ms restoration grace period.
         assert not session.types(), "restored a partial offer"
-        writers[b"X"].write(b"<last/>")
-    session.wait_for(lambda: session.paste("application/xml") == b"<last/>", "last pipe")
-    assert session.paste("application/json") == b'{"first":true}'
+        writers[b"K"].write(b"1")
+    session.wait_for(lambda: session.paste("application/x-kde-cutselection") == b"1", "last pipe")
+    assert session.paste("x-special/gnome-copied-files") == b"cut\nfile:///tmp/first"
 
 
 def aggregate_limit(session):
@@ -185,7 +185,7 @@ def aggregate_limit(session):
 
 def clear_during_transfer(session):
     with session.streams() as writers:
-        writers[b"J"].write(b"old")
+        writers[b"G"].write(b"old")
         session.request("clipboard.history.clear")
     time.sleep(0.5)
     assert session.types() == [], "cleared data returned after EOF"
@@ -193,11 +193,11 @@ def clear_during_transfer(session):
 
 def replace_during_transfer(session):
     with session.streams() as writers:
-        writers[b"J"].write(b"stale")
+        writers[b"G"].write(b"stale")
         app = session.copy(settle=0, **{"text/plain": b"latest"})
     session.close(app)
     assert session.paste("text/plain") == b"latest"
-    assert "application/json" not in session.types()
+    assert "x-special/gnome-copied-files" not in session.types()
 
 
 def text_keeps_every_type(session):
