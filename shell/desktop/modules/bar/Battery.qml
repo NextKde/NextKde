@@ -71,16 +71,22 @@ Item {
         shown: hoverArea.containsMouse && batteryDevice.ready && !root.panelOpen
         dockHosted: root.dockHosted
         dockEdge: root.dockEdge
-        primaryText: root.isCharging
-            ? I18n.tr("Charging · %1%").arg(root.percent)
-            : I18n.tr("Battery · %1%").arg(root.percent)
+        primaryText: root.statusText
     }
 
-    readonly property var batteryDevice: UPower.displayDevice
+    // Injectable, like the device of the panel.
+    property var batteryDevice: UPower.displayDevice
     readonly property real level: batteryDevice.ready
         ? Math.max(0, Math.min(1, batteryDevice.percentage))
         : 0
     readonly property int percent: Math.round(level * 100)
+    // Plugged in below a charge limit is not charging. Same words as the panel.
+    readonly property string statusText: (batteryDevice.state === UPowerDeviceState.Charging
+            ? I18n.tr("Charging · %1%")
+        : batteryDevice.state === UPowerDeviceState.PendingCharge ? I18n.tr("On hold · %1%")
+        : batteryDevice.state === UPowerDeviceState.FullyCharged ? I18n.tr("Fully charged · %1%")
+        : I18n.tr("Battery · %1%")).arg(percent)
+    // The bolt also stands for a charger that is connected but on hold.
     readonly property bool isCharging: batteryDevice.ready
         && (batteryDevice.state === UPowerDeviceState.Charging
             || batteryDevice.state === UPowerDeviceState.PendingCharge)

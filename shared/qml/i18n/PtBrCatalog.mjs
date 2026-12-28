@@ -509,6 +509,8 @@ export const catalog = {
     "Language": "Idioma",
     "Switch the interface language; applies live.": "Altera o idioma da interface; aplicado imediatamente.",
     "Charging · %1%": "Carregando · %1%",
+    "On hold · %1%": "Em espera · %1%",
+    "Fully charged · %1%": "Carga completa · %1%",
     "Battery · %1%": "Bateria · %1%",
     "dddd, MMMM d": "dddd, d 'de' MMMM",
     "Control Center": "Central de Controle",

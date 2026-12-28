@@ -637,6 +637,8 @@ export const catalog = {
 
     // bar · 电池/日期/控制中心开关/网速/CPU 温度/托盘通知/托盘身份
     "Charging · %1%": "充电中 · %1%",
+    "On hold · %1%": "暂停充电 · %1%",
+    "Fully charged · %1%": "已充满 · %1%",
     "Battery · %1%": "电池 · %1%",
     "dddd, MMMM d": "M月d日 dddd",
     "Control Center": "控制中心",
