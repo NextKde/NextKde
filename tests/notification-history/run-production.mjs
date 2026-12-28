@@ -145,6 +145,13 @@ QtObject {
         await sleep(150);
         assert.equal(stats().rows.length, historyCount);
         assert.deepEqual(closed(), [...closedBefore, unlistedId], "a notification shown nowhere is closed");
+        // So are several that arrive while the shell is busy.
+        shell.kill("SIGSTOP");
+        for (const summary of ["one", "two", "three"])
+            spawn("gdbus", ["call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", "--", "Quiet", "0", "", summary, "", "[]", "{}", "-1"], {stdio: "ignore"});
+        await sleep(400);
+        shell.kill("SIGCONT");
+        await waitFor(() => closed().length === closedBefore.length + 4);
         // Without a history row, a banner that expires is the end of it.
         ipc("preference", "bannersEnabled", true);
         for (const end of [() => ipc("banner", "expire"), () => ipc("dnd", true)]) {
