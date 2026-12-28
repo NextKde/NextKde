@@ -324,9 +324,18 @@ Item {
         onTriggered: root.settled = true
     }
 
-    // Wait for the fallback signal, not a fixed file I/O latency.
-    readonly property bool verdictReady: settled && (failures.length > 0
-        || WallpaperColorSource.configuredWallpaperUrl === WallpaperColorSource.configDirectory + "/desktop.ppm")
+    // A later poll can hide a dropped fallback read. Check at the actual
+    // polling boundary without assuming how long the file I/O takes.
+    readonly property bool fallbackReady: WallpaperColorSource.configuredWallpaperUrl
+        === WallpaperColorSource.configDirectory + "/desktop.ppm"
+    Connections {
+        target: WallpaperColorSource._refreshTimer
+        function onTriggered() {
+            root.check("the KDE fallback arrived before the first poll", root.fallbackReady)
+        }
+    }
+
+    readonly property bool verdictReady: settled && (failures.length > 0 || fallbackReady)
     onVerdictReadyChanged: {
         if (!verdictReady)
             return
