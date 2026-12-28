@@ -28,6 +28,8 @@ struct Plan {
 
 bool isSingleMainWindow(const KService::Ptr &service);
 std::optional<KServiceAction> declaredNewWindowAction(const KService::Ptr &service);
+// The action an entry declares under this id, for a caller that names one.
+std::optional<KServiceAction> declaredAction(const KService::Ptr &service, const QString &id);
 bool desktopFileLaunchAllowed(const KService::Ptr &service);
 Plan plan(const KService::Ptr &service, const QList<QUrl> &urls,
           bool desktopLaunchAllowed);

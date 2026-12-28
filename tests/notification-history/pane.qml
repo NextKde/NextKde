@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import qs.desktop.modules.bar
 import qs.desktop.modules.notifications
+import "shared/qml/i18n"
 Scope {
     id: test
     property int stage: 0
@@ -31,6 +32,17 @@ Scope {
                 test.assert(list.itemAtIndex(0).cardItem && list.itemAtIndex(1).cardItem && list.itemAtIndex(2).cardItem,
                     "same-app messages remain three actual cards")
                 test.assert(list.itemAtIndex(0).cardItem.historyKey !== list.itemAtIndex(1).cardItem.historyKey, "cards have separate identities")
+                const title = test.find(pane, "notification-history-title")
+                const counter = test.find(pane, "notification-history-count")
+                const language = I18n.language
+                for (const shown of ["pt-BR", "zh-CN", "en"]) {
+                    I18n.language = shown
+                    test.assert(counter.text === "50" && counter.x >= title.x + title.width + 4
+                        && counter.x + counter.width < pane.width - 34,
+                        "the count sits between the title and the clear button in " + shown + ": title ends at "
+                        + (title.x + title.width) + ", count starts at " + counter.x)
+                }
+                I18n.language = language
                 test.survivingCard = list.itemAtIndex(1).cardItem
                 test.find(list.itemAtIndex(0).cardItem, "notification-remove-button").clicked()
                 test.assert(NotificationHistoryService.count === 49, "dismiss button removes one message")
@@ -58,6 +70,18 @@ Scope {
             } else if (test.stage === 6) {
                 test.assert(list.count === 1 && list.itemAtIndex(0).cardItem.enabled, "collapse restores interactive preview")
                 test.assert(list.contentY <= list.originY + Math.max(0, list.contentHeight - list.height) + 1, "shrinking history clamps scroll position")
+                const card = list.itemAtIndex(0).cardItem
+                const age = (language, minutes) => {
+                    I18n.language = language
+                    card.clockNow = card.timestamp + minutes * 60000
+                    return test.find(card, "notification-age").text
+                }
+                const language = I18n.language
+                const ages = [0, 1, 2, 60, 119, 120, 1440, 2879, 2880]
+                test.assert(ages.map(minutes => age("en", minutes)).join() === "now,1 minute ago,2 minutes ago,"
+                    + "1 hour ago,1 hour ago,2 hours ago,1 day ago,1 day ago,2 days ago", "English ages use the singular for one")
+                test.assert(age("pt-BR", 1) === "há 1 minuto" && age("zh-CN", 1) === "1 分钟前", "translated ages")
+                I18n.language = language
                 NotificationPolicyService.showPreview = false
                 test.assert(!list.itemAtIndex(0).cardItem.showPreview && !list.itemAtIndex(0).cardItem.canExpand,
                     "hidden previews cannot expose content through expansion")

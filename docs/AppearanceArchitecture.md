@@ -193,11 +193,22 @@ Quick Search, desktop widgets and Dock information popups inherit it through
 `GlassText`. Font families, sizes, weights and system hinting preferences remain
 owned by their existing callers/platform settings.
 
-`ShellText` tracks its own and ancestor Item scale/rotation and uses distance-field
-rendering while transformed; it returns to native rendering at rest. A host using
-an explicit Scale/Rotation transform list must set `scalableRendering` while that
-transform is active. Launcher search/rename inputs follow their motion wrappers
-and use native rendering at rest too.
+`ShellText` tracks its own and ancestor Item scale/rotation and requests
+`QtRendering` while transformed. A host using a Scale/Rotation transform list
+sets `scalableRendering` during motion. Launcher search and rename inputs follow
+their motion wrappers. All three return to native rendering at rest.
+
+The installed Shell service (systemd and NixOS) sets
+`QML_DISABLE_DISTANCEFIELD=1` before Qt starts. Qt then uses native glyphs
+even for `QtRendering` requests. This avoids filling per-window distance-field
+atlases with new CJK glyphs during animation. Native bitmaps can soften briefly
+during transforms. Small labels use a one-sided shadow where a full outline
+would thicken strokes. This setting is scoped to the Shell service. A direct
+development launch needs the same environment to reproduce that path.
+
+`kos-shell.cjk-glyph-cache` renders changing text and input under Mesa OpenGL.
+It requires distance-field activity in a control process and none under the
+service configuration. It measures glyph generation, not physical GPU memory.
 
 Context menus mask the full content during capsule reveal and for overflowing
 lists, whose partially scrolled rows can cross the corners. Settled menus that
