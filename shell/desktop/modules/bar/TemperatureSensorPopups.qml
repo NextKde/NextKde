@@ -146,7 +146,7 @@ Item {
         openDuration: root.dockHosted ? DockAnimation.infoPopupEntranceDuration
             : AppearanceTokens.motion.popupOpenDuration
         motionOrigin: root.dockHosted ? Item.Bottom : Item.Top
-        implicitWidth: 360
+        implicitWidth: 360 + 20 * AppearanceTokens.typography.extra(12)
         implicitHeight: 670
         color: "transparent"
         onVisibleChanged: if (!visible && root.dockHosted)
@@ -247,7 +247,7 @@ Item {
                         ]
                         delegate: Rectangle {
                             width: (parent.width - 8) / 2
-                            height: 55
+                            height: 55 + AppearanceTokens.typography.extra(11) + AppearanceTokens.typography.extra(19)
                             radius: 8
                             color: Qt.rgba(1, 1, 1, 0.08)
                             Column {
@@ -270,7 +270,7 @@ Item {
                         ]
                         delegate: Rectangle {
                             width: (parent.width - 8) / 2
-                            height: 55
+                            height: 55 + AppearanceTokens.typography.extra(11) + AppearanceTokens.typography.extra(19)
                             radius: 8
                             color: Qt.rgba(1, 1, 1, 0.08)
                             Column {

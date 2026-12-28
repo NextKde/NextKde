@@ -38,6 +38,9 @@ ControlCenterCard {
         anchors { left: keepAwakeDisc.right; leftMargin: 8; right: parent.right; rightMargin: 8; top: parent.top; topMargin: 8 }
         text: I18n.tr("Keep Awake")
         elide: Text.ElideRight
+        // A little smaller before anything is cut off.
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 9
         color: ThemeService.foregroundColor
         font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
     }

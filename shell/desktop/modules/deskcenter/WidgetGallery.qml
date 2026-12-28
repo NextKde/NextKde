@@ -522,7 +522,7 @@ Rectangle {
                         readonly property real previewWidth: cols * cellUnit + (cols - 1) * cellGap
                         readonly property real previewHeight: rows * cellUnit + (rows - 1) * cellGap
                         width: Math.max(previewWidth + 16, choice.modelData.showSubName ? 128 : 112)
-                        height: previewHeight + 16 + Math.max(44, 28 + descriptionText.implicitHeight + 6)
+                        height: previewHeight + 16 + Math.max(44, 28 + AppearanceTokens.typography.extra(11) + descriptionText.implicitHeight + 6)
                         readonly property bool blocked: !root.placementEnabled || !!entry.present
                         readonly property string sizeValue: String(modelData.value ?? "")
                         readonly property bool isDefaultSize: {
@@ -756,7 +756,7 @@ Rectangle {
                         }
                         Text {
                             id: descriptionText
-                            anchors { left: parent.left; right: parent.right; top: previewBox.bottom; topMargin: 27; margins: 6 }
+                            anchors { left: parent.left; right: parent.right; top: previewBox.bottom; topMargin: 27 + AppearanceTokens.typography.extra(11); margins: 6 }
                             text: choice.entry.present ? I18n.tr("Already on Desktop") : root.localized(choice.entry, "description")
                             textFormat: Text.PlainText
                             color: root.ink
@@ -1259,7 +1259,7 @@ Rectangle {
         id: footer
         visible: !root.minimized
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 40
+        height: 40 + 2 * AppearanceTokens.typography.extra(11)
         Text {
             anchors {
                 left: parent.left

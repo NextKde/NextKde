@@ -128,6 +128,7 @@
     "kos-shell.dock-selection-highlight",
     "kos-shell.media-service",
     "kos-shell.control-center-bluetooth",
+    "kos-shell.control-center-labels",
     "kos-shell.notification-policy-production",
     "kos-shell.notification-pane",
     "kos-shell.notification-open",

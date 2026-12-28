@@ -50,6 +50,9 @@ ControlCenterCard {
             width: parent.width
             text: mediaCard.player?.trackTitle || I18n.tr("Not playing")
             elide: Text.ElideRight
+            // Only the texts of the card itself: a long title is cut off instead.
+            fontSizeMode: mediaCard.player?.trackTitle ? Text.FixedSize : Text.HorizontalFit
+            minimumPixelSize: 9
             color: ThemeService.foregroundColor
             font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
@@ -58,6 +61,8 @@ ControlCenterCard {
             text: mediaCard.media.loading ? mediaCard.media.playbackStatus
                 : mediaCard.player?.trackArtist || I18n.tr("Media controls")
             elide: Text.ElideRight
+            fontSizeMode: mediaCard.player?.trackArtist ? Text.FixedSize : Text.HorizontalFit
+            minimumPixelSize: 8
             color: ThemeService.foregroundColor
             opacity: 0.70
             font { pixelSize: AppearanceTokens.typography.px(10); family: AppearanceTokens.typography.textFamily }
