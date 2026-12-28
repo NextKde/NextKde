@@ -43,6 +43,7 @@ assert lib.all (unit: lib.all (target:
   builtins.elem target unit.wantedBy && builtins.elem target unit.partOf
 ) sessionTargets) [ services.kos-platform services.kos-data services.kos-shell ];
 assert shell.TimeoutStopSec == "10s";
+assert builtins.elem "QML_DISABLE_DISTANCEFIELD=1" shell.Environment;
 assert builtins.any (input: input.nextkdeHostPackage or false)
   kos.passthru.kwin-dock-window-animation.buildInputs;
 host.pkgs.runCommand "nextkde-nixos-packaging-check" {} ''

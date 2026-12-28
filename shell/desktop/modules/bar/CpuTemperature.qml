@@ -37,9 +37,8 @@ Item {
             height: 19
             kind: "temperature"
             glyphColor: ThemeService.barInk
-            // The labels beside this glyph carry a Text.Outline edge; the
-            // glyph takes the same one so the row reads as a single mark. The
-            // mac-style ground drops the edge on both halves at once.
+            // The icon keeps its edge on dark glass. Use a one-sided shadow
+            // for the adjacent 9px labels so CJK strokes stay separate.
             outlined: ThemeService.isDark && !AppearanceTokens.bar.macStyle
             outlineColor: Qt.rgba(0, 0, 0, 0.40)
             anchors.verticalCenter: parent.verticalCenter
