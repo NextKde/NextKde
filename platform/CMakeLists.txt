@@ -357,6 +357,13 @@ if(BUILD_TESTING)
                 $<TARGET_FILE:kos-platform> $<TARGET_FILE:kos-clipboard-source>)
         set_tests_properties(kos-platform.clipboard-keeper PROPERTIES
             LABELS platform SKIP_RETURN_CODE 77 TIMEOUT 120)
+        # What a copy, a new file and a file pasted into its own folder are called.
+        add_test(NAME kos-platform.file-names
+            COMMAND ${KOS_PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_file_names.py
+                $<TARGET_FILE:kos-platform>
+        )
+        set_tests_properties(kos-platform.file-names PROPERTIES LABELS platform TIMEOUT 60)
         # Destination-shape contract for file.copy: a path that already exists
         # must be replaceable, and the shapes that must stay rejected (a
         # symlink, a missing component under a file) must keep failing.
@@ -374,13 +381,6 @@ if(BUILD_TESTING)
             LABELS platform
             TIMEOUT 60
         )
-        # What a copy, a new file and a file pasted into its own folder are called.
-        add_test(NAME kos-platform.file-names
-            COMMAND ${KOS_PYTHON_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_file_names.py
-                $<TARGET_FILE:kos-platform>
-        )
-        set_tests_properties(kos-platform.file-names PROPERTIES LABELS platform TIMEOUT 60)
         # Desktop shortcuts are daemon-owned links to installed entries: the
         # client names an id and never supplies a source or destination.
         add_test(NAME kos-platform.desktop-shortcut
