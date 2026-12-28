@@ -98,6 +98,32 @@ Item {
             verify(duration.contentWidth <= duration.width)
         }
 
+        // The Dock is narrow: "Nothing playing" takes the line of the artist too.
+        function test_idleMusic() {
+            const card = widget("dock.music/Widget", {width: 190, height: 44})
+            const popup = widget("dock.music/Popup", {width: 300})
+            for (const row of [["en", "Nothing playing", "No track playing"],
+                    ["pt-BR", "Nada tocando", "Nenhuma faixa tocando"], ["zh-CN", "未在播放", "未播放曲目"]]) {
+                for (const textScale of [1, 1.5]) {
+                    card.appearance = popup.appearance = {locale: row[0], textScale}
+                    const title = label(card, row[1])
+                    waitForItemPolished(title)
+                    verify(!title.truncated, row[1])
+                    verify(title.contentWidth <= title.width && title.contentHeight <= card.height, row[1])
+                    const heading = label(popup, row[2])
+                    waitForItemPolished(heading)
+                    verify(!heading.truncated && heading.contentWidth <= heading.width, row[2])
+                }
+            }
+            card.appearance = popup.appearance = {locale: "en"}
+            const title = "A song with a rather long name"
+            card.snapshot = popup.snapshot = {hasPlayer: true, title, artist: "Artist"}
+            tryCompare(label(card, title), "truncated", true)
+            compare(label(card, title).lineCount, 1)
+            tryCompare(label(popup, title), "truncated", true)
+            label(card, "Artist")
+        }
+
         function test_dueDates() {
             const todo = widget("widget.todo/TodoContent", {pimData: {
                 ready: true, today: "2026-12-01", pendingTodos: [
