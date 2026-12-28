@@ -209,6 +209,8 @@ private:
     void runCliphistDecode(const QString &record,
                            std::function<void(bool, const QByteArray &)> done);
     void runWlCopy(const QByteArray &payload, std::function<void(bool)> done);
+    void readForeignFiles(QLocalSocket *socket, const QJsonObject &request, const QString &wlPaste,
+                          QStringList cutTypes, const QString &mode);
     void runClipboardThumb(QLocalSocket *socket, const QJsonObject &request,
                            const QString &record);
     void runClipboardPinnedList(QLocalSocket *socket, const QJsonObject &request);

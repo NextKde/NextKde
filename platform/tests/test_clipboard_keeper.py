@@ -245,7 +245,10 @@ def file_operations(session):
     for mode in ("cut", "copy"):
         for kind, value in (("application/x-kde-cutselection", b"1" if mode == "cut" else b"0"),
                             ("x-special/gnome-copied-files", mode.encode() + b"\n" + uri)):
-            session.close(session.copy(**{"text/uri-list": uri + b"\r\n", kind: value}))
+            application = session.copy(**{"text/uri-list": uri + b"\r\n", kind: value})
+            result = session.request("clipboard.read")
+            assert result["mode"] == mode and result["paths"] == [str(path)], ("open", kind, result)
+            session.close(application)
             assert session.paste(kind) == value, (kind, session.types())
             result = session.request("clipboard.read")
             assert result["mode"] == mode and result["paths"] == [str(path)], result

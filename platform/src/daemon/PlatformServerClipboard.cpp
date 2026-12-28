@@ -427,6 +427,48 @@ void PlatformServer::runClipboardThumb(QLocalSocket *socket,
     });
 }
 
+// text/uri-list does not say whether the files were cut. The file managers
+// offer that as a type of its own, so ask for each of those before the list.
+void PlatformServer::readForeignFiles(QLocalSocket *socket, const QJsonObject &request,
+                                      const QString &wlPaste, QStringList cutTypes,
+                                      const QString &mode)
+{
+    if (cutTypes.isEmpty() || mode == QStringLiteral("cut")) {
+        runCommand(socket, request, wlPaste,
+            {QStringLiteral("--no-newline"), QStringLiteral("--type"),
+             QStringLiteral("text/uri-list")},
+            [mode](const QByteArray &output, int) {
+                return QJsonObject{
+                    {QStringLiteral("mode"), mode},
+                    {QStringLiteral("paths"), jsonPaths(localUriListPaths(output))}};
+            },
+            2000);
+        return;
+    }
+    const QString type = cutTypes.takeFirst();
+    const QPointer<QLocalSocket> guardedSocket(socket);
+    auto *process = new QProcess(this);
+    process->setProgram(wlPaste);
+    process->setArguments({QStringLiteral("--no-newline"), QStringLiteral("--type"), type});
+    armProcessWatchdog(process, 2000);
+    const auto next = [this, guardedSocket, request, wlPaste, cutTypes, type, process](bool offered) {
+        QMimeData mime;
+        if (offered)
+            mime.setData(type, process->readAllStandardOutput());
+        process->deleteLater();
+        readForeignFiles(guardedSocket.data(), request, wlPaste, cutTypes, mimeOperation(&mime));
+    };
+    connect(process, &QProcess::finished, this, [next](int exitCode, QProcess::ExitStatus status) {
+        next(status == QProcess::NormalExit && exitCode == 0);
+    });
+    connect(process, &QProcess::errorOccurred, this, [next](QProcess::ProcessError error) {
+        // Every other error is followed by finished().
+        if (error == QProcess::FailedToStart)
+            next(false);
+    });
+    process->start();
+}
+
 bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &request)
 {
     const QString op = operation(request);
@@ -496,15 +538,10 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
                                 {QStringLiteral("paths"), jsonPaths(QStringList())}});
             return true;
         }
-        runCommand(socket, request, wlPaste,
-            {QStringLiteral("--no-newline"), QStringLiteral("--type"),
-             QStringLiteral("text/uri-list")},
-            [](const QByteArray &output, int) {
-                return QJsonObject{
-                    {QStringLiteral("mode"), QStringLiteral("copy")},
-                    {QStringLiteral("paths"), jsonPaths(localUriListPaths(output))}};
-            },
-            2000);
+        readForeignFiles(socket, request, wlPaste,
+                         {QString::fromLatin1(kClipboardCutMime),
+                          QString::fromLatin1(kGnomeFilesMime)},
+                         QStringLiteral("copy"));
         return true;
     }
     if (op == QStringLiteral("clipboard.save-image")) {
