@@ -25,7 +25,7 @@ Item {
     }
 
     readonly property var rows: [
-        { label: isZh ? "平均温度" : isPt ? "Temperatura média" : "Avg temperature", value: deg(sys?.temperatureMilliC ?? -1) },
+        { label: isZh ? "当前温度" : isPt ? "Temperatura atual" : "Current temperature", value: deg(sys?.temperatureMilliC ?? -1) },
         { label: isZh ? "最高温度" : isPt ? "Temperatura máxima" : "Max temperature", value: deg(sys?.temperatureMaxMilliC ?? -1) },
         { label: "CPU", value: pct(sys?.cpuUsage ?? 0) },
         { label: isZh ? "内存" : isPt ? "Memória" : "Memory",

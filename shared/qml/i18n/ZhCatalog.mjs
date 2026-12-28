@@ -642,7 +642,7 @@ export const catalog = {
     "Control Center": "控制中心",
     "Down %1": "下行 %1",
     "Up %1": "上行 %1",
-    "Avg temperature %1°": "平均温度 %1°",
+    "CPU temperature %1°": "当前温度 %1°",
     "Max temperature %1°": "最高温度 %1°",
     "System notification": "系统通知",
     "New message": "新消息",
@@ -674,10 +674,10 @@ export const catalog = {
     "Pinned": "固定",
 
     // bar · 温度传感器面板
-    "CPU avg %1°C · 5 min max %2°C": "CPU 平均 %1°C · 5 分钟最高 %2°C",
+    "CPU %1°C · 5 min max %2°C": "CPU %1°C · 5 分钟最高 %2°C",
     "Temperature Sensors": "温度传感器",
     "Updates every 10 s · %1 readings": "每 10 秒更新 · %1 个读数",
-    "Avg CPU": "平均 CPU",
+    "CPU now": "CPU 当前",
     "5 min max": "5 分钟最高",
     "60 s max": "60 秒最高",
     "Down": "下行",

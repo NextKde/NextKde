@@ -50,7 +50,7 @@ Item {
 
             Text {
                 renderType: Text.NativeRendering
-                text: I18n.tr("Avg temperature %1°").arg(root.currentC)
+                text: I18n.tr("CPU temperature %1°").arg(root.currentC)
                 color: ThemeService.barInk
                 style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
                     ? Text.Raised : Text.Normal

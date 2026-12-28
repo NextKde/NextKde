@@ -127,7 +127,7 @@ Item {
             Text {
                 id: tooltipText
                 anchors.centerIn: parent
-                text: I18n.tr("CPU avg %1°C · 5 min max %2°C")
+                text: I18n.tr("CPU %1°C · 5 min max %2°C")
                     .arg(root.currentC).arg(root.maximum5MinuteC)
                 color: temperatureTooltipSurface.foregroundColor
                 font {
@@ -242,7 +242,7 @@ Item {
                     spacing: 8
                     Repeater {
                         model: [
-                            { label: I18n.tr("Avg CPU"), value: root.currentC + "°C" },
+                            { label: I18n.tr("CPU now"), value: root.currentC + "°C" },
                             { label: I18n.tr("5 min max"), value: root.maximum5MinuteC + "°C" }
                         ]
                         delegate: Rectangle {
