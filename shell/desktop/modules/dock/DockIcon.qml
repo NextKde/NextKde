@@ -585,6 +585,8 @@ Item {
                 }
             }
             onAction: function(name) {
+                if (AppActionService.runActionItem(icon.appId, name))
+                    return
                 switch (name) {
                 case "open":
                     DockModelService.activateApp(icon.appId)
@@ -1175,17 +1177,23 @@ Item {
                 // Rebuild items from the icon's current state (window task vs
                 // pinned launcher, persisted pin state), then open.
                 const pinned = icon.isPinnedItem || DockModelService.isAppPinned(icon.appId)
+                const addAppActions = () => {
+                    for (const item of AppActionService.actionItems(icon.appId, true))
+                        menu.addItem(item.icon, item.label, item.cmd)
+                }
                 menu.clear()
                 if (icon.isWindowItem) {
                     menu.addItem("dock.menu.activate", I18n.tr("Activate window"), "activate")
                     menu.addItem("dock.menu.minimize", I18n.tr("Minimize"), "minimize")
                     menu.addItem("dock.menu.close", I18n.tr("Close window"), "close")
                     menu.addItem("dock.menu.new_window", I18n.tr("New window"), "new_window")
+                    addAppActions()
                     menu.addItem(pinned ? "dock.menu.unpin" : "dock.menu.pin",
                         pinned ? I18n.tr("Unpin") : I18n.tr("Pin this app"), pinned ? "unpin" : "pin")
                 } else {
                     menu.addItem("dock.menu.open", I18n.tr("Open"), "open")
                     menu.addItem("dock.menu.new_window", I18n.tr("New window"), "new_window")
+                    addAppActions()
                     menu.addItem(pinned ? "dock.menu.unpin" : "dock.menu.pin",
                         pinned ? I18n.tr("Unpin") : I18n.tr("Pin this app"), pinned ? "unpin" : "pin")
                     if (icon.isPinnedItem

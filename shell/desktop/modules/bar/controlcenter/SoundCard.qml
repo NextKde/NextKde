@@ -77,6 +77,8 @@ ControlCenterCard {
         }
         onCommitRequested: function(v) {
             slotCard7.draggingVolumeRequested(false)
+            if (slotCard7.service.audioMuted)
+                slotCard7.service.setMuted(false)
             slotCard7.service.setVolume(Math.round(v * 100))
         }
     }
