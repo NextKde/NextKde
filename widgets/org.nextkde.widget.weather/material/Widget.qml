@@ -18,6 +18,9 @@ Item {
     // 1x1 defaults to standard roundedRect; expressive wrappers pass shapeOverride.
     property string shapeOverride: ""
     readonly property string surfaceShape: compact ? (shapeOverride || "roundedRect") : "roundedRect"
+    // These shapes narrow towards the bottom, where the texts are.
+    readonly property bool shaped: surfaceShape !== "roundedRect"
+    readonly property bool slanted: surfaceShape === "slantedOval"
 
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property var weatherData: liveMode ? (host.weather ?? snapshot) : snapshot
@@ -54,6 +57,7 @@ Item {
         Column {
             visible: root.ready
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: root.shaped ? -parent.height * 0.05 : 0
             width: Math.max(1, parent.width - 36)
             spacing: 2
 
@@ -62,7 +66,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: String(root.weatherData?.conditionSymbol || "☀")
                 color: root.accentCol
-                font.pixelSize: 28
+                font.pixelSize: root.shaped ? 24 : 28
             }
             Text {
                 width: parent.width
@@ -71,10 +75,13 @@ Item {
                 color: root.onSurface
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 22
-                font { pixelSize: 36; weight: Font.Bold }
+                font { pixelSize: root.shaped ? 32 : 36; weight: Font.Bold }
             }
             Text {
-                width: parent.width
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: root.slanted ? root.width * 0.52 : parent.width
+                fontSizeMode: root.shaped ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
                 text: String(root.weatherData?.locationName || (root.isZh ? "本地" : root.isPt ? "Local" : "Local"))
                 textFormat: Text.PlainText
@@ -82,8 +89,13 @@ Item {
                 font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
             }
+            // No room for a fourth line in the slanted oval; the symbol says it too.
             Text {
-                width: parent.width
+                visible: !root.slanted
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: root.shaped ? root.width * 0.46 : parent.width
+                fontSizeMode: root.shaped ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 9
                 horizontalAlignment: Text.AlignHCenter
                 text: String((!root.liveMode && root.isPt && root.snapshot?.conditionTextPt)
                     || root.weatherData?.conditionText || "")

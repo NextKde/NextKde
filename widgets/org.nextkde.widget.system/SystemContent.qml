@@ -20,6 +20,8 @@ Item {
     property color subtleInk: "#7d7782"
     property color dividerColor: Qt.rgba(0.19, 0.17, 0.20, 0.12)
     property bool heavyRings: false
+    // Limit for the last line of the 1x1 card, for hosts with a round shape.
+    property real detailWidth: Infinity
 
     readonly property int spanCols: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[0]) : 2
     readonly property int spanRows: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[1]) : 1
@@ -249,7 +251,7 @@ Item {
         Item {
             id: compactRingBox
             anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 2 }
-            width: Math.min(parent.width * 0.78, parent.height * 0.74)
+            width: Math.min(parent.width * 0.78, parent.height * 0.74, parent.height - compactLabels.height - 2)
             height: width
 
             ConcentricRings { anchors.fill: parent }
@@ -272,6 +274,7 @@ Item {
         }
 
         Column {
+            id: compactLabels
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
             spacing: 0
 
@@ -288,7 +291,10 @@ Item {
                 styleColor: root.textStyleColor
             }
             Text {
-                width: parent.width
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width, root.detailWidth)
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 7
                 horizontalAlignment: Text.AlignHCenter
                 text: root.hoveredMetric >= 0
                     ? root.metricDetail(root.hoveredMetric)

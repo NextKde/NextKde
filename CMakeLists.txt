@@ -310,6 +310,12 @@ if(BUILD_TESTING)
         find_program(KOS_QMLTESTRUNNER_EXECUTABLE NAMES qmltestrunner
             HINTS /usr/lib/qt6/bin /usr/lib64/qt6/bin)
         if(KOS_QMLTESTRUNNER_EXECUTABLE)
+            add_test(NAME kos-widgets.material-shapes
+                COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
+                    -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/localization/tst_widget_shapes.qml)
+            set_tests_properties(kos-widgets.material-shapes PROPERTIES
+                LABELS "ui;headless" TIMEOUT 60
+                ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
             add_test(NAME kos-widgets.language
                 COMMAND ${KOS_QMLTESTRUNNER_EXECUTABLE}
                     -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/localization/tst_widget_language.qml)

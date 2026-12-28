@@ -22,7 +22,11 @@ Item {
 
     Shared.SystemContent {
         anchors.fill: parent
-        anchors.margins: (root.compact && root.surfaceShape !== "roundedRect") ? 8 : 0
+        anchors.margins: root.surfaceShape === "cookie" ? 12 : root.surfaceShape === "circle" ? 8 : 0
+        anchors.bottomMargin: root.surfaceShape === "cookie" ? 18 : anchors.margins
+        // What the shape leaves at the height of the last line.
+        detailWidth: root.surfaceShape === "cookie" ? root.width * 0.6
+            : root.surfaceShape === "circle" ? root.width * 0.62 : Infinity
         widgetSize: root.widgetSize
         appearance: root.appearance
         systemData: root.systemData
