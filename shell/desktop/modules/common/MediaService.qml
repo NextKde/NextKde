@@ -151,7 +151,10 @@ QtObject {
     // ── Select the best active player ──
     // Playing > paused > any. Within a state, prefer a controllable
     // session; Bluetooth proxies can be controllable but have no track info.
+    // Between equals, stay with the player that was just paused: play has to
+    // resume it, not another one that was paused earlier.
     function _updateActivePlayer() {
+        const held = activePlayer?.isPlaying ? null : activePlayer
         const refs = svc._playerRefs.slice().sort((a, b) => {
             const aControllable = a?.canControl !== false
             const bControllable = b?.canControl !== false
@@ -163,6 +166,8 @@ QtObject {
                 if (aHasTrack !== bHasTrack)
                     return aHasTrack ? -1 : 1
             }
+            if (held && a !== b && (a === held || b === held))
+                return a === held ? -1 : 1
             return String(a?.dbusName ?? "").localeCompare(String(b?.dbusName ?? ""))
         })
         if (!refs || refs.length === 0) {
