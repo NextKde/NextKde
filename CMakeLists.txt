@@ -141,6 +141,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/arrange-by-name.test.mjs)
         set_tests_properties(kos-deskcenter.arrange-by-name PROPERTIES LABELS logic TIMEOUT 10)
+        # Select all, Delete and F2 must only reach icons that are on the screen.
+        add_test(NAME kos-deskcenter.desktop-keys
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/desktop-keys.test.mjs)
+        set_tests_properties(kos-deskcenter.desktop-keys PROPERTIES LABELS logic TIMEOUT 10)
         # Regression: SurfaceShape ignored scale changes, so panels animating
         # scale on entry (wallpaper preview) fringed at the corners.
         add_test(NAME kos-surface-shape.scale-sync

@@ -1369,7 +1369,6 @@ PanelWindow {
         readonly property int rowCount: Math.max(1, Math.floor(height / itemHeight))
         property var selectedPaths: []
         property var contextEntry: null
-        property string renamingPath: ""
         property string pendingRenamePath: ""
         property string folderDropCandidatePath: ""
         property string dropFolderPath: ""
@@ -1851,6 +1850,35 @@ PanelWindow {
             return true
         }
 
+        // These keys act on the icon grid, which the grouped view hides.
+        function handleIconKey(event) {
+            if (root.groupsWidgetShown || root.editMode
+                    || freeSlotDesktop.renamingId || freeSlotDesktop.dragActive)
+                return false
+            const selected = selectedEntries()
+            const plain = !(event.modifiers & ~Qt.KeypadModifier)
+            if (event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier)
+                freeSlotDesktop.selectAll()
+            else if (event.key === Qt.Key_Delete && plain && selected.length)
+                trashSelection()
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_F2)
+                     && plain && selected.length === 1)
+                beginInlineRename(selected[0])
+            else
+                return false
+            event.accepted = true
+            return true
+        }
+
+        function trashSelection() {
+            const entries = selectedEntries()
+            selectedPaths = []
+            freeSlotDesktop.selectedIds = []
+            root.desktopFiles.trashEntries(entries, function() {
+                DockTrashService.celebrateDeposit()
+            })
+        }
+
         function setSelectedPaths(paths) {
             selectedPaths = paths.slice()
         }
@@ -1977,14 +2005,8 @@ PanelWindow {
             }
             else if (kind === "openWithMore")
                 openWithDialog.show(entry)
-            else if (kind === "trash") {
-                const entries = selectedEntries()
-                selectedPaths = []
-                freeSlotDesktop.selectedIds = []
-                root.desktopFiles.trashEntries(entries, function() {
-                    DockTrashService.celebrateDeposit()
-                })
-            }
+            else if (kind === "trash")
+                trashSelection()
             else if (kind === "copy")
                 root.desktopFiles.copyEntries(selectedEntries(), "copy")
             else if (kind === "cut")
@@ -2249,13 +2271,8 @@ PanelWindow {
                     event.accepted = true
                     return
                 }
-                if (desktopFileGrid.handleClipboardShortcut(event))
-                    return
-                if (event.key === Qt.Key_Return && !desktopFileGrid.renamingPath
-                        && desktopFileGrid.selectedEntries().length === 1) {
-                    desktopFileGrid.beginInlineRename(desktopFileGrid.selectedEntries()[0])
-                    event.accepted = true
-                }
+                if (!desktopFileGrid.handleClipboardShortcut(event))
+                    desktopFileGrid.handleIconKey(event)
             }
         }
 
