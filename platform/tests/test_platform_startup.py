@@ -120,7 +120,7 @@ def main():
                 for tag, temperature in (("valid", "0°"), ("missing", "--°")):
                     payload = {"weatherTemperature": temperature, "weatherApparent": temperature,
                                "weatherCity": "", "weatherCondition": "", "weatherSymbol": "",
-                               "weatherHumidity": "--"}
+                               "weatherHumidity": "--", "language": "pt-BR"}
                     request = {"version": 1, "requestId": tag, "operation": "lockscreen.weather-publish",
                                "payload": payload}
                     weather.sendall((json.dumps(request) + "\n").encode())
@@ -129,6 +129,8 @@ def main():
                         fail("weather publication failed: " + str(response), output)
                     with open(os.path.join(theme, "LockFeed.qml"), encoding="utf-8") as handle:
                         feed = handle.read()
+                    if 'property string language: "pt-BR"' not in feed:
+                        fail("language missing from the lock-screen feed: " + feed, output)
                     timestamp = int(feed.split("property double generatedAt: ")[1].splitlines()[0])
                     if (tag == "missing" and timestamp != 0) or (tag == "valid" and timestamp <= 0):
                         fail("unexpected timestamp for " + temperature + ": " + feed, output)
