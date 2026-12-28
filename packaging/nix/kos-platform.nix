@@ -3,6 +3,9 @@
     stdenv,
     cmake,
     pkg-config,
+    wayland,
+    wayland-scanner,
+    wayland-protocols,
     flatpak,
     libxcb,
     fcitx5,
@@ -27,12 +30,15 @@ stdenv.mkDerivation {
     nativeBuildInputs = [
         cmake
         pkg-config
+        wayland-scanner
         kdePackages.extra-cmake-modules
     ];
 
     buildInputs = [
         flatpak
         libxcb
+        wayland
+        wayland-protocols
         fcitx5
         kdePackages.qtbase
         kdePackages.qtdeclarative

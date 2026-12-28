@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QVariantMap>
 #include <functional>
@@ -19,7 +20,8 @@ public:
     Q_INVOKABLE void refresh() { emit changed(); }
     Q_INVOKABLE bool setRadius(int radius);
     Q_INVOKABLE bool setSquareMaximized(bool enabled);
-    Q_INVOKABLE bool setShadow(bool enabled);
+    // "off", "subtle", "medium" or "strong".
+    Q_INVOKABLE bool setShadowLevel(const QString &level);
     Q_INVOKABLE bool setTakeover(bool enabled);
     bool setAnimation(const QString &kind, const QString &style);
     Q_INVOKABLE bool setButtonGlyphMode(const QString &mode);
@@ -33,7 +35,8 @@ public:
 signals:
     void changed();
 private:
-    bool patchAppearance(const QString &section, const QString &key, const QJsonValue &value);
+    // A null value removes its key.
+    bool patchAppearance(const QString &section, const QJsonObject &values);
     bool patchButtonRules(const std::function<bool(QJsonArray &rules, bool &shouldWrite)> &mutator);
     QString m_error;
     bool m_animationBusy = false;

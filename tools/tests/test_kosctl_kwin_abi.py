@@ -98,6 +98,35 @@ class KosctlQdbusAndKWinAbiTests(unittest.TestCase):
             self.assertEqual(clean.returncode, 0, clean.stderr)
             self.assertEqual(clean.stdout.strip(), '')
 
+    @unittest.skipUnless(shutil.which('kreadconfig6') and shutil.which('kwriteconfig6'),
+                         'requires KDE configuration tools')
+    def test_install_leaves_live_and_native_effects_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            # Record notifications but use the real KDE tools for reads and writes.
+            for name, command in [('kwriteconfig6', 'echo "$@"\nexec "$WRITER" "$@"'),
+                                  ('kos-settings', 'echo "$@"')]:
+                tool = bin_dir / name
+                tool.write_text('#!/bin/sh\n' + command + '\n')
+                tool.chmod(0o755)
+            env = dict(os.environ, prefix=directory, HOME=directory, XDG_CONFIG_HOME=directory,
+                       PATH=f"{bin_dir}:{os.environ['PATH']}", WRITER=shutil.which('kwriteconfig6'))
+            script = '\n'.join(['remember_blur_state() { :; }',
+                                function('enable_kwin_effects'), 'enable_kwin_effects'])
+            key = 'kos_dock_window_animationEnabled'
+            for enabled in (None, 'true', 'false'):
+                config = root / 'kwinrc'
+                config.write_text('[Plugins]\nsquashEnabled=true\n'
+                                  + (f'{key}={enabled}\n' if enabled else ''))
+                result = subprocess.run(['bash', '-euc', script], text=True, capture_output=True, env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"{key}={enabled or 'true'}", config.read_text().splitlines())
+                self.assertIn('squashEnabled=true', config.read_text().splitlines())
+                self.assertIn('--install-window-defaults', result.stdout)
+                self.assertNotRegex(result.stdout, r'--notify|squashEnabled|magiclampEnabled')
+
     def test_kwin_rebuild_requires_plugins_enabled(self):
         # The rebuild subcommand must refuse to run when KWin plugin building is
         # disabled rather than silently configuring a tree without the effect
