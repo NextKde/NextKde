@@ -619,7 +619,7 @@ PanelWindow {
                     font: searchInput.font
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
             }
@@ -655,7 +655,7 @@ PanelWindow {
                 text: modeHintFull.advanceWidth <= budget ? fullText : shortText
                 color: AppearanceTokens.content.glassInk(0.46)
                 font.pixelSize: AppearanceTokens.typography.px(11)
-                style: ThemeService.isDark ? Text.Outline : Text.Normal
+                style: ThemeService.isDark ? Text.Raised : Text.Normal
                 styleColor: dialog.textOutlineColor
             }
 
@@ -691,7 +691,7 @@ PanelWindow {
                             ? "#ff453a"
                             : AppearanceTokens.content.glassInk(0.60)
                         font.pixelSize: AppearanceTokens.typography.px(11)
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -733,7 +733,7 @@ PanelWindow {
                             ? (ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.96) : "#0066cc")
                             : AppearanceTokens.content.glassInk(0.60)
                         font.pixelSize: AppearanceTokens.typography.px(11)
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -879,7 +879,7 @@ PanelWindow {
                         text: I18n.tr("Clipboard Preferences")
                         font { pixelSize: AppearanceTokens.typography.px(13); bold: true; family: AppearanceTokens.typography.textFamily }
                         color: ThemeService.foregroundColor
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                     BundledIcon {
@@ -918,7 +918,7 @@ PanelWindow {
                             text: I18n.tr("Monitor image content")
                             font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                             color: ThemeService.foregroundColor
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                         GlassText {
@@ -927,7 +927,7 @@ PanelWindow {
                             text: I18n.tr("Automatically record screenshots and copied images")
                             font.pixelSize: AppearanceTokens.typography.px(10)
                             color: AppearanceTokens.content.glassInk(0.55)
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                     }
@@ -969,7 +969,7 @@ PanelWindow {
                         text: I18n.tr("History size")
                         font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                         color: ThemeService.foregroundColor
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -998,7 +998,7 @@ PanelWindow {
                                     color: ClipboardService.maxItems === modelData
                                         ? (ThemeService.isDark ? "#64b5ff" : "#0066cc")
                                         : ThemeService.foregroundColor
-                                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                                     styleColor: dialog.textOutlineColor
                                 }
 
@@ -1041,7 +1041,7 @@ PanelWindow {
                             text: I18n.tr("⌨ Configure global shortcut (Meta+V)")
                             font { pixelSize: AppearanceTokens.typography.px(11); family: AppearanceTokens.typography.textFamily }
                             color: ThemeService.foregroundColor
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                         BundledIcon {
@@ -1184,7 +1184,7 @@ PanelWindow {
                             pixelSize: AppearanceTokens.typography.px(14)
                             weight: Font.DemiBold
                         }
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -1194,7 +1194,7 @@ PanelWindow {
                         color: AppearanceTokens.content.glassInk(0.68)
                         elide: Text.ElideRight
                         font.pixelSize: AppearanceTokens.typography.px(11)
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                 }
@@ -1232,7 +1232,7 @@ PanelWindow {
                             color: ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.94) : Qt.rgba(0.0, 0.45, 0.85, 1.0)
                             font.pixelSize: AppearanceTokens.typography.px(9)
                             font.weight: Font.DemiBold
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                     }
@@ -1438,7 +1438,7 @@ PanelWindow {
                         text: newestMetrics.text
                         color: ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.96) : Qt.rgba(0.0, 0.45, 0.85, 1.0)
                         font: newestMetrics.font
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                 }
@@ -1545,7 +1545,7 @@ PanelWindow {
                         pixelSize: AppearanceTokens.typography.px(11)
                         weight: Font.DemiBold
                     }
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
 
@@ -1565,7 +1565,7 @@ PanelWindow {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     font.pixelSize: AppearanceTokens.typography.px(9)
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
 
@@ -1608,7 +1608,7 @@ PanelWindow {
                     : I18n.tr("No matching windows"))
             color: AppearanceTokens.content.glassInk(0.52)
             font.pixelSize: AppearanceTokens.typography.px(13)
-            style: ThemeService.isDark ? Text.Outline : Text.Normal
+            style: ThemeService.isDark ? Text.Raised : Text.Normal
             styleColor: dialog.textOutlineColor
         }
     }

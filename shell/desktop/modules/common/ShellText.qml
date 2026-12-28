@@ -1,7 +1,8 @@
 import QtQuick
 
-// Match the platform's small-text rasterization once motion settles. Keep
-// distance fields during scale/rotation, including motion on a parent item.
+// Request scalable text during motion, including transforms on a parent.
+// kos-shell.service disables Qt's distance-field cache, so the scene graph
+// falls back to native glyphs even when the QML property reads QtRendering.
 Text {
     id: root
 

@@ -6,6 +6,7 @@ import qs.shared.qml.i18n
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
+import qs.desktop.modules.inputmethod
 
 ShellRoot {
     id: fixture
@@ -107,6 +108,18 @@ ShellRoot {
             "Confirm forgets exactly the selected fixture profile")
     }
 
+    function checkSmallLabels(item, size) {
+        let count = 0
+        if (item instanceof Text && item.font.pixelSize === size) {
+            check(item.renderType === Text.NativeRendering, "native status label: " + item.text)
+            check(item.style === Text.Normal || item.style === Text.Raised,
+                "no heavy outline on status label: " + item.text)
+            ++count
+        }
+        for (const child of item.children)
+            count += checkSmallLabels(child, size)
+        return count
+    }
     FloatingWindow {
         id: host
         screen: Quickshell.screens.length > 1 ? Quickshell.screens[1] : Quickshell.screens[0]
@@ -117,6 +130,13 @@ ShellRoot {
             id: savedNetwork
             active: false
             sourceComponent: NetworkPanel { anchorItem: entry; grabFocus: false }
+        }
+        // Keep all three indicators instantiated even without sensors or Fcitx.
+        Row {
+            x: 40; y: 180
+            CpuTemperature { id: temperature; available: true }
+            NetworkTraffic { id: rates }
+            InputMethodStatus { id: imBadge }
         }
         BarStatusArea { id: statusArea; x: 40; y: 100; dockHosted: true }
     }
@@ -165,6 +185,9 @@ ShellRoot {
                 fixture.check(traffic.surfaceHeight > 200,
                     "traffic layout has its full summary height before mapping")
             } else if (fixture.stage === 2) {
+                fixture.check(fixture.checkSmallLabels(temperature, 9) === 2, "two temperature rows")
+                fixture.check(fixture.checkSmallLabels(rates, 9) === 6, "two three-column traffic rows")
+                fixture.check(fixture.checkSmallLabels(imBadge, 13) === 1, "input method badge")
                 fixture.check(traffic.requestedOpen && !traffic.detailsExpanded, "summary opens without process details")
                 fixture.check(traffic.implicitHeight === fixture.openingHeight,
                     "traffic summary does not resize after its first layout")
