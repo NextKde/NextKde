@@ -757,6 +757,11 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_outputs.mjs
         )
         set_tests_properties(kos-deskcenter.desktop-outputs PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-deskcenter.desktop-errors
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_errors.mjs
+        )
+        set_tests_properties(kos-deskcenter.desktop-errors PROPERTIES TIMEOUT 10)
         add_test(NAME kos-notifications.activation
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/notifications/test_notification_activation.mjs
@@ -1044,6 +1049,7 @@ if(BUILD_TESTING)
             kos-shell.stage-geometry kos-shell.stage-groups kos-shell.stage-effects kos-shell.stage-protocol
             kos-shell.stage-visibility
             kos-shell.appearance-config
+            kos-deskcenter.desktop-errors
             kos-deskcenter.desktop-outputs
             kos-shell.screen-selection
             kos-ui.visual-contract kos-ui.color-scheme
