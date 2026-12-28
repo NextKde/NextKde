@@ -61,7 +61,11 @@ QtObject {
     // screen height so their column cap never overlaps the bar. The bar reads
     // this value too, keeping one source of truth; a future bar-visibility
     // setting will decide whether it is applied at all.
-    property real   barHeight:    35
+    // Two stacked readouts share the bar. Reserve their extra line height
+    // without ever saving it back into the user's base geometry.
+    property real configuredBarHeight: 35
+    readonly property real barHeight: configuredBarHeight > 0
+        ? configuredBarHeight + 2 * AppearanceTokens.typography.extra(9) : 0
     // Icon appearance source of truth. Shader inputs are derived from iconMode
     // instead of persisted separately, preventing impossible mixed states.
     property string iconMode:        "color"       // "color" | "grayscale" | "tint"
@@ -542,7 +546,7 @@ QtObject {
             // Hover magnification (v12). null persists as null: "follow the
             // shell style" is a state, not an accident of a missing key.
             hoverScale:    svc.hoverScale,
-            barHeight:     svc.barHeight,
+            barHeight:     svc.configuredBarHeight,
             iconOverrides: svc.iconOverrides,
             dockItems:     svc.dockItems,
             // Kept for one compatibility release. New code reads dockItems.
@@ -694,7 +698,7 @@ QtObject {
         if (obj.barHeight !== undefined) {
             const barHeight = Math.max(0, Math.min(100, Number(obj.barHeight)))
             if (Number.isFinite(barHeight))
-                svc.barHeight = barHeight
+                svc.configuredBarHeight = barHeight
         }
         if (obj.theme !== undefined) {
             if (isValidTheme(obj.theme)) {

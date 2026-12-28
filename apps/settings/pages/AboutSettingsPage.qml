@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -237,12 +238,12 @@ ColumnLayout {
         }
     }
 
-    component Section: Demo.SettingsGroup {
+    component Section: Controls.SettingsGroup {
         backgroundColor: page.colors.card
         titleColor: page.colors.primaryText
     }
 
-    component LinkRow: Demo.SettingsItem {
+    component LinkRow: Controls.SettingsItem {
         id: linkRow
         required property string url
         titleColor: page.colors.primaryText
@@ -293,7 +294,7 @@ ColumnLayout {
             Layout.alignment: Qt.AlignHCenter
             text: "NextKDE"
             color: page.colors.primaryText
-            font.pixelSize: 18
+            font.pixelSize: Foundation.AppTheme.px(18)
             font.weight: Font.DemiBold
         }
         Text {
@@ -303,7 +304,7 @@ ColumnLayout {
             Layout.topMargin: 4
             text: I18n.tr("A Quickshell desktop for KDE Plasma.")
             color: page.colors.primaryText
-            font.pixelSize: 13
+            font.pixelSize: Foundation.AppTheme.px(13)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
@@ -313,7 +314,7 @@ ColumnLayout {
             Layout.maximumWidth: 420
             text: I18n.tr("Liquid glass, a floating dock, and a workspace you can make your own.")
             color: page.colors.secondaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
@@ -337,7 +338,7 @@ ColumnLayout {
 
     Section {
         title: I18n.tr("Updates")
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "about-update-channel"
             title: I18n.tr("Update channel")
             description: page.updateStableChannel ? I18n.tr("Latest official release")
@@ -367,7 +368,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "about-installed-version"
             title: I18n.tr("Installed version")
             description: page.updateInstalledLabel
@@ -384,7 +385,7 @@ ColumnLayout {
                 onClicked: page.updateBackend.check()
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "about-update-status"
             visible: page.updateStatusTitle.length > 0
             title: page.updateStatusTitle
@@ -441,7 +442,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 text: I18n.tr("Elapsed: %1").arg(page.updateElapsedLabel)
                 color: page.colors.secondaryText
-                font.pixelSize: 10
+                font.pixelSize: Foundation.AppTheme.px(10)
             }
         }
     }
@@ -479,7 +480,7 @@ ColumnLayout {
 
     Section {
         title: I18n.tr("Contributors")
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: I18n.tr("Thank you to everyone who contributes to NextKDE.")
             descriptionColor: page.colors.secondaryText
         }
@@ -564,14 +565,14 @@ ColumnLayout {
                             color: page.colors.primaryText
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                            font.pixelSize: 10
+                            font.pixelSize: Foundation.AppTheme.px(10)
                         }
                     }
                     Demo.KosToolTip { target: contributor; text: contributor.modelData.login }
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: (page.loading && !page.backgroundLoading) || page.loadFailed
                 || page.hasMore || page.contributors.length === 0
             description: page.loading && !page.backgroundLoading ? I18n.tr("Loading contributors…")
@@ -598,7 +599,7 @@ ColumnLayout {
         visible: page.openFailed
         text: I18n.tr("Could not open the browser. Check your default browser settings and try again.")
         color: page.colors.secondaryText
-        font.pixelSize: 11
+        font.pixelSize: Foundation.AppTheme.px(11)
         wrapMode: Text.Wrap
     }
 }

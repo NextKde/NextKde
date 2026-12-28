@@ -34,6 +34,7 @@ SettingsBridge::SettingsBridge(QObject* parent)
     // Taken before the window loads so its first frame can use the saved
     // language; the Shell's own i18n snapshot then confirms the value.
     m_savedLanguage = Kos::I18n::persistedChoice();
+    initializeTextScale();
 }
 
 SettingsBridge::~SettingsBridge() = default;
@@ -139,6 +140,7 @@ void SettingsBridge::handleReply(RequestKind kind, const QString& payload)
         finishDockRequest();
         break;
     case RequestKind::Appearance:
+        m_appearanceUpdatedDuringRead = m_appearanceReadBusy;
         emit appearanceSnapshotChanged(appearanceSnapshotFromReply(payload));
         break;
     case RequestKind::Launcher:
@@ -151,6 +153,7 @@ void SettingsBridge::handleReply(RequestKind kind, const QString& payload)
         startIntegrationProbe(integrationSnapshotFromReply(payload));
         break;
     case RequestKind::GlassDebug:
+        m_appearanceUpdatedDuringRead = m_appearanceReadBusy;
         appearanceSnapshotFromReply(payload);
         emit glassDebugSnapshotChanged(glassDebugSpecs(), glassPresetStyle());
         break;

@@ -74,12 +74,12 @@ ColumnLayout {
             bridge.fgSchedRunningApps();
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: windowRows
         title: I18n.tr("Window appearance")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("KOS window appearance")
             separator: false
             verticalPadding: 4
@@ -97,14 +97,14 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             enabled: windowPage.backend !== null && windowPage.snapshot.enabled !== false
             title: I18n.tr("Corner radius")
 
             Text {
                 text: windowPage.radiusLabels[windowPage.previewRadius >= 0 ? windowPage.previewRadius : windowPage.radiusIndex] + " · " + (windowPage.previewRadius >= 0 ? windowPage.radiusStops[windowPage.previewRadius] : Number(windowPage.snapshot.radius ?? 20)) + " px"
                 color: colors.secondaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
             }
             Controls.SettingsSlider {
                 objectName: "windowRadiusSlider"
@@ -124,7 +124,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             enabled: windowPage.backend !== null && windowPage.snapshot.enabled !== false
             title: I18n.tr("Square corners when maximized")
             separator: false
@@ -143,7 +143,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             enabled: windowPage.backend !== null && windowPage.snapshot.enabled !== false
             title: I18n.tr("Window shadow")
 
@@ -152,7 +152,7 @@ ColumnLayout {
                 visible: windowPage.snapshot.customShadow === true
                 text: I18n.tr("Custom")
                 color: colors.secondaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
             }
             Controls.SettingsSelect {
                 textRole: "label"
@@ -185,7 +185,7 @@ ColumnLayout {
             }
         }
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: windowButtonRows
         objectName: "windowButtonsGroup"
         title: I18n.tr("Window buttons")
@@ -197,7 +197,7 @@ ColumnLayout {
             materialForm: windowPage.materialForm
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             enabled: windowPage.backend !== null && windowPage.snapshot.enabled !== false
             title: I18n.tr("Window button icons")
 
@@ -223,7 +223,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             enabled: windowPage.backend !== null && windowPage.snapshot.enabled !== false
             title: I18n.tr("Resize button background separately")
             verticalPadding: 4
@@ -240,7 +240,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Hide KOS window buttons for selected apps")
             separator: false
             verticalPadding: 4
@@ -248,7 +248,7 @@ ColumnLayout {
         }
         Repeater {
             model: windowPage.snapshot.buttonExclusions ?? []
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: exclusionRow
                 required property string modelData
                 objectName: "windowButtonExclusionRow_" + modelData
@@ -273,7 +273,7 @@ ColumnLayout {
                         Layout.minimumWidth: 0
                         text: exclusionRow.modelData
                         textFormat: Text.PlainText
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         color: windowPage.colors.primaryText
                         elide: Text.ElideRight
                     }
@@ -287,7 +287,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             separator: false
             verticalPadding: 4
             description: windowPage.availableRunningApps.length === 0 ? I18n.tr("No apps available. Refresh or enter an app class below.") : ""
@@ -337,7 +337,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             Demo.LiquidTextField {
                 id: manualExclusionInput
                 objectName: "windowButtonExclusionInput"
@@ -356,7 +356,7 @@ ColumnLayout {
                 onClicked: windowPage.addManualExclusion()
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             readonly property var rulesList: windowPage.snapshot.windowButtonRules ?? []
             title: I18n.tr("Remembered window button rules")
             separator: windowPage.buttonRulesExpanded && rulesList.length > 0
@@ -377,7 +377,7 @@ ColumnLayout {
         }
         Repeater {
             model: windowPage.buttonRulesExpanded ? (windowPage.snapshot.windowButtonRules ?? []) : []
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: ruleRow
                 required property var modelData
                 required property int index
@@ -414,7 +414,7 @@ ColumnLayout {
                                 return cls;
                             }
                             textFormat: Text.PlainText
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             color: windowPage.colors.primaryText
                             elide: Text.ElideRight
                         }
@@ -430,7 +430,7 @@ ColumnLayout {
                                 return (type && type !== "normal") ? (scopeLabel + " · " + type) : scopeLabel;
                             }
                             textFormat: Text.PlainText
-                            font.pixelSize: 11
+                            font.pixelSize: Foundation.AppTheme.px(11)
                             color: windowPage.colors.secondaryText
                             elide: Text.ElideRight
                         }
@@ -479,12 +479,12 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: animationRows
         title: I18n.tr("Window animations")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Hide and restore")
 
             Controls.SettingsSelect {
@@ -515,7 +515,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Close window")
 
             Controls.SettingsSelect {
@@ -554,7 +554,7 @@ ColumnLayout {
         visible: (windowPage.snapshot.nativeGenieFallback ?? "").length > 0
         text: I18n.tr("Temporarily using Scale. Your Genie preference is saved.")
         color: colors.secondaryText
-        font.pixelSize: 11
+        font.pixelSize: Foundation.AppTheme.px(11)
         wrapMode: Text.Wrap
     }
     Text {
@@ -564,7 +564,7 @@ ColumnLayout {
         visible: !windowPage.backend || windowPage.backend.error.length > 0
         text: windowPage.backend ? Errors.errorMessage(I18n, windowPage.backend.error) : I18n.tr("Window settings backend unavailable")
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
     }
 }

@@ -27,6 +27,15 @@ QtObject {
     property var availableOutputs: DesktopOutputs.outputNames(ScreenLifecycle.usableScreens)
     readonly property string defaultOutput: ScreenLifecycle.activeScreen?.name ?? ""
 
+    // Measure the same font for widget placement and for the file grid.
+    // Keep Qt's default font intact, including its original size unit.
+    readonly property FontMetrics _originalLabel: FontMetrics {}
+    readonly property FontMetrics _scaledLabel: FontMetrics {
+        font.pointSize: service._originalLabel.font.pointSize * AppearanceTokens.typography.textScale
+    }
+    readonly property FontMetrics labelFontMetrics: AppearanceTokens.typography.textScale === 1
+        ? _originalLabel : _scaledLabel
+
     // One writer for the existing module settings. Multiple desktop windows
     // must not hold independent caches of the same Settings file.
     property Settings layout: Settings {
