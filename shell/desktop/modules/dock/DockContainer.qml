@@ -1442,9 +1442,17 @@ Item {
     Rectangle {
         id: componentEditButton
         z: 80
+        objectName: "dock-widgets-button"
         visible: container.editMode
-        anchors { top: parent.top; right: parent.right; margins: 4 }
-        width: componentEditLabel.implicitWidth + 22
+        // A side Dock is too narrow for the label. There the button sits on the
+        // info card at the lower end, as it does on the right of a bottom Dock.
+        anchors {
+            top: container.vertical ? undefined : parent.top
+            bottom: container.vertical ? parent.bottom : undefined
+            right: parent.right
+            margins: 4
+        }
+        width: container.vertical ? height : componentEditLabel.implicitWidth + 22
         height: 26
         radius: AppearanceTokens.isMaterial ? 13 : 9
         color: AppearanceTokens.surface.pick(
@@ -1461,13 +1469,15 @@ Item {
         Text {
             id: componentEditLabel
             anchors.centerIn: parent
-            text: I18n.tr("+ Widgets")
+            text: container.vertical ? "+" : I18n.tr("+ Widgets")
             color: AppearanceTokens.surface.pick(
                 AppearanceTokens.colors.primaryContainerForeground,
                 ThemeService.foregroundColor)
-            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
+            font { pixelSize: container.vertical ? 16 : AppearanceTokens.typography.px(10); weight: Font.DemiBold }
         }
 
+        Accessible.role: Accessible.Button
+        Accessible.name: I18n.tr("+ Widgets")
         TapHandler {
             onTapped: WidgetGalleryService.show(container.targetScreen, "dock")
         }

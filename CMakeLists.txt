@@ -882,6 +882,12 @@ if(BUILD_TESTING)
         set_tests_properties(kos-ui.status-panels kos-ui.status-panels-opengl kos-ui.battery-mode-geometry PROPERTIES
             ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml"
             LABELS "ui;compositor" TIMEOUT 45 RUN_SERIAL TRUE)
+        # The button of the Dock's edit mode, on every screen edge.
+        add_test(NAME kos-ui.dock-edit
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/dock-edit/run.py --private-compositor)
+        set_tests_properties(kos-ui.dock-edit PROPERTIES
+            ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml"
+            LABELS "ui;compositor" TIMEOUT 60 RUN_SERIAL TRUE)
         add_test(NAME kos-ui.control-center-modules
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/control-center/run.py)
         set_tests_properties(kos-ui.control-center-modules PROPERTIES
