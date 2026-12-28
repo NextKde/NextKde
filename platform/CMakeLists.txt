@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(kos-platform LANGUAGES CXX)
+project(kos-platform LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -57,9 +57,13 @@ set(kos_platform_sources
     src/daemon/IndependentAppWidgets.h
     src/daemon/WidgetPackageIndex.cpp
     src/daemon/WidgetPackageIndex.h
+    src/daemon/TrashWatcher.cpp
+    src/daemon/TrashWatcher.h
     src/daemon/PlatformServerAudio.cpp
     src/daemon/BluetoothData.h
     src/daemon/PlatformServerBluetooth.cpp
+    src/daemon/ClipboardKeeper.cpp
+    src/daemon/ClipboardKeeper.h
     src/daemon/PlatformServerClipboard.cpp
     src/daemon/PlatformServerClipboardPins.cpp
     src/daemon/PlatformServerDesktop.cpp
@@ -127,6 +131,16 @@ if(BUILD_TESTING)
     set_tests_properties(kos-platform.widget-package-index PROPERTIES
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR} LABELS "platform;data" TIMEOUT 30)
 
+    qt_add_executable(kos-trash-watcher-test
+        tests/test_trash_watcher.cpp
+        src/daemon/TrashWatcher.cpp
+        src/daemon/TrashWatcher.h)
+    target_include_directories(kos-trash-watcher-test PRIVATE src/daemon)
+    target_link_libraries(kos-trash-watcher-test PRIVATE Qt6::Core Qt6::Test)
+    add_test(NAME kos-platform.trash-watcher COMMAND kos-trash-watcher-test)
+    set_tests_properties(kos-platform.trash-watcher PROPERTIES
+        LABELS "platform;data" TIMEOUT 30)
+
     qt_add_executable(kos-gtk-menu-bridge-test
         tests/test_gtk_menu_bridge.cpp
         src/daemon/GtkMenuBridge.cpp
@@ -175,6 +189,23 @@ if(BUILD_TESTING)
     endif()
 endif()
 
+# Receive the clipboard offer directly. A separate wl-paste invocation can
+# race the next owner or miss a short-lived screenshot application entirely.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
+pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols>=1.39)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
+set(clipboard_xml "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml")
+add_custom_command(OUTPUT clipboard-client.h clipboard-protocol.c
+    COMMAND ${WAYLAND_SCANNER} client-header "${clipboard_xml}" clipboard-client.h
+    COMMAND ${WAYLAND_SCANNER} private-code "${clipboard_xml}" clipboard-protocol.c
+    DEPENDS "${clipboard_xml}" VERBATIM)
+add_library(kos-clipboard-protocol STATIC clipboard-client.h clipboard-protocol.c)
+set_target_properties(kos-clipboard-protocol PROPERTIES AUTOMOC OFF)
+target_include_directories(kos-clipboard-protocol PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(kos-clipboard-protocol PUBLIC PkgConfig::WAYLAND_CLIENT)
+
 qt_add_executable(kos-platform ${kos_platform_sources})
 set_target_properties(kos-platform PROPERTIES
     INSTALL_RPATH "$ORIGIN/../lib")
@@ -189,6 +220,7 @@ target_link_libraries(kos-platform PRIVATE
     KF6::ConfigCore
     KF6::IconThemes
     KF6::GlobalAccel
+    kos-clipboard-protocol
     KF6::KIOGui
     kos-flatpak-client
     xcb
@@ -250,6 +282,10 @@ if(BUILD_TESTING)
     endif()
     find_program(DBUS_RUN_SESSION_EXECUTABLE dbus-run-session)
     if(DBUS_RUN_SESSION_EXECUTABLE)
+        # CI supplies a Dock effect built against this exact virtual KWin.
+        add_executable(kos-animation-lifecycle-test EXCLUDE_FROM_ALL tests/animation_lifecycle.cpp)
+        target_link_libraries(kos-animation-lifecycle-test PRIVATE Qt6::Core Qt6::DBus KF6::ConfigCore)
+
         qt_add_executable(kos-desktop-transition-test
             tests/test_desktop_transition.cpp
             src/kwin/DesktopTransitionMonitor.cpp
@@ -319,6 +355,17 @@ if(BUILD_TESTING)
             LABELS platform
             TIMEOUT 60
         )
+        # Real clipboard clients on a private virtual KWin: data-control is a
+        # compositor protocol, so the offscreen platform cannot show the loss.
+        find_package(KF6GuiAddons REQUIRED)
+        qt_add_executable(kos-clipboard-source tests/clipboard_source.cpp tests/clipboard_stream.cpp)
+        target_link_libraries(kos-clipboard-source PRIVATE Qt6::Gui KF6::GuiAddons kos-clipboard-protocol)
+        add_test(NAME kos-platform.clipboard-keeper
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- ${KOS_PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_clipboard_keeper.py
+                $<TARGET_FILE:kos-platform> $<TARGET_FILE:kos-clipboard-source>)
+        set_tests_properties(kos-platform.clipboard-keeper PROPERTIES
+            LABELS platform SKIP_RETURN_CODE 77 TIMEOUT 120)
         # Destination-shape contract for file.copy: a path that already exists
         # must be replaceable, and the shapes that must stay rejected (a
         # symlink, a missing component under a file) must keep failing.

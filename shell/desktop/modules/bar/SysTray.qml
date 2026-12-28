@@ -534,6 +534,7 @@ Item {
                 Drag.proposedAction: Qt.MoveAction
                 Drag.onDragFinished: function(action) { root.nativeDragFinished(trayItem.trayKey, action) }
                 readonly property string tooltip: modelData ? SysTrayIdentityService.friendlyName(modelData) : ""
+                readonly property string tooltipDetail: modelData ? SysTrayIdentityService.description(modelData, tooltip) : ""
 
                 function openMenu() {
                     if (!modelData.hasMenu)
@@ -596,6 +597,20 @@ Item {
                         }
                         trayItem.activatePrimary()
                     }
+                    onWheel: function(wheel) {
+                        // An overflowing collection needs the wheel to scroll itself.
+                        if (trayItem.inCollection && collectionPopup.scrollable) {
+                            wheel.accepted = false
+                            return
+                        }
+                        if (!trayItem.modelData)
+                            return
+                        // Some applications misread a zero delta, so only send the turned axis.
+                        if (wheel.angleDelta.y !== 0)
+                            trayItem.modelData.scroll(wheel.angleDelta.y, false)
+                        if (wheel.angleDelta.x !== 0)
+                            trayItem.modelData.scroll(wheel.angleDelta.x, true)
+                    }
                 }
 
                 DragHandler {
@@ -626,7 +641,7 @@ Item {
                         : root.dockEdge === "right" ? Item.Right : Item.Bottom
                     requestedOpen: trayMouse.containsMouse && !trayMenu.visible && root.draggedKey === ""
                         && trayItem.tooltip.length > 0
-                    implicitWidth: tooltipText.implicitWidth + 16
+                    implicitWidth: tooltipText.width + 16
                     implicitHeight: tooltipText.implicitHeight + 10
                     color: "transparent"
 
@@ -654,10 +669,16 @@ Item {
                         Text {
                             id: tooltipText
                             anchors.centerIn: parent
+                            width: Math.min(implicitWidth, 360)
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 8
+                            elide: Text.ElideRight
                             text: trayItem.tooltip + (SysTrayOrderService.isCollected(trayItem.trayKey)
                                 ? " · " + I18n.tr("Alt-drag to the bar to keep visible") : "")
+                                + (trayItem.tooltipDetail ? "\n" + trayItem.tooltipDetail : "")
                             color: trayTooltipSurface.foregroundColor
                             font.pixelSize: 12
+                            textFormat: Text.PlainText
                         }
                     }
                 }
@@ -895,15 +916,6 @@ Item {
         return item
     }
 
-    function _sameEntryList(items, entries) {
-        if (items.length !== entries.length)
-            return false
-        for (let i = 0; i < items.length; ++i)
-            if (items[i].entry !== entries[i])
-                return false
-        return true
-    }
-
     function rebuildTrayMenu() {
         if (root._rebuildingTrayMenu)
             return
@@ -913,13 +925,6 @@ Item {
         root._rebuildingTrayMenu = true
 
         try {
-            // Snapshot the current navigation so a live layout update
-            // re-enters the same submenu instead of kicking the user back
-            // to page one.
-            const oldPages = trayMenu.page.parents.concat([trayMenu.page.items])
-            const oldEntryLists = oldPages.map(list => (list || [])
-                .map(item => item ? item.entry : null))
-
             const rootItems = root._trayMenuValues(trayMenuOpener)
                 .map(root._trayMenuItemFor)
 
@@ -942,22 +947,9 @@ Item {
                 return false
             })
 
-            let level = rootItems
-            const parents = []
-            for (let k = 1; k < oldEntryLists.length; ++k) {
-                const wanted = oldEntryLists[k]
-                const parentItem = level.find(item => item.children
-                    && root._sameEntryList(item.children, wanted))
-                if (!parentItem)
-                    break
-                parents.push(level)
-                level = parentItem.children
-            }
-
-            if (rootItems.length === 0)
-                level = [{ label: I18n.tr("No menu actions available"), enabled: false }]
-            trayMenu.rootItems = rootItems.length === 0 ? level : rootItems
-            trayMenu.page = ({ items: level, parents: parents })
+            // Keep the page stack and keyboard selection together across live updates.
+            trayMenu.replaceItems(rootItems.length ? rootItems
+                : [{ label: I18n.tr("No menu actions available"), enabled: false }])
         } finally {
             root._rebuildingTrayMenu = false
         }

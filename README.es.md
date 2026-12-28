@@ -20,14 +20,15 @@ Vidrio líquido, un dock flotante y un espacio de trabajo a tu medida.</p>
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.ja.md">日本語</a> ·
-  <strong>Español</strong>
+  <strong>Español</strong> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 <p align="center"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![Escritorio de NextKDE con la barra superior, el dock flotante, los widgets de escritorio y los ajustes de apariencia](docs/images/desktop.png)
+![Escritorio de NextKDE con la barra superior, el dock flotante y widgets de uso de aplicaciones, recordatorios, clima y calendario](docs/images/desktop.webp)
 
-<p align="center"><sub>El escritorio de NextKDE · apariencia macOS · ajustes de tema</sub></p>
+<p align="center"><sub>El escritorio de NextKDE · widgets de escritorio · dock flotante</sub></p>
 
 La experiencia de escritorio de NextKDE se extiende a una familia creciente de
 aplicaciones complementarias: Calendario, Clima, Calculadora y Tareas están
