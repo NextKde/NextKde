@@ -1,4 +1,5 @@
 import QtQuick
+import qs.desktop.modules.common
 
 // Label/value row, 22 px tall when both fit on one line. The title is 12
 // Regular muted, the value 12 Semibold ink and right aligned. Totals carry a
@@ -29,7 +30,8 @@ Item {
         ? available - valueNatural
         : Math.min(titleNatural, available * 0.6)
 
-    implicitHeight: valueText.lineCount > 1 ? Math.ceil(valueText.contentHeight) + 6 : 22
+    implicitHeight: valueText.lineCount > 1 ? Math.ceil(valueText.contentHeight) + 6
+        : 22 + AppearanceTokens.typography.extra(12)
 
     TextMetrics { id: titleMetrics; font: titleText.font; text: root.title }
     TextMetrics { id: valueMetrics; font: valueText.font; text: root.value }
@@ -50,7 +52,7 @@ Item {
         width: root.titleWidth
         text: root.title
         color: root.mutedInk
-        font.pixelSize: 12
+        font.pixelSize: AppearanceTokens.typography.px(12)
         elide: Text.ElideRight
         textFormat: Text.PlainText
     }
@@ -62,7 +64,7 @@ Item {
         width: root.available - root.titleWidth
         text: root.value
         color: root.ink
-        font.pixelSize: 12
+        font.pixelSize: AppearanceTokens.typography.px(12)
         font.weight: Font.DemiBold
         horizontalAlignment: Text.AlignRight
         wrapMode: Text.WordWrap

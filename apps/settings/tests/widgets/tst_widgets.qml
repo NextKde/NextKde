@@ -1,24 +1,41 @@
 import QtQuick
 import QtTest
+import ".." as Fixtures
 
 Item {
     property var settingsBridge: bridge
-    QtObject {
+    Fixtures.WindowBridgeStub {
         id: bridge
-        property bool sourceTreeEntry: false
-        property string sessionShellDir: ""
-        property bool developmentBannerDismissed: false
-        property string lastError: ""
         property var snapshot: ({shellStyle: "macos", widgetStyle: "color", iconMode: "color"})
+        appearanceState: snapshot
         property var calls: []
-        signal appearanceSnapshotChanged(var state)
+        signal i18nSnapshotChanged(var state)
         signal systemAppearanceApplied(bool accepted)
-        function appearanceSnapshot() { appearanceSnapshotChanged(snapshot) }
+        function i18nSnapshot() { i18nSnapshotChanged({language: "auto"}) }
         function updateWidgetStyle(style) { calls = calls.concat([style]) }
     }
     TestCase {
         name: "WidgetAppearanceSettings"
         when: windowShown
+        function test_scale_on_activation() {
+            const component = Qt.createComponent("../../main.qml")
+            compare(component.status, Component.Ready, component.errorString())
+            const app = component.createObject(null, {currentPage: 1, visible: false})
+            verify(app !== null)
+            const initial = bridge.snapshot
+            try {
+                const before = bridge.scaleRefreshes
+                compare(app.font.pixelSize, 13)
+                bridge.snapshot = Object.assign({}, initial, {textScale: 1.25})
+                app.show()
+                tryCompare(bridge, "scaleRefreshes", before + 1)
+                compare(app.font.pixelSize, 16)
+            } finally {
+                bridge.snapshot = initial
+                bridge.appearanceSnapshot()
+                app.destroy()
+            }
+        }
         function test_confirmed_selection() {
             const component = Qt.createComponent("../../main.qml")
             compare(component.status, Component.Ready, component.errorString())

@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import "../i18n"
+import "TextScalePolicy.mjs" as TextScalePolicy
 
 QtObject {
     id: theme
@@ -235,9 +236,15 @@ QtObject {
     readonly property int largeRadius: 24
     readonly property int spacing: 12
     readonly property int pageMargin: 24
+    // Only hosts opt into KOS text sizing. Density is still derived from
+    // the process font, never the scaled window font.
+    property real textScale: 1
+    function px(base) { return TextScalePolicy.pixels(base, textScale) }
+    function extra(base) { return Math.max(0, px(base) - base) }
+
     readonly property real densityScale: Math.max(0.88, Math.min(1.28,
         (Application.font.pixelSize > 0 ? Application.font.pixelSize : 13) / 13))
-    readonly property int controlHeight: Math.round((modernDesign ? 34 : 36) * densityScale)
+    readonly property int controlHeight: Math.round((modernDesign ? 34 : 36) * densityScale) + extra(13)
     readonly property int sidebarWidth: Math.round((modernDesign ? 224 : 246) * densityScale)
     readonly property int compactSidebarWidth: Math.round(196 * densityScale)
     readonly property MotionTokens motion: MotionTokens {}

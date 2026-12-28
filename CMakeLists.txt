@@ -217,6 +217,10 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_widget_layout.mjs
         )
         set_tests_properties(kos-deskcenter.widget-layout PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-deskcenter.widget-preview-cache
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_widget_preview_cache.mjs)
+        set_tests_properties(kos-deskcenter.widget-preview-cache PROPERTIES LABELS logic TIMEOUT 10)
         # Preset desktop groups: category mapping, tab order, catch-all
         # fallback and the QML wiring between menu, setting, view and grid.
         add_test(NAME kos-deskcenter.group-by-type
@@ -428,6 +432,20 @@ if(BUILD_TESTING)
         find_program(KOS_QUICKSHELL_EXECUTABLE NAMES quickshell)
         find_program(KOS_WEATHER_PYTHON_EXECUTABLE NAMES python3)
         if(KOS_QUICKSHELL_EXECUTABLE AND KOS_WEATHER_PYTHON_EXECUTABLE)
+            # Each group gets its own deadline, including cold Quickshell starts.
+            foreach(group IN ITEMS startup invalid writes)
+                set(appearance_test kos-shell.appearance-state)
+                if(NOT group STREQUAL "startup")
+                    string(APPEND appearance_test "-${group}")
+                endif()
+                add_test(NAME ${appearance_test}
+                    COMMAND ${KOS_WEATHER_PYTHON_EXECUTABLE}
+                        ${CMAKE_CURRENT_SOURCE_DIR}/tests/appearance-state/run.py
+                        ${KOS_QUICKSHELL_EXECUTABLE} ${group})
+                set_tests_properties(${appearance_test} PROPERTIES
+                    LABELS "ui;headless" TIMEOUT 45
+                    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml")
+            endforeach()
             add_test(NAME kos-shell.weather-refresh
                 COMMAND ${KOS_WEATHER_PYTHON_EXECUTABLE}
                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/weather-refresh/run.py
