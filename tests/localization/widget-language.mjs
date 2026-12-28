@@ -63,6 +63,8 @@ const missingTranslations = [];
 
 // The settings backend reports errors as English source strings and the pages
 // translate them. Whole messages only: text built with .arg() or + has no key.
+// WidgetPackages.cpp is left out: why a plugin was rejected names metadata
+// fields for its author and stays in English, below a translated message.
 const literal = '((?:"(?:[^"\\\\]|\\\\.)*"\\s*)+)';
 const backendErrors = [
     `(?:setLastError|errorOccurred|wallpaperColorPickFailed)\\(\\s*QStringLiteral\\(\\s*${literal}\\)\\s*\\)`,
@@ -71,7 +73,8 @@ const backendErrors = [
 ].map(pattern => new RegExp(pattern, 'g'));
 const settings = new URL('../../apps/settings/', import.meta.url);
 let backendMessages = 0;
-for (const file of readdirSync(new URL('src/', settings)).filter(name => name.endsWith('.cpp'))) {
+for (const file of readdirSync(new URL('src/', settings))
+        .filter(name => name.endsWith('.cpp') && name !== 'WidgetPackages.cpp')) {
     const source = readFileSync(new URL(`src/${file}`, settings), 'utf8');
     for (const match of backendErrors.flatMap(pattern => [...source.matchAll(pattern)])) {
         const key = [...match[1].matchAll(/"(?:[^"\\]|\\.)*"/g)].map(part => JSON.parse(part[0])).join('');
