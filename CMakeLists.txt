@@ -885,6 +885,15 @@ if(BUILD_TESTING)
         set_tests_properties(kos-shell.outside-text-runtime PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
             LABELS "ui;headless" TIMEOUT 20)
+        find_program(KOS_GLYPH_XVFB NAMES xvfb-run)
+        if(KOS_PYTHON_EXECUTABLE AND KOS_GLYPH_XVFB)
+            add_test(NAME kos-shell.cjk-glyph-cache
+                COMMAND ${KOS_GLYPH_XVFB} -a ${KOS_PYTHON_EXECUTABLE}
+                    ${CMAKE_CURRENT_SOURCE_DIR}/tests/cjk-glyph-cache/run.py
+                    ${KOS_INTERACTION_QMLTEST})
+            set_tests_properties(kos-shell.cjk-glyph-cache PROPERTIES
+                LABELS "ui;headless" TIMEOUT 90)
+        endif()
         # Exercise the shipping controller without importing Quickshell-only
         # notification singletons into the plain Qt QuickTest runner.
         set(kos_notification_test_module "${CMAKE_BINARY_DIR}/tests/qml/Kos/Test/NotificationOpen")
