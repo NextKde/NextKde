@@ -2,12 +2,12 @@
 // overwritten from WeatherService on a timer.
 import QtQuick
 QtObject {
-    property string weatherSymbol: "☁"
-    property string weatherTemperature: "25°"
-    property string weatherCity: "长沙"
-    property string weatherCondition: "大部晴朗"
-    property string weatherApparent: "27°"
-    property string weatherHumidity: "71%"
+    property string weatherSymbol: ""
+    property string weatherTemperature: ""
+    property string weatherCity: ""
+    property string weatherCondition: ""
+    property string weatherApparent: ""
+    property string weatherHumidity: ""
     property string language: ""
-    property double generatedAt: 1789644500000
+    property double generatedAt: 0
 }

@@ -887,11 +887,21 @@ Item {
     }
     AppLauncher {}
     Overview {}
-    StageSidebar {}
+    StageSidebar { id: stageSidebar }
+
+    // The shortcut and desktop IPC share one policy. Finish an existing KWin
+    // peek first, even if Stage was enabled while the desktop was exposed.
+    function toggleDesktop() {
+        if (StageModeService.enabled && !WindowService.showingDesktop)
+            stageSidebar.toggleDesktopShortcut()
+        else
+            WindowService.toggleNativeDesktop()
+    }
+
     IpcHandler {
         target: "desktop"
-        function toggle(): void { WindowService.toggleShowDesktop() }
-        function show(): void { WindowService.toggleShowDesktop() }
+        function toggle(): void { shell.toggleDesktop() }
+        function show(): void { shell.toggleDesktop() }
         function clearImportedWidgetData(ids: string): string {
             try {
                 const list = JSON.parse(ids)
