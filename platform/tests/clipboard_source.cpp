@@ -11,8 +11,14 @@
 
 #include <unistd.h>
 
+int streamClipboard(int count);
+
 int main(int argc, char **argv)
 {
+    if (argc == 2 && QByteArray(argv[1]) == "--stream")
+        return streamClipboard(1);
+    if (argc == 2 && QByteArray(argv[1]) == "--two-streams")
+        return streamClipboard(2);
     QGuiApplication app(argc, argv);
     KSystemClipboard *clipboard = KSystemClipboard::instance();
     QTextStream input(stdin);

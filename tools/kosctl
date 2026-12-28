@@ -103,7 +103,7 @@ kos_sudo() {
 # is needed only while compositor plugins are enabled.
 arch_core_build_packages=(
     git python quickshell cmake ninja gcc qt6-base qt6-declarative qt6-tools qt6-translations qt6-quick3d qt6-svg qt6-imageformats qt6-5compat qt6-wayland go curl
-    extra-cmake-modules wayland gtk3 gtk4 pkgconf flatpak ostree gnupg libarchive
+    extra-cmake-modules wayland wayland-protocols gtk3 gtk4 pkgconf flatpak ostree gnupg libarchive
     kwindowsystem kiconthemes kglobalaccel kguiaddons kio kcmutils patchelf fcitx5 libxcb
 )
 arch_kwin_build_packages=(

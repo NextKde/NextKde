@@ -473,7 +473,11 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
         return true;
     }
     if (op == QStringLiteral("clipboard.read")) {
-        const QMimeData *mime = clipboard->mimeData(QClipboard::Clipboard);
+        // Qt's focus-bound clipboard may not expose the data-control offer
+        // we restored. Use the local snapshot so cut does not become copy.
+        const QMimeData *mime = m_clipboardKeeper ? m_clipboardKeeper->restoredData() : nullptr;
+        if (!mime)
+            mime = clipboard->mimeData(QClipboard::Clipboard);
         const QStringList direct = mime ? localClipboardPaths(mime) : QStringList();
         if (!direct.isEmpty()) {
             respond(socket, request, true,

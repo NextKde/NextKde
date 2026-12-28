@@ -1,46 +1,49 @@
 #pragma once
 
-#include <QByteArray>
-#include <QList>
+#include <QMap>
 #include <QObject>
-#include <QPair>
 #include <QPointer>
-#include <QProcess>
-#include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <cstdint>
 
 class KSystemClipboard;
+class QMimeData;
+class QSocketNotifier;
+struct wl_registry;
+struct ext_data_control_device_v1;
+struct ext_data_control_offer_v1;
 
 namespace KosPlatform {
 
-// A Wayland selection lives in the application that made it and is gone when
-// that application closes. Plasma's Klipper offers the last copy again; it runs
-// inside the system tray, which the KOS desktop does not load, so this does it.
-//
-// The copy stays in memory only. It is offered again only while the clipboard
-// is empty, never over a selection that another application holds.
-class ClipboardKeeper : public QObject
+// Capture the regular Wayland selection while the owner is still serving it.
+// Only completed copies live in memory, never in the clipboard history store.
+class ClipboardKeeper final : public QObject
 {
-    Q_OBJECT
-
 public:
-    explicit ClipboardKeeper(const QString &wlPaste, QObject *parent = nullptr);
+    explicit ClipboardKeeper(QObject *parent);
+    ~ClipboardKeeper() override;
 
-    // Empties the clipboard and forgets the kept copy.
     void clear();
+    const QMimeData *restoredData() const;
 
 private:
-    void selectionChanged();
-    void readNextFormat();
+    void bindDevice(wl_registry *registry, uint32_t name);
+    void selectionChanged(ext_data_control_offer_v1 *offer);
+    void readFormat(ext_data_control_offer_v1 *offer, const QString &format);
     void forget();
     void restore();
 
+    wl_registry *m_registry = nullptr;
+    ext_data_control_device_v1 *m_device = nullptr;
     KSystemClipboard *m_clipboard;
-    const QString m_wlPaste;
-    QList<QPair<QString, QByteArray>> m_kept;
-    QStringList m_unread;
-    QPointer<QProcess> m_reader;
+    QPointer<QMimeData> m_restored;
+    QStringList m_formats;
+    QMap<QString, QByteArray> m_data;
+    QList<QSocketNotifier *> m_readers;
+    qsizetype m_bytes = 0;
+    bool m_empty = false;
+    QTimer m_readTimeout;
     QTimer m_restoreTimer;
 };
 

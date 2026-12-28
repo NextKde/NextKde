@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(kos-platform LANGUAGES CXX)
+project(kos-platform LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -181,6 +181,22 @@ if(BUILD_TESTING)
     endif()
 endif()
 
+# Receive the clipboard offer directly. A separate wl-paste invocation can
+# race the next owner or miss a short-lived screenshot application entirely.
+find_package(ECM REQUIRED NO_MODULE)
+list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
+find_package(WaylandScanner REQUIRED)
+find_package(Wayland REQUIRED COMPONENTS Client)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols>=1.39)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+ecm_add_wayland_client_protocol(clipboard_protocol
+    PROTOCOL "${WAYLAND_PROTOCOLS_DIR}/staging/ext-data-control/ext-data-control-v1.xml"
+    BASENAME ext-data-control-v1 PRIVATE_CODE)
+add_library(kos-clipboard-protocol STATIC ${clipboard_protocol})
+target_include_directories(kos-clipboard-protocol PUBLIC ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(kos-clipboard-protocol PUBLIC Wayland::Client)
+
 qt_add_executable(kos-platform ${kos_platform_sources})
 set_target_properties(kos-platform PROPERTIES
     INSTALL_RPATH "$ORIGIN/../lib")
@@ -196,6 +212,7 @@ target_link_libraries(kos-platform PRIVATE
     KF6::IconThemes
     KF6::GlobalAccel
     KF6::GuiAddons
+    kos-clipboard-protocol
     KF6::KIOGui
     kos-flatpak-client
     xcb
@@ -328,8 +345,8 @@ if(BUILD_TESTING)
         )
         # Real clipboard clients on a private virtual KWin: data-control is a
         # compositor protocol, so the offscreen platform cannot show the loss.
-        qt_add_executable(kos-clipboard-source tests/clipboard_source.cpp)
-        target_link_libraries(kos-clipboard-source PRIVATE Qt6::Gui KF6::GuiAddons)
+        qt_add_executable(kos-clipboard-source tests/clipboard_source.cpp tests/clipboard_stream.cpp)
+        target_link_libraries(kos-clipboard-source PRIVATE Qt6::Gui KF6::GuiAddons kos-clipboard-protocol)
         add_test(NAME kos-platform.clipboard-keeper
             COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- ${KOS_PYTHON_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_clipboard_keeper.py
