@@ -357,6 +357,13 @@ if(BUILD_TESTING)
                 $<TARGET_FILE:kos-platform> $<TARGET_FILE:kos-clipboard-source>)
         set_tests_properties(kos-platform.clipboard-keeper PROPERTIES
             LABELS platform SKIP_RETURN_CODE 77 TIMEOUT 120)
+        # Presses recorded shortcuts in a private KWin, which decides what matches.
+        add_test(NAME kos-platform.shortcut-keys
+            COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- ${KOS_PYTHON_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_shortcut_keys.py
+                $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.shortcut-keys PROPERTIES
+            LABELS platform SKIP_RETURN_CODE 77 TIMEOUT 60)
         # Destination-shape contract for file.copy: a path that already exists
         # must be replaceable, and the shapes that must stay rejected (a
         # symlink, a missing component under a file) must keep failing.

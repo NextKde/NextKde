@@ -46,8 +46,9 @@ QtObject {
         const value = String(combo || "").trim()
         if (!value)
             return false
-        // kglobalaccel PortableText: modifiers and the key joined by "+".
-        return value.split("+").every(part => part.length > 0)
+        // kglobalaccel PortableText: modifiers and the key joined by "+". The
+        // key can be a plus itself, as in "Meta++".
+        return value.replace(/\+\+$/, "+Plus").split("+").every(part => part.length > 0)
     }
 
     // Defaults merged with user overrides; the effective binding set.
@@ -75,6 +76,14 @@ QtObject {
         return _snapshotObject()
     }
 
+    // The platform refuses the whole set when two entries share a key, and then
+    // no shortcut works after the next login.
+    function _takenError(id, combo) {
+        const other = effectiveShortcuts().find(item => item.id !== id && item.combo === combo)
+        return other ? I18n.tr("Shortcut %1 is already used by \"%2\"")
+            .arg(combo).arg(other.description) : ""
+    }
+
     function updateShortcut(id, rawCombo) {
         const combo = String(rawCombo || "").trim()
         const known = defaults.find(item => item.id === id)
@@ -82,10 +91,9 @@ QtObject {
             return _snapshotObject(I18n.tr("Unknown shortcut: %1").arg(id))
         if (!isValidCombo(combo))
             return _snapshotObject(I18n.tr("Invalid shortcut combination: %1").arg(combo))
-        const duplicate = effectiveShortcuts().find(item => item.id !== id && item.combo === combo)
-        if (duplicate)
-            return _snapshotObject(I18n.tr("Shortcut %1 is already used by \"%2\"")
-                .arg(combo).arg(duplicate.description))
+        const taken = _takenError(id, combo)
+        if (taken)
+            return _snapshotObject(taken)
         if (combo === known.combo)
             delete overrides[id]
         else
@@ -97,8 +105,12 @@ QtObject {
     }
 
     function resetShortcut(id) {
-        if (!defaults.find(item => item.id === id))
+        const known = defaults.find(item => item.id === id)
+        if (!known)
             return _snapshotObject(I18n.tr("Unknown shortcut: %1").arg(id))
+        const taken = _takenError(id, known.combo)
+        if (taken)
+            return _snapshotObject(taken)
         delete overrides[id]
         overridesChanged()
         saveTimer.restart()
@@ -158,6 +170,19 @@ QtObject {
         JsonConfigStore.writePath(service.configPath, payload)
     }
 
+    // A file written before resetShortcut() checked for this can hold the
+    // default key of another entry. The defaults differ, so this ends.
+    function withoutDuplicates(stored) {
+        const keyOf = item => stored[item.id] || item.combo
+        for (const item of defaults) {
+            if (stored[item.id] && defaults.some(other => other.id !== item.id && keyOf(other) === keyOf(item))) {
+                delete stored[item.id]
+                return withoutDuplicates(stored)
+            }
+        }
+        return stored
+    }
+
     function _load() {
         JsonConfigStore.readPath(service.configPath, function(data, exists) {
             if (exists && data) {
@@ -172,7 +197,7 @@ QtObject {
                             if (known.has(key) && isValidCombo(stored[key]))
                                 clean[key] = String(stored[key])
                         }
-                        service.overrides = clean
+                        service.overrides = withoutDuplicates(clean)
                     }
                 } catch (error) {
                     console.warn("[Shortcuts] parse error: " + error)

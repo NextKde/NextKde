@@ -730,6 +730,25 @@ Item {
             press(Qt.Key_Print, Qt.ShiftModifier)
             compare(bridge.saved, ["Meta+A", "Ctrl+Alt+Left", "F9", "Shift+Print"])
         }
+        // What is saved must be what KWin sees when the keys are pressed again.
+        function test_shortcut_symbols_and_shift() {
+            const page = makePage("ShortcutsSettingsPage")
+            const bridge = createTemporaryObject(shortcutsBridgeComponent, harness)
+            page.bridge = bridge
+            page.applyState({shortcuts: [{id: "test", description: "A shortcut",
+                                           combo: "Meta+Space", custom: false}]})
+            const pill = findChild(page, "shortcutCombo")
+            for (const [key, modifiers] of [[Qt.Key_Exclam, Qt.MetaModifier | Qt.ShiftModifier],
+                    [Qt.Key_1, Qt.MetaModifier | Qt.ShiftModifier], // AZERTY
+                    [Qt.Key_Comma, Qt.MetaModifier], [Qt.Key_Plus, Qt.MetaModifier | Qt.ShiftModifier],
+                    [Qt.Key_BracketLeft, Qt.ControlModifier], [Qt.Key_A, Qt.MetaModifier | Qt.ShiftModifier],
+                    [Qt.Key_Backtab, Qt.MetaModifier | Qt.ShiftModifier]]) {
+                if (!pill.recording) pill.clicked()
+                keyClick(key, modifiers)
+                verify(!pill.recording, "key " + key + " was not taken")
+            }
+            compare(bridge.saved, ["Meta+!", "Meta+1", "Meta+,", "Meta++", "Ctrl+[", "Meta+Shift+A", "Meta+Shift+Tab"])
+        }
         function test_navigation_releases_inactive_pages() {
             const component = Qt.createComponent("../../main.qml")
             compare(component.status, Component.Ready, component.errorString())

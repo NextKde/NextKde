@@ -42,7 +42,10 @@ const QStringList kLegacyDesktopIds = {
 QString normalizedShortcut(QString value)
 {
     value = value.trimmed();
-    const qsizetype comma = value.indexOf(QChar(','));
+    // Only the first of several sequences counts. In "Meta+," the comma is the key.
+    qsizetype comma = value.indexOf(QChar(','));
+    if (comma == 0 || (comma > 0 && value.at(comma - 1) == QChar('+')))
+        comma = value.indexOf(QChar(','), comma + 1);
     if (comma >= 0)
         value.truncate(comma);
     return value.trimmed();
