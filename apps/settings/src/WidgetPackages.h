@@ -58,7 +58,7 @@ signals:
     void changed();
     void taskFinished(const QString& name, const QString& code);
     void importPrepared(const QVariantMap& info);
-    void importFinished(const QString& code);
+    void importFinished(const QString& code, const QString& detail);
 
 private:
     int indexOf(const QString& id) const;
@@ -73,6 +73,8 @@ private:
         QString directory;
         QByteArray previous;
         QString error;
+        // Why the archive was rejected, in English for the plugin's author.
+        QString detail;
     };
     static ImportPackage inspectImport(const QString& path);
 

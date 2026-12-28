@@ -1,5 +1,7 @@
 #include "PlatformServer.h"
+#include "ClipboardKeeper.h"
 #include "KimpanelBridge.h"
+#include "TrashWatcher.h"
 #include "WidgetPackageIndex.h"
 #include "PlatformNetworkBackend.h"
 #include "KeepAwakeLease.h"
@@ -143,6 +145,8 @@ PlatformServer::PlatformServer(QObject *parent)
             {wlPaste, QStringLiteral("--type"), QStringLiteral("image"),
              QStringLiteral("--watch"), cliphist, QStringLiteral("store")});
     }
+    if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland")))
+        m_clipboardKeeper = new ClipboardKeeper(this);
     // The wl-paste watcher already forks `cliphist store` on every new entry;
     // hooking QClipboard::dataChanged catches the same moment without parsing
     // wl-paste output, so the list cache can stay cheap and still drop stale
@@ -169,6 +173,17 @@ PlatformServer::PlatformServer(QObject *parent)
     // requests queue off the socket loop instead of racing.
     m_themePool.setMaxThreadCount(1);
     initKimpanelBridge();
+    m_trashWatcher = new TrashWatcher(freedesktopTrashRoot(), this);
+    connect(m_trashWatcher, &TrashWatcher::hasItemsChanged,
+            this, [this](bool hasItems) {
+        const QJsonObject event{
+            {QStringLiteral("event"), QStringLiteral("file.trash-changed")},
+            {QStringLiteral("payload"), QJsonObject{{QStringLiteral("hasItems"), hasItems}}}
+        };
+        const QList<QLocalSocket *> sockets = m_buffers.keys();
+        for (QLocalSocket *socket : sockets)
+            sendEvent(socket, event);
+    });
     m_widgetPackageWatcher = new WidgetPackageIndex::WidgetPackageWatcher(this);
     connect(m_widgetPackageWatcher, &WidgetPackageIndex::WidgetPackageWatcher::snapshotChanged,
             this, [this](const QJsonObject &snapshot) {
