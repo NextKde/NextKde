@@ -2439,7 +2439,7 @@ PanelWindow {
                                     visible: !root.folderRenameActive
                                     text: root.displayedFolder ? root.displayedFolder.name : I18n.tr("Folder")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 16
@@ -2520,7 +2520,7 @@ PanelWindow {
                                     }
                                     text: I18n.tr("Done")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 13
@@ -2895,7 +2895,7 @@ PanelWindow {
                                     }
                                     text: I18n.tr("Hidden apps")
                                     color: AppLauncherService.dockForegroundColor
-                                    style: Text.Outline
+                                    style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
                                         pixelSize: 17
@@ -3070,7 +3070,7 @@ PanelWindow {
                                         }
                                         text: I18n.tr("Edit app")
                                         color: AppLauncherService.dockForegroundColor
-                                        style: Text.Outline
+                                        style: Text.Raised
                                         styleColor: Qt.rgba(0, 0, 0, 0.38)
                                         font {
                                             pixelSize: 17
