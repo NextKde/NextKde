@@ -869,6 +869,12 @@ if(BUILD_TESTING)
         set_tests_properties(kos-ui.popup-input kos-ui.menu-keyboard kos-applauncher.folder-input PROPERTIES
             ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml"
             LABELS "ui;real-input" TIMEOUT 90 RUN_SERIAL TRUE)
+        # Labels of the wallpaper preview, in every language and text size.
+        add_test(NAME kos-ui.wallpaper-preview
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wallpaper-preview/run.py --private-compositor)
+        set_tests_properties(kos-ui.wallpaper-preview PROPERTIES
+            ENVIRONMENT "QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QML2_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml"
+            LABELS "ui;compositor" TIMEOUT 60 RUN_SERIAL TRUE)
         add_test(NAME kos-ui.status-panels
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/status-area/run-panels.py --vulkan)
         add_test(NAME kos-ui.status-panels-opengl
