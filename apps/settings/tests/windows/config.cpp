@@ -89,6 +89,10 @@ int main(int argc, char **argv) {
     KConfigGroup decoration(config,"org.kde.kdecoration2");
     decoration.writeEntry("library", "third_party"); decoration.writeEntry("theme", "theme-a"); CHECK(config->sync());
     CHECK(settings.installDefaults());
+    config->reparseConfiguration();
+    CHECK(!KConfigGroup(config, "Plugins").hasKey("squashEnabled"));
+    CHECK(!KConfigGroup(config, "Plugins").hasKey("magiclampEnabled"));
+    CHECK(!KConfigGroup(config, "Effect-kos_dock_window_animation").hasKey("NativeEffectsManaged"));
     CHECK(settings.state()["decoration"]=="kos_decoration");
     CHECK(gtkStyle().contains("kos_native_controls"));
     CHECK(gtkStyle().contains("personal GTK style"));

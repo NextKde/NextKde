@@ -389,10 +389,10 @@ jobs:
           bash -c "$KOS_CI_PACMAN" -- -S --noconfirm --needed \
             cmake ninja gcc gtk3 gtk4 pkgconf flatpak ostree gnupg \
             qt6-base qt6-declarative qt6-wayland qt6-tools qt6-translations qt6-5compat \
-            extra-cmake-modules wayland plasma-workspace libplasma kpackage \
+            extra-cmake-modules wayland wayland-protocols plasma-workspace libplasma kpackage \
             kwindowsystem kiconthemes kglobalaccel kio kconfig \
             go dbus nodejs python opencv onnxruntime-cpu xorg-server-xvfb xorg-xauth \
-            quickshell kwin fcitx5 python-pillow python-dbus python-gobject mesa vulkan-swrast libcap \
+            quickshell kwin wl-clipboard fcitx5 python-pillow python-dbus python-gobject mesa vulkan-swrast libcap \
             ccache
 
       # Arch gives KWin CAP_SYS_NICE, which Docker's default capability
@@ -589,7 +589,9 @@ jobs:
             snapshot: '2026/10/18'
             image: 'archlinux:base-devel-20261018.0.612668'
             api_versions: '6.8.0'
-    container: ${{ matrix.image }}
+    container:
+      image: ${{ matrix.image }}
+      options: --device=/dev/udmabuf
 
     steps:
       # Shared with the matching fonts series: both jobs install from the same
@@ -627,7 +629,8 @@ jobs:
             cmake ninja gcc \
             qt6-base qt6-declarative qt6-wayland qt6-tools qt6-translations \
             extra-cmake-modules kwin kconfig ki18n kguiaddons kcmutils \
-            kcoreaddons kdecoration gettext libxcb vulkan-headers wayland python
+            kcoreaddons kdecoration gettext libxcb vulkan-headers wayland python \
+            wayland-protocols wl-clipboard kio kiconthemes kglobalaccel dbus mesa libcap
       # Keep the saved cache to what this snapshot actually installed.
       - name: Prune superseded package archives
         run: pacman -Sc --noconfirm
@@ -663,6 +666,12 @@ jobs:
             -DKOS_BUILD_PLATFORM=OFF \
             -DBUILD_TESTING=OFF
 
+      - name: Check KWin plugin installation and ABI handling
+        run: |
+          command -v kreadconfig6
+          command -v kwriteconfig6
+          python tools/tests/test_kosctl_kwin_abi.py
+
       - name: Build the KWin plugins
         run: cmake --build .build/kwin --parallel "$(nproc)"
 
@@ -675,6 +684,23 @@ jobs:
       - name: Run offline bridge regressions
         # The PBO test reports SKIP when the container has no OpenGL context.
         run: ctest --test-dir .build/kwin/kwin/kos-bridge --output-on-failure
+
+      # Header checks cannot exercise clipboard ownership on source exit.
+      - name: Exercise clipboard transfers on KWin ${{ matrix.series }}
+        run: |
+          sh tools/ci/ci-prepare-kwin.sh
+          cmake -S platform -B .build/clipboard -G Ninja -DBUILD_TESTING=ON
+          cmake --build .build/clipboard --parallel "$(nproc)" --target kos-platform kos-clipboard-source
+          timeout 120s dbus-run-session -- python platform/tests/test_clipboard_keeper.py \
+            .build/clipboard/kos-platform .build/clipboard/kos-clipboard-source
+
+      - name: Exercise minimize effects on KWin ${{ matrix.series }}
+        run: |
+          cmake --build .build/clipboard --target kos-animation-lifecycle-test
+          plugin=$(find .build/kwin -name '*kos_dock_window_animation.so' -type f -print -quit)
+          test -n "$plugin"
+          QT_FORCE_STDERR_LOGGING=1 timeout 60s dbus-run-session -- \
+            .build/clipboard/kos-animation-lifecycle-test "$plugin" "${{ matrix.series }}"
 
       - name: Check official KWin API headers
         env:
