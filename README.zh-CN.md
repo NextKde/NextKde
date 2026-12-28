@@ -1,6 +1,6 @@
 # NextKDE
 
-[English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md)
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
 [文档索引](docs/README.zh-CN.md)
 
