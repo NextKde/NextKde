@@ -1,5 +1,7 @@
 #include "SettingsBridge.h"
 
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
@@ -7,8 +9,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
-#include <QSettings>
-#include <QStandardPaths>
 #include <QUrl>
 #include <QtConcurrentRun>
 #include <QtNumeric>
@@ -89,6 +89,15 @@ bool supportedAppearanceVersion(const QJsonValue& version)
 // stops offering a control that cannot hold its value; the write path is refused
 // as well, so a stale UI cannot reintroduce the double write.
 bool isReadOnlyDebugKey(const QString& key) { return key == QLatin1String("CornerExponent"); }
+
+// kwinrc has to go through KConfig. QSettings writes the whole file again in
+// its own format, which destroys nested groups such as [Tiling][desktop][output].
+KConfigGroup glassEffectConfig()
+{
+    const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    config->reparseConfiguration();
+    return KConfigGroup(config, QStringLiteral("Effect-blurplus"));
+}
 
 } // namespace
 
@@ -353,22 +362,17 @@ void SettingsBridge::updateGlassDebugValue(const QString& key, const QVariant& v
             QStringLiteral("Appearance settings request failed"), RequestKind::GlassDebug);
         return;
     }
-    QSettings config(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
-            + QStringLiteral("/kwinrc"),
-        QSettings::IniFormat);
-    config.beginGroup(QStringLiteral("Effect-blurplus"));
-    config.setValue(key, stored);
-    config.endGroup();
-    config.sync();
-    QDBusInterface effects(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
-        QStringLiteral("org.kde.kwin.Effects"));
-    if (effects.isValid())
-        effects.asyncCall(QStringLiteral("reconfigureEffect"), QStringLiteral("glass"));
-    if (config.status() != QSettings::NoError) {
+    KConfigGroup config = glassEffectConfig();
+    config.writeEntry(key, stored);
+    if (!config.sync()) {
         setLastError(QStringLiteral("Failed to write the KWin configuration"));
         emit glassDebugSnapshotChanged(glassDebugSpecs(), glassPresetStyle());
         return;
     }
+    QDBusInterface effects(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+        QStringLiteral("org.kde.kwin.Effects"));
+    if (effects.isValid())
+        effects.asyncCall(QStringLiteral("reconfigureEffect"), QStringLiteral("glass"));
     glassDebugSnapshot();
 }
 
@@ -614,10 +618,7 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload, 
 
 QVariantList SettingsBridge::glassDebugSpecs() const
 {
-    const QString path = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
-        + QStringLiteral("/kwinrc");
-    QSettings config(path, QSettings::IniFormat);
-    config.beginGroup(QStringLiteral("Effect-blurplus"));
+    const KConfigGroup config = glassEffectConfig();
     QVariantList result;
     const auto add = [&](const char* key, const char* label, const char* section, const char* type,
                          double minimum, double maximum, double step, const QVariant& fallback) {
@@ -626,7 +627,7 @@ QVariantList SettingsBridge::glassDebugSpecs() const
         // updateGlassDebugValue() knows to write the preset rather than kwinrc.
         bool presetBacked = false;
         const bool readOnly = isReadOnlyDebugKey(QString::fromLatin1(key));
-        QVariant value = config.value(QString::fromLatin1(key), fallback);
+        QVariant value = config.readEntry(key, fallback);
         if (const PresetDebugKey* preset = presetDebugKey(QString::fromLatin1(key))) {
             const QJsonValue stored = m_appearanceSnapshot.value(
                 QStringLiteral("activePreset") + QString::fromLatin1(preset->parameter));
@@ -685,7 +686,6 @@ QVariantList SettingsBridge::glassDebugSpecs() const
     add("BlurDocks", "Force blur Dock", "Window matching", "bool", 0, 1, 1, false);
     add("SkipEmptyDockBlurRegions", "Skip empty Dock blur regions", "Window matching", "bool", 0, 1,
         1, true);
-    config.endGroup();
     return result;
 }
 
