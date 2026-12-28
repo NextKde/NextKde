@@ -52,6 +52,8 @@ Scope {
             hints: notification.hints || ({})
         })
         if (NotificationPolicyService.historyEnabled) notifGroupService.pushHistory(notification)
+        // Shown nowhere. Later, so that the sender knows the id by then.
+        else if (!mayBanner) Qt.callLater(NotificationHistoryService.closeUnlisted, notification)
     }
     Component {
         id: historyObserver

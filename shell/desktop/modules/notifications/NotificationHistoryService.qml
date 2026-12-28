@@ -56,6 +56,17 @@ QtObject {
         retiredIds[notifId] = true
     }
 
+    // With history off there is no row to delete, so a retired notification
+    // could never be reached or closed again. Expire it instead; true if so.
+    function closeUnlisted(notification) {
+        if (!_liveAlive(notification)) return false
+        for (let i = 0; i < history.count; ++i)
+            if (history.get(i).notifId === notification.id) return false
+        unregisterLive(notification.id)
+        notification.expire()
+        return true
+    }
+
     function isRetired(notifId) {
         return retiredIds[notifId] === true
     }

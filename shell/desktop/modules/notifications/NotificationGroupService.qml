@@ -466,6 +466,8 @@ QtObject {
         const arr = svc._liveNotificationsForKey(key)
             .filter(n => n)
         for (let j = arr.length - 1; j >= 0; j--) {
+            if (NotificationHistoryService.closeUnlisted(arr[j]))
+                continue
             NotificationHistoryService.registerLive(arr[j])
             NotificationHistoryService.retire(arr[j].id)
         }
@@ -491,7 +493,8 @@ QtObject {
     // invokable from history (same rule as banner expiry).
     function retireAllBanners() {
         for (const notification of svc._collectNotifications()) {
-            if (!NotificationHistoryService.isRetired(notification.id))
+            if (!NotificationHistoryService.isRetired(notification.id)
+                && !NotificationHistoryService.closeUnlisted(notification))
                 NotificationHistoryService.retire(notification.id)
         }
         svc._rebuild()
