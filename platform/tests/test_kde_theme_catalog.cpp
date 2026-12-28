@@ -128,6 +128,8 @@ int main(int argc, char **argv)
     assert(QDir().mkpath(configRoot));
     qputenv("XDG_DATA_HOME", dataRoot.toUtf8());
     qputenv("XDG_CONFIG_HOME", configRoot.toUtf8());
+    const QString defaultsRoot = configRoot + QStringLiteral("/kdedefaults");
+    qputenv("XDG_CONFIG_DIRS", defaultsRoot.toUtf8());
     // Cursor themes install into XCursor's user root ~/.icons, which QDir reads
     // from HOME; redirect it so the test never touches the host's real .icons.
     const QString homeRoot = sandbox.path() + QStringLiteral("/home");
@@ -364,6 +366,37 @@ int main(int argc, char **argv)
     assert(iconMarkedCurrent);
     assert(!lookAndFeelMarkedCurrent);
     assert(cursorMarkedCurrent);
+
+    // ── The same after a global theme brought the icons and cursors along: KDE
+    // keeps them in kdedefaults and deletes the user's own keys.
+    const auto write = [](const QString& file, const QString& key, const QString& value) {
+        QSettings settings(file, QSettings::IniFormat);
+        settings.setValue(key, value);
+    };
+    const auto inUse = [](const QString& kind) {
+        QStringList ids;
+        const auto listed = KdeThemeCatalog::installedThemes();
+        for (const auto& value : listed) {
+            const auto map = value.toMap();
+            if (map.value("kind").toString() != kind || !map.value("current").toBool())
+                continue;
+            assert(!map.value("removable").toBool());
+            ids.append(map.value("id").toString());
+        }
+        return ids;
+    };
+    assert(QFile::remove(configRoot + "/kdeglobals"));
+    assert(QDir().mkpath(defaultsRoot));
+    write(defaultsRoot + "/kdeglobals", "Icons/Theme", "testicontheme");
+    write(defaultsRoot + "/kcminputrc", "Mouse/cursorTheme", "testcursors");
+    assert(inUse("icon") == QStringList{"testicontheme"});
+    assert(inUse("cursor") == QStringList{"testcursors"});
+
+    // ── A cursor chosen in KDE's own settings counts, not the one KOS applied
+    // before that.
+    write(configRoot + "/kdeglobals", "Icons/cursorTheme", "testcursors");
+    write(configRoot + "/kcminputrc", "Mouse/cursorTheme", "dual");
+    assert(inUse("cursor") == QStringList{"dual"});
 
     // ── Remove works and the package disappears.
     error.clear();
