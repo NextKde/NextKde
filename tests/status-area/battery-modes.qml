@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.shared.qml.i18n
+import "shared/qml/foundation/PowerLimit.mjs" as PowerLimit
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
 
@@ -102,7 +103,7 @@ ShellRoot {
             const state = fixture.states[fixture.stage]
             const expected = state.changing || state.pending ? I18n.tr("Changing power mode…")
                 : state.loading ? I18n.tr("Loading power modes…") : state.error
-                || (state.degraded ? I18n.tr("Performance is limited: %1").arg(state.degraded)
+                || (state.degraded ? PowerLimit.describe(state.degraded, I18n.tr)
                     : fixture.find(battery.contentItem, "battery-panel-body").modeDescription)
             fixture.check(message.text === expected, "status priority and full text are preserved")
             const viewport = fixture.find(battery.contentItem, "battery-mode-status-viewport")

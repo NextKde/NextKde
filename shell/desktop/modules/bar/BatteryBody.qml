@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell.Services.UPower
 import "../../../shared/qml/i18n"
+import "../../../shared/qml/foundation/PowerLimit.mjs" as PowerLimit
 import "BatteryData.mjs" as BatteryData
 import "networktraffic"
 import qs.desktop.modules.common
@@ -399,7 +400,7 @@ Item {
                 text: PowerProfileService.changing || PowerProfileService.pendingProfile ? I18n.tr("Changing power mode…")
                     : PowerProfileService.loading && !PowerProfileService.profiles.length ? I18n.tr("Loading power modes…")
                     : PowerProfileService.error ? PowerProfileService.error
-                    : PowerProfileService.degraded.length > 0 ? I18n.tr("Performance is limited: %1").arg(PowerProfileService.degraded)
+                    : PowerProfileService.degraded.length > 0 ? PowerLimit.describe(PowerProfileService.degraded, I18n.tr)
                     : body.modeDescription
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap

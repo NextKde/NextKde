@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import {describe} from '../../shared/qml/foundation/PowerLimit.mjs';
+import {catalog as chinese} from '../../shared/qml/i18n/ZhCatalog.mjs';
+import {catalog as portuguese} from '../../shared/qml/i18n/PtBrCatalog.mjs';
 import {summary, measurement, estimateRuntime} from '../../shell/desktop/modules/bar/BatteryData.mjs';
 
 const pack = {chargeFullMah: 4500, chargeDesignMah: 5000, energyFullWh: 49.5,
@@ -45,3 +48,16 @@ for (const value of [undefined, null, NaN, Infinity, 0, -1]) {
 assert.equal(estimateRuntime(Infinity, 30, 10), 10800);
 assert.equal(estimateRuntime(0, Number.MAX_VALUE, Number.MIN_VALUE), null, 'overflow is unavailable');
 console.log('battery data: capacities, multi-pack health, valid zeroes and runtime estimates passed');
+
+// The daemon and Quickshell spell the two known reasons differently; neither
+// spelling may reach the user.
+for (const [daemon, quickshell] of [['lap-detected', 'LapDetected'],
+    ['high-operating-temperature', 'HighTemperature']]) {
+    for (const catalog of [{}, chinese, portuguese]) {
+        const text = describe(daemon, key => catalog[key] ?? key);
+        assert.equal(describe(quickshell, key => catalog[key] ?? key), text);
+        assert.ok(!text.includes(daemon) && !text.includes(quickshell) && !text.includes('%1'), text);
+    }
+    assert.ok(chinese[describe(daemon, key => key)] && portuguese[describe(daemon, key => key)]);
+}
+assert.equal(describe('$& new reason', key => key), 'Performance is limited: $& new reason');

@@ -487,6 +487,8 @@ export const catalog = {
     "Changing power mode…": "Alterando o modo de energia…",
     "Loading power modes…": "Carregando modos de energia…",
     "Performance is limited: %1": "O desempenho está limitado: %1",
+    "Performance is limited while the computer is on your lap": "O desempenho fica limitado enquanto o computador está no colo",
+    "Performance is limited because the computer is hot": "O desempenho está limitado porque o computador está quente",
     "TCP apps · refreshes every 2 s · excludes UDP/QUIC": "Apps TCP · atualiza a cada 2 s · exclui UDP/QUIC",
     "The system did not keep the requested power mode.": "O sistema não manteve o modo de energia solicitado.",
     "Network Traffic": "Tráfego de rede",
