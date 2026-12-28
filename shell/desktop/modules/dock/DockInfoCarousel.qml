@@ -11,6 +11,7 @@ import "DockInfoCardOrder.mjs" as DockInfoCardOrder
 // and, optionally, the popup content.
 Item {
     id: carousel
+    property string taskbarFinish: ""
     signal editRequested()
 
     // Slide with the magnified row so the information slot keeps its place
@@ -540,12 +541,13 @@ Item {
             // gradient; Material slots always use the theme tonal plate.
             Rectangle {
                 anchors.fill: parent
-                radius: carousel.cardRadius
+                radius: carousel.taskbarFinish !== "" ? 0 : carousel.cardRadius
                 clip: true
                 readonly property var spec: pkgHost.backgroundSpec
-                readonly property bool paintGradient: !AppearanceTokens.isMaterial
+                readonly property bool trayClock: carousel.taskbarFinish !== "" && pkgCard.cardId === "org.nextkde.dock.clock"
+                readonly property bool paintGradient: !trayClock && !AppearanceTokens.isMaterial
                     && !!spec && !WidgetHostService.widgetAppearance.transparent
-                color: paintGradient ? "transparent"
+                color: trayClock || paintGradient ? "transparent"
                     : (AppearanceTokens.isMaterial
                         ? Qt.rgba(AppearanceTokens.colors.layer2.r,
                             AppearanceTokens.colors.layer2.g,
@@ -590,7 +592,11 @@ Item {
                     surfaceOriginX: carousel.surfaceOriginX
                     surfaceOriginY: carousel.surfaceOriginY
                     widgetSize: [pkgCard.cardUnits, 1]
-                    appearance: WidgetHostService.widgetAppearance
+                    appearance: parent.trayClock ? Object.assign({}, WidgetHostService.widgetAppearance, {
+                        style: "material", palette: Object.assign({}, WidgetHostService.widgetAppearance.palette, {
+                            onSurface: carousel.taskbarFinish === "classic" ? "#000000" : "#ffffff"
+                        })
+                    }) : WidgetHostService.widgetAppearance
                 }
             }
         }

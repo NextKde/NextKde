@@ -722,6 +722,9 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
         const object = body => `pragma Singleton\nimport QtQuick\nQtObject { ${body} }\n`;
         try {
             const source = readFileSync(join(repository, "shell/desktop/modules/dock/DockWindow.qml"), "utf8");
+            mkdirSync(join(directory, "desktop/modules/dock"), { recursive: true });
+            for (const name of ["xp.png", "classic.png"])
+                copyFileSync(join(repository, "shell/desktop/modules/dock", name), join(directory, "desktop/modules/dock", name));
             const window = source.replace('import "../../../Kos/Ui"', "import QtQuick.Window")
                 .replace(/^import qs\.desktop\.modules\.(deskcenter|platform)\n/gm, "")
                 .replace("PanelWindow {", "Window {")
@@ -746,7 +749,8 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
             readonly property alias testRegions: dockBlurRegionHolder`);
             module("dock", {
                 DockWindow: window,
-                ConfigService: object(`property string dockStyle: "floating"; property string visibilityMode: "always"
+                RetroSurface: readFileSync(join(repository, "shell/desktop/modules/dock/RetroSurface.qml"), "utf8"),
+                ConfigService: object(`property string retroFinish: "original"; property string dockStyle: "floating"; property string visibilityMode: "always"
                     property var autoHideApps: []
                     property bool showRevealIndicator: true; property real effectiveHoverScale: 1
                     property real effectiveHoverLift: 0
@@ -774,6 +778,7 @@ QtObject { readonly property real effectiveHoverScale: 1.1 }
             }
             function closeStatusCollectionOutside(x, y) {}
             property var draggedPinnedLoader: null; property real pillRadius: 28
+            readonly property bool stretched: ConfigService.dockStyle === "taskbar"
             readonly property real surfaceRadius: ConfigService.dockStyle === "taskbar" ? 0 : pillRadius
             width: 56; height: 900
         }`,

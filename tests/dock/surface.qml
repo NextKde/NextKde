@@ -79,6 +79,12 @@ ShellRoot {
                     dock.testController.handleOpacity = 0
                     check(dock.testPill.visible && dock.testRegions.regions.length === 1,
                         edge + " shown glass has only the Dock region")
+                    for (const finish of ["xp", "classic", "aqua"]) {
+                        ConfigService.retroFinish = finish
+                        check(!dock.testPill.visible && dock.testRegions.regions.length === 0,
+                            edge + " opaque " + finish + " should retire the glass region")
+                    }
+                    ConfigService.retroFinish = "original"
                     check(dock.testHandle.blurRegion === null,
                         edge + " faded-out hint must not keep a compositor region")
                     dock.testController.revealProgress = 0
