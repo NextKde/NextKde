@@ -82,6 +82,14 @@ Item {
     required property real cornerRadius
     property real widthUnits: 2
     property bool expanded: false
+    // The widget library is open: it covers the place where a card's popup goes.
+    property bool editMode: false
+    onEditModeChanged: {
+        if (!editMode)
+            return
+        sidePopupOpenDelay.stop()
+        sideWidgetPopup.requestClose()
+    }
     property bool autoRotate: true
     property bool dockRevealed: true
     property bool allowCallouts: true
@@ -263,7 +271,7 @@ Item {
         interval: DockAnimation.infoPopupOpenDelay
         repeat: false
         onTriggered: {
-            if (carousel.slotHovered && carousel.hoveredPackage && carousel.hoveredAnchorItem)
+            if (!carousel.editMode && carousel.slotHovered && carousel.hoveredPackage && carousel.hoveredAnchorItem)
                 DockModelService.openDockPopup(sideWidgetPopup)
         }
     }
@@ -286,7 +294,7 @@ Item {
         onPointerInsideChanged: {
             if (pointerInside) {
                 sidePopupCloseDelay.stop()
-                if (!sideWidgetPopup.requestedOpen && sideWidgetPopup.packageEntry)
+                if (!carousel.editMode && !sideWidgetPopup.requestedOpen && sideWidgetPopup.packageEntry)
                     DockModelService.openDockPopup(sideWidgetPopup)
             } else if (!carousel.slotHovered) {
                 sidePopupCloseDelay.restart()

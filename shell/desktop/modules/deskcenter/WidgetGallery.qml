@@ -216,6 +216,8 @@ Rectangle {
             objectName: "widget-gallery-search"
             width: root.compact ? parent.width - 40 : parent.width
             height: 32
+            leftPadding: 10
+            rightPadding: 10
             placeholderText: I18n.tr("Search Widgets")
             selectByMouse: true
             font.pixelSize: AppearanceTokens.typography.px(12)

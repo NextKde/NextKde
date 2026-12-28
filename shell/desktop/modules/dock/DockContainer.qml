@@ -1379,6 +1379,7 @@ Item {
             cardOrder: container.vertical ? [] : ConfigService.infoCardOrder
             dockPackages: container.dockPackages
             expanded: container.infoExpanded
+            editMode: container.editMode
             autoRotate: ConfigService.infoCardAutoRotate
             dockRevealed: container.nameLabelsEnabled
             allowCallouts: container.matchesActiveScreen()
@@ -1407,6 +1408,7 @@ Item {
             cardOrder: container.vertical ? ConfigService.infoCardOrder : []
             dockPackages: container.dockPackages
             expanded: container.infoExpanded
+            editMode: container.editMode
             autoRotate: ConfigService.infoCardAutoRotate
             dockRevealed: container.nameLabelsEnabled
             allowCallouts: container.matchesActiveScreen()

@@ -333,6 +333,41 @@ ListModel {
             }
         }
     },
+    "card-popup": async () => {
+        // The shipping card slots of a bottom and a side Dock, offscreen, with
+        // the pointer resting on a card before, during and after editing.
+        const shell = fileURLToPath(new URL("../../shell", import.meta.url));
+        const directory = mkdtempSync(join(tmpdir(), "kos-dock-card-popup-"));
+        try {
+            copyFileSync(new URL("./card-popup.qml", import.meta.url), join(directory, "shell.qml"));
+            for (const name of ["desktop", "shared", "Kos"])
+                symlinkSync(join(shell, name), join(directory, name), "dir");
+            const runtimeDir = join(directory, "runtime");
+            mkdirSync(runtimeDir, { mode: 0o700 });
+            const result = spawnSync(process.argv[3] || "quickshell", ["-p", directory, "--no-color"], {
+                encoding: "utf8",
+                timeout: 30000,
+                env: {
+                    ...process.env,
+                    QT_QPA_PLATFORM: "offscreen",
+                    QT_QUICK_BACKEND: "software",
+                    XDG_CONFIG_HOME: join(directory, "config"),
+                    XDG_STATE_HOME: join(directory, "state"),
+                    XDG_RUNTIME_DIR: runtimeDir,
+                    WAYLAND_DISPLAY: "", DISPLAY: "",
+                },
+            });
+            const output = (result.stdout || "") + (result.stderr || "");
+            assert.equal(result.error, undefined, String(result.error) + output);
+            assert.equal(result.status, 0, output);
+            assert.match(output, /DOCK_CARD_POPUP_PASS/, output);
+            assert.doesNotMatch(output.slice(0, output.indexOf("DOCK_CARD_POPUP_PASS")),
+                /FAIL |ReferenceError|TypeError|Binding loop/, output);
+            console.log("Dock card popup: opens on hover, stays closed while the Dock is edited");
+        } finally {
+            rmSync(directory, { recursive: true, force: true });
+        }
+    },
     "launch-feedback": async () => {
         // Runs the shipping DockIcon through boundary, entry, tracking and exit probes.
         const repository = fileURLToPath(new URL("../..", import.meta.url));

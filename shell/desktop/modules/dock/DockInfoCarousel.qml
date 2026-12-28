@@ -97,6 +97,14 @@ Item {
     property int widthUnits: 4
 
     property bool expanded: false
+    // The widget library is open: it covers the place where a card's popup goes.
+    property bool editMode: false
+    onEditModeChanged: {
+        if (!editMode)
+            return
+        popupOpenDelay.stop()
+        widgetPopup.requestClose()
+    }
     property bool autoRotate: true
     property bool dockRevealed: true
     property bool allowCallouts: true
@@ -416,7 +424,7 @@ Item {
         repeat: false
         onTriggered: {
             const cid = carousel.pointerCardId || carousel.activeCardId
-            const shouldOpen = carousel.pointerOverCarousel && cid.length > 0
+            const shouldOpen = !carousel.editMode && carousel.pointerOverCarousel && cid.length > 0
                 && carousel.hasPackagePopup(cid)
             if (shouldOpen) {
                 carousel.hoveredCardId = cid
@@ -454,7 +462,7 @@ Item {
         onPointerInsideChanged: {
             if (pointerInside) {
                 popupCloseDelay.stop()
-                if (!widgetPopup.requestedOpen && widgetPopup.packageEntry)
+                if (!carousel.editMode && !widgetPopup.requestedOpen && widgetPopup.packageEntry)
                     DockModelService.openDockPopup(widgetPopup)
             } else if (!carousel.pointerOverCarousel) {
                 popupCloseDelay.restart()
