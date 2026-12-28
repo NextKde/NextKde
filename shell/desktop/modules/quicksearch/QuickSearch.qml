@@ -176,7 +176,10 @@ Scope {
         if (open || !target || !target.handleId || target.handleId !== _pasteHandleId
                 || WindowService.activeWindowId !== _pasteTargetId)
             return
-        PlatformClient.request("input.paste", { expectedWindowId: _pasteHandleId }, function(response) {
+        PlatformClient.request("input.paste", {
+            expectedWindowId: _pasteHandleId,
+            terminal: target.identity?.isTerminal === true
+        }, function(response) {
             if (!response?.ok)
                 console.warn("[QuickSearch] paste injection failed: "
                     + (response?.error?.message || "platform unavailable"))

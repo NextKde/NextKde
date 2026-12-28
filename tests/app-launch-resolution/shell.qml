@@ -61,6 +61,14 @@ Item {
                 check(identity.iconSource.length > 0,
                     "an identity result must still resolve an icon source")
 
+                // Pasting from the clipboard history needs another shortcut in
+                // a terminal.
+                check(AppIdentityService.resolve("kos-terminal-fixture").isTerminal === true,
+                    "a terminal must be recognised by its category")
+                check(AppIdentityService.resolve("kos-actions-fixture").isTerminal === false
+                    && AppIdentityService.resolve("kos-missing-entry").isTerminal === false,
+                    "other apps must not be taken for a terminal")
+
                 // An uninstalled id must still reach the daemon: the daemon op
                 // takes the desktop id alone, so a missing entry is not a
                 // reason to drop the request before the launch path.

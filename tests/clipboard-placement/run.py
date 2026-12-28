@@ -25,6 +25,7 @@ class Platform(socketserver.StreamRequestHandler):
         anchor = {}
         delay = 0
         paste_count = 0
+        paste_terminal = None
         clear_count = 0
         lock = threading.Lock()
 
@@ -66,8 +67,9 @@ class Platform(socketserver.StreamRequestHandler):
                 elif op == 'input.paste':
                     assert request['payload']['expectedWindowId'] == '{11111111-1111-1111-1111-111111111111}'
                     paste_count += 1
+                    paste_terminal = request['payload'].get('terminal')
                 elif op == 'test.paste-count':
-                    result = {'count': paste_count}
+                    result = {'count': paste_count, 'terminal': paste_terminal}
                 reply(request, result)
         except ConnectionResetError:
             pass

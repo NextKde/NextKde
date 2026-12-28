@@ -77,6 +77,12 @@ try {
     symlinkSync(join(repository, "shell/Kos"), join(directory, "Kos"), "dir");
     mkdirSync(join(directory, "config"));
     mkdirSync(join(directory, "data/applications"), { recursive: true });
+    writeFileSync(join(directory, "data/applications/kos-terminal-fixture.desktop"), `[Desktop Entry]
+Type=Application
+Name=zzz Terminal
+Exec=/bin/true
+Categories=System;TerminalEmulator;
+`);
     writeFileSync(join(directory, "data/applications/kos-actions-fixture.desktop"), `[Desktop Entry]
 Type=Application
 Name=zzz Fixture

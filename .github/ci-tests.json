@@ -22,6 +22,7 @@
     "kos-platform.window-placement",
     "kos-platform.jsonl-client",
     "kos-platform.json-config-store",
+    "kos-platform.paste",
     "kos-platform.contracts",
     "kos-platform.status-panel-data",
     "kos-platform.status-panel-operations",

@@ -40,7 +40,8 @@ Current operation groups are:
   No surrounding text is accessed. The area excludes reserved panels on the
   selected output. Missing/older effects return `available: false`, preserving
   centered placement. Queries are asynchronous, uncached, and bounded to 150 ms.
-- `input.paste` (`expectedWindowId`: KWin window UUID, required; the effect
+- `input.paste` (`expectedWindowId`: KWin window UUID, required; `terminal`:
+  optional, true for a terminal, which pastes with Ctrl+Shift+V. The effect
   injects Ctrl+V only if that window still owns keyboard focus. Missing targets,
   changed focus and an older effect without the guarded method fail without
   injection. This is a desktop action, never a clipboard data operation.)

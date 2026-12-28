@@ -328,6 +328,9 @@ if(BUILD_TESTING)
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_kimpanel.py
                 $<TARGET_FILE:kos-kimpanel-probe>)
         set_tests_properties(kos-platform.kimpanel PROPERTIES LABELS platform TIMEOUT 60)
+        add_test(NAME kos-platform.paste
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_paste.py $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.paste PROPERTIES LABELS platform TIMEOUT 40)
         add_test(NAME kos-platform.brightness
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_brightness.py $<TARGET_FILE:kos-platform>)
         set_tests_properties(kos-platform.brightness PROPERTIES LABELS platform TIMEOUT 40)

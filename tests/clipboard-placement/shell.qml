@@ -12,6 +12,7 @@ ShellRoot {
     property var card: null
     property int waits: 0
     property int pasteCount: -1
+    property var pasteTerminal: undefined
     property int clearCount: -1
     property var clearButton: null
     property var savedLayout: null
@@ -41,9 +42,9 @@ ShellRoot {
     function configure(value, delay) {
         PlatformClient.request("test.configure-anchor", {anchor: value, delay: delay || 0}, function() {})
     }
-    function focusTarget(active) {
+    function focusTarget(active, isTerminal) {
         const record = {windowId: "fixture", handleId: "{11111111-1111-1111-1111-111111111111}",
-            title: "Fixture", identity: {name: "Fixture"}, iconSource: "", isVisible: true,
+            title: "Fixture", identity: {name: "Fixture", isTerminal: isTerminal === true}, iconSource: "", isVisible: true,
             geometry: {x: 0, y: 0, width: 400, height: 300}, toplevel: {}}
         WindowService.records = [record]
         WindowService._recordsById = ({fixture: record})
@@ -52,6 +53,7 @@ ShellRoot {
     function readPasteCount() {
         PlatformClient.request("test.paste-count", {}, function(reply) {
             test.pasteCount = reply.result.count
+            test.pasteTerminal = reply.result.terminal
         })
     }
     function check(value, label) {
@@ -163,7 +165,7 @@ ShellRoot {
                     break
                 case 11:
                     check(pasteCount === 0, "changed focus never receives automatic paste")
-                    focusTarget("fixture")
+                    focusTarget("fixture", true)
                     controller.beginPaste({selectionRecord: "1\tfixture"}, false)
                     break
                 case 12:
@@ -171,6 +173,7 @@ ShellRoot {
                     break
                 case 13:
                     check(pasteCount === 1, "original target still receives guarded paste")
+                    check(pasteTerminal === true, "paste knows that the target is a terminal")
                     window.mode = "clipboard"
                     test.clearButton = find(window.contentItem, "quicksearch-clear-history")
                     check(clearButton && clearButton.visible && window.resultCount === 2, "full history")
