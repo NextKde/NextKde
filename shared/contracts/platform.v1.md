@@ -210,6 +210,10 @@ Current operation groups are:
   `power_supply`), `display.*`, `session.*`,
   `theme.*`, and `screenshot.*`
 
+`network.refresh` returns `wifiSsid` and `wifiSignalStrength` for the network
+Wi-Fi is connected to, also while the selected device is a cable. Without a
+connection they are `""` and `-1`.
+
 `network.details {device}` includes `macAddress` from NetworkManager's device
 properties alongside `ipv4`, `ssid`, `connectionName` and `signalStrength`.
 An unavailable hardware address is an empty string. `network.traffic` counters

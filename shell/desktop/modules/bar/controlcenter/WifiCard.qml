@@ -8,6 +8,8 @@ ControlCenterCard {
     id: wifiCard
     objectName: "control-center-wificard"
     required property var network
+    readonly property bool wifiIsActive: network.deviceState === "connected"
+        && network.connectionType === "wifi"
     signal pageRequested()
     ControlCenterSelection {
         pointer: wifiPagePointer
@@ -40,9 +42,9 @@ ControlCenterCard {
             opacity: wifiCard.network.wifiToggleInProgress ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve } }
             wifiEnabled: wifiCard.network.wifiEnabled
-            connected: wifiCard.network.deviceState === "connected"
-                && wifiCard.network.connectionType === "wifi"
-            signalStrength: wifiCard.network.signalStrength
+            connected: wifiCard.wifiIsActive || !!wifiCard.network.wifiSsid
+            signalStrength: wifiCard.wifiIsActive ? wifiCard.network.signalStrength
+                : wifiCard.network.wifiSignalStrength ?? -1
             glyphColor: wifiCard.network.wifiEnabled
                 ? ThemeService.tileActiveGlyph : ThemeService.tileGlyph
         }
@@ -112,7 +114,7 @@ ControlCenterCard {
         GlassText {
             width: parent.width
             text: wifiCard.network.wifiEnabled
-                ? (wifiCard.network.ssid || I18n.tr("Not connected")) : I18n.tr("Off")
+                ? (wifiCard.network.ssid || wifiCard.network.wifiSsid || I18n.tr("Not connected")) : I18n.tr("Off")
             elide: Text.ElideRight
             color: wifiCard.materialSecondaryForegroundColor
             opacity: 1.0

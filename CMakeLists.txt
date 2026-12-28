@@ -117,6 +117,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/weather-card-205.test.mjs)
         set_tests_properties(kos-deskcenter.weather-card PROPERTIES LABELS logic TIMEOUT 10)
+        # The Disconnect button must reach Wi-Fi while a cable is the active device.
+        add_test(NAME kos-shell.wifi-disconnect
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_wifi_disconnect.mjs)
+        set_tests_properties(kos-shell.wifi-disconnect PROPERTIES LABELS logic TIMEOUT 10)
         # The desktop icon-size menu and its persistence setter must expose the
         # same four tiers, including the extra-small 32 px option.
         add_test(NAME kos-deskcenter.icon-size

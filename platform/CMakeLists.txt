@@ -331,6 +331,9 @@ if(BUILD_TESTING)
         add_test(NAME kos-platform.brightness
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_brightness.py $<TARGET_FILE:kos-platform>)
         set_tests_properties(kos-platform.brightness PROPERTIES LABELS platform TIMEOUT 40)
+        add_test(NAME kos-platform.network-wifi-beside-cable
+            COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_network_wifi_beside_cable.py $<TARGET_FILE:kos-platform>)
+        set_tests_properties(kos-platform.network-wifi-beside-cable PROPERTIES LABELS platform TIMEOUT 40)
         add_test(NAME kos-platform.appmenu
             COMMAND ${KOS_PYTHON_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_appmenu.py $<TARGET_FILE:kos-platform>)
         set_tests_properties(kos-platform.appmenu PROPERTIES LABELS platform TIMEOUT 40)

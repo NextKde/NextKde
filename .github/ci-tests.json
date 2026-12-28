@@ -5,6 +5,7 @@
     "kos-platform.appmenu",
     "kos-platform.gtk-menu-bridge",
     "kos-platform.brightness",
+    "kos-platform.network-wifi-beside-cable",
     "kos-data-service.go",
     "kos-platform.ai-worker-client",
     "kos-platform.keep-awake",

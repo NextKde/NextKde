@@ -175,6 +175,10 @@ NetworkWorkerResult networkRefreshWorker()
     // overridden by the activated one.
     QVariantMap selected;
     QString selectedPath;
+    // Wi-Fi can be connected while a cable is the selected device. The shell
+    // still names its network and offers to disconnect it.
+    QVariantMap wifiDevice;
+    QString wifiPath;
     // Record the first wireless interface separately: the selected device
     // answers "what carries connectivity" (ethernet wins while Wi-Fi is
     // idle), but the shell's Wi-Fi list needs the radio's ifname even when
@@ -191,6 +195,11 @@ NetworkWorkerResult networkRefreshWorker()
         if (type == 2 && wifiDeviceName.isEmpty())
             wifiDeviceName = device.value(QStringLiteral("Interface")).toString();
         const uint state = device.value(QStringLiteral("State")).toUInt();
+        if (type == 2 && state == 100
+            && device.value(QStringLiteral("Interface")).toString() == wifiDeviceName) {
+            wifiDevice = device;
+            wifiPath = devicePath.path();
+        }
         if (selected.isEmpty()
             || (state == 100 && selected.value(QStringLiteral("State")).toUInt() != 100)) {
             selected = device;
@@ -236,6 +245,18 @@ NetworkWorkerResult networkRefreshWorker()
                 {QStringLiteral("signalStrength"), signalStrength}};
     }
 
+    QString wifiSsid = ssid;
+    int wifiSignalStrength = type == 2 ? signalStrength : -1;
+    if (type != 2 && !wifiDevice.isEmpty()) {
+        const NmWirelessInfo wifi = nmReadWireless(bus,
+            nmGetAll(bus, wifiPath,
+                     QStringLiteral("org.freedesktop.NetworkManager.Device.Wireless")),
+            &watched);
+        wifiSsid = !wifi.ssid.isEmpty() ? wifi.ssid : nmReadActiveConnectionId(bus,
+            dbusPathOf(wifiDevice.value(QStringLiteral("ActiveConnection"))), &watched);
+        wifiSignalStrength = wifi.strength;
+    }
+
     out.result = QJsonObject{
         {QStringLiteral("available"), true},
         {QStringLiteral("networkingEnabled"),
@@ -253,6 +274,8 @@ NetworkWorkerResult networkRefreshWorker()
         {QStringLiteral("deviceState"), deviceState},
         {QStringLiteral("ssid"), ssid},
         {QStringLiteral("signalStrength"), signalStrength},
+        {QStringLiteral("wifiSsid"), wifiSsid},
+        {QStringLiteral("wifiSignalStrength"), wifiSignalStrength},
         {QStringLiteral("ipv4"), ipv4}};
     out.ok = true;
     out.watchPaths = watched.values();

@@ -20,6 +20,8 @@ Consumers use these properties:
 - `wifiDeviceName`: the wireless interface's ifname, reported even when the
   selected device is ethernet (or nothing is connected). Scan requests must
   use this name; `deviceName` only tracks the device carrying connectivity.
+- `wifiSsid`, `wifiSignalStrength`: the network Wi-Fi is connected to, also
+  while a cable is the selected device. `ssid` and `signalStrength` are empty then.
 
 `deviceState` means a link/profile state. `connectivity` is the independent
 NetworkManager Internet reachability check; UI must preserve that distinction.
@@ -57,7 +59,7 @@ TLS and CA-certificate policy remain a follow-up because they need a certificate
 picker and must not be guessed. `setWifiEnabled(enabled)` is the radio write
 method used by the Wi-Fi panel. `disconnectActiveWifi()` intentionally removes
 only the active device connection and preserves its saved NetworkManager
-profile. `forgetWifiProfile(ssid, profileUuid)` deletes only the UUID resolved
+profile. It never disconnects a cable. `forgetWifiProfile(ssid, profileUuid)` deletes only the UUID resolved
 from the selected scan row, after the panel's explicit confirmation.
 
 `refreshWifiNetworks()` returns de-duplicated nearby SSIDs (the strongest AP per

@@ -24,6 +24,10 @@ QtObject {
     property string connectionName: ""
     property string ssid: ""
     property int signalStrength: -1
+    // The network Wi-Fi is connected to. Unlike `ssid` it is also known while
+    // a cable is the active connection.
+    property string wifiSsid: ""
+    property int wifiSignalStrength: -1
     property string ipv4: ""
     property string macAddress: ""
     property var nearbyWifi: []
@@ -79,6 +83,8 @@ QtObject {
             wifiDeviceName = String(result.wifiDeviceName)
         connectionName = result.connectionName || ""
         ssid = result.ssid || ""
+        wifiSsid = String(result.wifiSsid ?? ssid)
+        wifiSignalStrength = Number(result.wifiSignalStrength ?? -1)
         // network.refresh never carries real ipv4/signalStrength (nmcli's
         // device table has neither); network.details fills them in a moment
         // later via _refreshDetails(). Leaving them alone here avoids
@@ -268,11 +274,13 @@ QtObject {
     }
 
     function disconnectActiveWifi() {
-        if (wifiDisconnectInProgress || connectionType !== "wifi" || !deviceName)
+        // With a cable plugged in as well, `deviceName` is the cable.
+        const device = connectionType === "wifi" ? deviceName : wifiDeviceName
+        if (wifiDisconnectInProgress || !device)
             return false
         wifiDisconnectInProgress = true
         wifiDisconnectError = ""
-        PlatformClient.request("network.disconnect", { device: deviceName }, function(response) {
+        PlatformClient.request("network.disconnect", { device: device }, function(response) {
             wifiDisconnectInProgress = false
             if (response?.ok) {
                 refresh()
