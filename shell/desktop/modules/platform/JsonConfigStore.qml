@@ -38,66 +38,91 @@ QtObject {
     // Saved files this shell has not been able to load. Callers go on with
     // defaults, so writing them back would replace the user's settings.
     // Maps for the reason given in JsonlClientCore.mjs; keys are paths.
-    // _unread: no usable answer from the daemon yet, path -> { payload, onDone, retry }.
+    // _unread covers the initial request, transport retries and refused reads.
     property var _unread: new Map()
-    // _damaged: not valid JSON, path -> the text as it was read.
+    // A damaged snapshot owns the writes waiting for its backup to commit.
     property var _damaged: new Map()
     readonly property var _transportErrors: ["disconnected", "timeout", "queue-overflow"]
 
     property Timer _retryTimer: Timer {
         interval: 2000
         onTriggered: {
-            for (const entry of Array.from(store._unread.values()))
-                store._read(entry, true)
+            for (const entry of Array.from(store._unread.values())) {
+                if (entry.state === "retry")
+                    store._read(entry, true)
+            }
         }
     }
 
-    // onDone(data, exists, ok): a missing file is reported as exists=false with an
-    // empty data string — "no persisted state yet", same as the first run.
-    // Callers that migrate or overwrite the file must also check ok. A failed
-    // transport or malformed reply cannot establish that a file is absent. The
-    // read is then repeated until the daemon answers, and onDone is called
-    // again with the saved settings; until then the file is not written.
-    // Callers that repeat and hold back writes themselves pass retry: false.
+    // Only a successful exists:false reply establishes that a file is absent.
+    // Appearance manages its own retries and write guard (retry: false).
     function read(dir, file, onDone, options) {
-        const payload = { dir: _relativeDir(dir), file: String(file) }
-        if (options?.strictUtf8 === true)
-            payload.strictUtf8 = true
-        _read({ payload: payload, onDone: onDone, retry: options?.retry !== false }, false)
+        const payload = { dir: _relativeDir(dir), file: String(file), strictUtf8: true }
+        const path = payload.dir + "/" + payload.file
+        if (options?.retry === false) {
+            PlatformClient.request("state.read", payload, function(response) {
+                const result = store._readResult(response)
+                onDone(result?.data || "", result?.exists === true, !!result)
+            })
+            return
+        }
+        // Readers sharing the initial request need the same recovery callback.
+        const current = _unread.get(path)
+        if (current?.state === "reading") {
+            current.readers.push(onDone)
+            return
+        }
+        const entry = { path, payload, readers: [onDone] }
+        _unread.set(path, entry)
+        _read(entry, false)
+    }
+
+    function _readResult(response) {
+        const result = response?.result
+        if (response?.ok !== true || !result)
+            return null
+        if (result.exists === false && (result.data === "" || result.data === undefined))
+            return result
+        return result.exists === true && typeof result.data === "string" ? result : null
     }
 
     function _read(entry, repeated) {
-        const path = entry.payload.dir + "/" + entry.payload.file
-        PlatformClient.request("state.read", entry.payload,
-            function(response) {
-                // Another read of the same file was answered in the meantime.
-                if (repeated && store._unread.get(path) !== entry)
-                    return
-                const result = response?.ok ? (response.result || ({})) : ({})
-                // An incomplete reply is not evidence of a missing file.
-                const ok = response?.ok === true
-                    && ((result.exists === false && (result.data === "" || result.data === undefined))
-                        || (result.exists === true && typeof result.data === "string"))
-                if (!ok) {
-                    if (entry.retry && (response?.ok
-                            || store._transportErrors.indexOf(response?.error?.code) >= 0)) {
-                        store._unread.set(path, entry)
-                        store._retryTimer.restart()
-                    } else {
-                        store._unread.delete(path)
-                    }
-                    if (repeated)
-                        return
-                    console.warn("[JsonConfigStore] read failed: "
-                        + (response?.error?.message || "invalid or unavailable state reply"))
-                    entry.onDone("", false, false)
-                    return
+        entry.state = repeated ? "retrying" : "reading"
+        PlatformClient.request("state.read", entry.payload, function(response) {
+            const path = entry.path
+            if (store._unread.get(path) !== entry) {
+                store._finishWrite(entry, false)
+                return
+            }
+            const result = store._readResult(response)
+            if (!result) {
+                // A permanent refusal must block writes too, without polling
+                // an inaccessible or oversized file every two seconds.
+                entry.state = "refused"
+                if (response?.ok || store._transportErrors.includes(response?.error?.code)) {
+                    entry.state = "retry"
+                    store._retryTimer.restart()
                 }
+                store._finishWrite(entry, false)
+                if (repeated)
+                    return
+                console.warn("[JsonConfigStore] read failed: " + path + ": "
+                    + (response?.error?.message || "invalid or unavailable state reply"))
+            } else {
                 store._unread.delete(path)
-                const data = result.exists ? result.data : ""
-                store._noteDamage(path, data)
-                entry.onDone(data, result.exists, true)
-            })
+                store._noteDamage(path, result.data)
+                // A save requested while the file was unread cannot include
+                // its contents. Only first-run creation can safely proceed.
+                store._finishWrite(entry, !result.exists)
+            }
+            for (const notify of entry.readers) {
+                try {
+                    notify(result?.data || "", result?.exists === true, !!result)
+                } catch (error) {
+                    console.warn("[JsonConfigStore] callback failed: " + path + ": " + error)
+                }
+            }
+        })
     }
 
     function _noteDamage(path, data) {
@@ -107,33 +132,62 @@ QtObject {
         try {
             JSON.parse(data)
         } catch (error) {
-            _damaged.set(path, data)
+            _damaged.set(path, { data })
         }
     }
 
-    // onDone(ok): optional. Failures are already warned here, so most writers
-    // do not need it; it exists for callers that must chain a second op on a
-    // committed file (see LockScreenFeedService).
+    // Saves are full snapshots. While a check or backup is in flight keep
+    // only the newest one and report superseded requests as uncommitted.
+    function _deferWrite(entry, dir, file, data, onDone) {
+        const previous = entry.pending
+        entry.pending = { dir, file, data, onDone }
+        if (previous?.onDone)
+            Qt.callLater(function() { previous.onDone(false) })
+    }
+
+    function _finishWrite(entry, allowed) {
+        const pending = entry.pending
+        if (!pending)
+            return
+        entry.pending = null
+        if (allowed)
+            _send(pending.dir, pending.file, pending.data, pending.onDone)
+        else if (pending.onDone)
+            Qt.callLater(function() { pending.onDone(false) })
+    }
+
     function write(dir, file, data, onDone) {
         const path = _relativeDir(dir) + "/" + file
-        if (_unread.has(path)) {
-            console.warn("[JsonConfigStore] not writing " + path
-                + ": the saved settings have not been read yet")
+        const unread = _unread.get(path)
+        if (unread) {
+            if (unread.state === "refused" || unread.pending) {
+                _deferWrite(unread, dir, file, data, onDone)
+                if (unread.state === "refused")
+                    _read(unread, true)
+                return
+            }
+            console.warn("[JsonConfigStore] not writing unread settings: " + path)
             if (onDone)
-                Qt.callLater(onDone, false)
+                Qt.callLater(function() { onDone(false) })
             return
         }
-        // The daemon handles requests in order, so the copy is complete
-        // before the damaged file is replaced.
-        if (_damaged.has(path)) {
-            console.warn("[JsonConfigStore] " + path
-                + " is not valid JSON; keeping it as " + file + ".damaged")
-            _send(dir, file + ".damaged", _damaged.get(path), function(ok) {
-                if (ok)
-                    store._damaged.delete(path)
-            })
+        const damaged = _damaged.get(path)
+        if (!damaged) {
+            _send(dir, file, data, onDone)
+            return
         }
-        _send(dir, file, data, onDone)
+        const backingUp = !!damaged.pending
+        _deferWrite(damaged, dir, file, data, onDone)
+        if (backingUp)
+            return
+        console.warn("[JsonConfigStore] backing up invalid JSON: " + path + ".damaged")
+        _send(dir, file + ".damaged", damaged.data, function(ok) {
+            // A later read may have found a repaired file or a new snapshot.
+            const current = ok && !store._unread.has(path) && store._damaged.get(path) === damaged
+            if (current)
+                store._damaged.delete(path)
+            store._finishWrite(damaged, current)
+        })
     }
 
     function _send(dir, file, data, onDone) {
