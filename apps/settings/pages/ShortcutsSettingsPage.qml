@@ -129,18 +129,18 @@ ColumnLayout {
     Text {
         text: I18n.tr("Click a key capsule then press the new combination to rebind; Esc cancels.")
         color: colors.secondaryText
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
         Layout.fillWidth: true
         Layout.leftMargin: 13
         Layout.rightMargin: 13
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         backgroundColor: colors.card
         Repeater {
             model: shortcutsPage.shortcuts
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: shortcutRow
                 required property var modelData
                 readonly property string rowCombo: modelData.combo || ""
@@ -212,7 +212,7 @@ ColumnLayout {
         visible: shortcutsPage.errorText.length > 0
         text: shortcutsPage.errorText
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
     }
 }

@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import qs.desktop.modules.platform
 import "VisibilityPolicy.mjs" as VisibilityPolicy
+import "../../../shared/qml/foundation/TextScalePolicy.mjs" as TextScalePolicy
 // The shared background rules live in shared/qml so the desktop service, the
 // standalone splash and the Settings page can all resolve them.
 import "../../../shared/qml/foundation/SplashBackgroundPolicy.mjs" as SplashBackgroundPolicy
@@ -184,6 +185,23 @@ QtObject {
     property string dockWindowAnimationStyle: "scale"
     // Empty means follow KDE General font; this override changes only family.
     property string desktopFontFamily: ""
+    property real textScale: 1
+    // Startup may finish with defaults while the profile is still unreadable.
+    readonly property bool profileLoaded: ready && !_readFailed
+    readonly property bool textScaleReady: profileLoaded && _widgetStyleResolved
+    property bool _readFailed: false
+    property bool _loading: false
+    property int _readAttempts: 0
+    property Timer readRetry: Timer {
+        repeat: false
+        onTriggered: service._load()
+    }
+    property bool _savePending: false
+    property int _saveGeneration: 0
+    property int _saveAttempts: 0
+    property Timer saveRetry: Timer {
+        onTriggered: if (!service.saveTimer.running) service._save()
+    }
     // The login splash runs in its own Quickshell instance before this service
     // exists, so it reads these two fields straight from config.json. They
     // still belong here: one appearance file, one Settings IPC path and one
@@ -219,6 +237,8 @@ QtObject {
     }
 
     function setPointerEffectsEnabled(id, enabled) {
+        if (!profileLoaded)
+            return false
         const surfaceId = String(id)
         if (!service.isValidPointerEffectSurface(surfaceId))
             return false
@@ -243,7 +263,7 @@ QtObject {
 
     function updateWidgetStyle(rawStyle) {
         const style = String(rawStyle)
-        if (!isValidWidgetStyle(style))
+        if (!profileLoaded || !isValidWidgetStyle(style))
             return false
         const changed = widgetStyle !== style || !_widgetStyleResolved
         _widgetStyleResolved = true
@@ -256,7 +276,7 @@ QtObject {
     // v29 takes a one-time copy of the old icon-driven appearance. Wait for
     // both asynchronous loads so startup order cannot change the migration.
     function _migrateWidgetStyle() {
-        if (!ready || _widgetStyleResolved || !IconAppearanceService.ready)
+        if (!profileLoaded || _widgetStyleResolved || !IconAppearanceService.ready)
             return
         updateWidgetStyle(IconAppearanceService.mode === "color" ? "color" : "glass")
     }
@@ -322,6 +342,8 @@ QtObject {
     // `visible` is the requested state, so the callers stay declarative: a
     // switch holds the surface's wanted value, not its stored inverse.
     function setDeskCenterWidgetVisible(id, visible) {
+        if (!profileLoaded)
+            return false
         const next = VisibilityPolicy.withVisibility(
             service.hiddenDeskCenterWidgets, id, visible,
             VisibilityPolicy.deskCenterWidgetIds)
@@ -333,6 +355,8 @@ QtObject {
     }
 
     function setStatusCellVisible(id, visible) {
+        if (!profileLoaded)
+            return false
         const next = VisibilityPolicy.withVisibility(
             service.hiddenStatusCells, id, visible,
             VisibilityPolicy.statusCellIds)
@@ -368,6 +392,8 @@ QtObject {
     }
 
     function updateGlobalBlurStrength(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _normalized(rawValue)
         if (!Number.isFinite(value)
                 || Math.abs(globalBlurStrength - value) <= 0.001)
@@ -384,6 +410,8 @@ QtObject {
     }
 
     function updateGlobalLiquidStrength(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _normalized(rawValue)
         if (!Number.isFinite(value)
                 || Math.abs(globalLiquidStrength - value) <= 0.001)
@@ -397,6 +425,8 @@ QtObject {
     }
 
     function updateGlassStyle(rawStyle) {
+        if (!profileLoaded)
+            return false
         const style = String(rawStyle)
         if (!isValidGlassStyle(style) || glassStyle === style)
             return false
@@ -427,6 +457,8 @@ QtObject {
     })
 
     function updateGlassPresetParameter(rawName, rawValue) {
+        if (!profileLoaded)
+            return false
         const name = String(rawName)
         // Not `_normalized`: that helper clamps to 0..1, which is right for the
         // four unit-range fields and wrong for every optical one -- it would turn
@@ -449,6 +481,8 @@ QtObject {
     }
 
     function resetGlassPreset(rawStyle) {
+        if (!profileLoaded)
+            return false
         const style = String(rawStyle)
         if (!isValidGlassStyle(style))
             return false
@@ -508,6 +542,8 @@ QtObject {
     }
 
     function updateShellStyle(rawStyle) {
+        if (!profileLoaded)
+            return false
         const style = String(rawStyle)
         if (!isValidShellStyle(style) || shellStyle === style)
             return false
@@ -531,6 +567,9 @@ QtObject {
     }
 
     function updateThemeMode(rawMode) {
+        // Dock can supply its legacy theme before the initial appearance read.
+        if (_readFailed)
+            return false
         const mode = String(rawMode)
         if (!isValidThemeMode(mode) || themeMode === mode)
             return false
@@ -540,6 +579,8 @@ QtObject {
     }
 
     function updateMaterialColorScheme(rawScheme) {
+        if (!profileLoaded)
+            return false
         const scheme = String(rawScheme)
         if (!isValidMaterialColorScheme(scheme)
                 || materialColorScheme === scheme)
@@ -550,6 +591,8 @@ QtObject {
     }
 
     function updateBarIntegratedWithDock(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (barIntegratedWithDock === value)
             return false
@@ -559,6 +602,8 @@ QtObject {
     }
 
     function updateGlassFollowsAppearanceMode(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (glassFollowsAppearanceMode === value)
             return false
@@ -568,6 +613,8 @@ QtObject {
     }
 
     function updateSpatialServiceEnabled(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (spatialServiceEnabled === value) return false
         spatialServiceEnabled = value
@@ -576,6 +623,8 @@ QtObject {
     }
 
     function updateSpatialWallpaperEnabled(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (spatialWallpaperEnabled === value)
             return false
@@ -585,6 +634,8 @@ QtObject {
     }
 
     function updateBarVisibilityMode(rawMode) {
+        if (!profileLoaded)
+            return false
         const mode = String(rawMode)
         if (!isValidBarVisibilityMode(mode) || barVisibilityMode === mode)
             return false
@@ -594,6 +645,8 @@ QtObject {
     }
 
     function updateBarLayoutMode(rawMode) {
+        if (!profileLoaded)
+            return false
         const mode = String(rawMode)
         if (!isValidBarLayoutMode(mode) || barLayoutMode === mode)
             return false
@@ -603,6 +656,8 @@ QtObject {
     }
 
     function updateBarMacStyle(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _toBool(rawValue)
         if (barMacStyle === value)
             return false
@@ -612,6 +667,8 @@ QtObject {
     }
 
     function updateBarMacTint(rawValue) {
+        if (!profileLoaded)
+            return false
         const value = _normalized(rawValue)
         if (!Number.isFinite(value)
                 || Math.abs(barMacTint - value) <= 0.001)
@@ -622,13 +679,15 @@ QtObject {
     }
 
     function updateStartupMotion(reduced, duration) {
-        if (!ready || !Number.isFinite(duration)) return
+        if (!profileLoaded || !Number.isFinite(duration)) return
         reduceMotion = !!reduced
         startupRevealDuration = Math.round(Math.max(800, Math.min(2000, duration)))
         saveTimer.restart()
     }
 
     function updateDockWindowAnimationStyle(rawStyle) {
+        if (!profileLoaded)
+            return false
         const style = String(rawStyle)
         if (!isValidDockWindowAnimationStyle(style)
                 || dockWindowAnimationStyle === style)
@@ -639,7 +698,23 @@ QtObject {
         return true
     }
 
+    function updateTextScale(value) {
+        if (!textScaleReady || !TextScalePolicy.steps.includes(value) || value === textScale)
+            return false
+        textScale = value
+        // Submit an isolated choice before returning the IPC snapshot. During
+        // rapid changes keep only the last choice after the burst.
+        _saveAttempts = 0
+        scaleBurst.pending = true
+        if (!scaleBurst.running)
+            _save()
+        scaleBurst.restart()
+        return true
+    }
+
     function updateDesktopFontFamily(rawFamily) {
+        if (!profileLoaded)
+            return false
         const family = String(rawFamily ?? "").trim()
         if (family !== "" && Qt.fontFamilies().indexOf(family) < 0)
             return false
@@ -655,6 +730,8 @@ QtObject {
     }
 
     function updateSplashBackgroundMode(rawMode) {
+        if (!profileLoaded)
+            return false
         const mode = String(rawMode)
         if (!service.isValidSplashBackgroundMode(mode)
                 || service.splashBackgroundMode === mode)
@@ -669,6 +746,8 @@ QtObject {
     // so the mode follows in the same save: the user does not need a second
     // trip through the mode dropdown to make the choice visible.
     function updateSplashBackgroundImage(rawPath) {
+        if (!profileLoaded)
+            return false
         const path = SplashBackgroundPolicy.normalizeImagePath(rawPath)
         const unchanged = service.splashBackgroundImage === path
             && service.splashBackgroundMode === "image"
@@ -681,6 +760,8 @@ QtObject {
     }
 
     function resetStrengths() {
+        if (!profileLoaded)
+            return false
         const globalBlurChanged = Math.abs(globalBlurStrength - 0.42) > 0.001
         const globalLiquidChanged = Math.abs(globalLiquidStrength - 1.0) > 0.001
 
@@ -696,6 +777,15 @@ QtObject {
             effectSyncTimer.restart()
         }
         return changed
+    }
+
+    property Timer scaleBurst: Timer {
+        // A second client can read an intermediate preset via IPC. Publish
+        // the last edit even when the user comes back to the first preset.
+        property bool pending: false
+        // A user can try several presets within the usual save window.
+        interval: service.saveTimer.interval
+        onTriggered: if (pending) service._save()
     }
 
     property Timer saveTimer: Timer {
@@ -728,6 +818,16 @@ QtObject {
         target: PlatformClient
         function onTransportChanged(connected) {
             if (connected) {
+                // A failed read is not an empty profile. Never write defaults
+                // over it. Retry the read or the latest unsaved state only.
+                if (service._readFailed) {
+                    // The restored socket can precede the state service.
+                    service._readAttempts = 0
+                    service._load()
+                } else if (service._savePending) {
+                    service._saveAttempts = 0
+                    service.saveTimer.restart()
+                }
                 service.effectSyncTimer.restart()
                 service.dockAnimationEffectSyncTimer.restart()
             }
@@ -735,10 +835,13 @@ QtObject {
     }
 
     function _save() {
-        if (!service._widgetStyleResolved)
-            return // Migration will restart the save timer once icons are loaded.
+        // Save only after reading the existing state or confirming first run.
+        if (!service.profileLoaded || !service._widgetStyleResolved)
+            return
+        service.saveTimer.stop()
+        service.saveRetry.stop()
         const payload = JSON.stringify({
-            version: 36,
+            version: 37,
             globalBlurStrength: service.globalBlurStrength,
             globalLiquidStrength: service.globalLiquidStrength,
             materialPresetBlurStrength: service.materialPresetBlurStrength,
@@ -788,6 +891,7 @@ QtObject {
             startupRevealDuration: service.startupRevealDuration,
             dockWindowAnimationStyle: service.dockWindowAnimationStyle,
             desktopFontFamily: service.desktopFontFamily,
+            textScale: service.textScale,
             splashBackgroundMode: service.splashBackgroundMode,
             splashBackgroundImage: service.splashBackgroundImage,
             // Sorted before writing so a reorder in the UI never produces a
@@ -796,10 +900,28 @@ QtObject {
             hiddenStatusCells: service.hiddenStatusCells.slice().sort(),
             pointerEffectsSurfaces: service.pointerEffectsSurfaces.slice().sort(),
         }, null, 2)
-        JsonConfigStore.writePath(service.configPath, payload)
+        service.scaleBurst.pending = false
+        const generation = ++service._saveGeneration
+        service._savePending = true
+        JsonConfigStore.writePath(service.configPath, payload, function(ok) {
+            if (generation !== service._saveGeneration)
+                return
+            service._savePending = !ok
+            if (ok) {
+                service._saveAttempts = 0
+            } else if (PlatformClient.connected && service._saveAttempts < 3) {
+                // A transient write failure need not disconnect the socket.
+                service.saveRetry.interval = 500 << service._saveAttempts++
+                service.saveRetry.start()
+            }
+        })
     }
 
     function _syncGlassEffect() {
+        // A reconnect can wake the timers before a retry has read the
+        // profile. Keep the existing KWin settings until a successful load.
+        if (!service.profileLoaded)
+            return
         const contentBlurLevel = service.compositorBlurLevel(
             service.globalBlurStrength)
         const materialBlurOnly = service.shellStyle === "material"
@@ -836,6 +958,8 @@ QtObject {
     }
 
     function _syncDockWindowAnimationEffect() {
+        if (!service.profileLoaded)
+            return
         PlatformClient.request("theme.sync-dock-animation", {
             style: service.dockWindowAnimationStyle,
         }, function(response) {
@@ -850,10 +974,34 @@ QtObject {
     }
 
     function _load() {
-        JsonConfigStore.readPath(service.configPath, function(data, exists) {
-            if (exists && data) {
+        if (service._loading) return
+        service.readRetry.stop()
+        service._loading = true
+        JsonConfigStore.readPath(service.configPath, function(data, exists, ok) {
+            service._loading = false
+            if (ok === false) {
+                service._readFailed = true
+                // Let startup finish with defaults while the daemon is down.
+                service.ready = true
+                if (service._readAttempts < 3) {
+                    service.readRetry.interval = 500 << service._readAttempts++
+                    service.readRetry.start()
+                }
+                return
+            }
+            service._readAttempts = 0
+            if (exists) {
                 try {
                     const object = JSON.parse(data)
+                    if (!object || typeof object !== "object" || Array.isArray(object))
+                        throw new Error("expected an appearance object")
+                    if (object.version !== undefined) {
+                        // Keep accepting decimal strings handled by the existing migration.
+                        const version = typeof object.version === "string" && /^[0-9]+$/.test(object.version)
+                            ? Number(object.version) : object.version
+                        if (!Number.isInteger(version) || version < 0 || version > 37)
+                            throw new Error("invalid or unsupported appearance version")
+                    }
                     // Old v7 files may have a Dock value but never a global
                     // one. Read it once as the global migration source, then
                     // save the flattened v8 shape below.
@@ -880,6 +1028,8 @@ QtObject {
                     // override; older profiles still follow KDE General font.
                     service.desktopFontFamily = typeof object.desktopFontFamily === "string"
                         ? object.desktopFontFamily.trim() : ""
+                    // v37: a missing or malformed ratio retains the design sizes.
+                    service.textScale = TextScalePolicy.normalize(object.textScale)
                     // v36 adds the login splash's optional background picture.
                     // Files written before it carry neither key and keep the
                     // solid surface; the validation pass below writes the two
@@ -1079,7 +1229,8 @@ QtObject {
                     service.globalLiquidStrength = service.activePresetLiquidStrength
                     service.liquidStrength = service.activePresetLiquidStrength
 
-                    if (Number(object.version) !== 36
+                    if (Number(object.version) !== 37
+                            || object.textScale !== service.textScale
                             || !service.isValidWidgetStyle(widgetStyle)
                             || !service.isValidShellStyle(style)
                             || !service.isValidThemeMode(themeMode)
@@ -1095,14 +1246,20 @@ QtObject {
                             || !hasSplashBackground)
                         service.saveTimer.restart()
                 } catch (error) {
-                    console.warn("[AppearanceConfig] parse error: " + error)
+                    // Keep the original bytes for recovery. Even the startup
+                    // widget-style migration would otherwise write defaults.
+                    service._readFailed = true
+                    service.ready = true
+                    console.warn("[AppearanceConfig] preserving unreadable profile: " + error)
+                    return
                 }
             }
+            service._readFailed = false
             service.ready = true
             service._migrateWidgetStyle()
             service.effectSyncTimer.restart()
             service.dockAnimationEffectSyncTimer.restart()
-        })
+        }, { strictUtf8: true })
     }
 
     Component.onCompleted: _load()
