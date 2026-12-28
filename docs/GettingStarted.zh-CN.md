@@ -18,7 +18,7 @@ Quickshell 0.3.x 从合适发行源或[上游说明](https://quickshell.org/docs
 sudo pacman -S --needed \
   git quickshell cmake ninja gcc qt6-base qt6-declarative \
   qt6-tools qt6-translations qt6-quick3d qt6-svg qt6-imageformats qt6-5compat qt6-wayland \
-  go curl extra-cmake-modules wayland kwindowsystem kiconthemes kglobalaccel \
+  go curl extra-cmake-modules wayland wayland-protocols kwindowsystem kiconthemes kglobalaccel \
   kio patchelf kwin kconfig ki18n kguiaddons kcmutils \
   kcoreaddons kdecoration gettext libxcb vulkan-headers
 ```

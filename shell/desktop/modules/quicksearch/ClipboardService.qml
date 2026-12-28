@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.desktop.modules.platform
+import "ClipboardHistory.mjs" as ClipboardHistory
 
 // Presentation adapter for the platform-owned clipboard history. cliphist is
 // supervised by kos-platform, while QuickSearch only keeps the parsed model.
@@ -20,6 +21,7 @@ QtObject {
     property bool pasteEnabled: true
 
     property var entries: []
+    property bool historyTruncated: false
     property int revision: 0
     // False when the platform reports cliphist/wl-paste missing, so the panel
     // can say why it is empty instead of claiming there is no history.
@@ -309,6 +311,7 @@ QtObject {
         PlatformClient.request("clipboard.history.clear", {}, function(response) {
             if (response?.ok) {
                 service.entries = []
+                service.historyTruncated = false
                 service.revision += 1
                 // Every preview went with the history it described.
                 service.thumbnails = ({})
@@ -333,29 +336,9 @@ QtObject {
     }
 
     function _readList(output) {
-        const parsed = []
-        const lines = output.split("\n")
-        const limit = service.maxItems > 0 ? service.maxItems : 200
-        for (let i = 0; i < lines.length && parsed.length < limit; i++) {
-            const tab = lines[i].indexOf("\t")
-            if (tab <= 0)
-                continue
-            const entryId = lines[i].slice(0, tab)
-            const preview = lines[i].slice(tab + 1).trim()
-            if (preview) {
-                // cliphist formats decoded image previews as
-                // "[[ binary data 123 KiB png 1920x1080 ]]". Do not infer an
-                // image from a text filename such as "screenshot.png".
-                const isImage = /^\[\[ binary data .+ (png|jpe?g|gif|bmp|tiff?|webp) \d+x\d+ \]\]$/i.test(preview)
-                parsed.push({
-                    id: entryId,
-                    preview: preview,
-                    record: lines[i],
-                    isImage: isImage,
-                })
-            }
-        }
-        entries = parsed
+        const parsed = ClipboardHistory.parseHistory(output, service.maxItems > 0 ? service.maxItems : 200)
+        historyTruncated = parsed.truncated
+        entries = parsed.entries
         revision += 1
         service._pruneThumbnails()
     }
