@@ -123,6 +123,7 @@
     "kos-shell.window-family-runtime",
     "kos-icons.runtime-render",
     "kos-shell.control-center-commit",
+    "kos-shell.panel-rows",
     "kos-shell.dock-native-target",
     "kos-shell.dock-trash",
     "kos-shell.dock-selection-highlight",

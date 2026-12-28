@@ -1,7 +1,8 @@
 import QtQuick
 import qs.desktop.modules.common
 
-// 22 px status row: muted 12 px label, 50x14 pill on the trailing edge.
+// 22 px status row: muted 12 px label, 50x14 pill on the trailing edge. The
+// pill grows with a longer translation and with the text scale.
 // The pill keeps white text in every appearance and falls back to a 16 %
 // white plate when the state is unknown, matching the native scene.
 Item {
@@ -25,7 +26,7 @@ Item {
     Text {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
-        width: parent.width - 54
+        width: parent.width - pill.width - 4
         text: root.title
         color: root.mutedInk
         font.pixelSize: AppearanceTokens.typography.px(12)
@@ -33,14 +34,16 @@ Item {
         textFormat: Text.PlainText
     }
     Rectangle {
+        id: pill
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        width: 50
-        height: 14
+        width: Math.max(50, Math.ceil(pillLabel.implicitWidth) + 8)
+        height: 14 + AppearanceTokens.typography.extra(10)
         radius: 4
         color: root.state === "up" ? root.upColor
             : root.state === "down" ? root.downColor : Qt.rgba(1, 1, 1, 0.16)
         Text {
+            id: pillLabel
             objectName: root.pillObjectName
             anchors.centerIn: parent
             text: root.label
