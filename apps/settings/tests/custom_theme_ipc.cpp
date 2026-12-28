@@ -1,6 +1,8 @@
 #include "../src/CustomThemeIpcClient.h"
 
 #include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -15,6 +17,21 @@
 
 #include <functional>
 #include <stdexcept>
+
+// What KConfig announces on the session bus, by configuration file.
+class ConfigChanges : public QObject
+{
+    Q_OBJECT
+public:
+    ConfigChanges()
+    {
+        QDBusConnection::sessionBus().connect({}, {}, QStringLiteral("org.kde.kconfig.notify"),
+            QStringLiteral("ConfigChanged"), this, SLOT(changed(QDBusMessage)));
+    }
+    QStringList files;
+public slots:
+    void changed(const QDBusMessage &message) { files.append(message.path()); }
+};
 
 static void require(bool ok, const char *message)
 {
@@ -225,6 +242,20 @@ int main(int argc, char **argv)
         require(appliedCursor == QStringLiteral("testcursors"),
                 "cursor apply did not write Icons/cursorTheme");
 
+        // ── An icon theme is announced, or KDE does not pass it on to GTK apps.
+        ConfigChanges changes;
+        auto iconsApplied = request(client, QStringLiteral("theme.custom-apply"),
+            { { QStringLiteral("kind"), QStringLiteral("icon") },
+              { QStringLiteral("id"), QStringLiteral("testicons") } });
+        require(iconsApplied.ok, "theme.custom-apply (icon) failed");
+        require(runConfig(QStringLiteral("kreadconfig6"),
+                { QStringLiteral("--file"), QStringLiteral("kdeglobals"),
+                  QStringLiteral("--group"), QStringLiteral("Icons"),
+                  QStringLiteral("--key"), QStringLiteral("Theme") })
+                == QStringLiteral("testicons"), "icon apply did not write Icons/Theme");
+        require(until([&] { return changes.files.contains(QStringLiteral("/kdeglobals")); }),
+                "icon theme change not announced");
+
         // ── An unknown kind is rejected (not silently treated as global).
         auto badKind = request(client, QStringLiteral("theme.custom-apply"),
             { { QStringLiteral("kind"), QStringLiteral("wallpaper") },
@@ -323,3 +354,5 @@ int main(int argc, char **argv)
     }
     return 0;
 }
+
+#include "custom_theme_ipc.moc"
