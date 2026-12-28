@@ -215,6 +215,25 @@ test("Phrases: built-in categories, JSON parse validation, shuffle-bag, and pers
     assert.equal(decorateWithPersonality("Plain text", "cat", "health", "en", false), "Plain text");
 });
 
+test("Events: the temperature limits are Celsius, the reading may be Fahrenheit", () => {
+    const alert = (temperature, units, lang = "en") => {
+        const snaps = {
+            clock: { hours: 12, minutes: 30, isoDate: "2026-07-01" },
+            weather: { available: true, weatherCode: 1, temperature, units, temperatureText: temperature + "°" },
+        };
+        const { tracker } = evaluateEvents(createTracker(), snaps, {}, lang, 1_000);
+        return evaluateEvents(tracker, snaps, {}, lang, 2_000).events
+            .find(e => e.id === "weather-extreme")?.message ?? "";
+    };
+    assert.equal(alert(75, "imperial"), "", "24 °C is a mild day");
+    assert.equal(alert(45, "imperial"), "");
+    assert.match(alert(95, "imperial"), /95°F—stay cool/);
+    assert.match(alert(35, "imperial"), /35°F—dress warmly/);
+    assert.match(alert(95, "imperial", "zh-CN"), /95°F/);
+    assert.match(alert(35, "metric"), /35°C—stay cool/);
+    assert.match(alert(5, undefined), /5°C—dress warmly/);
+});
+
 test("Events: startup baseline, quiet hours, thermal sustain/cooldown, weather, and PIM", () => {
     const cfg = normalizeLinkConfig({
         system: { tempThresholdC: 80, cpuThresholdPct: 85, cpuSustainSeconds: 15, coolDownTempC: 60 },
