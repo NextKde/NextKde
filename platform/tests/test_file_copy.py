@@ -27,6 +27,9 @@ must keep rejecting are the interesting half:
   * an existing symlink is not silently written through,
   * a missing source is invalid,
   * an existing directory is not a file destination.
+
+A last case covers file.transfer: the copy of a folder has the dates and the
+permissions of the original.
 """
 import json
 import os
@@ -275,6 +278,29 @@ def main():
         # 7. A directory is not a file destination.
         copy(sock_path, "directory", source, directory,
              expect_error="copy-failed")
+
+        # 8. Pasted files keep their date, folders also who may open them.
+        album = os.path.join(files, "album")
+        write(os.path.join(album, "private", "photo.jpg"), payload)
+        write(os.path.join(album, "shared", "list.txt"), payload)
+        old = 1500000000
+        modes = {"private/photo.jpg": 0o400, "shared/list.txt": 0o640,
+                 "private": 0o500, "shared": 0o755, ".": 0o700}
+        for name, mode in modes.items():
+            os.chmod(os.path.join(album, name), mode)
+            os.utime(os.path.join(album, name), (old, old))
+        response = request(sock_path, "transfer", "file.transfer",
+                           {"mode": "copy", "paths": [album], "destination": directory})
+        if not response.get("ok"):
+            fail("could not copy a folder: " + str(response))
+        for name, mode in modes.items():
+            info = os.stat(os.path.join(directory, "album", name))
+            if info.st_mode & 0o777 != mode or int(info.st_mtime) != old:
+                fail("copy of " + name + " has mode " + oct(info.st_mode & 0o777)
+                     + " and date " + str(int(info.st_mtime)))
+        # rmtree() below cannot clear a read-only folder.
+        for parent in (album, os.path.join(directory, "album")):
+            os.chmod(os.path.join(parent, "private"), 0o700)
 
         stop_daemon(proc, output)
         if proc.returncode not in (0, -15):

@@ -129,6 +129,25 @@ QString uniquePath(const QString &destination, const QString &baseName)
     return {};
 }
 
+std::filesystem::path nativePath(const QString &path)
+{
+    return QFile::encodeName(path).toStdString();
+}
+
+// Gives a finished copy the date of its original and, for a folder, the same
+// permissions; QFile::copy() keeps those of a file. Some file systems have
+// neither, which is no reason to fail.
+void copyAttributes(const QString &source, const QString &target)
+{
+    std::error_code error;
+    const auto status = std::filesystem::status(nativePath(source), error);
+    if (!error && std::filesystem::is_directory(status))
+        std::filesystem::permissions(nativePath(target), status.permissions(), error);
+    const auto modified = std::filesystem::last_write_time(nativePath(source), error);
+    if (!error)
+        std::filesystem::last_write_time(nativePath(target), modified, error);
+}
+
 bool copyRecursively(const QString &source, const QString &target)
 {
     const QFileInfo info(source);
@@ -149,6 +168,10 @@ bool copyRecursively(const QString &source, const QString &target)
         // by another transfer rather than merging two unrelated directories.
         if (!QDir().mkdir(target))
             return false;
+        // Nobody else may look into a private folder while it is copied.
+        std::error_code ignored;
+        std::filesystem::permissions(nativePath(target),
+                                     std::filesystem::perms::owner_all, ignored);
         QDirIterator iterator(source, QDir::NoDotAndDotDot | QDir::AllEntries
                                          | QDir::Hidden | QDir::System);
         while (iterator.hasNext()) {
@@ -157,11 +180,15 @@ bool copyRecursively(const QString &source, const QString &target)
             if (!copyRecursively(iterator.filePath(), childTarget))
                 return false;
         }
+        copyAttributes(source, target);
         return true;
     }
     // Special files such as FIFOs are not ordinary copy inputs and may block
     // indefinitely. Fail before a move can remove the source directory.
-    return info.isFile() && QFile::copy(source, target);
+    if (!info.isFile() || !QFile::copy(source, target))
+        return false;
+    copyAttributes(source, target);
+    return true;
 }
 
 bool moveOrCopy(const QString &source, const QString &destination, bool move)
@@ -176,8 +203,16 @@ bool moveOrCopy(const QString &source, const QString &destination, bool move)
         return false;
     if (sourceInfo.isDir() && destination.startsWith(sourceInfo.absoluteFilePath() + QDir::separator()))
         return false;
-    if (move && QFile::rename(source, destination))
-        return true;
+    if (move) {
+        std::error_code error;
+        const auto modified = std::filesystem::last_write_time(nativePath(source), error);
+        if (QFile::rename(source, destination)) {
+            // To another file system it copies a file itself, without the date.
+            if (!error)
+                std::filesystem::last_write_time(nativePath(destination), modified, error);
+            return true;
+        }
+    }
     if (!copyRecursively(source, destination))
         return false;
     if (!move)
