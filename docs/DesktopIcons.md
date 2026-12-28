@@ -86,8 +86,8 @@ and drop, insertion markers and folder merging use the same mapping.
 Ctrl+V or **Paste** on the desktop accepts a local file list copied in another
 application. The platform service first asks Qt's clipboard; when the background
 daemon cannot see a foreign Wayland selection, it falls back to
-`wl-paste --type text/uri-list`. That fallback reports a copy; a cut in another
-application is therefore pasted as a copy rather than moved. Copied image data
+`wl-paste`. It also reads the marks that KDE and GNOME file managers set for cut
+files, so files cut in another application are moved, not copied. Copied image data
 (from a browser or a screenshot) has no file path, so it is saved as
 `Clipboard image <timestamp>.png` in the desktop directory and placed on the
 current output.
