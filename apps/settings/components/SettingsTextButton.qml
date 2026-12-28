@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import Kos.Demo as Demo
 
 // Compact text action shared by settings pages.
@@ -9,7 +10,7 @@ Demo.LiquidActionButton {
     property bool emphasized: false
     property bool loading: false
     materialForm: true
-    implicitHeight: 24
+    implicitHeight: 24 + Foundation.AppTheme.extra(11)
     cornerRadius: 6
     highlighted: emphasized
     hoverEnabled: button.enabled
@@ -31,7 +32,9 @@ Demo.LiquidActionButton {
                 id: buttonLabel
                 textFormat: Text.PlainText
                 text: button.text
-                font: button.font
+                font.family: button.font.family
+                font.weight: button.font.weight
+                font.pixelSize: Foundation.AppTheme.px(11)
                 color: button.textColor
                 elide: Text.ElideRight
                 SettingsTextRendering { target: buttonLabel }

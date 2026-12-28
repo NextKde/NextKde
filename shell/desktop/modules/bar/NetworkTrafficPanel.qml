@@ -133,7 +133,7 @@ AnimatedPopupWindow {
     readonly property var targetScreen: anchorItem
         ? (anchorItem.QsWindow.window?.screen ?? ScreenLifecycle.activeScreen)
         : ScreenLifecycle.activeScreen
-    implicitWidth: 280
+    implicitWidth: 280 + 21 * AppearanceTokens.typography.extra(12)
     // Like ControlCenterPanel, keep the Wayland surface allocation stable while
     // content unfolds. Resizing a mapped OpenGL popup can stop frame delivery.
     // Only the visible card receives input; the unused envelope is click-through.

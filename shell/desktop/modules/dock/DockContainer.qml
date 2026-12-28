@@ -1465,7 +1465,7 @@ Item {
             color: AppearanceTokens.surface.pick(
                 AppearanceTokens.colors.primaryContainerForeground,
                 ThemeService.foregroundColor)
-            font { pixelSize: 10; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
         }
 
         TapHandler {

@@ -48,7 +48,7 @@ Item {
             text: row.connection?.connectionName || I18n.tr("Wired network")
             color: row.foregroundColor
             elide: Text.ElideRight
-            font { pixelSize: 12; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
         }
         GlassText {
             id: details
@@ -60,7 +60,7 @@ Item {
                 .filter(part => part.length > 0).join(" · ")
             color: row.secondaryColor
             elide: Text.ElideRight
-            font.pixelSize: 10
+            font.pixelSize: AppearanceTokens.typography.px(10)
         }
     }
 }

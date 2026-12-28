@@ -136,7 +136,11 @@ Current operation groups are:
   Paths are canonicalized and must remain under the root (`..` and symlink
   escapes are rejected); payloads are capped at 1 MiB. `state.write` commits
   rename. `state.read` returns `{data, exists}` and reports `exists:false`
-  with an empty `data` for a missing file)
+  with an empty `data` for a missing file. Readers that rewrite a profile can
+  request `strictUtf8: true` in `state.read`. An invalid byte sequence then
+  returns `invalid-state-file` before decoding. Other readers retain replacement
+  decoding. A file I/O error, an inaccessible directory or a dangling file
+  symlink returns `state-read-failed`.)
 - `system.timezone` (read-only system zone lookup; returns `{timeZone}` as the
   system IANA ID, or an empty string when the platform cannot resolve one)
 - `session.user` (read-only current user profile lookup via AccountsService

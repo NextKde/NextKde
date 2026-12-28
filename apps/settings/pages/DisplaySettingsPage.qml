@@ -1,4 +1,3 @@
-import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -173,12 +172,12 @@ ColumnLayout {
     Component.onCompleted: if (!suppressInitialRequest)
         refresh()
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         visible: displayPage.showSystemAppearance
         title: I18n.tr("System appearance")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Appearance mode")
 
             Controls.SettingsNavBar {
@@ -202,7 +201,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: !displayPage.isMaterialDesign
             title: I18n.tr("Liquid glass follows the appearance mode")
 
@@ -222,12 +221,12 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         visible: displayPage.showSpatialWallpaper
         title: I18n.tr("Spatial wallpaper")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: displayPage.showSpatialWallpaper
             title: I18n.tr("Enable spatial wallpaper parallax")
             description: I18n.tr("The model runs locally only. First enablement downloads it and generates the depth cache on CPU; afterwards only wallpaper changes are reprocessed.")
@@ -246,12 +245,12 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         visible: displayPage.showGlassMaterial
         title: (displayPage.isMaterialDesign ? I18n.tr("Background blur") : I18n.tr("Glass material"))
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: !displayPage.isMaterialDesign
             title: I18n.tr("Material style")
 
@@ -269,13 +268,13 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Blur strength")
 
             Text {
                 text: displayPage.percentage(displayPage.blurStrength)
                 color: colors.secondaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 horizontalAlignment: Text.AlignRight
             }
             Controls.SettingsSlider {
@@ -297,14 +296,14 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: !displayPage.isMaterialDesign
             title: I18n.tr("Liquid strength")
 
             Text {
                 text: displayPage.percentage(displayPage.liquidStrength)
                 color: colors.secondaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 horizontalAlignment: Text.AlignRight
             }
             Controls.SettingsSlider {
@@ -344,7 +343,7 @@ ColumnLayout {
         visible: displayPage.errorText.length > 0
         text: displayPage.errorText
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
     }
 }

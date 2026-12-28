@@ -110,7 +110,7 @@ Item {
         color: group.ink
         opacity: 1
         elide: Text.ElideRight
-        font { pixelSize: 11; weight: Font.DemiBold }
+        font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
     }
     GlassText {
         visible: group.headerHeight > 0
@@ -118,7 +118,7 @@ Item {
         text: I18n.tr("Collapse")
         color: group.ink
         opacity: 0.85
-        font.pixelSize: 11
+        font.pixelSize: AppearanceTokens.typography.px(11)
         MouseArea {
             anchors.fill: parent; anchors.margins: -5
             cursorShape: Qt.PointingHandCursor
@@ -132,7 +132,7 @@ Item {
         text: I18n.tr("Clear notifications")
         color: group.ink
         opacity: 0.85
-        font.pixelSize: 11
+        font.pixelSize: AppearanceTokens.typography.px(11)
         MouseArea {
             anchors.fill: parent; anchors.margins: -5
             cursorShape: Qt.PointingHandCursor
