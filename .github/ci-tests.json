@@ -44,6 +44,7 @@
     "kos-deskcenter.density-metrics",
     "kos-deskcenter.widget-layout",
     "kos-deskcenter.desktop-outputs",
+    "kos-deskcenter.pim-events",
     "kos-deskcenter.desktop-stack",
     "kos-shell.quicksearch-grid-keys",
     "kos-shell.date-buckets",
