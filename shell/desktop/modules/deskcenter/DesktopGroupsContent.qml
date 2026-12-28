@@ -657,6 +657,7 @@ Item {
                             if (!activeFocus && renameFrame.visible)
                                 renameFrame.commit()
                         }
+                        Keys.onEnterPressed: event => Keys.returnPressed(event)
                         Keys.onReturnPressed: function(event) {
                             renameFrame.commit()
                             event.accepted = true

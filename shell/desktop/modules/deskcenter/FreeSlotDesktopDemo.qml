@@ -1245,6 +1245,7 @@ Item {
                         selectedTextColor: "white"
                         verticalAlignment: TextInput.AlignVCenter
                         horizontalAlignment: TextInput.AlignHCenter
+                        Keys.onEnterPressed: event => Keys.returnPressed(event)
                         onActiveFocusChanged: {
                             if (!activeFocus && inlineRenameFrame.visible)
                                 inlineRenameFrame.commit()

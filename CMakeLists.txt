@@ -769,6 +769,10 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/common/test_context_menu_keys.mjs)
         set_tests_properties(kos-shell.context-menu-keys PROPERTIES TIMEOUT 10 LABELS logic)
+        add_test(NAME kos-ui.keypad-enter
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/interaction-controls/keypad-enter.test.mjs)
+        set_tests_properties(kos-ui.keypad-enter PROPERTIES TIMEOUT 10 LABELS logic)
         add_test(NAME kos-shell.appearance-config
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/common/test_appearance_config.mjs

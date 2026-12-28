@@ -771,6 +771,7 @@ Rectangle {
                         Accessible.role: blocked ? Accessible.StaticText : Accessible.Button
                         Accessible.name: root.localized(entry, "name") + ", " + modelData.label
                         Keys.onReturnPressed: if (!blocked) root.addRequested(entry, modelData.value)
+                        Keys.onEnterPressed: if (!blocked) root.addRequested(entry, modelData.value)
                         Keys.onSpacePressed: if (!blocked) root.addRequested(entry, modelData.value)
                         MouseArea {
                             id: pointer
