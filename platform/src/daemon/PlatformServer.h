@@ -26,6 +26,7 @@
 
 namespace KosPlatform {
 
+class ClipboardKeeper;
 class KeepAwakeLease;
 class KimpanelBridge;
 class TrashWatcher;
@@ -243,6 +244,7 @@ private:
     QJsonObject m_latestDesktopSnapshot;
     QProcess *m_textHistoryWatcher = nullptr;
     QProcess *m_imageHistoryWatcher = nullptr;
+    ClipboardKeeper *m_clipboardKeeper = nullptr;
     // Used together with KWin's persistent Active setting: the setting keeps
     // the choice across login, while the cookie applies it immediately in the
     // current compositor session (KWin does not hot-reload NightColor Active).
