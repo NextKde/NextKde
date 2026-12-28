@@ -48,6 +48,15 @@ assert.deepEqual(selected.at(-1), {
     path: "/wallpapers/two.jpg", userSelected: false,
 });
 
+assert.equal(context.setSlideshow(false, 60, "[]"), true);
+assert.equal(config.slideshowEnabled, false);
+assert.equal(config.slideshowIntervalMinutes, 60);
+assert.equal(context.setSlideshow(false, 60,
+    '["/wallpapers/folder-a.jpg","/wallpapers/folder-b.jpg"]'), true);
+assert.deepEqual(JSON.parse(config.slideshowJson),
+    ['/wallpapers/folder-a.jpg', '/wallpapers/folder-b.jpg'],
+    'selecting a folder while disabled must remember it for later');
+
 // A picture that no longer exists leaves the playlist, and the slideshow goes
 // on behind it instead of starting over.
 Object.assign(context, { library: [], slideshowEnabled: true });
@@ -66,14 +75,5 @@ config.slideshowJson = JSON.stringify(abc);
 context.wallpaperUrl = "/wallpapers/single.jpg";
 context.reportImageFailed("/wallpapers/single.jpg");
 assert.equal(selected.at(-1).path, abc[0], "a picture outside the playlist");
-
-assert.equal(context.setSlideshow(false, 60, "[]"), true);
-assert.equal(config.slideshowEnabled, false);
-assert.equal(config.slideshowIntervalMinutes, 60);
-assert.equal(context.setSlideshow(false, 60,
-    '["/wallpapers/folder-a.jpg","/wallpapers/folder-b.jpg"]'), true);
-assert.deepEqual(JSON.parse(config.slideshowJson),
-    ['/wallpapers/folder-a.jpg', '/wallpapers/folder-b.jpg'],
-    'selecting a folder while disabled must remember it for later');
 
 console.log("wallpaper slideshow contracts: passed");
