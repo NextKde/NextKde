@@ -27,15 +27,16 @@ QString SettingsBridge::fgSchedKnownAppsPath()
 
 void SettingsBridge::writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate)
 {
-    setLastError(SchedulingConfig::update(fgSchedConfigPath(), mutate));
+    emit schedulingResult(QStringLiteral("resources"), SchedulingConfig::update(fgSchedConfigPath(), mutate));
     // Read back after a failure too, so the page returns to the saved state.
     fgSchedSnapshot();
 }
 
-void SettingsBridge::fgSchedRunningApps()
+void SettingsBridge::fgSchedRunningApps(bool schedulingPage)
 {
     callShell(QStringLiteral("fg-sched"), { QStringLiteral("runningApps") },
-        QStringLiteral("Running apps list request failed"), RequestKind::FgSchedApps);
+        QStringLiteral("Running apps list request failed"),
+        schedulingPage ? RequestKind::SchedulingPageApps : RequestKind::FgSchedApps);
 }
 
 QString SettingsBridge::applicationIcon(const QString& appId) const
@@ -149,8 +150,19 @@ void SettingsBridge::fgSchedSetReclaim(const QString& mode)
 
 void SettingsBridge::callStage(const QStringList& arguments)
 {
-    callShell(QStringLiteral("stage-config"), arguments,
-        QStringLiteral("Stage scheduling parameters request failed"), RequestKind::StageConfig);
+    const QString operation = arguments.first() == QStringLiteral("set")
+        ? QStringLiteral("stage:") + arguments.at(1) : QStringLiteral("snapshot");
+    m_shellClient.request(QStringLiteral("stage-config"), arguments,
+        QStringLiteral("Stage scheduling parameters request failed"),
+        [this, operation](const ShellIpcClient::Result& result) {
+            QString error = result.error;
+            if (error.isEmpty()) {
+                setSessionShell(result.shellDirectory);
+                error = applyStageReply(result.payload);
+            }
+            emit schedulingResult(operation, error);
+            emit stageConfigChanged(m_lastStageConfig);
+        });
 }
 
 void SettingsBridge::stageConfigSnapshot() { callStage({ QStringLiteral("snapshot") }); }
@@ -171,34 +183,19 @@ void SettingsBridge::stageSidebarSet(bool on)
         QStringLiteral("Stage sidebar toggle request failed"), RequestKind::StageSidebar);
 }
 
-QVariantMap SettingsBridge::stageConfigFromReply(const QString& payload)
+QString SettingsBridge::applyStageReply(const QString& payload)
 {
-    // 空应答 = void IPC 复用本 Kind（stage-sidebar enable/disable）或
-    // 传输失败——不是"参数被清空"。回 last-good，别把整页滑杆打成
-    // 默认值
-    if (payload.isEmpty())
-        return m_lastStageConfig;
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(payload.toUtf8(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        setLastError(QStringLiteral("Stage scheduling parameters response is invalid"));
-        return m_lastStageConfig;
+    // Both snapshot and set return a revision. Keep the last good snapshot
+    // on transport errors, rejected keys and malformed replies.
+    const QJsonObject object = QJsonDocument::fromJson(payload.toUtf8()).object();
+    if (!object.value(QStringLiteral("ok")).toBool(true) || object.contains(QStringLiteral("error"))) {
+        const QString error = object.value(QStringLiteral("error")).toString();
+        return error.isEmpty() ? QStringLiteral("Failed to write stage scheduling parameters") : error;
     }
-    const QJsonObject object = document.object();
-    // set 失败应答 {ok:false,error:...} 不带参数：报错并保持 last-good
-    if (object.value(QStringLiteral("ok")).toBool(false) == false
-        && object.contains(QStringLiteral("error"))
-        && !object.contains(QStringLiteral("revision"))) {
-        setLastError(object.value(QStringLiteral("error"))
-                .toString(QStringLiteral("Failed to write stage scheduling parameters")));
-        return m_lastStageConfig;
-    }
-    setLastError({ });
-    QVariantMap out;
-    for (auto it = object.begin(); it != object.end(); ++it)
-        out.insert(it.key(), it.value().toVariant());
-    m_lastStageConfig = out;
-    return out;
+    if (!object.value(QStringLiteral("revision")).isDouble())
+        return QStringLiteral("Stage scheduling parameters response is invalid");
+    m_lastStageConfig = object.toVariantMap();
+    return {};
 }
 
 void SettingsBridge::fgSchedMemStatus()

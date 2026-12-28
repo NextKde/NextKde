@@ -169,6 +169,7 @@ void SettingsBridge::handleReply(RequestKind kind, const QString& payload)
         emit systemAppearanceApplied(accepted);
         break;
     }
+    case RequestKind::SchedulingPageApps:
     case RequestKind::FgSchedApps: {
         QVariantList apps;
         QJsonParseError parseError;
@@ -184,12 +185,12 @@ void SettingsBridge::handleReply(RequestKind kind, const QString& payload)
                 });
             }
         }
+        if (kind == RequestKind::SchedulingPageApps)
+            emit schedulingResult(QStringLiteral("apps"), document.isArray()
+                    ? QString() : QStringLiteral("Running apps list request failed"));
         emit fgSchedRunningAppsChanged(apps);
         break;
     }
-    case RequestKind::StageConfig:
-        emit stageConfigChanged(stageConfigFromReply(payload));
-        break;
     case RequestKind::StageSidebar:
         // 侧栏开关是 void 动词（stage-sidebar enable/disable）：立即
         // 回读 + 延迟补读。⚠️ shell 落盘是 enqueueBashChain 异步链，
@@ -197,7 +198,7 @@ void SettingsBridge::handleReply(RequestKind kind, const QString& payload)
         // 值（开关延迟到下个 5s tick 才翻转＝"点了没反应"的残余），
         // 1.2s 后补读一次覆盖落盘完成时刻。此前完全没有回读时，快
         // 照停在页面加载时刻，点击发的都是"已是态"的 no-op
-        setLastError({ });
+        emit schedulingResult(QStringLiteral("sidebar"), {});
         fgSchedSnapshot();
         QTimer::singleShot(1200, this, [this] { fgSchedSnapshot(); });
         break;
@@ -256,12 +257,9 @@ void SettingsBridge::failKind(RequestKind kind)
     case RequestKind::ApplySystemAppearance:
         emit systemAppearanceApplied(false);
         break;
+    case RequestKind::SchedulingPageApps:
     case RequestKind::FgSchedApps:
         emit fgSchedRunningAppsChanged({ });
-        break;
-    case RequestKind::StageConfig:
-        // 传输失败同样回 last-good：QML 只需要信号离开 pending 态
-        emit stageConfigChanged(stageConfigFromReply({ }));
         break;
     case RequestKind::StageSidebar:
         // 失败也回读：快照读的是磁盘真值（调用可能已落地），给出
@@ -298,7 +296,12 @@ void SettingsBridge::sendShellRequest(const QString& target, const QStringList& 
     m_shellClient.request(
         target, arguments, fallbackError, [this, kind](const ShellIpcClient::Result& result) {
             if (!result.error.isEmpty()) {
-                setLastError(result.error);
+                if (kind == RequestKind::StageSidebar)
+                    emit schedulingResult(QStringLiteral("sidebar"), result.error);
+                else if (kind == RequestKind::SchedulingPageApps)
+                    emit schedulingResult(QStringLiteral("apps"), result.error);
+                else
+                    setLastError(result.error);
                 failKind(kind);
                 return;
             }
