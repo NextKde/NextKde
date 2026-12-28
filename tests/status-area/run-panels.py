@@ -47,6 +47,7 @@ def main():
         env.pop('QT_QUICK_BACKEND', None)
         env['QSG_RHI_BACKEND'] = 'vulkan' if vulkan else 'opengl'
         env['QSG_RENDER_LOOP'] = 'threaded'
+        env['QML_DISABLE_DISTANCEFIELD'] = '1'
         if '--scale-2' in sys.argv:
             env['QT_SCALE_FACTOR'] = '2'
         elif '--scale-105' in sys.argv:

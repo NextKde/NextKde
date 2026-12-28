@@ -20,14 +20,15 @@
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <strong>日本語</strong> ·
-  <a href="README.es.md">Español</a>
+  <a href="README.es.md">Español</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 <p align="center"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![トップバー、フローティングドック、デスクトップウィジェット、外観設定を備えた NextKDE のデスクトップ](docs/images/desktop.png)
+![トップバー、フローティングドック、アプリの使用状況、リマインダー、天気、カレンダーのウィジェットを表示した NextKDE のデスクトップ](docs/images/desktop.webp)
 
-<p align="center"><sub>NextKDE のデスクトップ · macOS 外観 · テーマ設定</sub></p>
+<p align="center"><sub>NextKDE のデスクトップ · デスクトップウィジェット · フローティングドック</sub></p>
 
 NextKDE のデスクトップ体験は、充実しつつあるコンパニオンアプリにも広がっています。
 カレンダー（タスク機能を含む）、天気、電卓はオプションアプリとして利用でき、
