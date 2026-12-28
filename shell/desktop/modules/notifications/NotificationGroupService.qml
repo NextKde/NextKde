@@ -434,9 +434,12 @@ QtObject {
     // Re-collects LIVE objects instead of trusting the sidecar: replaces_id
     // destroys the old object within ~2ms, and the sidecar (debounce-refreshed)
     // can still hold a dead reference whose dismiss() is a no-op.
+    // The app's retired notifications are not on this card: they stay open,
+    // or their actions in the history list would stop working.
     function dismissGroupByKey(key) {
         const arr = svc._liveNotificationsForKey(key)
-            .filter(n => n && typeof n.dismiss === "function")
+            .filter(n => n && typeof n.dismiss === "function"
+                && !NotificationHistoryService.isRetired(n.id))
         AppNotificationService.clearGroup(key)
         for (let j = arr.length - 1; j >= 0; j--)
             arr[j].dismiss()
