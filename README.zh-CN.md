@@ -1,13 +1,13 @@
 # NextKDE
 
-[English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md)
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
 [文档索引](docs/README.zh-CN.md)
 
 基于 Quickshell 的 KDE Plasma 桌面，包含顶栏、浮动 Dock、启动器、搜索、通知、设置、桌面文件及组件。
 支持液态玻璃、柔光/磨砂、Material 外观，接入 KWin、NetworkManager、PipeWire、BlueZ、systemd。
 
-![NextKDE 桌面](docs/images/desktop.png)
+![NextKDE 桌面上的顶栏、浮动 Dock 以及应用使用情况、提醒事项、天气和日历组件](docs/images/desktop.webp)
 
 NextKDE 的桌面体验也延伸到一套持续完善的配套应用：日历（含待办功能）、天气和计算器可按需安装，
 [KMusic](https://github.com/NextKde/KMusic) 则带来音乐体验。邮件和文件管理器也在后续规划中。

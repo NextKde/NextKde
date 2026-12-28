@@ -87,7 +87,7 @@ signals:
     void catalogFetchingChanged();
     void taskFinished(const QString& name, const QString& code);
     void widgetImportPrepared(const QVariantMap& info);
-    void widgetImportFinished(const QString& code);
+    void widgetImportFinished(const QString& code, const QString& detail);
 private:
     void requestInventory();
     void agentStateChanged();

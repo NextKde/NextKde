@@ -25,6 +25,7 @@ class Platform(socketserver.StreamRequestHandler):
         anchor = {}
         delay = 0
         paste_count = 0
+        clear_count = 0
         lock = threading.Lock()
 
         def reply(request, result):
@@ -52,7 +53,14 @@ class Platform(socketserver.StreamRequestHandler):
                 elif op == 'state.read':
                     result = {'exists': False}
                 elif op == 'clipboard.history.list':
-                    result = {'stdout': '1\tClipboard positioning fixture\n2\tSecond entry\n'}
+                    result = {'stdout': '' if clear_count else '1\tClipboard positioning fixture\n2\tSecond entry\n'}
+                elif op == 'clipboard.pinned.list':
+                    result = {'items': [{'pinId': 'fixture', 'preview': 'Pinned text', 'isImage': False}]}
+                elif op == 'clipboard.history.clear':
+                    clear_count += 1
+                    result = {'cleared': True}
+                elif op == 'test.clear-count':
+                    result = {'count': clear_count}
                 elif op == 'platform.ping':
                     result = {'capabilities': ['input.clipboard-anchor']}
                 elif op == 'input.paste':

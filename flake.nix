@@ -92,9 +92,9 @@
             # Platform daemon
             kos-platform = {
               description = "KOS platform integration service";
-              wantedBy = [ "graphical-session.target" ];
+              wantedBy = [ "graphical-session.target" "plasma-workspace-wayland.target" ];
               after = [ "graphical-session.target" "plasma-kwin_wayland.service" ];
-              partOf = [ "graphical-session.target" ];
+              partOf = [ "graphical-session.target" "plasma-workspace-wayland.target" ];
               serviceConfig = {
                 Type = "simple";
                 ExecStart = "${kos}/libexec/kos-platform daemon";
@@ -110,9 +110,9 @@
             # Data service
             kos-data = {
               description = "KOS persistent data service";
-              wantedBy = [ "graphical-session.target" ];
+              wantedBy = [ "graphical-session.target" "plasma-workspace-wayland.target" ];
               after = [ "graphical-session.target" "plasma-kwin_wayland.service" ];
-              partOf = [ "graphical-session.target" ];
+              partOf = [ "graphical-session.target" "plasma-workspace-wayland.target" ];
               serviceConfig = {
                 Type = "simple";
                 ExecStart = "${kos}/libexec/kos-data-service";
@@ -124,19 +124,29 @@
             # Quickshell desktop shell
             kos-shell = {
               description = "KOS Quickshell desktop shell";
-              wantedBy = [ "graphical-session.target" ];
+              wantedBy = [ "graphical-session.target" "plasma-workspace-wayland.target" ];
               requires = [ "kos-platform.service" "kos-shell-init.service" ];
               wants = [ "kos-data.service" ];
               after = [ "graphical-session.target" "plasma-kwin_wayland.service" "plasma-plasmashell.service"
                 "kos-platform.service" "kos-data.service" "kos-shell-init.service" ];
-              partOf = [ "graphical-session.target" ];
+              partOf = [ "graphical-session.target" "plasma-workspace-wayland.target" ];
               serviceConfig = {
                 Type = "simple";
                 KillMode = "process";
                 ExecStart = "${qs_bin} --no-duplicate -c kos";
+                # SIGTERM skips widget cleanup; Quickshell's IPC returns before teardown finishes.
+                ExecStop = pkgs.writeShellScript "kos-shell-stop" ''
+                  [ -n "$MAINPID" ] || exit 0
+                  ${qs_bin} kill --pid "$MAINPID" || true
+                  while kill -0 "$MAINPID" 2>/dev/null; do
+                    ${pkgs.coreutils}/bin/sleep 0.1
+                  done
+                '';
+                TimeoutStopSec = "10s";
                 Environment = [
                   "QS_DISABLE_FILE_WATCHER=1"
                   "MALLOC_ARENA_MAX=2"
+                  "QML_DISABLE_DISTANCEFIELD=1"
                   "QML2_IMPORT_PATH=%h/.config/quickshell/kos:${kos.passthru.kos-spatial3d}/lib/qt6/qml:${pkgs.kdePackages.qtquick3d}/lib/qt-6/qml:${pkgs.kdePackages.qt5compat}/lib/qt-6/qml"
                   "QT_PLUGIN_PATH=${pkgs.kdePackages.qtsvg}/lib/qt-6/plugins:${pkgs.kdePackages.qtimageformats}/lib/qt-6/plugins"
                   "PATH=/run/current-system/sw/bin:${pkgs.bash}/bin:${pkgs.coreutils}/bin:${pkgs.findutils}/bin:${pkgs.gnugrep}/bin:${pkgs.gnused}/bin"

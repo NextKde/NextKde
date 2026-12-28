@@ -42,7 +42,8 @@ def main():
     env = dict(os.environ,
                QT_QPA_PLATFORM="offscreen",
                QT_QUICK_BACKEND="software",
-               XDG_RUNTIME_DIR=runtime)
+               XDG_RUNTIME_DIR=runtime,
+               XDG_DATA_HOME=os.path.join(runtime, "data"))
 
     proc = subprocess.Popen(["dbus-run-session", "--", binary, "daemon"],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -107,6 +108,30 @@ def main():
             if capability not in capabilities:
                 fail("platform.ping missing capability " + capability + ": "
                      + buf.decode().strip(), output)
+
+        theme = os.path.join(env["XDG_DATA_HOME"], "plasma/shells/org.kos.desktop/contents/lockscreen")
+        os.makedirs(theme, exist_ok=True)
+        with open(os.path.join(theme, "LockScreen.qml"), "w") as handle:
+            handle.write("import QtQuick\nItem {}\n")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as weather:
+            weather.settimeout(5)
+            weather.connect(sock_path)
+            with weather.makefile("rb") as stream:
+                for tag, temperature in (("valid", "0°"), ("missing", "--°")):
+                    payload = {"weatherTemperature": temperature, "weatherApparent": temperature,
+                               "weatherCity": "", "weatherCondition": "", "weatherSymbol": "",
+                               "weatherHumidity": "--"}
+                    request = {"version": 1, "requestId": tag, "operation": "lockscreen.weather-publish",
+                               "payload": payload}
+                    weather.sendall((json.dumps(request) + "\n").encode())
+                    response = json.loads(stream.readline())
+                    if not response.get("ok") or not response["result"].get("published"):
+                        fail("weather publication failed: " + str(response), output)
+                    with open(os.path.join(theme, "LockFeed.qml"), encoding="utf-8") as handle:
+                        feed = handle.read()
+                    timestamp = int(feed.split("property double generatedAt: ")[1].splitlines()[0])
+                    if (tag == "missing" and timestamp != 0) or (tag == "valid" and timestamp <= 0):
+                        fail("unexpected timestamp for " + temperature + ": " + feed, output)
 
         # Pipeline requests across feature modules on one connection. Rejected
         # payloads must keep their domain error, request id and framing; an
