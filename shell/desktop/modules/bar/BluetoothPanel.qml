@@ -156,7 +156,7 @@ AnimatedPopupWindow {
                     text: modelData.name
                     elide: Text.ElideRight
                     color: surface.foregroundColor
-                    style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.50)
                     font { pixelSize: 12; weight: Font.DemiBold }
                     textFormat: Text.PlainText
                 }
@@ -187,7 +187,7 @@ AnimatedPopupWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             text: panelBatteryArea.percent + "%"
                             color: panelBatteryArea.levelColor
-                            style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                            style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.50)
                             font { pixelSize: 11; weight: Font.Medium }
                         }
                     }
@@ -208,7 +208,7 @@ AnimatedPopupWindow {
                     text: ControlCenterService.bluetoothDeviceStatus(modelData)
                     elide: Text.ElideRight
                     color: failed ? "#ff6b61" : surface.foregroundColor
-                    style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.50)
                     font.pixelSize: 10
                 }
                 MouseArea {
@@ -263,7 +263,7 @@ AnimatedPopupWindow {
                 anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
                 text: I18n.tr("Bluetooth settings…")
                 color: surface.foregroundColor
-                style: Text.Outline
+                style: Text.Raised
                 styleColor: Qt.rgba(0, 0, 0, 0.50)
                 font { pixelSize: 14; weight: Font.DemiBold }
             }
