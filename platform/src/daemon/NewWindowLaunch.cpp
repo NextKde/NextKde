@@ -43,6 +43,18 @@ std::optional<KServiceAction> declaredNewWindowAction(const KService::Ptr &servi
     return std::nullopt;
 }
 
+std::optional<KServiceAction> declaredAction(const KService::Ptr &service, const QString &id)
+{
+    if (!service || id.isEmpty())
+        return std::nullopt;
+    const QList<KServiceAction> actions = service->actions();
+    for (const KServiceAction &action : actions) {
+        if (!action.isSeparator() && action.name() == id)
+            return action;
+    }
+    return std::nullopt;
+}
+
 // Mirrors ApplicationLauncherJob's security checks, and additionally refuses
 // entries writable by group or others even when KDesktopFile trusts the owner.
 // The job keeps these checks for the normal and action paths, but a hand-built

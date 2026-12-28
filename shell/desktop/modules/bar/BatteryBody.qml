@@ -365,6 +365,7 @@ Item {
                         maximumLineCount: 2
                         elide: Text.ElideRight
                         font { pixelSize: 11; weight: modeTile.selected ? Font.DemiBold : Font.Normal }
+                        textFormat: Text.PlainText
                     }
                     HoverHandler { id: modeHover; cursorShape: modeTile.supported ? Qt.PointingHandCursor : Qt.ArrowCursor }
                     TapHandler {

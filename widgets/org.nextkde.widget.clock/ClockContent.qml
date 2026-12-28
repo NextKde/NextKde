@@ -33,11 +33,13 @@ Item {
     }
     readonly property int weekdayIndex: Number(clockData?.weekday ?? 0)
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property string weekdayText: {
         const zh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const pt = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
         const en = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
         const idx = ((weekdayIndex % 7) + 7) % 7
-        return isZh ? zh[idx] : en[idx]
+        return (isZh ? zh : isPt ? pt : en)[idx]
     }
     readonly property int utcOffsetMinutes: {
         const raw = clockData?.utcOffsetMinutes
