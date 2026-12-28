@@ -91,10 +91,10 @@ QtObject {
     // primary file wins even when it turns out empty or unparseable (the old
     // `test -f` gate); only its absence falls through to the legacy file.
     function load() {
-        JsonConfigStore.readPath(configPath, function(data, exists, failed) {
+        JsonConfigStore.readPath(configPath, function(data, exists, ok) {
             if (exists)
                 applyText(data)
-            else if (failed)
+            else if (!ok)
                 ready = true
             else
                 JsonConfigStore.readPath(legacyConfigPath, function(legacyData, legacyExists) {

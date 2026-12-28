@@ -73,7 +73,7 @@ Item {
             width: parent.width - 68
             text: I18n.tr("Network")
             color: body.ink
-            font.pixelSize: 14
+            font.pixelSize: AppearanceTokens.typography.px(14)
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
@@ -109,11 +109,11 @@ Item {
             // ---- large rates --------------------------------------------
             Item {
                 width: parent.width
-                height: 90
+                height: 90 + 2 * AppearanceTokens.typography.extra(26)
                 Item {
                     x: 8
                     width: (parent.width - 16) / 2
-                    height: 90
+                    height: 90 + 2 * AppearanceTokens.typography.extra(26)
                     // Number and unit share a baseline; a plain Row would
                     // top-align the 13 px unit inside the 26 px number.
                     Item {
@@ -127,7 +127,7 @@ Item {
                             y: 0
                             text: body.downloadParts.number
                             color: body.ink
-                            font.pixelSize: 26
+                            font.pixelSize: AppearanceTokens.typography.px(26)
                             font.weight: Font.Light
                             textFormat: Text.PlainText
                         }
@@ -137,14 +137,14 @@ Item {
                             y: downloadNumber.baselineOffset - baselineOffset
                             text: body.downloadParts.unit
                             color: body.mutedInk
-                            font.pixelSize: 13
+                            font.pixelSize: AppearanceTokens.typography.px(13)
                             font.weight: Font.Light
                             textFormat: Text.PlainText
                         }
                     }
                     Row {
                         x: (parent.width - width) / 2
-                        y: 50
+                        y: 50 + Math.ceil(1.5 * AppearanceTokens.typography.extra(26))
                         spacing: 4
                         Rectangle {
                             y: 5
@@ -156,7 +156,7 @@ Item {
                         Text {
                             text: I18n.tr("Download")
                             color: body.ink
-                            font.pixelSize: 11
+                            font.pixelSize: AppearanceTokens.typography.px(11)
                             textFormat: Text.PlainText
                         }
                     }
@@ -164,7 +164,7 @@ Item {
                 Item {
                     x: 8 + (parent.width - 16) / 2
                     width: (parent.width - 16) / 2
-                    height: 90
+                    height: 90 + 2 * AppearanceTokens.typography.extra(26)
                     Item {
                         width: uploadNumber.implicitWidth + 3 + uploadUnit.implicitWidth
                         height: uploadNumber.implicitHeight
@@ -176,7 +176,7 @@ Item {
                             y: 0
                             text: body.uploadParts.number
                             color: body.ink
-                            font.pixelSize: 26
+                            font.pixelSize: AppearanceTokens.typography.px(26)
                             font.weight: Font.Light
                             textFormat: Text.PlainText
                         }
@@ -186,14 +186,14 @@ Item {
                             y: uploadNumber.baselineOffset - baselineOffset
                             text: body.uploadParts.unit
                             color: body.mutedInk
-                            font.pixelSize: 13
+                            font.pixelSize: AppearanceTokens.typography.px(13)
                             font.weight: Font.Light
                             textFormat: Text.PlainText
                         }
                     }
                     Row {
                         x: (parent.width - width) / 2
-                        y: 50
+                        y: 50 + Math.ceil(1.5 * AppearanceTokens.typography.extra(26))
                         spacing: 4
                         Rectangle {
                             y: 5
@@ -205,7 +205,7 @@ Item {
                         Text {
                             text: I18n.tr("Upload")
                             color: body.ink
-                            font.pixelSize: 11
+                            font.pixelSize: AppearanceTokens.typography.px(11)
                             textFormat: Text.PlainText
                         }
                     }
@@ -223,7 +223,7 @@ Item {
             TrafficChart {
                 x: 8
                 width: content.width - 16
-                height: 90
+                height: 90 + 2 * AppearanceTokens.typography.extra(26)
                 download: body.downloadHistory
                 upload: body.uploadHistory
                 ink: body.ink
@@ -410,12 +410,12 @@ Item {
                     width: parent.width - 16 - 116
                     text: I18n.tr("Process")
                     color: body.mutedInk
-                    font.pixelSize: 10
+                    font.pixelSize: AppearanceTokens.typography.px(10)
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                 }
                 Item {
-                    x: 8 + parent.width - 16 - 108
+                    x: 8 + parent.width - 16 - 108 - 5 * AppearanceTokens.typography.extra(11)
                     width: 54
                     height: 22
                     Rectangle {
@@ -458,7 +458,7 @@ Item {
                 text: body.applicationsError.length > 0 ? body.applicationsError
                     : I18n.tr("Sampling application traffic…")
                 color: body.mutedInk
-                font.pixelSize: 11
+                font.pixelSize: AppearanceTokens.typography.px(11)
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
                 elide: Text.ElideRight
@@ -471,7 +471,7 @@ Item {
                 visible: body.detailsExpanded && processList.count > 0
                 text: I18n.tr("Visible TCP connections only. Proxy traffic may be counted twice; UDP/QUIC is excluded.")
                 color: body.mutedInk
-                font.pixelSize: 10
+                font.pixelSize: AppearanceTokens.typography.px(10)
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
                 elide: Text.ElideRight

@@ -250,7 +250,7 @@ Item {
             id: label
             text: button.text; color: pane.ink
             opacity: button.enabled ? 1 : 0.35
-            font { pixelSize: 11; weight: Font.Medium }
+            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Medium }
             horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
         }
     }
@@ -260,7 +260,7 @@ Item {
         x: 2; y: 7
         text: I18n.tr("Notifications")
         color: pane.ink
-        font { pixelSize: 16; weight: Font.DemiBold }
+        font { pixelSize: AppearanceTokens.typography.px(16); weight: Font.DemiBold }
     }
     GlassText {
         objectName: "notification-history-count"
@@ -269,7 +269,7 @@ Item {
         y: 10
         text: NotificationHistoryService.count || ""
         color: pane.ink; opacity: 0.85
-        font.pixelSize: 11
+        font.pixelSize: AppearanceTokens.typography.px(11)
     }
     DeckButton {
         anchors { right: parent.right; top: parent.top; topMargin: 1 }
@@ -448,7 +448,7 @@ Item {
         captureAnchor: pane.captureAnchor
         backdropScale: pane.backdropScale
         scrimOpacity: pane.glassOpacity * opacity; materialOpacity: pane.glassOpacity * opacity
-        GlassText { anchors.centerIn: parent; text: I18n.tr("No notifications yet"); color: pane.ink; opacity: 0.85; font.pixelSize: 12 }
+        GlassText { anchors.centerIn: parent; text: I18n.tr("No notifications yet"); color: pane.ink; opacity: 0.85; font.pixelSize: AppearanceTokens.typography.px(12) }
     }
     Item {
         id: footer
@@ -474,7 +474,7 @@ Item {
                     anchors { left: parent.left; right: footerChevron.left; rightMargin: 5; verticalCenter: parent.verticalCenter }
                     text: footerButton.text
                     color: pane.ink
-                    font { pixelSize: 11; weight: Font.Medium }
+                    font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Medium }
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }

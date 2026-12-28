@@ -8,6 +8,7 @@ import QtQuick.Layouts
 import QtQuick.Window
 import "../../shared/qml/controls" as LiquidControls
 import "../../shared/qml/foundation" as Foundation
+import "../../shared/qml/foundation/TextScalePolicy.mjs" as TextScalePolicy
 import "../../shared/qml/colorize/MaterialColorScheme.mjs" as Mcu
 import "../../shared/qml/i18n"
 
@@ -19,7 +20,7 @@ ApplicationWindow {
     height: 650
     minimumWidth: 600
     minimumHeight: 540
-    font.pixelSize: 13
+    font.pixelSize: Foundation.AppTheme.px(13)
     visible: true
     title: I18n.tr("KOS settings")
     color: "transparent"
@@ -37,11 +38,21 @@ ApplicationWindow {
     // publish "Reduce motion". Read the same snapshot here so the settings
     // window itself stops animating from the first frame.
     readonly property var appearanceBridge: typeof settingsBridge !== "undefined" ? settingsBridge : null
+    Binding {
+        target: Foundation.AppTheme
+        property: "textScale"
+        value: TextScalePolicy.normalize(window.appearanceBridge?.textScale)
+    }
+    onActiveChanged: {
+        if (active && navigationReady && appearanceBridge)
+            appearanceBridge.refreshTextScale()
+    }
     Connections {
         target: window.appearanceBridge
         enabled: target !== null
         function onAppearanceSnapshotChanged(state) {
-            Foundation.AppTheme.reduceMotion = !!(state && state.reduceMotion);
+            if (state?.reduceMotion !== undefined && state.textScaleReady !== false)
+                Foundation.AppTheme.reduceMotion = !!state.reduceMotion;
         }
     }
     Connections {
@@ -408,17 +419,20 @@ ApplicationWindow {
             spacing: 3
 
             Text {
+                width: parent.width
+                wrapMode: Text.Wrap
                 text: I18n.tr("kos-settings developer hot-reload mode")
                 color: "#241700"
-                font.pixelSize: 17
+                font.pixelSize: Foundation.AppTheme.px(17)
                 font.weight: Font.Bold
             }
 
             Text {
                 width: parent.width
+                wrapMode: Text.Wrap
                 text: I18n.tr("differs from the install mode loaded by the launcher")
                 color: Qt.rgba(0.14, 0.09, 0, 0.78)
-                font.pixelSize: 13
+                font.pixelSize: Foundation.AppTheme.px(13)
             }
         }
     }
@@ -435,10 +449,16 @@ ApplicationWindow {
         property bool launchOnly: false
         signal launch()
         width: parent ? parent.width : 0
-        Layout.minimumHeight: 30
-        Layout.preferredHeight: 30
-        Layout.maximumHeight: 30
-        height: 30
+        readonly property bool wrapLabel: Foundation.AppTheme.textScale > 1
+        // Reading the label's implicit height from the delegate's own height
+        // creates a cycle when the content item is constructed at a large size.
+        property int labelHeight: 0
+        readonly property int rowHeight: Math.max(30 + Foundation.AppTheme.extra(13),
+                                                  wrapLabel ? labelHeight + 8 : 0)
+        Layout.minimumHeight: rowHeight
+        Layout.preferredHeight: rowHeight
+        Layout.maximumHeight: rowHeight
+        height: rowHeight
         Accessible.name: label
         Demo.KosToolTip {
             target: sidebarEntry
@@ -480,6 +500,7 @@ ApplicationWindow {
             }
             Text {
                 id: sidebarLabel
+                onImplicitHeightChanged: sidebarEntry.labelHeight = Math.ceil(implicitHeight)
                 anchors.left: sidebarIcon.right
                 anchors.leftMargin: 10
                 anchors.right: parent.right
@@ -487,8 +508,10 @@ ApplicationWindow {
                 text: label
                 color: window.navigationPage === pageIndex
                     ? theme.selectedForeground : theme.primaryText
-                font.pixelSize: 13
+                font.pixelSize: Foundation.AppTheme.px(13)
                 font.weight: Font.Normal
+                wrapMode: sidebarEntry.wrapLabel ? Text.Wrap : Text.NoWrap
+                maximumLineCount: sidebarEntry.wrapLabel ? 2 : 1
                 elide: Text.ElideRight
             }
         }
@@ -550,7 +573,7 @@ ApplicationWindow {
             id: sidebar
             x: 0
             y: 0
-            width: 214
+            width: 214 + Math.min(36, Math.max(0, window.width - 700), 5 * Foundation.AppTheme.extra(13))
             height: parent.height
             color: "transparent"
 
@@ -562,7 +585,7 @@ ApplicationWindow {
                 height: 38
                 text: I18n.tr("Settings")
                 color: theme.primaryText
-                font.pixelSize: 15
+                font.pixelSize: Foundation.AppTheme.px(15)
                 font.weight: Font.DemiBold
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
@@ -580,7 +603,7 @@ ApplicationWindow {
 
                 Item {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredHeight: 28 + Foundation.AppTheme.extra(11)
                     Layout.bottomMargin: 10
 
                     Demo.LiquidTextField {
@@ -591,7 +614,7 @@ ApplicationWindow {
                         rightPadding: 10
                         placeholderText: I18n.tr("Search")
                         Accessible.name: placeholderText
-                        font.pixelSize: 11
+                        font.pixelSize: Foundation.AppTheme.px(11)
                         liquidFinish: true
                         liquidIntensity: "strong"
                         materialForm: !window.liquidEnabled
@@ -618,7 +641,7 @@ ApplicationWindow {
                     visible: window.searchText.length > 0 && window.matchingNavigationCount(navigation) === 0
                     text: I18n.tr("No results")
                     color: theme.secondaryText
-                    font.pixelSize: 11
+                    font.pixelSize: Foundation.AppTheme.px(11)
                     wrapMode: Text.Wrap
                 }
 
@@ -1110,7 +1133,7 @@ ApplicationWindow {
                         text: I18n.tr("Checking for updates…")
                         textFormat: Text.PlainText
                         color: theme.primaryText
-                        font.pixelSize: 13
+                        font.pixelSize: Foundation.AppTheme.px(13)
                     }
                 }
             }
@@ -1275,7 +1298,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: window.contentByPage[window.displayedPage].subtitle
                 color: theme.primaryText
-                font.pixelSize: 16
+                font.pixelSize: Foundation.AppTheme.px(16)
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }

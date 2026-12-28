@@ -38,7 +38,7 @@ QtObject {
     // Saved files this shell has not been able to load. Callers go on with
     // defaults, so writing them back would replace the user's settings.
     // Maps for the reason given in JsonlClientCore.mjs; keys are paths.
-    // _unread: no answer from the daemon yet, path -> { dir, file, onDone }.
+    // _unread: no usable answer from the daemon yet, path -> { payload, onDone, retry }.
     property var _unread: new Map()
     // _damaged: not valid JSON, path -> the text as it was read.
     property var _damaged: new Map()
@@ -52,22 +52,35 @@ QtObject {
         }
     }
 
-    // onDone(data, exists, failed): a missing file is reported as exists=false
-    // with an empty data string — "no persisted state yet", same as the first
-    // run. A failure lands here too (failed=true, with a console.warn), so
-    // callers keep a single "fall back to defaults" path. If the daemon did
-    // not answer at all the read is repeated until it does, and onDone is
-    // called again with the saved settings.
-    function read(dir, file, onDone) {
-        _read({ dir: _relativeDir(dir), file: String(file), onDone: onDone }, false)
+    // onDone(data, exists, ok): a missing file is reported as exists=false with an
+    // empty data string — "no persisted state yet", same as the first run.
+    // Callers that migrate or overwrite the file must also check ok. A failed
+    // transport or malformed reply cannot establish that a file is absent. The
+    // read is then repeated until the daemon answers, and onDone is called
+    // again with the saved settings; until then the file is not written.
+    // Callers that repeat and hold back writes themselves pass retry: false.
+    function read(dir, file, onDone, options) {
+        const payload = { dir: _relativeDir(dir), file: String(file) }
+        if (options?.strictUtf8 === true)
+            payload.strictUtf8 = true
+        _read({ payload: payload, onDone: onDone, retry: options?.retry !== false }, false)
     }
 
     function _read(entry, repeated) {
-        const path = entry.dir + "/" + entry.file
-        PlatformClient.request("state.read", { dir: entry.dir, file: entry.file },
+        const path = entry.payload.dir + "/" + entry.payload.file
+        PlatformClient.request("state.read", entry.payload,
             function(response) {
-                if (!response?.ok) {
-                    if (store._transportErrors.indexOf(response?.error?.code) >= 0) {
+                // Another read of the same file was answered in the meantime.
+                if (repeated && store._unread.get(path) !== entry)
+                    return
+                const result = response?.ok ? (response.result || ({})) : ({})
+                // An incomplete reply is not evidence of a missing file.
+                const ok = response?.ok === true
+                    && ((result.exists === false && (result.data === "" || result.data === undefined))
+                        || (result.exists === true && typeof result.data === "string"))
+                if (!ok) {
+                    if (entry.retry && (response?.ok
+                            || store._transportErrors.indexOf(response?.error?.code) >= 0)) {
                         store._unread.set(path, entry)
                         store._retryTimer.restart()
                     } else {
@@ -76,15 +89,14 @@ QtObject {
                     if (repeated)
                         return
                     console.warn("[JsonConfigStore] read failed: "
-                        + (response?.error?.message || "platform unavailable"))
-                    entry.onDone("", false, true)
+                        + (response?.error?.message || "invalid or unavailable state reply"))
+                    entry.onDone("", false, false)
                     return
                 }
                 store._unread.delete(path)
-                const result = response.result || ({})
-                const data = result.exists ? String(result.data ?? "") : ""
+                const data = result.exists ? result.data : ""
                 store._noteDamage(path, data)
-                entry.onDone(data, result.exists === true, false)
+                entry.onDone(data, result.exists, true)
             })
     }
 
@@ -128,7 +140,7 @@ QtObject {
         PlatformClient.request("state.write",
             { dir: _relativeDir(dir), file: String(file), data: String(data) },
             function(response) {
-                const ok = !!response?.ok
+                const ok = response?.ok === true
                 if (!ok)
                     console.warn("[JsonConfigStore] write failed: "
                         + (response?.error?.message || "platform unavailable"))
@@ -137,9 +149,9 @@ QtObject {
             })
     }
 
-    function readPath(path, onDone) {
+    function readPath(path, onDone, options) {
         const split = String(path).lastIndexOf("/")
-        read(String(path).slice(0, split), String(path).slice(split + 1), onDone)
+        read(String(path).slice(0, split), String(path).slice(split + 1), onDone, options)
     }
 
     function writePath(path, data, onDone) {

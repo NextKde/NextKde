@@ -1,4 +1,5 @@
 import QtQuick
+import qs.desktop.modules.common
 import "../NetworkRateFormat.mjs" as RateFormat
 
 // 90 px, two-half history chart. Upload is drawn above the midline in red,
@@ -120,7 +121,7 @@ Item {
         width: root.width - 8
         text: RateFormat.format(root.uploadPeak)
         color: root.mutedInk
-        font.pixelSize: 9
+        font.pixelSize: AppearanceTokens.typography.px(9)
         elide: Text.ElideRight
         textFormat: Text.PlainText
     }
@@ -130,7 +131,7 @@ Item {
         width: root.width - 8
         text: RateFormat.format(root.downloadPeak)
         color: root.mutedInk
-        font.pixelSize: 9
+        font.pixelSize: AppearanceTokens.typography.px(9)
         elide: Text.ElideRight
         textFormat: Text.PlainText
     }

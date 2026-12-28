@@ -33,7 +33,7 @@ AnimatedPopupWindow {
     // Keep the popup geometry stable while a join sheet opens. The sheet is
     // intentionally narrower than the 310px Wi-Fi list, so it reads as a
     // nested action instead of making the top-bar panel suddenly expand.
-    implicitWidth: 310
+    implicitWidth: 310 + 15 * AppearanceTokens.typography.extra(12)
     implicitHeight: 365
     color: "transparent"
     // A password field lives in this separate Wayland popup surface. It must
@@ -298,7 +298,7 @@ AnimatedPopupWindow {
             style: Text.Raised
             styleColor: Qt.rgba(0, 0, 0, 0.50)
             opacity: 0.78
-            font { pixelSize: 11; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
         }
 
         ListView {
@@ -385,7 +385,7 @@ AnimatedPopupWindow {
                     style: Text.Raised
                     styleColor: Qt.rgba(0, 0, 0, 0.50)
                     elide: Text.ElideRight
-                    font { pixelSize: 12; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                     textFormat: Text.PlainText
                 }
                 MouseArea {
@@ -403,7 +403,7 @@ AnimatedPopupWindow {
                 text: I18n.tr("Scanning…")
                 color: panelSurface.secondaryForegroundColor
                 opacity: 0.5
-                font.pixelSize: 12
+                font.pixelSize: AppearanceTokens.typography.px(12)
             }
             GlassText {
                 anchors.centerIn: parent
@@ -412,7 +412,7 @@ AnimatedPopupWindow {
                 text: I18n.tr("No Wi‑Fi networks found")
                 color: panelSurface.secondaryForegroundColor
                 opacity: 0.5
-                font.pixelSize: 12
+                font.pixelSize: AppearanceTokens.typography.px(12)
             }
         }
 
@@ -464,7 +464,7 @@ AnimatedPopupWindow {
                     color: panelSurface.foregroundColor
                     style: Text.Raised
                     styleColor: Qt.rgba(0, 0, 0, 0.50)
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
             }
 
@@ -499,10 +499,11 @@ AnimatedPopupWindow {
             // This is a system dialog now, independent of the narrow Wi-Fi
             // list that launched it.
             width: Math.min(420, networkDialogOverlay.width - 44)
-            height: Math.min(
+            height: Math.min(Math.max(
                 panel.selectedNetwork?.enterprise
                     ? (panel.showAnonymousIdentity ? 374 : 330)
                     : 292,
+                joinFields.y + joinFields.implicitHeight + 18),
                 networkDialogOverlay.height - 40
             )
             focus: networkDialogOverlay.visible
@@ -546,6 +547,7 @@ AnimatedPopupWindow {
             }
 
             Column {
+                id: joinFields
                 anchors { left: parent.left; right: parent.right; top: joinWifiGlyph.bottom; topMargin: 10; leftMargin: 22; rightMargin: 22 }
                 spacing: 9
                 Text {
@@ -554,7 +556,7 @@ AnimatedPopupWindow {
                         .arg(panel.selectedNetwork?.ssid || "Wi‑Fi")
                     color: networkDialogOverlay.contentForegroundColor
                     elide: Text.ElideRight
-                    font { pixelSize: 18; weight: Font.Bold }
+                    font { pixelSize: AppearanceTokens.typography.px(18); weight: Font.Bold }
                     textFormat: Text.PlainText
                 }
                 GlassText {
@@ -569,7 +571,7 @@ AnimatedPopupWindow {
                                 ? I18n.tr("Enter the password to join this WLAN.") : I18n.tr("Join this WLAN.")))))
                     color: networkDialogOverlay.contentSecondaryColor
                     wrapMode: Text.WordWrap
-                    font.pixelSize: 14
+                    font.pixelSize: AppearanceTokens.typography.px(14)
                 }
 
                 Row {
@@ -597,7 +599,7 @@ AnimatedPopupWindow {
                                 anchors.centerIn: parent
                                 text: modelData.label
                                 color: networkDialogOverlay.contentForegroundColor
-                                font { pixelSize: 10; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -611,14 +613,14 @@ AnimatedPopupWindow {
                         text: panel.selectedEnterpriseEap === "peap"
                             ? "MSCHAPv2" : "PAP"
                         color: networkDialogOverlay.contentSecondaryColor
-                        font.pixelSize: 10
+                        font.pixelSize: AppearanceTokens.typography.px(10)
                     }
                     GlassText {
                         anchors.verticalCenter: parent.verticalCenter
                         text: panel.showAnonymousIdentity
                             ? I18n.tr("Hide") : I18n.tr("Anonymous identity")
                         color: networkDialogOverlay.contentSecondaryColor
-                        font.pixelSize: 10
+                        font.pixelSize: AppearanceTokens.typography.px(10)
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -4
@@ -653,9 +655,9 @@ AnimatedPopupWindow {
                         selectionColor: Qt.rgba(0.15, 0.52, 1, 0.48)
                         selectedTextColor: networkDialogOverlay.contentForegroundColor
                         clip: true
-                        font.pixelSize: 14
+                        font.pixelSize: AppearanceTokens.typography.px(14)
                         onTextEdited: panel.requestedUsername = text
-                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !usernameInput.text && !usernameInput.activeFocus; text: I18n.tr("Username"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: 14 }
+                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !usernameInput.text && !usernameInput.activeFocus; text: I18n.tr("Username"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: AppearanceTokens.typography.px(14) }
                     }
                     Rectangle {
                         visible: Boolean(panel.selectedNetwork?.enterprise)
@@ -680,10 +682,10 @@ AnimatedPopupWindow {
                         selectedTextColor: networkDialogOverlay.contentForegroundColor
                         echoMode: TextInput.Password
                         clip: true
-                        font.pixelSize: 14
+                        font.pixelSize: AppearanceTokens.typography.px(14)
                         onTextEdited: panel.requestedPassword = text
                         Keys.onPressed: function(event) { if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { panel.confirmConnection(); event.accepted = true } }
-                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !passwordInput.text && !passwordInput.activeFocus; text: I18n.tr("Password"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: 14 }
+                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !passwordInput.text && !passwordInput.activeFocus; text: I18n.tr("Password"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: AppearanceTokens.typography.px(14) }
                     }
                     Rectangle {
                         visible: Boolean(panel.selectedNetwork?.enterprise
@@ -706,9 +708,9 @@ AnimatedPopupWindow {
                         selectionColor: Qt.rgba(0.15, 0.52, 1, 0.48)
                         selectedTextColor: networkDialogOverlay.contentForegroundColor
                         clip: true
-                        font.pixelSize: 14
+                        font.pixelSize: AppearanceTokens.typography.px(14)
                         onTextEdited: panel.requestedAnonymousIdentity = text
-                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !anonymousIdentityInput.text && !anonymousIdentityInput.activeFocus; text: I18n.tr("Anonymous identity (optional)"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: 14 }
+                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !anonymousIdentityInput.text && !anonymousIdentityInput.activeFocus; text: I18n.tr("Anonymous identity (optional)"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: AppearanceTokens.typography.px(14) }
                     }
                 }
                 Rectangle {
@@ -716,23 +718,28 @@ AnimatedPopupWindow {
                         && (!panel.selectedNetwork.active || panel.confirmForgetNetwork)
                         && !panel.selectedNetwork.enterprise && panel.useSavedCredentials)
                     width: parent.width
-                    height: 38
+                    height: Math.max(38, savedHint.implicitHeight + 10)
                     radius: 14
                     color: Qt.rgba(0.15, 0.52, 1, 0.16)
                     border.width: 1
                     border.color: Qt.rgba(0.28, 0.64, 1, 0.36)
                     GlassText {
-                        anchors { left: parent.left; leftMargin: 13; verticalCenter: parent.verticalCenter }
+                        id: savedHint
+                        anchors { left: parent.left; leftMargin: 13; right: editAction.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        wrapMode: Text.Wrap
                         text: panel.confirmForgetNetwork
                             ? I18n.tr("Forget this network?") : I18n.tr("✓  Password saved")
                         color: networkDialogOverlay.contentForegroundColor
-                        font { pixelSize: 12; weight: Font.DemiBold }
+                        font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                     }
                     GlassText {
-                        anchors { right: parent.right; rightMargin: 60; verticalCenter: parent.verticalCenter }
+                        id: editAction
+                        // Keep the original spacing where possible. Each action
+                        // extends its pointer target 5 px beyond its text.
+                        anchors { right: forgetAction.left; rightMargin: Math.max(12, 47 - forgetAction.width); verticalCenter: parent.verticalCenter }
                         text: panel.confirmForgetNetwork ? I18n.tr("Cancel") : I18n.tr("Change")
                         color: networkDialogOverlay.contentSecondaryColor
-                        font.pixelSize: 11
+                        font.pixelSize: AppearanceTokens.typography.px(11)
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -5
@@ -748,12 +755,13 @@ AnimatedPopupWindow {
                         }
                     }
                     GlassText {
+                        id: forgetAction
                         anchors { right: parent.right; rightMargin: 13; verticalCenter: parent.verticalCenter }
                         text: NetworkService.wifiForgetInProgress ? "…"
                             : (panel.confirmForgetNetwork ? I18n.tr("Confirm") : I18n.tr("Forget"))
                         color: panel.confirmForgetNetwork ? "#d93025" : networkDialogOverlay.contentSecondaryColor
                         opacity: NetworkService.wifiForgetInProgress ? 0.5 : 1.0
-                        font.pixelSize: 11
+                        font.pixelSize: AppearanceTokens.typography.px(11)
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -5
@@ -777,7 +785,7 @@ AnimatedPopupWindow {
                     text: I18n.tr("The password will be stored securely by NetworkManager.")
                     color: networkDialogOverlay.contentTertiaryColor
                     wrapMode: Text.WordWrap
-                    font.pixelSize: 13
+                    font.pixelSize: AppearanceTokens.typography.px(13)
                 }
                 GlassText {
                     visible: panel.dialogError.length > 0
@@ -785,7 +793,7 @@ AnimatedPopupWindow {
                     text: panel.dialogError
                     color: "#ff6b61"
                     wrapMode: Text.WordWrap
-                    font.pixelSize: 12
+                    font.pixelSize: AppearanceTokens.typography.px(12)
                 }
             }
         }

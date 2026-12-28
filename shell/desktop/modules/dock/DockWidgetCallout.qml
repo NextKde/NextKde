@@ -189,7 +189,7 @@ AnimatedPopupWindow {
                             anchors.centerIn: parent
                             text: callout.badgeText
                             color: callout.toneCol
-                            font { pixelSize: 10; weight: Font.Bold }
+                            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.Bold }
                         }
                     }
 
@@ -201,7 +201,7 @@ AnimatedPopupWindow {
                         text: callout.titleText
                         color: callout.fgCol
                         elide: Text.ElideRight
-                        font { pixelSize: 13; weight: Font.Bold }
+                        font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.Bold }
                     }
 
                     Rectangle {
@@ -239,7 +239,7 @@ AnimatedPopupWindow {
                     maximumLineCount: 3
                     elide: Text.ElideRight
                     lineHeight: 1.25
-                    font.pixelSize: 12
+                    font.pixelSize: AppearanceTokens.typography.px(12)
                 }
 
                 Flow {
@@ -270,7 +270,7 @@ AnimatedPopupWindow {
                                 anchors.centerIn: parent
                                 text: String(modelData.label ?? "")
                                 color: isColored ? "#ffffff" : callout.fgCol
-                                font { pixelSize: 11; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                             }
 
                             MouseArea {
@@ -331,12 +331,12 @@ AnimatedPopupWindow {
         }
         TextMetrics {
             id: speechBadgeMetrics
-            font { pixelSize: 10; weight: Font.Bold }
+            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.Bold }
             text: callout.badgeText
         }
         TextMetrics {
             id: speechTitleMetrics
-            font { pixelSize: 11; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
             text: callout.titleText
         }
 
@@ -424,7 +424,7 @@ AnimatedPopupWindow {
                                 anchors.centerIn: parent
                                 text: callout.badgeText
                                 color: callout.toneCol
-                                font { pixelSize: 10; weight: Font.Bold }
+                                font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.Bold }
                             }
                         }
 
@@ -435,7 +435,7 @@ AnimatedPopupWindow {
                             text: callout.titleText
                             color: callout.subFgCol
                             elide: Text.ElideRight
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                         }
                     }
 
@@ -449,7 +449,7 @@ AnimatedPopupWindow {
                         maximumLineCount: 4
                         elide: Text.ElideRight
                         lineHeight: 1.36
-                        font { pixelSize: 14; weight: Font.Medium }
+                        font { pixelSize: AppearanceTokens.typography.px(14); weight: Font.Medium }
                     }
 
                     Flow {
@@ -480,7 +480,7 @@ AnimatedPopupWindow {
                                     anchors.centerIn: parent
                                     text: String(modelData.label ?? "")
                                     color: isColored ? "#ffffff" : callout.fgCol
-                                    font { pixelSize: 11; weight: Font.DemiBold }
+                                    font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                                 }
 
                                 MouseArea {
