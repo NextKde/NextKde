@@ -130,6 +130,11 @@ if(BUILD_TESTING)
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests/deskcenter/activity-widget.test.mjs)
         set_tests_properties(kos-deskcenter.activity-widget PROPERTIES LABELS logic TIMEOUT 10)
+        # Errors of the platform service are Chinese and belong in the log.
+        add_test(NAME kos-shell.control-center-errors
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/bar/test_control_center_errors.mjs)
+        set_tests_properties(kos-shell.control-center-errors PROPERTIES LABELS logic TIMEOUT 10)
         # The shortcut-alignment menu must persist and reach the free-slot
         # grid; the column-order mirror itself is covered by the density test.
         add_test(NAME kos-deskcenter.shortcut-alignment

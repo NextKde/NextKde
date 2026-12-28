@@ -222,8 +222,8 @@ QtObject {
                 service.appliedProxyKey = ""
                 service.errorMessage = ""
             } else {
-                service.errorMessage = response?.error?.message
-                    || I18n.tr("Failed to restore the Plasma wallpaper")
+                console.warn("[Wallpaper] restore failed: " + response?.error?.message)
+                service.errorMessage = I18n.tr("Failed to restore the Plasma wallpaper")
             }
         })
     }
@@ -290,8 +290,8 @@ QtObject {
                 service.proxyRetryCount = 0
                 service.errorMessage = ""
             } else {
-                service.errorMessage = response?.error?.message
-                    || I18n.tr("Failed to set the Plasma solid-color placeholder")
+                console.warn("[Wallpaper] placeholder failed: " + response?.error?.message)
+                service.errorMessage = I18n.tr("Failed to set the Plasma solid-color placeholder")
                 if (service.proxyRetryCount++ < 3)
                     retryProxy.restart()
             }

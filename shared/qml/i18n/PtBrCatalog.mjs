@@ -574,6 +574,7 @@ export const catalog = {
     "Could not read output devices": "Não foi possível ler os dispositivos de saída",
     "Failed to switch output device": "Falha ao trocar o dispositivo de saída",
     "Screenshot failed": "Falha na captura de tela",
+    "No screenshot tool is installed": "Nenhuma ferramenta de captura de tela está instalada",
     "Failed to lock the screen": "Falha ao bloquear a tela",
     "Failed to suspend": "Falha ao suspender",
     "Failed to hibernate": "Falha ao hibernar",

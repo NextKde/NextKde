@@ -714,6 +714,7 @@ export const catalog = {
     "Could not read output devices": "无法读取输出设备",
     "Failed to switch output device": "切换输出设备失败",
     "Screenshot failed": "截图失败",
+    "No screenshot tool is installed": "没有安装截图工具",
     "Failed to lock the screen": "锁屏失败",
     "Failed to suspend": "睡眠操作失败",
     "Failed to hibernate": "休眠操作失败",

@@ -93,6 +93,14 @@ QtObject {
             bluetoothFailedAddress = ""
     }
 
+    // The platform service writes its messages in Chinese. Log them, and show
+    // what did not work in the language of the UI.
+    function _failure(response, text) {
+        console.warn("[ControlCenter] " + text + ": "
+            + (response?.error?.message || "platform unavailable"))
+        return text
+    }
+
     function refreshUserProfile() {
         PlatformClient.request("session.user", {}, function(response) {
             if (!response?.ok)
@@ -190,8 +198,7 @@ QtObject {
                 keepAwakeEnabled = !!response.result?.enabled
                 keepAwakeAvailable = !!response.result?.available
             } else {
-                keepAwakeError = response?.error?.message
-                    || I18n.tr("Failed to toggle Keep Awake")
+                keepAwakeError = _failure(response, I18n.tr("Failed to toggle Keep Awake"))
                 refreshKeepAwake()
             }
         })
@@ -235,8 +242,9 @@ QtObject {
                 _audioOutputReadError = ""
             } else {
                 audioOutputs = []
-                _audioOutputReadError = response?.error?.message
-                    || I18n.tr("Could not read output devices")
+                // Read every few seconds while a panel is open; log it once.
+                if (!_audioOutputReadError)
+                    _audioOutputReadError = _failure(response, I18n.tr("Could not read output devices"))
             }
         })
     }
@@ -254,8 +262,7 @@ QtObject {
         PlatformClient.request("audio.output.set-default", { name: name }, function(response) {
             audioOutputChangeInProgress = false
             if (!response?.ok)
-                _audioOutputChangeError = response?.error?.message
-                    || I18n.tr("Failed to switch output device")
+                _audioOutputChangeError = _failure(response, I18n.tr("Failed to switch output device"))
             refreshAudioOutputs()
             refresh()
         })
@@ -508,10 +515,12 @@ QtObject {
         if (screenshotInProgress)
             return false
         screenshotInProgress = true
+        lastSessionError = ""
         PlatformClient.request("screenshot.capture", {}, function(response) {
             screenshotInProgress = false
             if (!response?.ok)
-                lastSessionError = response?.error?.message || I18n.tr("Screenshot failed")
+                lastSessionError = _failure(response, response?.error?.code === "screenshot-unavailable"
+                    ? I18n.tr("No screenshot tool is installed") : I18n.tr("Screenshot failed"))
         })
         return true
     }
@@ -524,7 +533,7 @@ QtObject {
         PlatformClient.request(operation, {}, function(response) {
             sessionActionInProgress = false
             if (!response?.ok)
-                lastSessionError = errorMessage
+                lastSessionError = _failure(response, errorMessage)
         })
         return true
     }
@@ -552,11 +561,11 @@ QtObject {
         if (themeChangeInProgress)
             return false
         themeChangeInProgress = true
+        lastSessionError = ""
         PlatformClient.request("theme.toggle", {}, function(response) {
             themeChangeInProgress = false
             if (!response?.ok)
-                lastSessionError = response?.error?.message
-                    || I18n.tr("Failed to toggle theme")
+                lastSessionError = _failure(response, I18n.tr("Failed to toggle theme"))
         })
         return true
     }
@@ -570,6 +579,7 @@ QtObject {
         if (!nightLightAvailable || nightLightChangeInProgress)
             return false
         nightLightChangeInProgress = true
+        lastSessionError = ""
         const requestedEnabled = !nightLightEnabled
         const previousEnabled = nightLightEnabled
         const previousActive = nightLightActive
@@ -583,10 +593,7 @@ QtObject {
             } else {
                 nightLightEnabled = previousEnabled
                 nightLightActive = previousActive
-                const message = response?.error?.message
-                    || I18n.tr("Failed to toggle Night Light")
-                console.warn("[ControlCenter] nightlight.toggle failed: " + message)
-                lastSessionError = message
+                lastSessionError = _failure(response, I18n.tr("Failed to toggle Night Light"))
             }
         })
         return true
