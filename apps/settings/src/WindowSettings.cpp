@@ -581,7 +581,9 @@ bool WindowSettings::removeWindowButtonRule(const QString &ruleId) {
     });
 }
 bool WindowSettings::installDefaults() {
-    if (!KOS::WindowAnimation::migrate(m_error)) return false;
+    m_error.clear();
+    // kosctl writes the plugin selection offline. Only the running daemon
+    // can confirm the Dock effect loaded and safely take over minimization.
     QString error;
     const auto integration = read(path(QStringLiteral("window-integration.json")), &error);
     if (!error.isEmpty()) { m_error = error; return false; }
@@ -597,9 +599,6 @@ bool WindowSettings::installDefaults() {
     return setTakeover(state().value("enabled").toBool());
 }
 bool WindowSettings::restoreAnimationDefaults() {
-    const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
-    config->reparseConfiguration();
-    const KConfigGroup animation(config, QStringLiteral("Effect-kos_dock_window_animation"));
-    if (!animation.readEntry("NativeEffectsManaged", false)) return true;
-    return KOS::WindowAnimation::apply(QStringLiteral("none"), m_error);
+    m_error.clear();
+    return KOS::WindowAnimation::restoreDefaults(m_error);
 }

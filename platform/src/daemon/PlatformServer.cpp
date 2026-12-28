@@ -1,4 +1,5 @@
 #include "PlatformServer.h"
+#include "ClipboardKeeper.h"
 #include "KimpanelBridge.h"
 #include "TrashWatcher.h"
 #include "WidgetPackageIndex.h"
@@ -144,6 +145,8 @@ PlatformServer::PlatformServer(QObject *parent)
             {wlPaste, QStringLiteral("--type"), QStringLiteral("image"),
              QStringLiteral("--watch"), cliphist, QStringLiteral("store")});
     }
+    if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland")))
+        m_clipboardKeeper = new ClipboardKeeper(this);
     // The wl-paste watcher already forks `cliphist store` on every new entry;
     // hooking QClipboard::dataChanged catches the same moment without parsing
     // wl-paste output, so the list cache can stay cheap and still drop stale

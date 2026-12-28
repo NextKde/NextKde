@@ -15,6 +15,7 @@
     "kos-platform.startup",
     "kos-platform.media-feedback",
     "kos-platform.file-copy",
+    "kos-platform.clipboard-keeper",
     "kos-platform.trash-watcher",
     "kos-platform.desktop-shortcut",
     "kos-platform.independent-app-widgets",
@@ -44,6 +45,7 @@
     "kos-deskcenter.widget-layout",
     "kos-deskcenter.desktop-outputs",
     "kos-deskcenter.desktop-stack",
+    "kos-shell.quicksearch-grid-keys",
     "kos-shell.date-buckets",
     "kos-shell.date-projection",
     "kos-shell.squircle",
@@ -104,6 +106,7 @@
     "kos-ui.widget-resize"
   ],
   "headless": [
+    "kos-widgets.language",
     "kos-widgets.media-controls",
     "kos-settings.fonts",
     "kos-shell.system-font",
@@ -111,6 +114,7 @@
     "kos-shell.weather-refresh",
     "kos-shell.widget-open",
     "kos-shell.pim-refresh",
+    "kos-shell.quicksearch-grid-input",
     "kos-shell.stage-visibility-qml",
     "kos-shell.window-family-runtime",
     "kos-icons.runtime-render",
