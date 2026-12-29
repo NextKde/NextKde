@@ -16,10 +16,10 @@ import "GridSelection.mjs" as GridSelection
 PanelWindow {
     id: root
 
-    // KWin uses the namespace for the special window type and the layer
-    // for stacking. A custom namespace would still be a normal window.
+    // The namespace gives search its special window type in KWin. Top floats
+    // above applications while leaving the input method's Overlay clickable.
     WlrLayershell.namespace: "on-screen-display"
-    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.layer: WlrLayer.Top
 
     property bool open: false
     property string mode: "all"
