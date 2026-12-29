@@ -236,8 +236,13 @@ QtObject {
             wifiConnectInProgress = false
             wifiConnectError = success ? ""
                 : I18n.tr("Could not connect. Check the password or network status")
-            if (success)
+            if (success) {
+                nearbyWifi = nearbyWifi.map(item => Object.assign({}, item, {
+                    active: item.ssid === target
+                }))
                 refresh()
+                refreshWifiNetworks()
+            }
             wifiConnectionFinished(target, success)
         })
         return true
@@ -260,8 +265,13 @@ QtObject {
             wifiConnectInProgress = false
             wifiConnectError = success ? ""
                 : I18n.tr("802.1X authentication failed. Check the identity, password and EAP method")
-            if (success)
+            if (success) {
+                nearbyWifi = nearbyWifi.map(item => Object.assign({}, item, {
+                    active: item.ssid === target
+                }))
                 refresh()
+                refreshWifiNetworks()
+            }
             wifiConnectionFinished(target, success)
         })
         return true

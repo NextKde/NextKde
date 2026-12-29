@@ -85,6 +85,7 @@ AnimatedPopupWindow {
     }
 
     function open(item) {
+        closeNetworkDialog()
         anchorItem = item
         show()
         // Refresh first so wifiDeviceName is populated before the scan runs;
@@ -101,10 +102,15 @@ AnimatedPopupWindow {
     }
 
     // If the display server ever closes the popup behind our back, fold the
-    // open state too.
+    // open state too — but leave an open credentials dialog alone, since
+    // mapping its overlay surface ends this popup's Wayland grab.
     onClosed: {
-        if (panel.requestedOpen)
-            panel.close()
+        if (panel.requestedOpen) {
+            if (networkDialogOverlay.requestedOpen)
+                panel.hide()
+            else
+                panel.close()
+        }
     }
 
     Connections {
@@ -187,13 +193,13 @@ AnimatedPopupWindow {
     }
 
     function showNetworkDialog(network) {
-        selectedNetwork = network
+        selectedNetwork = network ? Object.assign({}, network) : null
         requestedUsername = ""
         requestedPassword = ""
         requestedAnonymousIdentity = ""
         selectedEnterpriseEap = "peap"
         showAnonymousIdentity = false
-        useSavedCredentials = Boolean(network.savedProfileUuid && !network.enterprise)
+        useSavedCredentials = Boolean(selectedNetwork?.savedProfileUuid && !selectedNetwork?.enterprise)
         confirmForgetNetwork = false
         dialogError = ""
         // TextInput keeps its own editable `text` property. Clearing only the
@@ -203,6 +209,11 @@ AnimatedPopupWindow {
         passwordInput.clear()
         anonymousIdentityInput.clear()
         networkDialogOverlay.open()
+        // Hand off from the top-bar picker to the standalone modal dialog.
+        // Leaving this PopupWindow mapped with grabFocus: true causes the
+        // compositor to dismiss it as soon as the overlay window maps.
+        if (panel.requestedOpen)
+            panel.hide()
         passwordFocusTimer.restart()
     }
 
@@ -253,9 +264,14 @@ AnimatedPopupWindow {
                 requestedAnonymousIdentity)
             return
         }
+        if (selectedNetwork.secured && !useSavedCredentials && !requestedPassword.length) {
+            dialogError = I18n.tr("Enter the Wi‑Fi password")
+            passwordInput.forceActiveFocus()
+            return
+        }
         dialogError = ""
         NetworkService.connectWifi(selectedNetwork.ssid, requestedPassword,
-            selectedNetwork.savedProfileUuid || "")
+            useSavedCredentials ? (selectedNetwork.savedProfileUuid || "") : "")
     }
 
     LiquidGlassPanel {
@@ -507,6 +523,20 @@ AnimatedPopupWindow {
                 networkDialogOverlay.height - 40
             )
             focus: networkDialogOverlay.visible
+
+            Shortcut {
+                sequence: "Escape"
+                enabled: networkDialogOverlay.requestedOpen
+                onActivated: panel.closeNetworkDialog()
+            }
+
+            Keys.onPressed: function(event) {
+                if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                        && !NetworkService.wifiConnectInProgress) {
+                    panel.confirmConnection()
+                    event.accepted = true
+                }
+            }
 
             // Gaps inside the card belong to the dialog, not its dismissing
             // full-screen MouseArea below.
@@ -804,6 +834,8 @@ AnimatedPopupWindow {
         interval: 16
         repeat: false
         onTriggered: {
+            if (!networkDialogOverlay.requestedOpen)
+                return
             if (panel.selectedNetwork?.enterprise && !panel.selectedNetwork?.active) {
                 networkDialog.forceActiveFocus()
                 usernameInput.forceActiveFocus()
@@ -811,6 +843,8 @@ AnimatedPopupWindow {
                     && !panel.useSavedCredentials) {
                 networkDialog.forceActiveFocus()
                 passwordInput.forceActiveFocus()
+            } else {
+                networkDialog.forceActiveFocus()
             }
         }
     }

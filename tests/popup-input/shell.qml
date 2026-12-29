@@ -16,6 +16,19 @@ ShellRoot {
     function check(ok, text) { if (!ok) throw new Error(text) }
     // Shown, and the compositor gave it the keyboard.
     function focused(popup) { return popup.visible && popup.contentItem.Window.active }
+    function networkDialog() {
+        return Array.from(network.contentItem.data).find(item => item instanceof KosFloatPanel)
+    }
+
+    Component.onCompleted: {
+        NetworkService.available = true
+        NetworkService.wifiEnabled = true
+        NetworkService.wifiDeviceName = "wlan0"
+        NetworkService.nearbyWifi = [
+            { ssid: "CurrentWifi", signalStrength: 80, security: "WPA2", secured: true, enterprise: false, active: true, savedProfileUuid: "uuid-current" },
+            { ssid: "OtherWifi", signalStrength: 95, security: "WPA2", secured: true, enterprise: false, active: false, savedProfileUuid: "" }
+        ]
+    }
 
     readonly property var steps: {
         const steps = [
@@ -35,6 +48,23 @@ ShellRoot {
                 { input: open, until: () => focused(panel) },
                 { input: "key escape", until: () => !panel.visible && !panel.requestedOpen })
         })
+        // Selecting a nearby Wi-Fi network from the open popup must hand off to
+        // the centered credentials dialog instead of closing it on popup_done.
+        steps.push(
+            { input: "move 260 30 click left", until: () => focused(network) },
+            { input: "move 320 130 click left", until: () => {
+                const dialog = networkDialog()
+                return dialog && dialog.visible && dialog.requestedOpen
+                    && !network.requestedOpen
+                    && network.selectedNetwork && network.selectedNetwork.ssid === "OtherWifi"
+            } },
+            { input: "key a key b", until: () => network.requestedPassword === "ab" },
+            { input: "key escape", until: () => {
+                const dialog = networkDialog()
+                return dialog && !dialog.visible && !dialog.requestedOpen
+                    && network.selectedNetwork === null
+            } }
+        )
         return steps
     }
 
