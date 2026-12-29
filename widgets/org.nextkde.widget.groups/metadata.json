@@ -35,9 +35,101 @@
       "snapshotEntry": "Snapshot.qml"
     },
     {
+      "id": "org.nextkde.widget.groups.macos.top",
+      "name": "Desktop Categories · Top Tabs",
+      "description": "Category tabs across the top, leaving the full width for the member grid.",
+      "i18n": {
+        "en": {
+          "name": "Desktop Categories · Top Tabs",
+          "description": "Category tabs across the top, leaving the full width for the member grid."
+        },
+        "zh-CN": {
+          "name": "桌面分类 · 顶栏",
+          "description": "分类标签页位于顶部，为成员网格留出完整宽度。"
+        },
+        "pt-BR": {
+          "name": "Categorias da área de trabalho · Abas superiores",
+          "description": "Abas de categoria no topo, liberando toda a largura para a grade de itens."
+        }
+      },
+      "style": "macos",
+      "defaultSize": [3, 2],
+      "widgetEntry": "macos/TopWidget.qml",
+      "snapshotEntry": "Snapshot.qml"
+    },
+    {
+      "id": "org.nextkde.widget.groups.macos.compact",
+      "name": "Desktop Categories · Compact",
+      "description": "Narrower category rail and smaller member tiles show more items in the same card.",
+      "i18n": {
+        "en": {
+          "name": "Desktop Categories · Compact",
+          "description": "Narrower category rail and smaller member tiles show more items in the same card."
+        },
+        "zh-CN": {
+          "name": "桌面分类 · 紧凑",
+          "description": "更窄的分类侧栏与更小的成员格子，同一张卡片能显示更多项目。"
+        },
+        "pt-BR": {
+          "name": "Categorias da área de trabalho · Compacta",
+          "description": "Trilho de categorias mais estreito e itens menores mostram mais conteúdo no mesmo cartão."
+        }
+      },
+      "style": "macos",
+      "defaultSize": [2, 2],
+      "widgetEntry": "macos/CompactWidget.qml",
+      "snapshotEntry": "Snapshot.qml"
+    },
+    {
       "id": "org.nextkde.widget.groups.material",
       "style": "material",
       "widgetEntry": "material/Widget.qml",
+      "snapshotEntry": "Snapshot.qml"
+    },
+    {
+      "id": "org.nextkde.widget.groups.material.top",
+      "name": "Desktop Categories · Top Tabs",
+      "description": "Category tabs across the top, leaving the full width for the member grid.",
+      "i18n": {
+        "en": {
+          "name": "Desktop Categories · Top Tabs",
+          "description": "Category tabs across the top, leaving the full width for the member grid."
+        },
+        "zh-CN": {
+          "name": "桌面分类 · 顶栏",
+          "description": "分类标签页位于顶部，为成员网格留出完整宽度。"
+        },
+        "pt-BR": {
+          "name": "Categorias da área de trabalho · Abas superiores",
+          "description": "Abas de categoria no topo, liberando toda a largura para a grade de itens."
+        }
+      },
+      "style": "material",
+      "defaultSize": [3, 2],
+      "widgetEntry": "material/TopWidget.qml",
+      "snapshotEntry": "Snapshot.qml"
+    },
+    {
+      "id": "org.nextkde.widget.groups.material.compact",
+      "name": "Desktop Categories · Compact",
+      "description": "Narrower category rail and smaller member tiles show more items in the same card.",
+      "i18n": {
+        "en": {
+          "name": "Desktop Categories · Compact",
+          "description": "Narrower category rail and smaller member tiles show more items in the same card."
+        },
+        "zh-CN": {
+          "name": "桌面分类 · 紧凑",
+          "description": "更窄的分类侧栏与更小的成员格子，同一张卡片能显示更多项目。"
+        },
+        "pt-BR": {
+          "name": "Categorias da área de trabalho · Compacta",
+          "description": "Trilho de categorias mais estreito e itens menores mostram mais conteúdo no mesmo cartão."
+        }
+      },
+      "style": "material",
+      "defaultSize": [2, 2],
+      "widgetEntry": "material/CompactWidget.qml",
       "snapshotEntry": "Snapshot.qml"
     }
   ]

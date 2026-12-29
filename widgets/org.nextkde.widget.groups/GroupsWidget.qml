@@ -13,6 +13,19 @@ Item {
     required property var widgetSize
     required property var appearance
     property var host: null
+    // "default" | "top" | "compact"; explicit wrappers pass it. The library
+    // preview and desktop host both keep the entry id in host.packageId, so
+    // fall back to it when a wrapper does not override the default.
+    property string variant: "default"
+    readonly property string effectiveVariant: {
+        const requested = String(root.variant ?? "")
+        if (requested.length > 0 && requested !== "default")
+            return requested
+        const packageKey = String(root.host?.packageId ?? "")
+        if (packageKey.endsWith(".top")) return "top"
+        if (packageKey.endsWith(".compact")) return "compact"
+        return "default"
+    }
 
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property var emptyDesktop: ({
@@ -34,6 +47,7 @@ Item {
     DesktopGroupsContent {
         id: groupsContent
         anchors.fill: parent
+        variant: root.effectiveVariant
         entries: root.desktopData.entries ?? []
         initialCategory: String(root.desktopData.selectedCategory ?? "shortcuts")
         editing: root.liveMode ? Boolean(root.host.editing) : false

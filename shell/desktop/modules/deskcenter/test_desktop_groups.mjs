@@ -141,9 +141,27 @@ assert.equal(groupMeta.category, 'utilities');
 assert.equal(groupMeta.minApiRevision, 3);
 assert.deepEqual(groupMeta.sizes, [[2, 2], [2, 3], [3, 2], [3, 3]]);
 assert.deepEqual(groupMeta.defaultSize, [2, 3]);
-assert.deepEqual(groupMeta.widgets.map(item => item.style).sort(), ['macos', 'material']);
+assert.equal(groupMeta.widgets.length, 6, 'three variants per style');
+for (const style of ['macos', 'material']) {
+    const entries = groupMeta.widgets.filter(item => item.style === style);
+    assert.deepEqual(entries.map(item => WidgetVariantOf(item.id)), ['', 'top', 'compact']);
+    assert.deepEqual(entries.map(item => item.defaultSize ?? groupMeta.defaultSize),
+        [[2, 3], [3, 2], [2, 2]]);
+    assert.equal(entries[0].widgetEntry, style + '/Widget.qml');
+    assert.equal(entries[1].widgetEntry, style + '/TopWidget.qml');
+    assert.equal(entries[2].widgetEntry, style + '/CompactWidget.qml');
+}
+function WidgetVariantOf(id) {
+    const rest = id.slice('org.nextkde.widget.groups'.length).split('.')
+        .filter(part => part.length > 0 && part !== 'macos' && part !== 'material');
+    return rest.join('.');
+}
 const groupMetaText = JSON.stringify(groupMeta);
 assert.match(groupMetaText, /桌面分类/);
+assert.match(groupMetaText, /桌面分类 · 顶栏/);
+assert.match(groupMetaText, /桌面分类 · 紧凑/);
+assert.match(groupMetaText, /Desktop Categories · Top Tabs/);
+assert.match(groupMetaText, /Desktop Categories · Compact/);
 const groupView = groupPackage('GroupsWidget.qml');
 assert.match(groupView, /import qs\.desktop\.modules\.deskcenter/);
 assert.match(groupView, /DesktopGroupsContent \{/);
@@ -157,11 +175,19 @@ const groupSnapshot = groupPackage('Snapshot.qml');
 assert.match(groupSnapshot, /function getSnapshot\(size\)/);
 assert.match(groupSnapshot, /selectedCategory: "shortcuts"/);
 for (const style of ['macos', 'material']) {
-    const wrapper = groupPackage(style + '/Widget.qml');
-    assert.match(wrapper, /import "\.\." as Shared/);
-    assert.match(wrapper, /Shared\.GroupsWidget \{/);
-    assert.match(wrapper, /function beginRename\(path\)/);
+    for (const [file, variant] of [['Widget.qml', 'default'], ['TopWidget.qml', 'top'], ['CompactWidget.qml', 'compact']]) {
+        const wrapper = groupPackage(style + '/' + file);
+        assert.match(wrapper, /import "\.\." as Shared/);
+        assert.match(wrapper, /Shared\.GroupsWidget \{/);
+        assert.match(wrapper, /function beginRename\(path\)/);
+        if (variant !== 'default')
+            assert.match(wrapper, new RegExp('variant: "' + variant + '"'));
+    }
 }
+assert.match(groupView, /property string variant: "default"/);
+assert.match(groupView, /variant: root\.effectiveVariant/);
+assert.match(groupView, /packageKey\.endsWith\("\.top"\)/);
+assert.match(groupView, /packageKey\.endsWith\("\.compact"\)/);
 const hostService = qml('WidgetHostService.qml');
 assert.match(hostService, /readonly property int apiRevision: 3/);
 assert.match(hostService, /"desktop"/);
@@ -195,6 +221,10 @@ assert.match(configService, /function hasInstanceInPackage\(packagePrefix\)/);
 const registry = qml('WidgetRegistry.qml');
 assert.match(registry, /groupsPackageId: "org\.nextkde\.widget\.groups"/);
 assert.match(registry, /function isGroupedEntry\(entryOrValue\)/);
+assert.match(registry, /function groupedVariant\(entryOrValue\)/);
+assert.match(deskcenter, /WidgetRegistry\.groupedVariant\(entry\)/);
+assert.match(deskcenter, /WidgetRegistry\.groupedVariant\(item\) === variant/);
+assert.match(deskcenter, /WidgetRegistry\.groupedVariant\(entry\)\.length === 0/);
 
 assert.ok(!deskcenter.includes('DesktopGroupsView'),
     'the standalone view is replaced by the widget content');
@@ -222,6 +252,13 @@ assert.match(deskcenter, /minimumRows: card\.sizeFloor\[1\]/);
 assert.match(view, /DesktopGroups\.buildGroups\(entries\)/);
 assert.match(view, /^Item \{/m);
 assert.match(view, /property bool editing: false/);
+assert.match(view, /property string variant: "default"/);
+assert.match(view, /readonly property bool topTabs: variant === "top"/);
+assert.match(view, /readonly property bool compactMode: variant === "compact"/);
+assert.match(view, /readonly property int effectiveIconSize/);
+assert.match(view, /objectName: "desktop-groups-side-tabs"/);
+assert.match(view, /objectName: "desktop-groups-top-tabs"/);
+assert.match(view, /objectName: "desktop-groups-content"/);
 assert.match(view, /DesktopGroups\.CATEGORY_ORDER/);
 assert.match(view, /function selectCategory\(category\)/);
 assert.match(view, /signal categorySelected\(string category\)/);
@@ -262,7 +299,8 @@ assert.match(view, /readonly property int columnWidth/);
 assert.match(view, /readonly property int labelFontSize/);
 assert.match(view, /Math\.floor\(width \/ root\.columnWidth\)/);
 assert.match(view, /cellHeight: root\.cellHeight/);
-assert.match(view, /size: root\.iconSize/);
+assert.match(view, /width: root\.effectiveIconSize/);
+assert.match(view, /size: root\.effectiveIconSize/);
 assert.match(view, /pixelSize: root\.labelFontSize/);
 // Single selection gives the same visible feedback as the normal icon field.
 assert.match(view, /property string selectedPath: ""/);

@@ -270,13 +270,15 @@ PanelWindow {
             let entry = catalog.find(item => item.id === record.packageId)
             // The grouped view keeps the same placed instance across macOS and
             // Material styles. When its parked entry belongs to the other
-            // style, resolve the active style's executable entry instead so it
-            // stays visible instead of disappearing on a style switch.
+            // style, resolve the same variant's active-style executable entry
+            // instead so it stays visible without losing top/compact layout.
             if (entry && WidgetRegistry.isGroupedEntry(entry)
                     && (!WidgetRegistry.canExecute(entry)
                         || !WidgetRegistry.matchesActiveStyle(entry))) {
+                const variant = WidgetRegistry.groupedVariant(entry)
                 const alternate = catalog.find(item =>
                     WidgetRegistry.isGroupedEntry(item)
+                    && WidgetRegistry.groupedVariant(item) === variant
                     && WidgetRegistry.canExecute(item)
                     && WidgetRegistry.matchesActiveStyle(item))
                 if (alternate)
@@ -372,6 +374,7 @@ PanelWindow {
         for (let i = 0; i < catalog.length; ++i) {
             const entry = catalog[i]
             if (WidgetRegistry.isGroupedEntry(entry)
+                    && WidgetRegistry.groupedVariant(entry).length === 0
                     && WidgetRegistry.canExecute(entry)
                     && WidgetRegistry.matchesActiveStyle(entry))
                 return entry

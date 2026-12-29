@@ -15,6 +15,12 @@ Item {
     property var entries: []
     property string initialCategory: "shortcuts"
     property bool editing: false
+    // Layout variants exposed by the official package: "default" (side rail),
+    // "top" (horizontal tabs above the grid) and "compact" (narrow icon rail
+    // with smaller member tiles).
+    property string variant: "default"
+    readonly property bool topTabs: variant === "top"
+    readonly property bool compactMode: variant === "compact"
     // Display parity with the normal desktop icon field.
     property bool showExtensions: true
     property var folderCustomizations: ({})
@@ -22,14 +28,17 @@ Item {
     // The grid metrics scale with it so a 72 px icon keeps its two-line label
     // without overflowing, while a 40 px icon fits more columns.
     property int iconSize: 56
-    readonly property int iconTopMargin: Math.max(4, Math.round(iconSize * 0.1))
-    readonly property int cellHeight: Math.max(64, iconSize + 46) + 2 * AppearanceTokens.typography.extra(baseLabelSize)
-    readonly property int columnWidth: Math.max(48, iconSize + 36)
+    readonly property int effectiveIconSize: root.compactMode
+        ? Math.max(24, Math.min(56, Math.round(root.iconSize * 0.75)))
+        : root.iconSize
+    readonly property int iconTopMargin: Math.max(4, Math.round(effectiveIconSize * 0.1))
+    readonly property int cellHeight: Math.max(64, effectiveIconSize + 46) + 2 * AppearanceTokens.typography.extra(baseLabelSize)
+    readonly property int columnWidth: Math.max(48, effectiveIconSize + 36)
     readonly property int labelFontSize: AppearanceTokens.typography.px(baseLabelSize)
-    readonly property int baseLabelSize: iconSize >= 72 ? 14
-        : iconSize >= 56 ? 11 : 9
-    readonly property int labelFontWeight: iconSize >= 72 ? Font.Bold
-        : iconSize >= 56 ? Font.DemiBold : Font.Medium
+    readonly property int baseLabelSize: effectiveIconSize >= 72 ? 14
+        : effectiveIconSize >= 56 ? 11 : 9
+    readonly property int labelFontWeight: effectiveIconSize >= 72 ? Font.Bold
+        : effectiveIconSize >= 56 ? Font.DemiBold : Font.Medium
 
     property string selectedCategory: ""
     property bool searchOpen: false
@@ -347,19 +356,21 @@ Item {
     // ── Left type tabs ─────────────────────────────────────────────
     Item {
         id: tabs
-        width: 108
+        objectName: "desktop-groups-side-tabs"
+        visible: !root.topTabs
+        width: root.compactMode ? 56 : 108
         anchors {
             left: parent.left
             top: header.bottom
             bottom: parent.bottom
-            leftMargin: 10
+            leftMargin: root.compactMode ? 7 : 10
             topMargin: 2
             bottomMargin: 10
         }
 
         Column {
             anchors.fill: parent
-            spacing: 2
+            spacing: root.compactMode ? 1 : 2
 
             Repeater {
                 model: DesktopGroups.CATEGORY_ORDER
@@ -370,18 +381,21 @@ Item {
                     readonly property bool selected:
                         root.selectedCategory === modelData
                     width: parent.width
-                    height: 40
+                    height: root.compactMode ? 34 : 40
                     opacity: count > 0 ? 1 : 0.38
                     Accessible.role: Accessible.Button
                     Accessible.name: I18n.tr(DesktopGroups.labelKey(modelData))
                         + " · " + count
 
                     HoverHandler { id: tabHover }
+                    ToolTip.visible: tabHover.hovered && root.compactMode
+                    ToolTip.delay: 350
+                    ToolTip.text: I18n.tr(DesktopGroups.labelKey(modelData))
 
                     Rectangle {
                         id: tabSurface
                         anchors.fill: parent
-                        anchors.margins: 4
+                        anchors.margins: root.compactMode ? 3 : 4
                         radius: 8
                         color: tab.selected
                             ? AppearanceTokens.surface.pick(
@@ -402,11 +416,11 @@ Item {
                             id: tabIcon
                             anchors {
                                 left: parent.left
-                                leftMargin: 8
+                                leftMargin: root.compactMode ? 8 : 8
                                 verticalCenter: parent.verticalCenter
                             }
                             name: DesktopGroups.iconName(tab.modelData)
-                            size: 16
+                            size: root.compactMode ? 15 : 16
                             color: tab.selected
                                 ? AppearanceTokens.surface.pick(
                                     AppearanceTokens.colors.primaryContainerForeground,
@@ -416,6 +430,7 @@ Item {
 
                         Text {
                             id: tabLabel
+                            visible: !root.compactMode
                             anchors {
                                 left: tabIcon.right
                                 leftMargin: 6
@@ -441,7 +456,7 @@ Item {
                             id: tabCount
                             anchors {
                                 right: parent.right
-                                rightMargin: 8
+                                rightMargin: root.compactMode ? 6 : 8
                                 verticalCenter: parent.verticalCenter
                             }
                             text: tab.count
@@ -471,7 +486,120 @@ Item {
         }
     }
 
+    // ── Top type tabs (variant: "top") ─────────────────────────────
+    Item {
+        id: topTabs
+        objectName: "desktop-groups-top-tabs"
+        visible: root.topTabs
+        height: root.topTabs ? 38 : 0
+        anchors {
+            left: parent.left
+            right: parent.right
+            top: header.bottom
+            leftMargin: 10
+            rightMargin: 10
+            topMargin: 2
+        }
+
+        Row {
+            anchors.fill: parent
+            spacing: 4
+
+            Repeater {
+                model: DesktopGroups.CATEGORY_ORDER
+                delegate: Item {
+                    id: topTab
+                    required property string modelData
+                    readonly property int count: root.countFor(modelData)
+                    readonly property bool selected:
+                        root.selectedCategory === modelData
+                    width: Math.max(1, (topTabs.width - 12) / 4)
+                    height: topTabs.height
+                    opacity: count > 0 ? 1 : 0.38
+                    Accessible.role: Accessible.Button
+                    Accessible.name: I18n.tr(DesktopGroups.labelKey(modelData))
+                        + " · " + count
+
+                    HoverHandler { id: topTabHover }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 3
+                        radius: 8
+                        color: topTab.selected
+                            ? AppearanceTokens.surface.pick(
+                                AppearanceTokens.colors.primaryContainer,
+                                Qt.rgba(1, 1, 1, 0.16))
+                            : (topTabHover.hovered && topTab.count > 0
+                                ? AppearanceTokens.surface.pick(
+                                    AppearanceTokens.colors.layer2,
+                                    Qt.rgba(1, 1, 1, 0.08))
+                                : "transparent")
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: AppearanceTokens.motion.fast.duration
+                            }
+                        }
+
+                        Text {
+                            id: topTabLabel
+                            anchors {
+                                left: parent.left
+                                leftMargin: 8
+                                right: topTabCount.left
+                                rightMargin: 4
+                                verticalCenter: parent.verticalCenter
+                            }
+                            text: I18n.tr(DesktopGroups.labelKey(topTab.modelData))
+                            color: topTab.selected
+                                ? AppearanceTokens.surface.pick(
+                                    AppearanceTokens.colors.primaryContainerForeground,
+                                    "white")
+                                : AppearanceTokens.surface.widgetForeground
+                            elide: Text.ElideRight
+                            font {
+                                family: AppearanceTokens.typography.textFamily
+                                pixelSize: AppearanceTokens.typography.px(11)
+                                weight: topTab.selected ? Font.DemiBold : Font.Medium
+                            }
+                        }
+
+                        Text {
+                            id: topTabCount
+                            anchors {
+                                right: parent.right
+                                rightMargin: 8
+                                verticalCenter: parent.verticalCenter
+                            }
+                            text: topTab.count
+                            color: topTab.selected
+                                ? AppearanceTokens.surface.pick(
+                                    AppearanceTokens.colors.primaryContainerForeground,
+                                    "white")
+                                : AppearanceTokens.surface.widgetForeground
+                            opacity: 0.65
+                            font {
+                                family: AppearanceTokens.typography.textFamily
+                                pixelSize: AppearanceTokens.typography.px(10)
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        enabled: topTab.count > 0
+                        cursorShape: enabled ? Qt.PointingHandCursor
+                            : Qt.ArrowCursor
+                        onClicked: root.selectCategory(topTab.modelData)
+                    }
+                }
+            }
+        }
+    }
+
     Rectangle {
+        visible: !root.topTabs
         anchors {
             left: tabs.right
             top: header.bottom
@@ -488,12 +616,13 @@ Item {
     // ── Selected category contents ────────────────────────────────
     Item {
         id: content
+        objectName: "desktop-groups-content"
         anchors {
-            left: tabs.right
+            left: root.topTabs ? parent.left : tabs.right
             leftMargin: 12
             right: parent.right
             rightMargin: 12
-            top: header.bottom
+            top: root.topTabs ? topTabs.bottom : header.bottom
             topMargin: 4
             bottom: parent.bottom
             bottomMargin: 12
@@ -530,8 +659,8 @@ Item {
                 // visibly pins the item before the double-click opens it.
                 Rectangle {
                     anchors.fill: parent
-                    anchors.margins: 2
-                    radius: 12
+                    anchors.margins: root.compactMode ? 1 : 2
+                    radius: root.compactMode ? 9 : 12
                     color: tile.selected
                         ? Qt.rgba(0.18, 0.42, 0.78, 0.42)
                         : Qt.rgba(1, 1, 1, 0.08)
@@ -558,11 +687,11 @@ Item {
                         horizontalCenter: parent.horizontalCenter
                         topMargin: root.iconTopMargin
                     }
-                    width: root.iconSize
-                    height: root.iconSize
+                    width: root.effectiveIconSize
+                    height: root.effectiveIconSize
                     entry: tile.entry
                     folderCustom: tile.custom
-                    size: root.iconSize
+                    size: root.effectiveIconSize
                 }
 
                 Text {
@@ -734,7 +863,7 @@ Item {
         height: 58
         anchors {
             right: parent.right
-            top: header.bottom
+            top: root.topTabs ? topTabs.bottom : header.bottom
             rightMargin: 12
             topMargin: 6
         }

@@ -48,6 +48,25 @@ QtObject {
             : String(entryOrValue?.packageId ?? entryOrValue?.id ?? "")
         return value === groupsPackageId || value.indexOf(groupsPackageId + ".") === 0
     }
+    // Variant suffix of a grouped-view entry or instance id: "" (default),
+    // "top" or "compact". The id looks like
+    // `<groupsPackageId>.<macos|material>[.<variant>][#<seq>]`.
+    function groupedVariant(entryOrValue) {
+        let id = typeof entryOrValue === "string" ? entryOrValue
+            : String(entryOrValue?.id ?? entryOrValue?.packageId ?? "")
+        id = id.replace(/#.*$/, "")
+        if (id !== groupsPackageId && id.indexOf(groupsPackageId + ".") !== 0)
+            return ""
+        const parts = id.slice(groupsPackageId.length).split(".")
+        const variant = []
+        for (let i = 0; i < parts.length; ++i) {
+            const part = parts[i]
+            if (part.length === 0 || part === "macos" || part === "material")
+                continue
+            variant.push(part)
+        }
+        return variant.join(".")
+    }
     function matchesActiveStyle(entry) {
         return String(entry?.style ?? "") === activePackageStyle
     }
