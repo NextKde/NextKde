@@ -5,6 +5,7 @@ import stat
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/common"))
@@ -16,6 +17,11 @@ class AgentLogsTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.logs = Path(self.temp.name) / "logs"
+
+    def test_logs_root_uses_xdg_state_home(self):
+        state = Path(self.temp.name) / "state"
+        with mock.patch.dict(os.environ, {"XDG_STATE_HOME": str(state)}):
+            self.assertEqual(agent_logs.logs_root(), state / "kos/logs")
 
     def test_new_log_path_is_private_and_named_for_action(self):
         path = agent_logs.new_log_path(self.logs, "install service:spatial wallpaper")

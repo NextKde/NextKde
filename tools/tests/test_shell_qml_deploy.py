@@ -245,7 +245,7 @@ run_logged_install fixture_install
             os.close(slave)
             os.close(master)
         self.assertEqual(result.returncode, 7)
-        logs = list((self.root / 'state/kos/install/logs').glob('install-*.log'))
+        logs = list((self.root / 'state/kos/logs/install').glob('install-*.log'))
         self.assertEqual(len(logs), 1)
         self.assertEqual(stat.S_IMODE(logs[0].parent.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(logs[0].stat().st_mode), 0o600)
@@ -262,7 +262,7 @@ run_logged_install fixture_install
             capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, 'install output\n')
-        self.assertFalse((self.root / 'state/kos/install/logs').exists())
+        self.assertFalse((self.root / 'state/kos/logs').exists())
 
     def test_manual_install_logs_keep_latest_twenty(self):
         script = function('prune_install_logs') + '''

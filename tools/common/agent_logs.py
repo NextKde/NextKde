@@ -10,6 +10,12 @@ LOG_KEEP_FILES = 20
 TRUNCATION_NOTICE = b"[... earlier log content dropped ...]\n"
 
 
+def logs_root():
+    """Root directory for all KOS agent logs."""
+    base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local/state")
+    return Path(base).expanduser() / "kos/logs"
+
+
 def new_log_path(logs_dir, action):
     logs_dir = Path(logs_dir)
     logs_dir.mkdir(parents=True, exist_ok=True, mode=0o700)

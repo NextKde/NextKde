@@ -44,6 +44,7 @@ class AiAgentTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.state = self.root / "state"
+        self.xdg_state = self.root / "xdg-state"
         self.prefix = self.root / "prefix"
         self.config = self.root / "config"
         self.cache = self.root / "cache"
@@ -92,6 +93,7 @@ class AiAgentTests(unittest.TestCase):
         self.env = {
             **os.environ,
             "KOS_AI_STATE_DIR": str(self.state),
+            "XDG_STATE_HOME": str(self.xdg_state),
             "KOS_PREFIX": str(self.prefix),
             "XDG_CONFIG_HOME": str(self.config),
             "XDG_CACHE_HOME": str(self.cache),
@@ -161,7 +163,7 @@ class AiAgentTests(unittest.TestCase):
         self.assertEqual(status["services"][0]["id"], "spatial-wallpaper")
         self.assertFalse(status["services"][0]["installed"])
         self.assertEqual(status["logPath"], "")
-        self.assertFalse((self.state / "logs").exists())
+        self.assertFalse((self.xdg_state / "kos/logs").exists())
 
     def test_actions_write_separate_logs_and_prune_old_ones(self):
         self.install_fake_worker()
@@ -169,7 +171,7 @@ class AiAgentTests(unittest.TestCase):
         res = self.run_agent("--check-updates", extra_env=env)
         self.assertEqual(res.returncode, 1)
         first = Path(self.read_status()["logPath"])
-        logs = self.state / "logs"
+        logs = self.xdg_state / "kos/logs/ai"
         self.assertTrue(first.is_relative_to(logs))
         self.assertEqual(stat.S_IMODE(logs.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(first.stat().st_mode), 0o600)

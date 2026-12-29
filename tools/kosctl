@@ -2016,7 +2016,7 @@ install_apps() {
     PATH="$prefix/bin:$PATH" "$project_dir/tools/install-apps.sh" "$@"
 }
 
-# Manual terminal installs keep a private log beside the other install state.
+# Manual terminal installs keep a private log beside the other KOS logs.
 # Non-terminal callers are already captured by their own log (the update agent
 # pipes kosctl output into its run log), so they are not duplicated.
 prune_install_logs() {
@@ -2037,7 +2037,7 @@ prune_install_logs() {
 }
 
 run_logged_install() {
-    local logs_dir="${XDG_STATE_HOME:-$HOME/.local/state}/kos/install/logs"
+    local logs_dir="${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/install"
     if [[ ! -t 1 ]] || ! mkdir -p -m 0700 "$logs_dir" 2>/dev/null; then
         "$@"
         return

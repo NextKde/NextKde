@@ -151,6 +151,9 @@ class UpdateAgentTests(unittest.TestCase):
     def status_path(self):
         return self.state_home / "kos/update/status.json"
 
+    def logs_dir(self):
+        return self.state_home / "kos/logs/update"
+
     def read_status(self):
         status = json.loads(self.status_path().read_text())
         self.assertEqual(status["schemaVersion"], 1)
@@ -185,7 +188,7 @@ class UpdateAgentTests(unittest.TestCase):
         for name in ("startedAt", "checkedAt", "finishedAt"):
             self.assert_utc(status[name])
         directory = self.state_home / "kos/update"
-        logs = directory / "logs"
+        logs = self.logs_dir()
         self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(logs.stat().st_mode), 0o700)
         self.assertTrue(Path(status["logPath"]).is_relative_to(logs))
@@ -218,7 +221,7 @@ class UpdateAgentTests(unittest.TestCase):
         self.assertNotIn("kosctl-output-marker", check_log.read_text())
 
     def test_old_operation_logs_are_pruned(self):
-        logs = self.state_home / "kos/update/logs"
+        logs = self.logs_dir()
         logs.mkdir(parents=True)
         oldest = logs / "check-old.log"
         oldest.write_bytes(b"x" * (4 * 1024 * 1024))
@@ -241,7 +244,7 @@ class UpdateAgentTests(unittest.TestCase):
                             FAKE_SOURCE_ROOT=self.root, FAKE_OUTPUT_BYTES=5 * 1024 * 1024)
         self.assertEqual(result.returncode, 0, result.stderr)
         status = self.read_status()
-        logs = list((self.state_home / "kos/update/logs").glob("*.log"))
+        logs = list(self.logs_dir().glob("*.log"))
         self.assertLessEqual(
             sum(path.stat().st_size for path in logs), agent_logs.LOG_LIMIT_BYTES
         )
@@ -463,7 +466,7 @@ class UpdateAgentTests(unittest.TestCase):
     def test_install_log_error_terminates_child(self):
         module = load_agent()
         agent = object.__new__(module.Agent)
-        agent.log_path = self.state_home / "kos/update/logs/run.log"
+        agent.log_path = self.logs_dir() / "run.log"
         agent.log_path.parent.mkdir(parents=True)
         agent.log_path.write_text("marker\n")
         agent.kosctl = self.fake_kosctl
@@ -530,18 +533,20 @@ class UpdateAgentTests(unittest.TestCase):
         result = self.agent("--check")
         self.assertEqual(result.returncode, 3)
         self.assertEqual(self.status_path().read_bytes(), before)
-        lock_logs = sorted((directory / "logs").glob("lock-*.log"))
+        lock_logs = sorted(self.logs_dir().glob("lock-*.log"))
         self.assertTrue(lock_logs)
         self.assertIn("already running", lock_logs[-1].read_text())
 
     def test_lock_conflict_does_not_prune_active_log(self):
-        logs = self.state_home / "kos/update/logs"
+        logs = self.logs_dir()
         logs.mkdir(parents=True)
         active = logs / "run-active.log"
         payload = b"x" * (5 * 1024 * 1024)
         active.write_bytes(payload)
         os.utime(active, (1, 1))
-        lock = (logs.parent / "agent.lock").open("a")
+        directory = self.state_home / "kos/update"
+        directory.mkdir(parents=True, exist_ok=True)
+        lock = (directory / "agent.lock").open("a")
         self.addCleanup(lock.close)
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         for _ in range(2):

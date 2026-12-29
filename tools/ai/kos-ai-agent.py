@@ -5,7 +5,7 @@ Runs out of process on behalf of Settings (ServicesSettingsPage /
 AiServicesController). Uses Python 3 standard library only, never invokes
 sudo or distro package managers, and persists progress/state to
 $XDG_STATE_HOME/kos/ai/status.json. Operations that write log output keep one
-file per operation under $XDG_STATE_HOME/kos/ai/logs/.
+file per operation under $XDG_STATE_HOME/kos/logs/ai/.
 
 Exit codes: 0 ok, 1 failed or blocked, 3 lock already held.
 """
@@ -32,10 +32,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 try:
-    from agent_logs import append_log, new_log_path, prune_logs
+    from agent_logs import append_log, logs_root, new_log_path, prune_logs
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
-    from agent_logs import append_log, new_log_path, prune_logs
+    from agent_logs import append_log, logs_root, new_log_path, prune_logs
 
 SCHEMA_VERSION = 1
 ENGINE_API_VERSION = 2
@@ -466,7 +466,7 @@ class Agent:
         self.installed_path = self.state_dir / "installed.json"
         self.models_manifest_path = self.state_dir / "models-manifest.json"
         self.remote_catalog_path = self.state_dir / "remote-catalog.json"
-        self.logs_dir = self.state_dir / "logs"
+        self.logs_dir = logs_root() / "ai"
         self.lock_path = self.state_dir / "agent.lock"
 
         self.prefix = prefix_dir()

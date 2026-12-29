@@ -5,7 +5,7 @@
 that channel, then runs tools/kosctl install. Channels: stable (latest official
 GitHub release tag) and main (origin/main, canary). Progress goes to
 status.json, and each operation's log (including child output) goes to its own
-file under logs/.
+file under $XDG_STATE_HOME/kos/logs/update/.
 
 Exit codes: 0 done (--run: updated), 1 failed or blocked, 2 install failed,
 3 another agent already holds the lock.
@@ -25,10 +25,10 @@ import traceback
 from datetime import datetime, timezone
 
 try:
-    from agent_logs import append_log, new_log_path, prune_logs
+    from agent_logs import append_log, logs_root, new_log_path, prune_logs
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
-    from agent_logs import append_log, new_log_path, prune_logs
+    from agent_logs import append_log, logs_root, new_log_path, prune_logs
 
 SCHEMA_VERSION = 1
 CHECK_TIMEOUT = 120
@@ -179,7 +179,7 @@ class Agent:
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.directory, 0o700)
         self.status_path = self.directory / "status.json"
-        self.logs_dir = self.directory / "logs"
+        self.logs_dir = logs_root() / "update"
         self.log_path = None
         self.terminal = sys.stdout.isatty()
         self.lock_path = self.directory / "agent.lock"
