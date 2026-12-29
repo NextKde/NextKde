@@ -26,7 +26,6 @@ func acquireInstanceLock(socketPath string) (*os.File, error) {
 }
 
 func main() {
-	s := newService()
 	// KOS_DATA_SOCKET lets a development service listen beside the installed
 	// one (see kosctl dev); the installed layout never sets it.
 	socket := os.Getenv("KOS_DATA_SOCKET")
@@ -39,6 +38,8 @@ func main() {
 		return
 	}
 	defer instanceLock.Close()
+	// Recovery can create a backup, so only the lock owner may load state.
+	s := newService()
 	// Publish the initial full directory snapshot before accepting subscribers.
 	// This removes the startup race where QML connected while snapshot.json was
 	// still stale and then waited indefinitely for a second filesystem event.

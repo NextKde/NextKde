@@ -467,6 +467,11 @@ if(BUILD_TESTING)
     endif()
 
     if(KOS_NODE_EXECUTABLE)
+        add_test(NAME kos-settings.glass-debug
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/glass-debug/bridge.mjs
+                $<TARGET_FILE:kos-settings>)
+        set_tests_properties(kos-settings.glass-debug PROPERTIES LABELS ui TIMEOUT 25)
         find_program(KOS_QUICKSHELL_EXECUTABLE NAMES quickshell)
         if(KOS_QUICKSHELL_EXECUTABLE)
             add_test(NAME kos-settings.notifications-bridge
