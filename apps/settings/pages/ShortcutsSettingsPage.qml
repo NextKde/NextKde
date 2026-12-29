@@ -116,23 +116,31 @@ ColumnLayout {
         return "";
     }
 
+    // A global shortcut takes its key away from every application, so a key
+    // for typing or moving around needs a modifier. Shift does not count: with
+    // it these keys still type and select.
+    function needsModifier(name, modifiers) {
+        return !(modifiers & (Qt.MetaModifier | Qt.ControlModifier | Qt.AltModifier))
+            && !/^(F\d+|Print|Pause)$/.test(name);
+    }
+
     Component.onCompleted: refresh()
 
     Text {
         text: I18n.tr("Click a key capsule then press the new combination to rebind; Esc cancels.")
         color: colors.secondaryText
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
         Layout.fillWidth: true
         Layout.leftMargin: 13
         Layout.rightMargin: 13
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         backgroundColor: colors.card
         Repeater {
             model: shortcutsPage.shortcuts
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: shortcutRow
                 required property var modelData
                 readonly property string rowCombo: modelData.combo || ""
@@ -148,7 +156,9 @@ ColumnLayout {
                 }
                 Demo.LiquidActionButton {
                     id: comboPill
+                    objectName: "shortcutCombo"
                     property bool recording: false
+                    onRecordingChanged: shortcutsPage.errorText = ""
                     implicitWidth: 158
                     implicitHeight: 24
                     materialForm: true
@@ -170,6 +180,10 @@ ColumnLayout {
                         const name = shortcutsPage.keyDisplayName(event);
                         if (name === "")
                             return;
+                        if (shortcutsPage.needsModifier(name, event.modifiers)) {
+                            shortcutsPage.errorText = I18n.tr("Press it together with Meta, Ctrl or Alt. On its own, this key would stop working everywhere else.");
+                            return;
+                        }
                         const parts = [];
                         if (event.modifiers & Qt.MetaModifier)
                             parts.push("Meta");
@@ -198,7 +212,7 @@ ColumnLayout {
         visible: shortcutsPage.errorText.length > 0
         text: shortcutsPage.errorText
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
     }
 }

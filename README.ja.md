@@ -20,19 +20,19 @@
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <strong>日本語</strong> ·
-  <a href="README.es.md">Español</a>
+  <a href="README.es.md">Español</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 <p align="center"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![トップバー、フローティングドック、デスクトップウィジェット、外観設定を備えた NextKDE のデスクトップ](docs/images/desktop.png)
+![トップバー、フローティングドック、アプリの使用状況、リマインダー、天気、カレンダーのウィジェットを表示した NextKDE のデスクトップ](docs/images/desktop.webp)
 
-<p align="center"><sub>NextKDE のデスクトップ · macOS 外観 · テーマ設定</sub></p>
+<p align="center"><sub>NextKDE のデスクトップ · デスクトップウィジェット · フローティングドック</sub></p>
 
 NextKDE のデスクトップ体験は、充実しつつあるコンパニオンアプリにも広がっています。
 カレンダー（タスク機能を含む）、天気、電卓はオプションアプリとして利用でき、
-[KMusic](https://github.com/NextKde/KMusic) が音楽体験を加えます。
-メールとファイルマネージャーは今後登場予定です。
+[KMusic](https://github.com/NextKde/NkMusic) が音楽体験を加えます。
 
 ![細いタブレットフレームに収められたカレンダー、KMusic、天気を並べた NextKDE アプリスイート](docs/images/apps-showcase.webp)
 
@@ -56,8 +56,7 @@ PipeWire、BlueZ、systemd と連携します。
 カレンダー（タスク機能を含む）、電卓、天気は
 [オプションの単体アプリケーション](apps/README.md)として利用できます。
 `./tools/kosctl install apps` はユーザー Flatpak バックエンドを使用します。
-GitHub Release の署名付き Flatpak バンドルを使い、専用アプリ配信サーバーは不要です。
-署名付き配布は未公開のため、新規インストールはまだ利用できません。
+公式の署名付きカタログで承認された GitHub Releases の Flatpak バンドルを使います。
 従来のソースビルドには明示的な `--backend=source` が必要です。
 ListenFree は明示的に
 `./tools/kosctl install apps --with-listenfree` を指定する必要があります。
@@ -87,10 +86,10 @@ ListenFree は明示的に
 ### 2. リリースを選んでインストールする
 
 NixOS では上記の Flake ガイドに従ってください。その他のディストリビューションでは、
-依存関係の準備ができたら次を実行します。
+依存関係を準備してください。リポジトリの履歴が大きいため、初回は最新のコミットだけを取得する浅いクローン（`--depth 1`）を推奨します。
 
 ```sh
-git clone --depth 1 https://github.com/SuceV587/NextKde.git
+git clone --depth 1 https://github.com/NextKde/NextKde.git
 cd NextKde
 ./tools/kosctl update &&
 ./tools/kosctl doctor &&
@@ -104,7 +103,7 @@ cd NextKde
 
 ### バージョンの選択
 
-既定では、`update` は[最新の正式リリース](https://github.com/SuceV587/NextKde/releases/latest)
+既定では、`update` は[最新の正式リリース](https://github.com/NextKde/NextKde/releases/latest)
 を選択し、存在しない場合は停止します。保守されるのは最新の正式リリースのみです。
 詳しくは[リリースポリシー](docs/Releasing.md)を参照してください。
 
@@ -184,4 +183,4 @@ GitHub のコントリビューションから [contrib.rocks](https://contrib.r
 
 ## アプリケーションとサービス
 
-署名付きカタログ、サードパーティの配布元、更新通知の設計は[カタログガイド](docs/app-store/SignedCatalog.md)を参照してください。アプリは GitHub Releases で配布し、SHA-256 を検証します。開発者署名は任意です。[投稿と Qt runtime の手順](https://github.com/NextKde/appCatalog)も用意しています。利用には対応クライアントと公開済みアプリが必要です。
+署名付きカタログ、サードパーティ製アプリの掲載、更新通知の設計は[カタログガイド](docs/app-store/SignedCatalog.md)を参照してください。アプリは GitHub Releases で配布し、SHA-256 を検証します。`publisher` が指定されている場合は開発者署名も必須です。[投稿と Qt runtime の手順](https://github.com/NextKde/appCatalog)も用意しています。利用には対応クライアントと公開済みアプリが必要です。

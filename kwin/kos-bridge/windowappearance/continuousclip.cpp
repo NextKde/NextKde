@@ -651,15 +651,24 @@ bool ContinuousClip::paint(const KWin::RenderTarget &target,
     if (m_maskShader && !morph) {
         const qreal frameW = style.size.width() * scale;
         const qreal frameH = style.size.height() * scale;
-        const qreal leftPad = std::max<qreal>(0.0, -bounds.left() * scale);
-        const qreal topPad = std::max<qreal>(0.0, -bounds.top() * scale);
-        const qreal rightPad = std::max<qreal>(0.0, (bounds.left() + bounds.width()) * scale - frameW);
-        const qreal bottomPad = std::max<qreal>(0.0, (bounds.top() + bounds.height()) * scale - frameH);
+        // The mask is shared by every window with this style, so its padding
+        // must come from the style. The live bounds move with pixel snapping
+        // and can briefly keep the previous size during a resize; baking is
+        // quadratic in the padding and runs on the compositor thread.
+        // Nothing is visible past the padding: shape, frame and shadow
+        // coverage all end inside it, so the quads stop there too.
+        const qreal padding = std::ceil(
+            continuousPadding(style.frameWidth, style.shadow, scale) * scale);
+        const auto pad = [padding](qreal margin) {
+            return std::clamp<qreal>(margin, 0.0, padding);
+        };
+        const qreal leftPad = pad(-bounds.left() * scale);
+        const qreal topPad = pad(-bounds.top() * scale);
+        const qreal rightPad = pad((bounds.left() + bounds.width()) * scale - frameW);
+        const qreal bottomPad = pad((bounds.top() + bounds.height()) * scale - frameH);
         const qreal extentDev = cornerExtent(style.radius, style.smoothness) * scale;
         const qreal bandDev = std::max(extentDev,
             (style.stroke + style.frameWidth) * scale + 2.0);
-        const qreal padding = std::ceil(std::max({leftPad, topPad, rightPad,
-            bottomPad, 1.0}));
         if (frameW > 2.0 * bandDev + 2.0 && frameH > 2.0 * bandDev + 2.0) {
             if (auto asset = maskFor(style, scale, padding)) {
                 const auto &atlas = asset->atlas;

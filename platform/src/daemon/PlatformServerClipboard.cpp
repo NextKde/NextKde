@@ -1,4 +1,5 @@
 #include "PlatformServer.h"
+#include "ClipboardKeeper.h"
 #include "PlatformClipboardStorage.h"
 #include "PlatformPaths.h"
 #include "PlatformProcess.h"
@@ -47,7 +48,7 @@ QStringList localUriListPaths(const QByteArray &output)
         const QUrl url = QUrl::fromEncoded(line);
         if (!url.isLocalFile())
             continue;
-        const QString path = cleanPath(url.toLocalFile());
+        const QString path = cleanEntryPath(url.toLocalFile());
         if (!path.isEmpty() && !seen.contains(path)) {
             seen.insert(path);
             paths.append(path);
@@ -472,7 +473,11 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
         return true;
     }
     if (op == QStringLiteral("clipboard.read")) {
-        const QMimeData *mime = clipboard->mimeData(QClipboard::Clipboard);
+        // Qt's focus-bound clipboard may not expose the data-control offer
+        // we restored. Use the local snapshot so cut does not become copy.
+        const QMimeData *mime = m_clipboardKeeper ? m_clipboardKeeper->restoredData() : nullptr;
+        if (!mime)
+            mime = clipboard->mimeData(QClipboard::Clipboard);
         const QStringList direct = mime ? localClipboardPaths(mime) : QStringList();
         if (!direct.isEmpty()) {
             respond(socket, request, true,
@@ -635,6 +640,8 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
             if (exitCode == 0) {
                 if (auto *clipboard = QGuiApplication::clipboard())
                     clipboard->clear(QClipboard::Clipboard);
+                if (m_clipboardKeeper)
+                    m_clipboardKeeper->clear();
                 // Pinned entries survive a wipe by design; only the history
                 // preview cache is owned by the history that just disappeared.
                 QDir(clipboardThumbsDir()).removeRecursively();

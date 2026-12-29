@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
@@ -11,6 +10,7 @@ import (
 type Service struct {
 	mu                      sync.Mutex
 	persistMu               sync.Mutex
+	persistenceBlocked      bool // Set only during startup, before the service is shared.
 	desktopMu               sync.Mutex
 	desktopOutputs          []string
 	defaultDesktopOutput    string
@@ -62,9 +62,7 @@ func newService() *Service {
 	}
 	s.state.Activity.TodayApps = map[string]AppUsage{}
 	s.state.Activity.UptimeByDay = map[string]float64{}
-	if raw, err := os.ReadFile(s.statePath); err == nil {
-		_ = json.Unmarshal(raw, &s.state)
-	}
+	s.loadState()
 	if s.state.Activity.TodayApps == nil {
 		s.state.Activity.TodayApps = map[string]AppUsage{}
 	}

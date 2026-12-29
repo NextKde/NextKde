@@ -1,5 +1,6 @@
 import "../../../shared/qml/i18n"
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import Kos.Demo as Demo
 import Kos.Icons as Symbols
 
@@ -75,7 +76,7 @@ Rectangle {
         visible: !tile.isSwatch && tile.imageMissing
         text: I18n.tr("Image missing")
         color: "#8e8e93"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
     }
 
     // 右上角一排悬停控件:打开文件夹 / 移除 / 选中或应用指示。z 必须高于

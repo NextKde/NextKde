@@ -239,6 +239,35 @@ def rules(config, app=None, title=None, remove=False):
         json_write(path, data)
 
 
+def without_ours(path, text, entry):
+    """The file without what install() put into it."""
+    if path.name == 'gtk.css':
+        return strip_css(text)
+    if path.name == 'kos-gtk-window-controls.sh':
+        return strip_env(text)
+    if path.name == 'settings.ini':
+        if layout_setting(text) == layout_setting(entry['installed']):
+            text = layout_setting(text, entry['layout'], write=True)
+        line = layout_setting(text, key='gtk-modules') if entry.get('module') else None
+        if line:
+            modules = [m for m in line.split('=', 1)[1].strip().split(':') if m != entry['module']]
+            text = layout_setting(text, 'gtk-modules=' + ':'.join(modules) + '\n' if any(modules) else None,
+                                  write=True, key='gtk-modules')
+    return text
+
+
+def edited_before_install(path, entry):
+    """Whether the installed text holds edits the original does not have.
+
+    Only the first install saves the original. Edits made after it are in the
+    text of the next install, and in nothing else.
+    """
+    installed, original = ([line for line in without_ours(path, entry[key], entry).splitlines()
+                            if line.strip() not in ('', '[Settings]')]
+                           for key in ('installed', 'original'))
+    return installed != original
+
+
 def restore_styles(config):
     state_path = config / 'kos/gtk-buttons-state.json'
     state = json_read(state_path, None)
@@ -249,25 +278,12 @@ def restore_styles(config):
         if not path.exists():
             continue  # Preserve a user's subsequent deletion.
         current = read(path)
-        if current == entry['installed']:
-            if entry['existed']:
-                atomic_write(path, entry['original'])
-            else:
-                path.unlink(missing_ok=True)
-        elif path.name == 'gtk.css':
-            atomic_write(path, strip_css(current))
-        elif path.name == 'kos-gtk-window-controls.sh':
-            atomic_write(path, strip_env(current))
-        elif path.name == 'settings.ini':
-            installed_layout = layout_setting(entry['installed'])
-            if layout_setting(current) == installed_layout:
-                current = layout_setting(current, entry['layout'], write=True)
-            if entry.get('module'):
-                line = layout_setting(current, key='gtk-modules')
-                if line:
-                    modules = [m for m in line.split('=', 1)[1].strip().split(':') if m != entry['module']]
-                    current = layout_setting(current, 'gtk-modules=' + ':'.join(modules) + '\n' if any(modules) else None, write=True, key='gtk-modules')
-            atomic_write(path, current)
+        if current != entry['installed'] or edited_before_install(path, entry):
+            atomic_write(path, without_ours(path, current, entry))
+        elif entry['existed']:
+            atomic_write(path, entry['original'])
+        else:
+            path.unlink(missing_ok=True)
     if state['gsettings'] is not None and shutil.which('gsettings'):
         if gsettings('get', SCHEMA, KEY) == state.get('gsettings_installed', repr(state.get('installedLayout', LEGACY_LAYOUT))):
             gsettings('set', SCHEMA, KEY, state['gsettings'])

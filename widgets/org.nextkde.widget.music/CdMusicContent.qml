@@ -23,7 +23,13 @@ Item {
     readonly property int spanCols: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[0]) : 1
     readonly property int spanRows: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[1]) : 1
     readonly property real unit: Math.max(1, Math.min(width, height))
+    // The disc and the transport occupy the upper half of this fixed cell.
+    readonly property real compactScale: Math.min(1.2, appearance?.textScale ?? 1)
+    function captionSize(minimum, ratio) {
+        return Math.round(Math.max(minimum, Math.round(unit * ratio)) * compactScale)
+    }
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
@@ -40,11 +46,11 @@ Item {
     readonly property string displayTitle: {
         const title = String(mediaData?.title ?? "").trim()
         if (ready && title.length > 0) return title
-        return isZh ? "未在播放" : "Nothing playing"
+        return isZh ? "未在播放" : isPt ? "Nada tocando" : "Nothing playing"
     }
     readonly property string displayArtist: ready
         ? String(mediaData?.artist || mediaData?.album || "")
-        : (isZh ? "点击打开播放器" : "Tap to open player")
+        : (isZh ? "点击打开播放器" : isPt ? "Clique para abrir o player" : "Tap to open player")
     readonly property string artworkUrl: ready ? String(mediaData?.artworkUrl ?? "") : ""
 
     readonly property bool isPreview: Boolean(host && host.isPreview)
@@ -62,8 +68,8 @@ Item {
             return
         }
         _feedbackText = result.code === "unavailable"
-            ? (root.isZh ? "当前播放器不可用" : "Player unavailable")
-            : String(result.message || (root.isZh ? "操作失败" : "Action failed"))
+            ? (root.isZh ? "当前播放器不可用" : root.isPt ? "Player indisponível" : "Player unavailable")
+            : String(result.message || (root.isZh ? "操作失败" : root.isPt ? "A ação falhou" : "Action failed"))
         feedbackClearTimer.restart()
     }
     function triggerAction(action, payload) {
@@ -371,9 +377,9 @@ Item {
                     primary: index === 1
                     iconName: index === 0 ? "previous" : index === 2 ? "next"
                         : root.playing ? "pause" : "play"
-                    text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                        : index === 2 ? (root.isZh ? "下一首" : "Next")
-                        : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                    text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                        : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                        : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                     enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
                         : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
                     busy: primary && Boolean(root.mediaData?.loading)
@@ -408,6 +414,7 @@ Item {
             anchors.centerIn: parent
             width: parent.width
             spacing: Math.max(3, Math.round(root.unit * 0.022))
+                - Math.max(0, root.captionSize(9, 0.052) - Math.max(9, Math.round(root.unit * 0.052)))
 
             // 5-bar animated audio waveform icon.
             Row {
@@ -467,10 +474,11 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.displayArtist
                 color: root.subtleInk
-                font.pixelSize: Math.max(9, Math.round(root.unit * 0.050))
+                font.pixelSize: root.captionSize(9, 0.050)
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
+                textFormat: Text.PlainText
             }
 
             // Track title.
@@ -480,12 +488,13 @@ Item {
                 text: root.displayTitle
                 color: root.primaryInk
                 font {
-                    pixelSize: Math.max(10, Math.round(root.unit * 0.056))
+                    pixelSize: root.captionSize(10, 0.056)
                     weight: Font.DemiBold
                 }
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
+                textFormat: Text.PlainText
             }
 
             // Compact centered progress pill (supports click-to-seek).
@@ -536,7 +545,7 @@ Item {
                     text: root.formatSeconds(root.positionSeconds)
                     color: root.primaryInk
                     font {
-                        pixelSize: Math.max(9, Math.round(root.unit * 0.052))
+                        pixelSize: root.captionSize(9, 0.052)
                         weight: Font.Medium
                     }
                     style: root.textStyle
@@ -545,7 +554,7 @@ Item {
                 Text {
                     text: " / " + root.formatSeconds(root.lengthSeconds)
                     color: root.subtleInk
-                    font.pixelSize: Math.max(9, Math.round(root.unit * 0.052))
+                    font.pixelSize: root.captionSize(9, 0.052)
                     style: root.textStyle
                     styleColor: root.textStyleColor
                 }
@@ -558,16 +567,18 @@ Item {
         visible: root._feedbackText.length > 0
         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 8 }
         width: Math.min(parent.width - 16, feedbackLabel.implicitWidth + 16)
-        height: 22
-        radius: 11
+        height: 22 + Math.max(0, feedbackLabel.implicitHeight - 16)
+        radius: height / 2
         color: Qt.rgba(0.15, 0.12, 0.18, 0.85)
         z: 4
         Text {
             id: feedbackLabel
             anchors.centerIn: parent
+            width: Math.max(0, parent.width - 16)
+            elide: Text.ElideRight
             text: root._feedbackText
             color: "white"
-            font { pixelSize: 10; weight: Font.DemiBold }
+            font { pixelSize: Math.round(10 * (root.appearance?.textScale ?? 1)); weight: Font.DemiBold }
         }
     }
 }

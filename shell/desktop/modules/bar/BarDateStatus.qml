@@ -84,7 +84,7 @@ Item {
             renderType: Text.NativeRendering
             font {
                 family: AppearanceTokens.typography.displayFamily
-                pixelSize: 14
+                pixelSize: AppearanceTokens.typography.px(14)
                 weight: Font.Medium
             }
         }
@@ -100,7 +100,7 @@ Item {
             renderType: Text.NativeRendering
             font {
                 family: AppearanceTokens.typography.displayFamily
-                pixelSize: 14
+                pixelSize: AppearanceTokens.typography.px(14)
                 weight: Font.Medium
             }
         }

@@ -1,9 +1,9 @@
 import QtQuick
+import "../components" as Controls
 import Kos.Icons as Symbols
-import Kos.Demo as Demo
 
 // Compatibility adapter: all label, spacing and trailing-slot geometry is canonical.
-Demo.SettingsItem {
+Controls.SettingsItem {
     id: row
     property var colors
     property alias label: row.title

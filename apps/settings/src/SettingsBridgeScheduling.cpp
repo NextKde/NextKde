@@ -1,8 +1,9 @@
 #include "SettingsBridge.h"
 
+#include "SchedulingConfig.h"
+
 #include <KService>
 #include <QBuffer>
-#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -10,7 +11,6 @@
 #include <QIcon>
 #include <QPixmap>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QStandardPaths>
 
 QString SettingsBridge::fgSchedConfigPath()
@@ -25,28 +25,18 @@ QString SettingsBridge::fgSchedKnownAppsPath()
         + QStringLiteral("/fg-sched/known-apps.json");
 }
 
-bool SettingsBridge::writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate)
+void SettingsBridge::writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate)
 {
-    QJsonObject obj;
-    {
-        QFile in(fgSchedConfigPath());
-        if (in.open(QIODevice::ReadOnly))
-            obj = QJsonDocument::fromJson(in.readAll()).object();
-    }
-    mutate(obj);
-    if (!QDir().mkpath(QFileInfo(fgSchedConfigPath()).absolutePath()))
-        return false;
-    QSaveFile out(fgSchedConfigPath());
-    if (!out.open(QIODevice::WriteOnly))
-        return false;
-    out.write(QJsonDocument(obj).toJson(QJsonDocument::Indented));
-    return out.commit();
+    emit schedulingResult(QStringLiteral("resources"), SchedulingConfig::update(fgSchedConfigPath(), mutate));
+    // Read back after a failure too, so the page returns to the saved state.
+    fgSchedSnapshot();
 }
 
-void SettingsBridge::fgSchedRunningApps()
+void SettingsBridge::fgSchedRunningApps(bool schedulingPage)
 {
     callShell(QStringLiteral("fg-sched"), { QStringLiteral("runningApps") },
-        QStringLiteral("Running apps list request failed"), RequestKind::FgSchedApps);
+        QStringLiteral("Running apps list request failed"),
+        schedulingPage ? RequestKind::SchedulingPageApps : RequestKind::FgSchedApps);
 }
 
 QString SettingsBridge::applicationIcon(const QString& appId) const
@@ -141,11 +131,9 @@ void SettingsBridge::fgSchedSnapshot()
 
 void SettingsBridge::fgSchedSetFreeze(bool on)
 {
-    if (!writeFgSchedConfig([&](QJsonObject& obj) {
-            obj.insert(QStringLiteral("freeze_minimized_after_s"), on ? 180 : 0);
-        }))
-        return;
-    fgSchedSnapshot();
+    writeFgSchedConfig([&](QJsonObject& obj) {
+        obj.insert(QStringLiteral("freeze_minimized_after_s"), on ? 180 : 0);
+    });
 }
 
 void SettingsBridge::fgSchedSetReclaim(const QString& mode)
@@ -153,19 +141,28 @@ void SettingsBridge::fgSchedSetReclaim(const QString& mode)
     if (mode != QStringLiteral("off") && mode != QStringLiteral("once")
         && mode != QStringLiteral("aggressive") && mode != QStringLiteral("kill"))
         return;
-    if (!writeFgSchedConfig([&](QJsonObject& obj) {
-            QJsonObject rec = obj.value(QStringLiteral("reclaim")).toObject();
-            rec.insert(QStringLiteral("mode"), mode);
-            obj.insert(QStringLiteral("reclaim"), rec);
-        }))
-        return;
-    fgSchedSnapshot();
+    writeFgSchedConfig([&](QJsonObject& obj) {
+        QJsonObject rec = obj.value(QStringLiteral("reclaim")).toObject();
+        rec.insert(QStringLiteral("mode"), mode);
+        obj.insert(QStringLiteral("reclaim"), rec);
+    });
 }
 
 void SettingsBridge::callStage(const QStringList& arguments)
 {
-    callShell(QStringLiteral("stage-config"), arguments,
-        QStringLiteral("Stage scheduling parameters request failed"), RequestKind::StageConfig);
+    const QString operation = arguments.first() == QStringLiteral("set")
+        ? QStringLiteral("stage:") + arguments.at(1) : QStringLiteral("snapshot");
+    m_shellClient.request(QStringLiteral("stage-config"), arguments,
+        QStringLiteral("Stage scheduling parameters request failed"),
+        [this, operation](const ShellIpcClient::Result& result) {
+            QString error = result.error;
+            if (error.isEmpty()) {
+                setSessionShell(result.shellDirectory);
+                error = applyStageReply(result.payload);
+            }
+            emit schedulingResult(operation, error);
+            emit stageConfigChanged(m_lastStageConfig);
+        });
 }
 
 void SettingsBridge::stageConfigSnapshot() { callStage({ QStringLiteral("snapshot") }); }
@@ -186,34 +183,19 @@ void SettingsBridge::stageSidebarSet(bool on)
         QStringLiteral("Stage sidebar toggle request failed"), RequestKind::StageSidebar);
 }
 
-QVariantMap SettingsBridge::stageConfigFromReply(const QString& payload)
+QString SettingsBridge::applyStageReply(const QString& payload)
 {
-    // 空应答 = void IPC 复用本 Kind（stage-sidebar enable/disable）或
-    // 传输失败——不是"参数被清空"。回 last-good，别把整页滑杆打成
-    // 默认值
-    if (payload.isEmpty())
-        return m_lastStageConfig;
-    QJsonParseError parseError;
-    const QJsonDocument document = QJsonDocument::fromJson(payload.toUtf8(), &parseError);
-    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
-        setLastError(QStringLiteral("Stage scheduling parameters response is invalid"));
-        return m_lastStageConfig;
+    // Both snapshot and set return a revision. Keep the last good snapshot
+    // on transport errors, rejected keys and malformed replies.
+    const QJsonObject object = QJsonDocument::fromJson(payload.toUtf8()).object();
+    if (!object.value(QStringLiteral("ok")).toBool(true) || object.contains(QStringLiteral("error"))) {
+        const QString error = object.value(QStringLiteral("error")).toString();
+        return error.isEmpty() ? QStringLiteral("Failed to write stage scheduling parameters") : error;
     }
-    const QJsonObject object = document.object();
-    // set 失败应答 {ok:false,error:...} 不带参数：报错并保持 last-good
-    if (object.value(QStringLiteral("ok")).toBool(false) == false
-        && object.contains(QStringLiteral("error"))
-        && !object.contains(QStringLiteral("revision"))) {
-        setLastError(object.value(QStringLiteral("error"))
-                .toString(QStringLiteral("Failed to write stage scheduling parameters")));
-        return m_lastStageConfig;
-    }
-    setLastError({ });
-    QVariantMap out;
-    for (auto it = object.begin(); it != object.end(); ++it)
-        out.insert(it.key(), it.value().toVariant());
-    m_lastStageConfig = out;
-    return out;
+    if (!object.value(QStringLiteral("revision")).isDouble())
+        return QStringLiteral("Stage scheduling parameters response is invalid");
+    m_lastStageConfig = object.toVariantMap();
+    return {};
 }
 
 void SettingsBridge::fgSchedMemStatus()
@@ -258,30 +240,26 @@ void SettingsBridge::fgSchedAddFull(const QString& klass)
     const QString trimmed = klass.trimmed();
     if (trimmed.isEmpty())
         return;
-    if (!writeFgSchedConfig([&](QJsonObject& obj) {
-            auto arr = obj.value(QStringLiteral("never_demote_apps")).toArray();
-            for (const auto& v : arr) {
-                if (v.toString() == trimmed)
-                    return;
-            }
-            arr.append(trimmed);
-            obj.insert(QStringLiteral("never_demote_apps"), arr);
-        }))
-        return;
-    fgSchedSnapshot();
+    writeFgSchedConfig([&](QJsonObject& obj) {
+        auto arr = obj.value(QStringLiteral("never_demote_apps")).toArray();
+        for (const auto& v : arr) {
+            if (v.toString() == trimmed)
+                return;
+        }
+        arr.append(trimmed);
+        obj.insert(QStringLiteral("never_demote_apps"), arr);
+    });
 }
 
 void SettingsBridge::fgSchedRemoveFull(const QString& klass)
 {
-    if (!writeFgSchedConfig([&](QJsonObject& obj) {
-            auto arr = obj.value(QStringLiteral("never_demote_apps")).toArray();
-            QJsonArray kept;
-            for (const auto& v : arr) {
-                if (v.toString() != klass)
-                    kept.append(v);
-            }
-            obj.insert(QStringLiteral("never_demote_apps"), kept);
-        }))
-        return;
-    fgSchedSnapshot();
+    writeFgSchedConfig([&](QJsonObject& obj) {
+        auto arr = obj.value(QStringLiteral("never_demote_apps")).toArray();
+        QJsonArray kept;
+        for (const auto& v : arr) {
+            if (v.toString() != klass)
+                kept.append(v);
+        }
+        obj.insert(QStringLiteral("never_demote_apps"), kept);
+    });
 }

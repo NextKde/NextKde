@@ -5,7 +5,7 @@ to reach a feature. The core produces one Quickshell process, one C++ platform
 daemon, one Go data daemon, one settings app, and KWin effects and decoration.
 Calendar (including tasks), Calculator and Weather share the independent kos-apps
 repository; ListenFree retains its own repository. The compatibility app installer
-selects signed Flatpak bundles by default, with source builds explicitly selected
+selects Flatpak bundles approved by the signed catalog by default, with source builds explicitly selected
 through `--backend=source`. ListenFree is explicitly selected. It does not
 migrate legacy players or change MIME/default-app associations.
 
@@ -16,9 +16,10 @@ NextKde/
 │   ├── desktop/              UI feature modules
 │   └── native/               shell-owned QML native plugins (SurfaceShape, Spatial3D)
 ├── apps/                     settings, lockscreen and retained sddm theme
+├── widgets/                  bundled desktop and Dock widget packages
 ├── shared/
 │   ├── qml/                  portable controls
-│   └── contracts/            JSONL and shortcut contracts
+│   └── contracts/            platform JSONL contract and data schemas
 ├── services/                 long-running process owners
 │   ├── ai/                   portable C++ local inference library (kos-ai)
 │   └── data-service/         Go metrics/history/desktop service
@@ -152,8 +153,9 @@ NextKde repositories, including their runtime, PIM and app-specific tests; see
 [applications](../apps/README.md). They never import `shell/desktop`.
 Calendar owns the versioned PIM D-Bus service; Weather owns its private backend;
 ListenFree exposes ordinary MPRIS integration. Extracted application sources are
-not retained in core. The app installer consumes stable signed Flatpak bundles,
-with an explicit source-Release build route.
+not retained in core. Core reads [widget summaries](app-store/WidgetIntegration.md) through
+the platform daemon. The [signed catalog](app-store/SignedCatalog.md) pins
+package hashes and requires developer signatures for entries with a publisher.
 
 ## Code-review rules
 
@@ -183,8 +185,8 @@ Run desktop integration checks in a virtual machine.
 | `data` | service and application core tests | compiler, Go, optional application dependencies | registered tests; optional suites are not guaranteed |
 | `platform` | daemon startup, isolated D-Bus integration and protocol contracts | node, python, private D-Bus sessions | yes |
 | `logic` | shell computations, source contracts and translation catalogs | node, python, some offscreen QML | yes |
-| `ui` | QML behavior and desktop flows | QML runtime; desktop flows need a compositor | only tests also labelled `headless` |
-| `headless` | Settings, shared controls, lyrics and lockscreen regressions | offscreen Qt, KDE QML modules and private D-Bus sessions | yes |
+| `ui` | QML behavior and desktop flows | QML runtime; desktop flows need a compositor | only tests also labelled `headless`; add that label to every suite that runs without a compositor |
+| `headless` | Settings, shared controls, Dock, notification, glass, lyrics and lockscreen regressions | offscreen Qt, KDE QML modules and private D-Bus sessions | yes |
 
 ```sh
 # Run these in the test VM:

@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import qs.shared.qml.i18n
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import qs.desktop.modules.platform
@@ -11,6 +12,15 @@ ShellRoot {
     property var card: null
     property int waits: 0
     property int pasteCount: -1
+    property int clearCount: -1
+    property var clearButton: null
+    property var savedLayout: null
+
+    function readClearCount() {
+        PlatformClient.request("test.clear-count", {}, function(reply) {
+            test.clearCount = reply.result.count
+        })
+    }
     PanelWindow {
         visible: true
         anchors { top: true; left: true; right: true }
@@ -56,6 +66,12 @@ ShellRoot {
             if (match) return match
         }
         return null
+    }
+    function checkBadge() {
+        const cell = find(card, "quicksearch-grid-selection-highlight").parent
+        const badge = Array.from(cell.children).find(child =>
+            Array.from(child.children).some(label => label.text === I18n.tr("Newest")))
+        check(badge && badge.visible && badge.x >= 30, "newest badge clears the clipboard delete target")
     }
     Timer {
         id: steps
@@ -155,6 +171,77 @@ ShellRoot {
                     break
                 case 13:
                     check(pasteCount === 1, "original target still receives guarded paste")
+                    window.mode = "clipboard"
+                    test.clearButton = find(window.contentItem, "quicksearch-clear-history")
+                    check(clearButton && clearButton.visible && window.resultCount === 2, "full history")
+                    window.query = "Second"
+                    check(window.resultCount === 1 && !clearButton.visible, "matching search")
+                    window.requestClearHistory()
+                    window.query = "  "
+                    check(clearButton.visible, "whitespace restores history")
+                    window.clipboardPinnedOnly = true
+                    check(window.resultCount === 1 && !clearButton.visible, "nonempty pin view")
+                    window.requestClearHistory()
+                    window.clipboardPinnedOnly = false
+                    window.query = ""
+                    check(clearButton.visible, "return to history")
+
+                    // Check the newest badge while both history entries are still available.
+                    test.savedLayout = {
+                        language: I18n.language, textScale: AppearanceConfigService.textScale,
+                        viewMode: window.viewMode, anchor: window.clipboardAnchor
+                    }
+                    I18n.language = "pt-BR"
+                    AppearanceConfigService.textScale = 1.5
+                    window.viewMode = "grid"
+                    break
+                case 14:
+                    checkBadge()
+                    I18n.language = "zh-CN"
+                    AppearanceConfigService.textScale = 0.9
+                    window.clipboardAnchor = Object.assign({}, anchor(100, 100),
+                        {areaX: 0, areaY: 0, areaWidth: 360, areaHeight: 600})
+                    break
+                case 15:
+                    check(window.placementBounds.width === 360, "narrow clipboard work area")
+                    checkBadge()
+                    window.viewMode = test.savedLayout.viewMode
+                    window.clipboardAnchor = test.savedLayout.anchor
+                    I18n.language = test.savedLayout.language
+                    AppearanceConfigService.textScale = test.savedLayout.textScale
+                    test.savedLayout = null
+
+                    ClipboardService.maxItems = 1
+                    ClipboardService.refresh()
+                    break
+                case 16:
+                    if (!ClipboardService.historyTruncated) {
+                        if (++test.waits > 35) throw new Error("history not refreshed")
+                        test.stage--
+                        return
+                    }
+                    check(window.resultCount === 1 && clearButton.visible, "limited history")
+                    window.requestClearHistory()
+                    check(window.clearDialog.requestedOpen, "omitted rows require confirmation")
+                    window.clearDialog.rejected()
+                    window.clearDialog.close()
+                    window.requestClearHistory()
+                    window.query = "fixture"
+                    check(!window.clearDialog.requestedOpen, "search cancels confirmation")
+                    window.query = ""
+                    window.clearDialog.accepted()
+                    window.requestClearHistory()
+                    readClearCount()
+                    break
+                case 17:
+                    check(clearCount === 0 && window.clearDialog.confirmEnabled, "no wipe before consent")
+                    window.clearDialog.accepted()
+                    window.clearDialog.close()
+                    readClearCount()
+                    break
+                case 18:
+                    check(clearCount === 1 && !clearButton.visible && !window.resultCount, "one confirmed wipe")
+                    check(ClipboardService.pinnedCount === 1, "pin survives wipe")
                     console.log("CLIPBOARD_PLACEMENT_PASS")
                     Qt.quit()
                     break
