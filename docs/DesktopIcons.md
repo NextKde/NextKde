@@ -23,7 +23,7 @@ file it points at.
 
 ## File icons
 
-For files without a dedicated desktop category, the grid and grouped view
+For files without a dedicated desktop category, the grid and Desktop Categories
 look up a theme icon using the MIME type associated with the filename extension.
 For example, a ZIP archive can use `application-zip`. If the system has no
 mapping or the theme lacks a suitable icon, the generic file icon remains.
@@ -66,7 +66,7 @@ even when file extensions are hidden, so `com.brave.Browser.desktop` sorts as Br
 Other files sort by the displayed file name, with or without the extension according
 to **Show file extensions**. Folders come first. When two labels compare equal within
 either group, their full file names determine the order. The desktop saves the
-resulting icon positions. The grouped view keeps its own order.
+resulting icon positions. Desktop Categories keeps its own order.
 
 ## Shortcut alignment
 
@@ -99,12 +99,20 @@ dot-files are not shown. The desktop directory comes from `xdg-user-dir DESKTOP`
 and must be writable. File copies are recursive; the platform bounds concurrent
 copy jobs (32 total, 8 per client).
 
-## Grouped view
+## Desktop Categories
 
-The grouped view is a built-in desktop widget (`groups`), managed like the clock and
-weather. It starts hidden so upgrades keep the normal desktop. Show it from
-**Widgets** in desktop edit mode, or right-click the desktop background and choose
-**Grouped View**; hiding it restores the normal file icons.
+Desktop Categories is the official widget package `org.nextkde.widget.groups`, available in
+the widget library under **Utilities** / **All Widgets** as **Desktop Categories**. The library
+shows a single card for it and `+` adds it at its default 2×3 size; drag the resize
+handle or use the card menu in desktop edit mode to switch among its supported spans,
+and remove it there as well. The desktop context menu no longer offers a grouped-view
+toggle. It does not start
+on the desktop, so upgrades keep the normal desktop. Only one Desktop Categories instance is allowed per desktop: while one exists the
+gallery card says **Already on Desktop** and refuses a second copy. A placed instance
+stays visible when switching between the macOS and Material styles instead of being
+parked as another style's retired widget. The legacy appearance flag for `groups` is
+migrated to a package instance once on first start and consumed, so deleting the widget
+never brings it back.
 
 The widget is anchored to the top-right of the desktop grid and defaults to a 2×3
 span (about 370 × 560 logical pixels), while the other widgets stay in the left flow.
@@ -143,7 +151,7 @@ the bubble only closes it; the filter stays active so the grid does not change u
 the pointer. Clear the input to restore the full type. The search button stays
 highlighted while a filter is active.
 
-The grouped view is a projection of the same desktop snapshot and never rewrites
+Desktop Categories is a projection of the same desktop snapshot and never rewrites
 saved slots. Right-clicking a member opens the same file menu as the normal icon
 field, so it can rename, copy/cut, open with, or move the file to the trash through
 the same platform operations. Rename uses an inline editor inside the card because
@@ -154,14 +162,18 @@ therefore requires hiding the widget first, and the Folders tab is an index, not
 replacement for the folder's drop target. The widget is authored on the active
 output only, like the other desktop widgets; other outputs keep their file icons.
 
-`DesktopGroups.mjs` owns the kind-to-group mapping and tab glyphs;
-`DesktopGroupsContent.qml` is the widget content; `DesktopGroupMemberIcon.qml`
-resolves each member's artwork; `WidgetLayout.mjs` owns the top-right anchored
-placement and the 2×2 floor with the 2×3/3×2/3×3 span limits. `kos-deskcenter.group-by-type` covers the pure
-mapping and QML wiring, `kos-deskcenter.widget-layout` covers anchored placement and
-span limits, and `kos-deskcenter.group-by-type-runtime` loads the real content with
-isolated fixture entries. None of them replaces visual VM acceptance of the glass,
-widget edit mode, tab reflow and multiple outputs.
+`widgets/org.nextkde.widget.groups/` is the official package (gallery sample in
+`Snapshot.qml`, macOS/Material entries); its `GroupsWidget.qml` binds the SDK 3
+`host.desktop` read-only snapshot and the `desktop.open-entry`, `desktop.rename-entry`,
+`desktop.show-entry-menu` and `desktop.set-category` actions to the desktop file model.
+`DesktopGroups.mjs` owns the kind-to-group mapping and tab glyphs; the shell-side
+`DesktopGroupsContent.qml` is the shared content component; `DesktopGroupMemberIcon.qml`
+resolves each member's artwork; `WidgetLayout.mjs` owns the top-right placement and the
+2×2 floor with the 2×3/3×2/3×3 span limits. `kos-deskcenter.group-by-type` covers the
+pure mapping, package wiring and singleton rule, `kos-deskcenter.widget-layout` covers
+anchored placement and span limits, and `kos-deskcenter.group-by-type-runtime` loads the
+real content with isolated fixture entries. None of them replaces visual VM acceptance
+of the glass, widget edit mode, tab reflow and multiple outputs.
 
 ## Desktop surface ownership
 
@@ -201,7 +213,7 @@ glass before and after leaving Overview. Source/SDK checks do not establish visu
 
 In desktop edit mode, drag a widget to a free grid rectangle or use its bottom-right
 handle to resize it. Ordinary cards stay within 1×1–2×2; the weather card can also
-open to 3×1 and 3×2; the grouped view uses its four readable spans from 2×2 to 3×3.
+open to 3×1 and 3×2; Desktop Categories uses its four readable spans from 2×2 to 3×3.
 The handle's ceiling and floor come from each widget's declared limits, so grabbing a
 card never snaps it to a smaller span than it already has. The drop preview distinguishes occupied
 cells from available cells. Moving a widget fixes the other visible cards in place.

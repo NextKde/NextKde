@@ -77,10 +77,10 @@ Shell 绘制组件外罩，负责圆角、裁切、底板、玻璃、边框和�
 ## 图库生成与缓存
 
 1. 后台服务根据已安装组件索引和当前主题、像素密度检查缓存。登录时补齐缺失项，安装、更新或主题与像素密度变化时按需入队。图库关闭时队列也可以处理，有任务时才启动隔离渲染进程，空闲时释放渲染进程。
-2. 初期同时运行 1～2 个预览任务，按缓存键合并重复请求，优先生成各组件的默认尺寸，再补齐其他尺寸。卸载组件或包版本变更后取消过期任务。超时或渲染失败时记录原因并限制重试次数，错误可在插件中心查看。
+2. 初期同时运行 1～2 个预览任务，按缓存键合并重复请求，优先生成各组件的默认尺寸预览。卸载组件或包版本变更后取消过期任务。超时或渲染失败时记录原因并限制重试次数，错误可在插件中心查看。
 3. 在隔离环境调用 `getSnapshot(size)`，把样例数据注入同一 QML 视图并绘制一帧。将 PNG 或 WebP 原子写入缓存，提交成功后通知图库，并释放临时 QML 实例和渲染资源。
-4. `WidgetGallery.qml` 只列出当前默认尺寸预览已就绪的组件。组件出现后，每个其他尺寸的预览就绪时再显示对应卡片。生成期间可显示全局进度，区分正在生成与没有匹配结果。视口内及附近的卡片按需读取缓存图。
-5. 缓存键包含组件 ID、包版本或内容修订、尺寸、主题、文字比例和像素密度。使用内容修订可以覆盖本地开发时的同版本修改。磁盘图片和内存解码结果分别设置容量上限。磁盘优先保留当前主题和像素密度下每个组件的默认尺寸预览，淘汰其他项后在需要时再补生成。
+4. `WidgetGallery.qml` 只列出当前默认尺寸预览已就绪的组件条目，每个条目只显示一张卡片；尺寸由用户在桌面上调整。生成期间可显示全局进度，区分正在生成与没有匹配结果。视口内及附近的卡片按需读取缓存图。
+5. 缓存键包含组件 ID、包版本或内容修订、尺寸、主题、文字比例和像素密度。使用内容修订可以覆盖本地开发时的同版本修改。磁盘图片和内存解码结果分别设置容量上限。磁盘优先保留当前主题和像素密度下每个组件的默认尺寸预览（图库当前只展示这一档）。
 
 主缓存保存画好的像素结果，命中时省去快照调用、QML 实例创建、布局和 Canvas 绘制。样例数据可按需缓存，但命中后仍需渲染。图库预览缓存以图片为主，正式桌面实例按组件逻辑持续更新。
 
@@ -104,8 +104,8 @@ Shell 绘制组件外罩，负责圆角、裁切、底板、玻璃、边框和�
 - [ ] **R7 现有实例迁移。** 评审内置天气、时钟等拆包后，如何映射旧组件 ID、位置、尺寸和配置。首次升级时目标包尚未部署的情况应保留实例记录，待包就绪后恢复显示。
 - [x] **R8 一个包包含多个组件。** 方向已确认（多个组件可以共享一个包），结构未定。`WidgetPackageIndex.cpp` 的 `readPackage()` 仍假设一个目录对应一个组件（单个 `id`/`sizes`，固定各一份的 `Widget.qml`/`Snapshot.qml`），需要定义多组件包的元数据结构、目录内多组视图文件如何组织，以及索引如何把包内每个组件分别暴露给图库。
   **2026-11-26 完成：** `metadata.json` 支持可选 `widgets: [...]` 数组（单组件包保持完全兼容），子组件 `id` 需与包 `id` 一致或以其为命名空间前缀，入口路径 `widgetEntry` / `snapshotEntry` / `settingsEntry` 校验留在包根目录内且支持同目录自动探测 `Settings.qml`，`WidgetPackageWatcher` 同步监听嵌套子目录及入口文件，索引向图库展开为独立条目并附带所属 `packageId`。
-- [x] **R9 图库多尺寸展示约定。** 方向已确认：同一个组件 ID 显示为一个分组标题，标题下按 `metadata.json` 的 `sizes` 数组各显示一张预览卡（`WidgetGallery.qml` 的 `Column`/`Flow` 结构已是这个布局），不拆成互不相关的多个图库条目，也不收进一张带选择器的单卡。`sizeChoices()` 直接读包自身声明的 `sizes`（任意 1～4 的 `[列, 行]`，按 `.length` 做类数组判断），并通过 `WidgetPreviewHost` 动态执行所有匹配当前桌面风格的已安装包。
-  其下游曾有一个渲染缺陷，已定位并修复：不同档位（如 2×2 与 3×2）的预览卡像素尺寸看起来完全相同。真正原因不是 `cellUnit` 换算公式本身（公式一直是对的），是 `modelData.span` 这个数组字段穿过 `Repeater` 的 `model:` 绑定边界后，被 QML 装箱成一个"类数组"对象——能用下标取值、能 `JSON.stringify`，但 `Array.isArray()` 对它返回 `false`；`WidgetGallery.qml` 的 `cols`/`rows` 判断原来就是用 `Array.isArray(modelData.span)`，于是永远落回 1，预览卡永远按 1×1 的比例换算宽高。现在改成按 `.length` 做类数组判断，不用 `Array.isArray`，已经人工验收通过。
+- [x] **R9 图库卡片展示约定（2026-12-29 修订）。** 当前约定：组件库每个可执行条目只显示一张卡片，预览和添加都使用 `metadata.json` 的默认尺寸（`defaultSize`）；显示大小由用户在桌面上通过缩放把手/右键菜单在 `sizes` 声明的档位间调整，图库只负责告诉用户这个组件可以添加。同一包内的多个变体（风格/异形）各显示一张卡片，按包标题分组；单条目包不再在卡片下方重复显示名称。原先“按 `sizes` 数组每个档位各显示一张预览卡”的约定已废止。`defaultChoice()` 校验 `defaultSize` 属于声明的 `sizes`（按 `.length` 做类数组判断），并通过 `WidgetPreviewHost` 动态执行匹配当前桌面风格的已安装包。
+  其下游曾有一个渲染缺陷，已定位并修复：不同档位（如 2×2 与 3×2）的预览卡像素尺寸看起来完全相同。真正原因不是 `cellUnit` 换算公式本身（公式一直是对的），是 `modelData.span` 这个数组字段穿过 `Repeater` 的 `model:` 绑定边界后，被 QML 装箱成一个"类数组"对象——能用下标取值、能 `JSON.stringify`，但 `Array.isArray()` 对它返回 `false`；`WidgetGallery.qml` 的 `cols`/`rows` 判断原来就是用 `Array.isArray(modelData.span)`，于是永远落回 1。现在改成按 `.length` 做类数组判断，不用 `Array.isArray`。
 - [x] **R10 落位后尺寸按离散档位吸附，宿主要把新尺寸传回组件内部。** 方向已确认：组件尺寸不是连续区间，是像内置组件 `allowedSizeOrder`（`WidgetLayout.mjs`）那样按包声明的 `sizes` 离散吸附；吸附后宿主必须把新的 `widgetSize` 传给同一个正式运行的 `Widget.qml` 实例，组件据此重新布局（见[组件开发指南](WidgetSDK.zh-CN.md)第 3 节的 `widgetSize` 契约）。桌面落位已升级为通用动态加载：`DeskCenterWindow.qml` 通过 `WidgetPackageHost` 直接加载磁盘上的任意已安装包 `Widget.qml` 与可选 `Settings.qml`，并将 `[card.displayColumns, card.displayRows]` 实时绑定到 `widgetSize`。
   吸附逻辑本身一度整体失效：缩放把手判断 `declaredSizes` 是否存在时同样用了 `Array.isArray()`，命中 R9 描述的同一个装箱 bug，于是永远判定"没有声明尺寸"，退化成连续自由缩放。和 R9 一起修复、一起人工验收通过，现在只能停在包声明的那几档。
 
@@ -113,7 +113,7 @@ Shell 绘制组件外罩，负责圆角、裁切、底板、玻璃、边框和�
 
 ## 逐个核对能否用这套 SDK 写出旧的内置组件
 
-`main` 分支 `DeskCenterWindow.qml` 里旧的内置组件（时钟、天气、日历、待办、系统、活动、音乐、桌面图标分组）都是直接写在桌面窗口里的 `Loader`/`Component`，按 `modelData.id` 分支，不经过任何包边界。本分支已经移除这套内联实现，改成本文档描述的包/索引/宿主模型，但旧代码仍在 `git show main:shell/desktop/modules/deskcenter/DeskCenterWindow.qml` 里，可以逐个读出它们实际依赖了哪些 Shell 私有能力，再对照当前 SDK 草案看缺口在哪。这比只看文档描述更可靠：以下结论都是读旧实现源码得出的，不是猜的。
+`main` 分支 `DeskCenterWindow.qml` 里旧的内置组件（时钟、天气、日历、待办、系统、活动、音乐、桌面分类）都是直接写在桌面窗口里的 `Loader`/`Component`，按 `modelData.id` 分支，不经过任何包边界。本分支已经移除这套内联实现，改成本文档描述的包/索引/宿主模型，但旧代码仍在 `git show main:shell/desktop/modules/deskcenter/DeskCenterWindow.qml` 里，可以逐个读出它们实际依赖了哪些 Shell 私有能力，再对照当前 SDK 草案看缺口在哪。这比只看文档描述更可靠：以下结论都是读旧实现源码得出的，不是猜的。
 
 | 旧组件 | 旧实现实际依赖的 Shell 私有能力 | 当前 SDK 是否覆盖 | 结论 |
 | --- | --- | --- | --- |
@@ -123,9 +123,9 @@ Shell 绘制组件外罩，负责圆角、裁切、底板、玻璃、边框和�
 | 活动（应用使用时长等） | 只读：`ActivityUsageService` 今日开机时长、60 天趋势、今日应用时长排行。 | `host.activity` 已直接暴露 `todayKey` / `todayUptimeSeconds` / `recentUptimeDays` / `todayApps`。 | **完全可写**（进程内用户自审模型下直接可读）。 |
 | 音乐 | 读：`MediaService` 当前播放器元数据、歌词、封面配色；写：播放控制 + 呼起播放器窗口。 | `host.media`（含 `artworkColors`）+ `host.invokeAction("media.*")` + 动态三段渐变 `backgroundSpec` 均已覆盖。 | **完全可写**，示例包 `org.nextkde.example.music` 已验证。 |
 | 待办 / 日历 | 读：`PimWidgetService`（今日日程、待办列表、缓存/错误状态）；写：深链打开日历 App 指定视图/条目。 | `host.pim` + `host.invokeAction("app.open-calendar", { view, item })`（支持 `day`/`week`/`month`/`year`/`todo`/`today`/`reminders`）均已覆盖。 | **完全可写**，无需新增宿主适配层。 |
-| 桌面图标分组（`groups`） | 直接读写桌面文件网格本身的状态（`desktopFileGrid.orderedEntries`、重命名回调、右键菜单回调、分类选择）。 | 不适用——这不是一个"内容独立的组件"，它就是桌面图标视图本身套了一张卡的壳。 | **本来就不该走 SDK**，保留在 Shell 私有实现里即可。 |
+| 桌面分类（`groups`） | 直接读写桌面文件网格本身的状态（`desktopFileGrid.orderedEntries`、重命名回调、右键菜单回调、分类选择）。 | `apiRevision >= 3` 新增 `host.desktop` 只读快照、`host.editing` 与 `desktop.open-entry` / `desktop.rename-entry` / `desktop.show-entry-menu` / `desktop.set-category` 动作；`widgets/org.nextkde.widget.groups/` 作为官方包提供 macOS / Material 两个入口，Shell 只保留渲染内容与单实例、隐藏图标层、右上角锚定规则。 | **2026-12-29 已迁入组件库**（原先保留 Shell 私有实现的判断已被官方包方案取代）。 |
 
-概括：截至 2026-11-25，随着直调式 `host` 代理（R1 全部 6 组只读快照 + R11 反向动作 + 通用按实例持久化 `Settings.qml`）、`appearance.palette` Material 动态色板，以及去白名单的磁盘动态 QML 加载（R2）全部落地，除本质属于桌面文件视图的 `groups` 之外，**全部 6 类旧内置组件（时钟、天气、系统、活动、音乐、待办/日历）以及自定义第三方组件都已经可以纯按 SDK 文档写出来并直接运行**。
+概括：截至 2026-12-29，随着直调式 `host` 代理（R1 全部 7 组只读快照 + R11 反向动作 + 通用按实例持久化 `Settings.qml`）、`appearance.palette` Material 动态色板，以及去白名单的磁盘动态 QML 加载（R2）全部落地，**全部 7 类旧内置组件（时钟、天气、系统、活动、音乐、待办/日历、桌面分类）以及自定义第三方组件都已经以官方/第三方包形式运行**。
 
 - [x] **R11 组件向宿主请求执行动作(反向命令通道)。** 旧音乐组件需要播放控制(上一首/播放暂停/下一首)、唤起或聚焦正在播放的 App 窗口;旧待办/日历组件需要"深链打开日历 App 的指定视图或条目"。这两种都是"组件→宿主"方向的请求,不是数据展示。
   **2026-11-25 完成：** `WidgetHostService.invokeAction(actionName, payload)` 封装了 `media.previous`/`media.toggle-play-pause`/`media.next`/`media.raise-player`/`app.open-weather`/`app.open-calendar`（含 `todo`/`today`/`reminders` 视图），返回结构化 `{ ok, code, message }`（`ok`/`unknown-action`/`unavailable`/`invalid-argument`）；`WidgetPackageHost` 同时通过 `host.invokeAction(...)` 与可选 `actionRequested` 信号两条路径提供调用，图库预览自动断开动作通道返回 `unavailable`。
@@ -136,3 +136,5 @@ Shell 绘制组件外罩，负责圆角、裁切、底板、玻璃、边框和�
 - 先用一个支持多个尺寸的 Canvas 组件打通显示链路，确认同一视图可以分别接收桌面数据和图库样例数据。
 - 再接入图库索引、按需生成和图片缓存，覆盖版本、主题、尺寸或像素密度变化后的重新生成。
 - 实现后由人工观察冷缓存和热缓存的打开速度、快速滚动时的响应、生成预览时的峰值内存，以及关闭图库后临时实例与渲染资源是否释放。
+
+- [x] **R12 桌面分类迁入组件库（2026-12-29）。** 新增官方包 `widgets/org.nextkde.widget.groups/`（`sizes: [[2,2],[2,3],[3,2],[3,3]]`，默认 `2×3`，`minApiRevision: 3`）以及 `host.desktop` / `host.editing` / 四个 `desktop.*` 动作。保留原有行为：显示时在所在输出隐藏普通图标层、全桌面仅允许一个实例、默认锚定右上角；桌面右键的桌面分类开关已移除，统一从组件库添加/移除；切换 macOS / Material 风格时同一实例保持有效，旧外观配置的 `groups` 标志首次启动时迁移并消费。
