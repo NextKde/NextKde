@@ -11,11 +11,36 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QUrl>
+#include <KTerminalLauncherJob>
 
 namespace {
 constexpr int checkLimitSeconds = 5 * 60;
 constexpr int updateLimitSeconds = 90 * 60;
 constexpr int statusBytes = 256 * 1024;
+
+QString shellQuote(const QString &value)
+{
+    QString escaped = value;
+    escaped.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+    return QLatin1Char('\'') + escaped + QLatin1Char('\'');
+}
+
+// KTerminalLauncherJob splits this string like a shell after appending it to
+// " -e ", so every argument is quoted and a wrapping shell keeps the window
+// open after the agent exits.
+QString updateTerminalCommand(const QString &python, const QString &agent, const QString &channel)
+{
+    const QString script = QStringLiteral(
+        "\"$@\"; status=$?; printf \"\\nUpdate finished (exit %s). Press Enter to close... \" "
+        "\"$status\"; read -r _");
+    const QStringList parts = {
+        shellQuote(QStringLiteral("/bin/sh")), QStringLiteral("-c"), shellQuote(script),
+        QStringLiteral("sh"), shellQuote(python), shellQuote(agent),
+        shellQuote(QStringLiteral("--run")), shellQuote(QStringLiteral("--channel")),
+        shellQuote(channel),
+    };
+    return parts.join(QLatin1Char(' '));
+}
 
 // Same resolution order as the agent and tools/kosctl, so both sides open the
 // same record without a shared library.
@@ -134,7 +159,7 @@ void UpdateController::check()
 
 void UpdateController::update()
 {
-    if (canUpdate()) launch(QStringLiteral("--run"), updateLimitSeconds);
+    if (canUpdate()) launch(QStringLiteral("--run"), updateLimitSeconds, true);
 }
 
 void UpdateController::restart()
@@ -252,7 +277,7 @@ void UpdateController::refresh()
     emit changed();
 }
 
-void UpdateController::launch(const QString &mode, int limitSeconds)
+void UpdateController::launch(const QString &mode, int limitSeconds, bool terminal)
 {
     if (m_active) return;
     readRecord();
@@ -279,8 +304,23 @@ void UpdateController::launch(const QString &mode, int limitSeconds)
     m_restarted = false;
     m_active = true;
     m_poll.start();
-    if (QProcess::startDetached(python, {agent, mode, QStringLiteral("--channel"), m_channel},
-                                m_sourceRoot))
+    const QStringList args = {agent, mode, QStringLiteral("--channel"), m_channel};
+    if (terminal) {
+        const QString command = updateTerminalCommand(python, agent, m_channel);
+        const QString root = m_sourceRoot;
+        auto *job = new KTerminalLauncherJob(command, this);
+        connect(job, &KJob::result, this, [this, job, python, args, root] {
+            if (job->error() == KJob::NoError) return;
+            // No terminal available: the update still works from Settings.
+            if (!m_active || m_mode != QLatin1String("--run")) return;
+            if (!QProcess::startDetached(python, args, root))
+                fail(QStringLiteral("Could not start the update agent."));
+        });
+        job->start();
+        emit changed();
+        return;
+    }
+    if (QProcess::startDetached(python, args, m_sourceRoot))
         emit changed();
     else fail(QStringLiteral("Could not start the update agent."));
 }

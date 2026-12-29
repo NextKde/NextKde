@@ -259,9 +259,12 @@ journalctl --user -u kos-platform.service -u kos-data.service -u kos-shell.servi
 升级前备份个人数据。管理的运行树/配置备份在 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/install-backups/`，
 不含所有插件、依赖、应用数据，部署不是事务。[回退限制](Releasing.zh-CN.md#备份与回退)说明兼容旧 Tag 重装及停服务恢复配置。
 
-Settings → 关于 会原地更新源码 checkout：进度和完整日志写在
-`${XDG_STATE_HOME:-$HOME/.local/state}/kos/update/`，关闭设置窗口后仍会继续；在点“重启 KOS”
-之前不会动正在运行的 Shell。如果授权或构建失败，源码可能已经更新；请查看日志并重试，确认前不要注销。
+Settings → 关于 会原地更新源码 checkout：点击“立即更新”会打开终端显示更新代理和 `kosctl`
+的输出，进度同时写入 `status.json`，每次操作各写一份日志到
+`${XDG_STATE_HOME:-$HOME/.local/state}/kos/update/logs/`；在终端手动运行
+`./tools/kosctl install` 会在 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/install/logs/` 写入
+`install-*.log`。关闭设置窗口或终端后更新仍会继续；
+在点“重启 KOS”之前不会动正在运行的 Shell。如果授权或构建失败，源码可能已经更新；请查看日志并重试，确认前不要注销。
 
 ```sh
 ./tools/kosctl uninstall

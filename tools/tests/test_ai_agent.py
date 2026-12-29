@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import socketserver
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -156,6 +157,41 @@ class AiAgentTests(unittest.TestCase):
         self.assertEqual(len(status["services"]), 1)
         self.assertEqual(status["services"][0]["id"], "spatial-wallpaper")
         self.assertFalse(status["services"][0]["installed"])
+        self.assertEqual(status["logPath"], "")
+        self.assertFalse((self.state / "logs").exists())
+
+    def test_actions_write_separate_logs_and_prune_old_ones(self):
+        self.install_fake_worker()
+        env = {"KOS_AI_CATALOG_URL": f"file://{self.catalog_path}"}
+        res = self.run_agent("--check-updates", extra_env=env)
+        self.assertEqual(res.returncode, 1)
+        first = Path(self.read_status()["logPath"])
+        logs = self.state / "logs"
+        self.assertTrue(first.is_relative_to(logs))
+        self.assertEqual(stat.S_IMODE(logs.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(first.stat().st_mode), 0o600)
+        self.assertIn("--- check-updates ---", first.read_text())
+        self.assertIn("Update check failed", first.read_text())
+
+        res = self.run_agent("--check-updates", extra_env=env)
+        self.assertEqual(res.returncode, 1)
+        second = Path(self.read_status()["logPath"])
+        self.assertNotEqual(second, first)
+        self.assertTrue(first.exists())
+
+        res = self.run_agent("--inspect")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(self.read_status()["logPath"], str(second))
+
+        oldest = logs / "check-old.log"
+        oldest.write_bytes(b"x" * (4 * 1024 * 1024))
+        os.utime(oldest, (0, 0))
+        res = self.run_agent("--check-updates", extra_env=env)
+        self.assertEqual(res.returncode, 1)
+        third = Path(self.read_status()["logPath"])
+        self.assertFalse(oldest.exists())
+        self.assertTrue(second.exists(), "the previous operation log should be kept")
+        self.assertEqual(stat.S_IMODE(third.stat().st_mode), 0o600)
 
     def test_install_engine_blocks_on_missing_deps_without_sudo(self):
         res = self.run_agent("--install-engine", extra_env={"KOS_AI_MISSING_DEPS": "opencv4,cmake"})

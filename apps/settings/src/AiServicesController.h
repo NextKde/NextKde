@@ -11,7 +11,7 @@
 
 // Front end for the out-of-process AI engine and model service agent
 // (tools/ai/kos-ai-agent.py). Reads status.json, starts agent actions, and
-// opens agent.log without invoking privileged commands.
+// opens the current agent log without invoking privileged commands.
 class AiServicesController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)

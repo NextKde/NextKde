@@ -1,15 +1,24 @@
 #include "UpdateController.h"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QList>
+#include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 
-// Only the status-file mapping is covered: the agent does the work, and every
-// other path here starts a real process.
+// The agent does the work; these tests cover status-file mapping and the
+// terminal launch command without running a real update.
 class UpdateStatusTest : public QObject {
     Q_OBJECT
 private slots:
     void mapsAgentStatus();
     void keepsDefaultsForMissingKeys();
     void rejectsInvalidJson();
+    void updateOpensTerminalWithAgentCommand();
 };
 
 void UpdateStatusTest::mapsAgentStatus()
@@ -63,6 +72,108 @@ void UpdateStatusTest::rejectsInvalidJson()
         QVERIFY2(!status.valid, bytes.constData());
         QCOMPARE(status.state, QStringLiteral("idle"));
     }
+}
+
+void UpdateStatusTest::updateOpensTerminalWithAgentCommand()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString base = temp.path();
+    const QString root = base + QStringLiteral("/checkout");
+    const QString agent = root + QStringLiteral("/tools/update/kos-update-agent.py");
+    const QString record = base + QStringLiteral("/release.json");
+    const QString state = base + QStringLiteral("/state");
+    const QString config = base + QStringLiteral("/config");
+    const QString data = base + QStringLiteral("/data");
+    const QString bin = base + QStringLiteral("/bin");
+    const QString calls = base + QStringLiteral("/terminal-calls");
+    QVERIFY(QDir().mkpath(QFileInfo(agent).absolutePath()));
+    QVERIFY(QDir().mkpath(state + QStringLiteral("/kos/update")));
+    QVERIFY(QDir().mkpath(config));
+    QVERIFY(QDir().mkpath(data));
+    QVERIFY(QDir().mkpath(bin));
+
+    auto writeFile = [](const QString &path, const QByteArray &body, bool executable = false) {
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(body) != body.size())
+            return false;
+        file.close();
+        return !executable
+            || QFile::setPermissions(path, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    };
+    QVERIFY(writeFile(agent, "# test agent\n"));
+    QVERIFY(writeFile(record, QJsonDocument(QJsonObject{
+        {QStringLiteral("version"), QStringLiteral("0.1.0")},
+        {QStringLiteral("revision"), QStringLiteral("abc123")},
+        {QStringLiteral("tag"), QString()},
+        {QStringLiteral("sourceRoot"), root},
+    }).toJson()));
+    QVERIFY(writeFile(state + QStringLiteral("/kos/update/status.json"), QJsonDocument(QJsonObject{
+        {QStringLiteral("schemaVersion"), 1},
+        {QStringLiteral("state"), QStringLiteral("available")},
+        {QStringLiteral("channel"), QStringLiteral("main")},
+        {QStringLiteral("behind"), 1},
+    }).toJson()));
+
+    const QString terminal = bin + QStringLiteral("/konsole");
+    const QByteArray script = "#!/bin/sh\nprintf '%s\\n' \"$@\" > "
+        + ('\'' + calls.toUtf8().replace('\'', "'\\''") + '\'') + "\nexit 0\n";
+    QVERIFY(writeFile(terminal, script, true));
+    QVERIFY(writeFile(config + QStringLiteral("/kdeglobals"),
+                       "[General]\nTerminalApplication=" + terminal.toUtf8() + "\n"));
+
+    struct SavedEnvironment {
+        struct Entry {
+            QByteArray name;
+            QByteArray value;
+            bool existed;
+        };
+        QList<Entry> values;
+        void save(const char *name)
+        {
+            values.append({QByteArray(name), qgetenv(name), qEnvironmentVariableIsSet(name)});
+        }
+        ~SavedEnvironment()
+        {
+            for (const Entry &entry : values) {
+                if (entry.existed)
+                    qputenv(entry.name.constData(), entry.value);
+                else
+                    qunsetenv(entry.name.constData());
+            }
+        }
+    } saved;
+    for (const char *name : {"HOME", "PATH", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS",
+                             "XDG_STATE_HOME", "KOS_RELEASE_RECORD", "KOS_PREFIX"}) {
+        saved.save(name);
+    }
+    qputenv("HOME", (base + QStringLiteral("/home")).toUtf8());
+    qputenv("PATH", (bin + QStringLiteral(":") + qEnvironmentVariable("PATH")).toUtf8());
+    qputenv("XDG_CONFIG_HOME", config.toUtf8());
+    qputenv("XDG_DATA_HOME", data.toUtf8());
+    qputenv("XDG_DATA_DIRS", data.toUtf8());
+    qputenv("XDG_STATE_HOME", state.toUtf8());
+    qputenv("KOS_RELEASE_RECORD", record.toUtf8());
+    qunsetenv("KOS_PREFIX");
+
+    UpdateController controller;
+    QVERIFY(controller.canUpdate());
+    controller.update();
+    QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(calls), 5000);
+    QVERIFY(controller.busy());
+    QFile file(calls);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const QStringList args = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'),
+                                                                     Qt::SkipEmptyParts);
+    QVERIFY2(args.contains(QStringLiteral("/bin/sh")), file.fileName().toLatin1().constData());
+    QVERIFY(args.contains(QStringLiteral("-c")));
+    QVERIFY(args.contains(agent));
+    QVERIFY(args.contains(QStringLiteral("--run")));
+    QVERIFY(args.contains(QStringLiteral("--channel")));
+    QVERIFY(args.contains(QStringLiteral("main")));
+    QVERIFY(std::any_of(args.cbegin(), args.cend(), [](const QString &arg) {
+        return arg.contains(QStringLiteral("Press Enter to close"));
+    }));
 }
 
 QTEST_GUILESS_MAIN(UpdateStatusTest)

@@ -2015,6 +2015,43 @@ install_apps() {
     PATH="$prefix/bin:$PATH" "$project_dir/tools/install-apps.sh" "$@"
 }
 
+# Manual terminal installs keep a private log beside the other install state.
+# Non-terminal callers are already captured by their own log (the update agent
+# pipes kosctl output into its run log), so they are not duplicated.
+prune_install_logs() {
+    local logs_dir="$1" keep="$2"
+    local path
+    local -a old=()
+    while IFS= read -r path; do
+        if [[ "$path" == "$keep" ]]; then
+            continue
+        fi
+        old+=("$path")
+    done < <(find "$logs_dir" -maxdepth 1 -type f -name 'install-*.log' \
+        -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
+    if (( ${#old[@]} > 19 )); then
+        rm -f -- "${old[@]:19}" 2>/dev/null || true
+    fi
+}
+
+run_logged_install() {
+    local logs_dir="${XDG_STATE_HOME:-$HOME/.local/state}/kos/install/logs"
+    if [[ ! -t 1 ]] || ! mkdir -p -m 0700 "$logs_dir" 2>/dev/null; then
+        "$@"
+        return
+    fi
+    chmod 0700 "$logs_dir" 2>/dev/null || true
+    local stamp log_path
+    stamp=$(date -u +%Y%m%dT%H%M%S.%NZ)
+    log_path=$(mktemp "$logs_dir/install-$stamp-XXXXXX.log" 2>/dev/null) || {
+        "$@"
+        return
+    }
+    prune_install_logs "$logs_dir" "$log_path"
+    printf 'Install log: %s\n' "$log_path"
+    "$@" 2>&1 | tee -a "$log_path"
+}
+
 install_all() {
     if is_nixos; then
         nix_install install
@@ -2403,9 +2440,9 @@ case "${1:-}" in
     deploy) deploy_shell ;;
     install)
         case "${2:-}" in
-            "") install_all ;;
-            lockscreen) install_lockscreen ;;
-            apps) install_apps "${@:3}" ;;
+            "") run_logged_install install_all ;;
+            lockscreen) run_logged_install install_lockscreen ;;
+            apps) run_logged_install install_apps "${@:3}" ;;
             *) usage >&2; exit 2 ;;
         esac ;;
     kwin-rebuild) kwin_rebuild ;;

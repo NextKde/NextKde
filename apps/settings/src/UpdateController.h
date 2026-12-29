@@ -8,8 +8,8 @@
 
 // Front end for the out-of-process update agent. All work (git, build, install,
 // sudo) happens in tools/update/kos-update-agent.py; this class only reads its
-// release record and status file, starts it, and opens its log. No privilege and
-// no platform/IPC operation lives here.
+// release record and status file, starts it (updates in a terminal), and opens
+// its log. No privilege and no platform/IPC operation lives here.
 class UpdateController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString state READ state NOTIFY changed)
@@ -91,7 +91,7 @@ private:
     void readRecord();
     void readStatus();
     void refresh();
-    void launch(const QString &mode, int limitSeconds);
+    void launch(const QString &mode, int limitSeconds, bool terminal = false);
     void adopt(const Status &status);
     void fail(const QString &message);
 

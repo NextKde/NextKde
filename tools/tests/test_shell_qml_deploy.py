@@ -2,10 +2,12 @@
 import importlib.util
 import os
 from pathlib import Path
+import pty
 import re
 import shutil
 import shlex
 import signal
+import stat
 import subprocess
 import tempfile
 import time
@@ -227,6 +229,61 @@ wait "$child"
         self.assertIn('Missing or empty QML runtime file', result.stderr)
         self.assertNotIn('deploy-runtime.py', result.stderr)
         self.assertFalse((self.root / 'prefix').exists())
+
+    def test_manual_install_logs_terminal_output(self):
+        script = function('prune_install_logs') + '\n' + function('run_logged_install') + '''
+fixture_install() { printf 'install output\\n'; return 7; }
+run_logged_install fixture_install
+'''
+        master, slave = pty.openpty()
+        try:
+            result = subprocess.run(
+                ['bash', '-euo', 'pipefail', '-c', script],
+                env={**os.environ, 'XDG_STATE_HOME': str(self.root / 'state')},
+                stdin=slave, stdout=slave, stderr=slave, timeout=10)
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertEqual(result.returncode, 7)
+        logs = list((self.root / 'state/kos/install/logs').glob('install-*.log'))
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(stat.S_IMODE(logs[0].parent.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(logs[0].stat().st_mode), 0o600)
+        self.assertEqual(logs[0].read_text(), 'install output\n')
+
+    def test_piped_install_does_not_add_a_second_log(self):
+        script = function('prune_install_logs') + '\n' + function('run_logged_install') + '''
+fixture_install() { printf 'install output\\n'; }
+run_logged_install fixture_install
+'''
+        result = subprocess.run(
+            ['bash', '-euo', 'pipefail', '-c', script],
+            env={**os.environ, 'XDG_STATE_HOME': str(self.root / 'state')},
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, 'install output\n')
+        self.assertFalse((self.root / 'state/kos/install/logs').exists())
+
+    def test_manual_install_logs_keep_latest_twenty(self):
+        script = function('prune_install_logs') + '''
+prune_install_logs "$1" "$2"
+'''
+        logs = self.root / 'logs'
+        logs.mkdir()
+        for index in range(24):
+            path = logs / f'install-old-{index:02d}.log'
+            path.write_text(str(index))
+            os.utime(path, (1000 + index, 1000 + index))
+        keep = logs / 'install-current.log'
+        keep.write_text('current')
+        os.utime(keep, (2000, 2000))
+        subprocess.run(
+            ['bash', '-euo', 'pipefail', '-c', script, 'sh', str(logs), str(keep)],
+            check=True, timeout=10)
+        self.assertEqual(len(list(logs.iterdir())), 20)
+        self.assertTrue(keep.exists())
+        self.assertFalse((logs / 'install-old-04.log').exists())
+        self.assertTrue((logs / 'install-old-05.log').exists())
 
     def test_failed_deployment_never_takes_over_desktop(self):
         script = function('install_all') + '''

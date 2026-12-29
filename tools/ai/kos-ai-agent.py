@@ -4,7 +4,8 @@
 Runs out of process on behalf of Settings (ServicesSettingsPage /
 AiServicesController). Uses Python 3 standard library only, never invokes
 sudo or distro package managers, and persists progress/state to
-$XDG_STATE_HOME/kos/ai/status.json.
+$XDG_STATE_HOME/kos/ai/status.json and each operation writes its own log under
+$XDG_STATE_HOME/kos/ai/logs/.
 
 Exit codes: 0 ok, 1 failed or blocked, 3 lock already held.
 """
@@ -33,6 +34,7 @@ from pathlib import Path
 SCHEMA_VERSION = 1
 ENGINE_API_VERSION = 2
 LOG_LIMIT_BYTES = 4 * 1024 * 1024
+LOG_KEEP_FILES = 20
 NETWORK_TIMEOUT = 30
 SOCKET_TIMEOUT = float(os.environ.get("KOS_AI_SOCKET_TIMEOUT") or 30)
 DOWNLOAD_DEADLINE_SECONDS = float(os.environ.get("KOS_AI_DOWNLOAD_TIMEOUT") or 600)
@@ -469,7 +471,7 @@ class Agent:
         self.installed_path = self.state_dir / "installed.json"
         self.models_manifest_path = self.state_dir / "models-manifest.json"
         self.remote_catalog_path = self.state_dir / "remote-catalog.json"
-        self.log_path = self.state_dir / "agent.log"
+        self.logs_dir = self.state_dir / "logs"
         self.lock_path = self.state_dir / "agent.lock"
 
         self.prefix = prefix_dir()
@@ -483,6 +485,12 @@ class Agent:
         self.status = read_json(self.status_path)
         if self.status.get("schemaVersion") != SCHEMA_VERSION:
             self.status = {}
+        self.log_path = None
+        previous_log = str(self.status.get("logPath") or "").strip()
+        if previous_log and Path(previous_log).is_file():
+            self.log_path = Path(previous_log)
+        self.log_action = ""
+        self.run_log_path = None
         self.cancelled = False
         self.writing_atomic = False
 
@@ -524,16 +532,75 @@ class Agent:
                 raise AgentError("DOWNLOAD_TIMEOUT", f"Command timed out: {args[0]}")
             time.sleep(0.25)
 
-    def log(self, message):
-        append_text(self.log_path, f"[{now()}] {message}\n")
+    def new_log_path(self, action):
+        self.logs_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.logs_dir, 0o700)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        safe = re.sub(r"[^A-Za-z0-9._-]+", "-", action).strip("-") or "action"
+        path = self.logs_dir / f"{safe}-{stamp}.log"
+        suffix = 1
+        while path.exists():
+            path = self.logs_dir / f"{safe}-{stamp}-{suffix}.log"
+            suffix += 1
+        return path
 
-    def start_log(self, action):
+    def prune_logs(self, keep):
         try:
-            if self.log_path.exists() and self.log_path.stat().st_size > LOG_LIMIT_BYTES:
-                os.replace(self.log_path, self.log_path.with_name("agent.log.1"))
+            files = sorted(
+                (p for p in self.logs_dir.glob("*.log") if p.is_file() and p != keep),
+                key=lambda p: (p.stat().st_mtime, p.name),
+            )
+        except OSError:
+            return
+        protected = files[-1:]
+        try:
+            while len(files) + 1 > LOG_KEEP_FILES:
+                oldest = files.pop(0)
+                if oldest in protected:
+                    protected = []
+                oldest.unlink(missing_ok=True)
+            sizes = {}
+            total = keep.stat().st_size if keep.exists() else 0
+            for path in files:
+                try:
+                    sizes[path] = path.stat().st_size
+                except OSError:
+                    continue
+                total += sizes[path]
+            for path in files:
+                if total <= LOG_LIMIT_BYTES:
+                    break
+                if path in protected:
+                    continue
+                try:
+                    path.unlink()
+                except OSError:
+                    continue
+                total -= sizes.get(path, 0)
         except OSError:
             pass
-        append_text(self.log_path, f"[{now()}] --- {action} ---\n")
+
+    def open_run_log(self):
+        path = self.new_log_path(self.log_action or "agent")
+        self.log_path = path
+        self.run_log_path = path
+        append_text(path, f"[{now()}] --- {self.log_action} ---\n")
+        self.prune_logs(path)
+        return path
+
+    def start_log(self, action, eager=True):
+        self.log_action = action
+        self.run_log_path = None
+        if eager:
+            self.open_run_log()
+
+    def log(self, message):
+        if self.run_log_path is None:
+            if self.log_action:
+                self.open_run_log()
+            elif self.log_path is None:
+                self.log_path = self.state_dir / "agent.log"
+        append_text(self.run_log_path or self.log_path, f"[{now()}] {message}\n")
 
     def write_status(self):
         self.writing_atomic = True
@@ -834,7 +901,7 @@ class Agent:
             "error": self.status.get("error") or "",
             "errorCode": self.status.get("errorCode") or "",
             "missingDeps": self.status.get("missingDeps") or [],
-            "logPath": str(self.log_path),
+            "logPath": str(self.log_path) if self.log_path else "",
             "sourceRoot": str(self.source_root or ""),
             "catalogUrl": catalog_url,
             "shellRestartRecommended": bool(self.status.get("shellRestartRecommended", False)),
@@ -964,6 +1031,7 @@ class Agent:
 
     def run_inspect(self, fetch_remote=False):
         action = "check-updates" if fetch_remote else "inspect"
+        self.start_log(action, eager=False)
         fetch_error = ""
         try:
             catalog, url = self.load_catalog(fetch_remote=fetch_remote)
