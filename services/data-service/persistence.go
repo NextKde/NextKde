@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -16,6 +18,46 @@ func writeJSONBytes(path string, raw []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// loadState reads what the last run stored. The service replaces both files
+// right after the start, so a state.json that cannot be read is put aside
+// first, and snapshot.json, the other copy of the same data, is used instead.
+func (s *Service) loadState() {
+	raw, err := os.ReadFile(s.statePath)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err == nil {
+		if err = json.Unmarshal(raw, &s.state); err == nil {
+			return
+		}
+	}
+	fmt.Fprintln(os.Stderr, "cannot read", s.statePath+":", err)
+	if raw == nil || len(raw) > 0 { // An empty file holds nothing worth keeping.
+		if err := os.Rename(s.statePath, s.statePath+".damaged"); err != nil {
+			fmt.Fprintln(os.Stderr, "cannot keep it as a copy:", err)
+		}
+	}
+	// A single value of the wrong type does not stop the others from loading.
+	var wrongType *json.UnmarshalTypeError
+	if errors.As(err, &wrongType) {
+		return
+	}
+	var snapshot Snapshot
+	if raw, err = os.ReadFile(s.snapshotPath); err == nil {
+		err = json.Unmarshal(raw, &snapshot)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot read", s.snapshotPath+":", err)
+		return
+	}
+	s.state = State{
+		Metrics:  snapshot.Metrics,
+		Activity: snapshot.Activity,
+		Desktop:  snapshot.Desktop,
+		Weather:  snapshot.Weather,
+	}
 }
 
 // persist marshals state.json and snapshot.json under s.mu — the same
