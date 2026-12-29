@@ -2,9 +2,11 @@
 """Real Quickshell input/rendering tests, with persistence confined to a fixture.
 
 Uses a private Wayland compositor in CI, or an existing session by default.
-Requires QtTest. The fake platform only serves state and widget package
-snapshots: appearance requests never reach the user's compositor or daemon.
+Requires QtTest and Linux file leases on the temporary filesystem.
+The fake platform serves isolated state, packages and test synchronization.
 """
+from contextlib import ExitStack
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -137,6 +139,17 @@ class Platform(socketserver.StreamRequestHandler):
                             "widget-package.snapshot",
                         ]
                     }
+                elif operation == "test.releasePreview":
+                    # The gallery wrote a normal file. A separate Image is holding
+                    # Qt's async local reader until QML has sampled the handoff.
+                    with self.server.gate as gate:
+                        waiting = fcntl.fcntl(gate, fcntl.F_GETLEASE) != fcntl.F_WRLCK
+                        files = list(self.server.preview_dir.glob("*.png"))
+                        data = b""
+                        if len(files) == 1 and files[0].name == payload["file"]:
+                            data = files[0].read_bytes()
+                        gate.write(data)
+                    result = {"waiting": waiting, "valid": data.startswith(b"\x89PNG\r\n\x1a\n"), "bytes": len(data)}
                 elif operation == "test.blockPreviewCache":
                     # Turn the test's empty preview directory into a regular file.
                     # This fails saveToFile even when CI runs with elevated privileges.
@@ -187,8 +200,9 @@ def run(base_env=None):
         for name in ["desktop", "Kos", "shared"]:
             (root / name).symlink_to(REPO / "shell" / name, target_is_directory=True)
         shutil.copy(Path(__file__).with_name("shell.qml"), root / "shell.qml")
-        with Server(str(root / "platform.sock"), Platform) as server:
+        with Server(str(root / "platform.sock"), Platform) as server, ExitStack() as cleanup:
             threading.Thread(target=server.serve_forever, daemon=True).start()
+            cleanup.callback(server.shutdown)
             env = dict(base_env, XDG_CONFIG_HOME=str(root / "config"),
                        XDG_STATE_HOME=str(root / "state"), XDG_RUNTIME_DIR=str(root / "runtime"),
                        KOS_PLATFORM_SOCKET=str(root / "platform.sock"),
@@ -231,19 +245,40 @@ Rectangle {
     property var appearance
     property var host
     color: "#3161bf"
+    Rectangle { width: parent.width / 3; height: parent.height; color: "#df692d" }
 }
 """)
             shutil.copy(Path(__file__).with_name("gallery-preview.qml"), root / "shell.qml")
-            server.preview_dir = preview / "cache/kos/widgets"
-            result = subprocess.run(["quickshell", "--path", str(root), "--no-color"],
-                                    env=dict(env, HOME=str(preview), XDG_CACHE_HOME=str(preview / "cache"),
-                                             XDG_STATE_HOME=str(preview / "state"), KOS_TEST_PREVIEW=str(preview)),
-                                    capture_output=True, text=True, timeout=30)
-            output = result.stdout + result.stderr
-            assert result.returncode == 0 and "GALLERY_PREVIEW_PASS" in output, output
-            assert not re.search(r"GALLERY_PREVIEW_FAIL|ReferenceError|TypeError|Cannot assign|Unable to assign|Binding loop|is not a type", output), output
+
+            def check_preview(name, gate_url=""):
+                home = preview / name
+                home.mkdir()
+                server.preview_dir = home / "cache/kos/widgets"
+                result = subprocess.run(["quickshell", "--path", str(root), "--no-color"],
+                                        env=dict(env, HOME=str(home), XDG_CACHE_HOME=str(home / "cache"),
+                                                 XDG_STATE_HOME=str(home / "state"), KOS_TEST_PREVIEW=str(preview),
+                                                 KOS_TEST_PREVIEW_GATE=gate_url),
+                                        capture_output=True, text=True, timeout=30)
+                output = result.stdout + result.stderr
+                if env.get("KOS_WIDGET_QA"):
+                    qa = Path(env["KOS_WIDGET_QA"])
+                    (qa / (name + ".log")).write_text(output)
+                    for png in server.preview_dir.glob("*.png"):
+                        shutil.copy(png, qa)
+                assert result.returncode == 0 and "GALLERY_PREVIEW_PASS" in output, output
+                assert not re.search(r"GALLERY_PREVIEW_FAIL|ReferenceError|TypeError|Cannot assign|Unable to assign|Binding loop|is not a type", output), output
+
+            gate_path = preview / "reader.png"
+            # A Linux write lease blocks only the reader of this private file.
+            # Check the break request with F_GETLEASE instead of receiving SIGIO.
+            with gate_path.open("wb") as gate:
+                server.gate = gate
+                fcntl.fcntl(gate, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+                fcntl.fcntl(gate, fcntl.F_SETOWN, 0)
+                check_preview("handoff", gate_path.as_uri())
+            print("PASS: gallery keeps captured pixels while the saved PNG loads")
+            check_preview("write-failure")
             print("PASS: gallery keeps captured pixels after a failed cache write")
-            server.shutdown()
 
 
 def main():
