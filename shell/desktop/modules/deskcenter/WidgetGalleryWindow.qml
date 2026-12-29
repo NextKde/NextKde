@@ -82,6 +82,7 @@ PanelWindow {
         Behavior on width { enabled: root.visible && root.openProgress > 0.95; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Behavior on height { enabled: root.visible && root.openProgress > 0.95; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         visible: root.visible
+        previewActive: root.shouldShow
         minimized: WidgetGalleryService.minimized
         placementEnabled: true
         catalog: WidgetGalleryService.catalog

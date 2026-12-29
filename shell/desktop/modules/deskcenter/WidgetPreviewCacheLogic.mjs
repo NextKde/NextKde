@@ -271,31 +271,41 @@ export function enqueueRender(state, req, maxConcurrent = DEFAULT_MAX_CONCURRENT
         slotKey: slotKey,
         fileName: fileName,
         isDefaultSize: !!(req && req.isDefaultSize),
+        owner: req.owner,
     };
 
+    // A fading gallery and its replacement may need the same disk slot.
+    // Count each live delegate separately and only replace its own request.
+    const matches = entry => entry.slotKey === slotKey && entry.owner === item.owner;
+    const current = cur.active.find(matches) || cur.pending.find(matches);
+    if (current && current.fileName === fileName && current.isDefaultSize === item.isDefaultSize)
+        return cur;
     const active = cur.active.slice();
-    const activeIdx = active.findIndex(a => a.slotKey === slotKey);
+    const activeIdx = active.findIndex(matches);
     if (activeIdx >= 0) {
         active[activeIdx] = item;
         return { active: active, pending: cur.pending.slice() };
     }
 
-    const pending = cur.pending.filter(p => p.slotKey !== slotKey);
+    const pending = cur.pending.filter(p => !matches(p));
     pending.push(item);
     return promoteQueue(active, pending, maxConcurrent);
 }
 
-export function releaseRender(state, slotKey, maxConcurrent = DEFAULT_MAX_CONCURRENT) {
+export function releaseRender(state, slotKey, maxConcurrent = DEFAULT_MAX_CONCURRENT, owner) {
     const cur = state || createQueueState();
     const key = String(slotKey || "");
-    const active = cur.active.filter(a => a.slotKey !== key);
-    const pending = cur.pending.filter(p => p.slotKey !== key);
+    const keep = entry => entry.slotKey !== key || entry.owner !== owner;
+    const active = cur.active.filter(keep);
+    const pending = cur.pending.filter(keep);
+    if (active.length === cur.active.length && pending.length === cur.pending.length)
+        return cur;
     return promoteQueue(active, pending, maxConcurrent);
 }
 
-export function isRenderActive(state, slotKey, fileName) {
+export function isRenderActive(state, slotKey, fileName, owner) {
     if (!state || !Array.isArray(state.active)) return false;
     const key = String(slotKey || "");
     const file = String(fileName || "");
-    return state.active.some(a => a.slotKey === key && (!file || a.fileName === file));
+    return state.active.some(a => a.slotKey === key && a.owner === owner && (!file || a.fileName === file));
 }

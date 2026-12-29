@@ -278,6 +278,10 @@ Item {
                 }))
             }
         }
+        if (item && !(item instanceof Item)) {
+            item.destroy()
+            item = null
+        }
         if (!item) {
             WidgetCrashGuard.clearPending(root.packageId)
             root.errorMessage = String(component.errorString() ?? "").trim() || "Failed to instantiate Widget.qml"
