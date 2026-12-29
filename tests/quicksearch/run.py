@@ -44,6 +44,10 @@ class Platform(socketserver.StreamRequestHandler):
                     result = {"exists": False}
                 elif op == "clipboard.history.list":
                     result = {"stdout": "1\tprivate-clip-fixture\n"}
+                elif op == "inputmethod.select-candidate":
+                    self.server.selections.append(payload["index"])
+                    event = dict(version=1, event="inputmethod.state", payload={"visible": False})
+                    self.wfile.write((json.dumps(event) + "\n").encode())
                 elif op == "file.search":
                     query = payload["query"]
                     self.server.queries.append(query)
@@ -88,7 +92,7 @@ def run(base_env):
             (root / name).symlink_to(REPO / "shell" / name, target_is_directory=True)
         shutil.copy(Path(__file__).with_name("shell.qml"), root / "shell.qml")
         with fixture.Server(str(root / "platform.sock"), Platform) as server:
-            server.actions, server.queries = [], []
+            server.actions, server.queries, server.selections = [], [], []
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 env = dict(base_env, KOS_PLATFORM_SOCKET=server.server_address,
@@ -103,8 +107,10 @@ def run(base_env):
             assert len(server.queries) == server.queries_before_legacy, server.queries
             expected = [(op, [PATH]) for op in ("file.open", "file.reveal", "file.properties")]
             assert server.actions == expected, server.actions
+            assert server.selections == [0], server.selections
             print("PASS: file results, stale replies, mode switch, keyboard actions and clipboard isolation")
             print("PASS: fullscreen overlay, keyboard handoff, outside click and repeated shortcut")
+            print("PASS: input method candidate receives the click above search without stealing focus")
 
 
 if __name__ == "__main__":

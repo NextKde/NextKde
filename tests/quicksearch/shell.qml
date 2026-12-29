@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import Quickshell
 import Quickshell.Wayland
+import qs.desktop.modules.inputmethod
 import qs.desktop.modules.platform
 import qs.desktop.modules.quicksearch
 
@@ -13,6 +14,8 @@ ShellRoot {
     property bool pending: false
     property bool released: false
     property int closes: 0
+    // The desktop keeps this surface mapped even when there are no candidates.
+    InputMethodPopup { id: inputPanel }
     QuickSearch { id: controller }
     Window {
         id: editor
@@ -52,9 +55,8 @@ ShellRoot {
                 switch (test.stage) {
                 case 0:
                     if (!PlatformClient.supports("file.search") || !search.visible) return
-                    check(search.WlrLayershell.layer === WlrLayer.Overlay
-                        && search.WlrLayershell.namespace === "on-screen-display"
-                        && search.exclusionMode === ExclusionMode.Ignore, "search is not an overlay")
+                    check(search.WlrLayershell.namespace === "on-screen-display"
+                        && search.exclusionMode === ExclusionMode.Ignore, "search lost its special window role")
                     test.field = findField(search.contentItem)
                     check(!!test.field, "missing search field")
                     search.query = "old-fixture"
@@ -181,6 +183,35 @@ ShellRoot {
                 case 22:
                     if (controller.overlayActive || !editor.active) return
                     check(editor.visibility === Window.FullScreen, "application lost fullscreen")
+                    controller.toggle("all")
+                    break
+                case 23:
+                    if (editor.active || !controller.open) return
+                    // Place a single candidate inside the search card, then let
+                    // KWin dispatch the click across the two Wayland surfaces.
+                    PlatformClient.eventReceived("inputmethod.state", {
+                        enabled: true, visible: true, lookupVisible: true, cursorIndex: 0,
+                        spot: { mode: "absolute", x: editor.width / 2, y: editor.height * 0.16 + 36,
+                            width: 1, height: 20, scale: 1 },
+                        candidates: [{ label: "1", text: "青岚" }]
+                    })
+                    break
+                case 24: {
+                    const panel = Object.values(inputPanel.inspect()).find(p => p.target)
+                    if (!panel?.mapped || panel.progress < 1) return
+                    const card = panel.card
+                    console.log("INPUT move", Math.round(card.x + card.width / 2),
+                        Math.round(card.y + card.height / 2), "click left")
+                    break
+                }
+                case 25:
+                    check(controller.open && !editor.active, "candidate click dismissed search")
+                    if (InputMethodService.visible) return
+                    console.log("INPUT key escape")
+                    break
+                case 26:
+                    if (controller.overlayActive || !editor.active) return
+                    check(editor.visibility === Window.FullScreen, "candidate selection lost fullscreen")
                     console.log("QUICKSEARCH_PASS")
                     Qt.quit()
                     break
