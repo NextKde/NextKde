@@ -124,6 +124,39 @@ report_kwin_effects
             self.assertIn('kos_bridge: file missing', result.stdout)
             self.assertIn('kos_bridge: not loaded in current session', result.stdout)
 
+    @unittest.skipUnless(shutil.which('kreadconfig6') and shutil.which('kwriteconfig6'),
+                         'requires KDE configuration tools')
+    def test_install_leaves_live_and_native_effects_alone(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            bin_dir = root / 'bin'
+            bin_dir.mkdir()
+            # Record notifications but use the real KDE tools for reads and writes.
+            for name, command in [('kwriteconfig6', 'echo "$@"\nexec "$WRITER" "$@"'),
+                                  ('kos-settings', 'echo "$@"')]:
+                tool = bin_dir / name
+                tool.write_text('#!/bin/sh\n' + command + '\n')
+                tool.chmod(0o755)
+            env = dict(os.environ, prefix=directory, HOME=directory, XDG_CONFIG_HOME=directory,
+                       PATH=f"{bin_dir}:{os.environ['PATH']}", WRITER=shutil.which('kwriteconfig6'))
+            script = '\n'.join([
+                f'source {shlex.quote(str(TOOLS / "lib/common.sh"))}',
+                f'source {shlex.quote(str(TOOLS / "lib/deployment/kwin.sh"))}',
+                'remember_blur_state() { :; }',
+                'enable_kwin_effects',
+            ])
+            key = 'kos_dock_window_animationEnabled'
+            for enabled in (None, 'true', 'false'):
+                config = root / 'kwinrc'
+                config.write_text('[Plugins]\nsquashEnabled=true\n'
+                                  + (f'{key}={enabled}\n' if enabled else ''))
+                result = subprocess.run(['bash', '-euc', script], text=True, capture_output=True, env=env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"{key}={enabled or 'true'}", config.read_text().splitlines())
+                self.assertIn('squashEnabled=true', config.read_text().splitlines())
+                self.assertIn('--install-window-defaults', result.stdout)
+                self.assertNotRegex(result.stdout, r'--notify|squashEnabled|magiclampEnabled')
+
 
 class KWinRebuild(KosctlCliFixture):
     def test_kwin_rebuild_requires_plugins_enabled(self):

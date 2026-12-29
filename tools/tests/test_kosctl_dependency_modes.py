@@ -1,7 +1,9 @@
 """Exercise dependency selection through kosctl without touching the desktop or package DB."""
 
 import json
+import os
 import shutil
+import subprocess
 import unittest
 
 if __package__:
@@ -47,6 +49,49 @@ class DependencyModes(KosctlCliFixture):
         self.assertTrue(any(c.startswith("cmake -S ") for c in calls))
         self.assertFalse(any(c.startswith(("pacman ", "sudo ")) for c in calls))
         self.assertFalse((self.root / "build").exists())
+
+    def test_doctor_reports_optional_fcitx_panel_state(self):
+        script = r'''
+source tools/lib/common.sh
+source tools/lib/build/cmake.sh
+source tools/lib/diagnostics/doctor.sh
+is_nixos() { return 1; }
+check_build_configuration() { return 0; }
+check_desktop_runtime() { return 0; }
+stale_kos_units() { :; }
+report_kwin_effects() { :; }
+cmake() { :; }
+ninja() { :; }
+go() { :; }
+python3() { :; }
+fcitx_panel_build_available() { [[ $HEADERS == 1 ]]; }
+command() {
+    if [[ $1 == -v && $2 == fcitx5 ]]; then
+        [[ $RUNTIME == 1 ]]
+        return
+    fi
+    builtin command "$@"
+}
+KOS_BUILD_KWIN_PLUGINS=OFF
+doctor
+'''
+        cases = (
+            ("1", "1", "input method panel available"),
+            ("1", "0", "panel headers found; Fcitx5 runtime is not installed"),
+            ("0", "1", "input method panel unavailable (Fcitx5 development headers missing)"),
+            ("0", "0", "Fcitx5 not installed; optional input method panel skipped"),
+        )
+        for headers, runtime, expected in cases:
+            with self.subTest(headers=headers, runtime=runtime):
+                result = subprocess.run(
+                    ["bash", "-euc", script],
+                    cwd=self.root,
+                    env={**os.environ, "HEADERS": headers, "RUNTIME": runtime},
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(expected, result.stdout)
 
     def test_core_only_build_needs_no_session_adapter_or_plugin_modules(self):
         self.remove_modules("dependencies", "diagnostics", "build/kwin.sh", "deployment",

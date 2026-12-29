@@ -67,7 +67,9 @@ Item {
             Math.max(0, bottom - top) * height / bounds.height)
     }
     implicitHeight: {
-        let base = detailsExpanded && showPreview ? Math.max(compactHeight, message.implicitHeight + 54) : compactHeight
+        let base = compactHeight
+        if ((detailsExpanded && showPreview) || AppearanceTokens.typography.textScale > 1)
+            base = Math.max(base, message.y + message.implicitHeight + 16)
         if (actionRows.visible)
             base += actionRows.implicitHeight + 6
         return base
@@ -248,24 +250,29 @@ Item {
         textFormat: Text.PlainText
         color: card.ink
         opacity: 1
-        font { pixelSize: 11; weight: Font.DemiBold }
+        font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
         elide: Text.ElideRight
     }
     GlassText {
         id: timeText
+        objectName: "notification-age"
         anchors { right: closeButton.left; rightMargin: 3; top: parent.top; topMargin: 15 }
         text: {
             const minutes = Math.max(0, Math.floor((card.clockNow - card.timestamp) / 60000))
-            return minutes < 1 ? I18n.tr("now") : minutes < 60 ? I18n.tr("%1 minutes ago").arg(minutes)
-                : minutes < 1440 ? I18n.tr("%1 hours ago").arg(Math.floor(minutes / 60)) : I18n.tr("%1 days ago").arg(Math.floor(minutes / 1440))
+            if (minutes < 1) return I18n.tr("now")
+            if (minutes < 60) return minutes === 1 ? I18n.tr("1 minute ago") : I18n.tr("%1 minutes ago").arg(minutes)
+            const hours = Math.floor(minutes / 60)
+            if (hours < 24) return hours === 1 ? I18n.tr("1 hour ago") : I18n.tr("%1 hours ago").arg(hours)
+            const days = Math.floor(hours / 24)
+            return days === 1 ? I18n.tr("1 day ago") : I18n.tr("%1 days ago").arg(days)
         }
         color: card.ink
         opacity: 0.85
-        font.pixelSize: 11
+        font.pixelSize: AppearanceTokens.typography.px(11)
     }
     Column {
         id: message
-        x: 16; y: 38
+        x: 16; y: 38 + AppearanceTokens.typography.extra(11)
         width: Math.max(0, parent.width - 32)
         spacing: 4
         GlassText {
@@ -274,7 +281,7 @@ Item {
             text: card.showPreview ? card.summary || I18n.tr("Notification") : I18n.tr("Notification received")
             textFormat: Text.PlainText
             color: card.ink
-            font { pixelSize: 15; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(15); weight: Font.DemiBold }
             wrapMode: Text.Wrap
             maximumLineCount: card.detailsExpanded ? 2 : 1
             elide: Text.ElideRight
@@ -287,7 +294,7 @@ Item {
             textFormat: Text.PlainText
             color: card.ink
             opacity: 1
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
             lineHeight: 1.15
             wrapMode: Text.Wrap
             maximumLineCount: card.detailsExpanded ? 7 : 2

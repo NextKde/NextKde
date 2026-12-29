@@ -19,21 +19,25 @@ ControlCenterCard {
         pressed: brightnessPagePointer.pressed || brightnessSlider._pressed
     }
     Row {
+        id: heading
         anchors { left: parent.left; top: parent.top; leftMargin: 14; topMargin: 8 }
         spacing: 4
         GlassText {
             text: I18n.tr("Display Brightness")
             color: ThemeService.foregroundColor
-            font { pixelSize: 11; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
         }
     }
     GlassText {
         anchors { right: parent.right; top: parent.top; rightMargin: 30; topMargin: 8 }
+        width: Math.max(0, parent.width - heading.width - 50)
+        horizontalAlignment: Text.AlignRight
+        elide: Text.ElideRight
         text: slotCard6.service.brightnessAvailable
             ? Math.round(slotCard6.brightnessPreview) + "%" : I18n.tr("No brightness device")
         color: ThemeService.foregroundColor
         opacity: 0.50
-        font { pixelSize: 9; family: AppearanceTokens.typography.textFamily }
+        font { pixelSize: AppearanceTokens.typography.px(9); family: AppearanceTokens.typography.textFamily }
     }
     BundledIcon {
         anchors { right: parent.right; top: parent.top; rightMargin: 13; topMargin: 5 }
@@ -44,7 +48,7 @@ ControlCenterCard {
     MouseArea {
         id: brightnessPagePointer
         anchors { left: parent.left; right: parent.right; top: parent.top }
-        height: 27
+        height: 27 + AppearanceTokens.typography.extra(11)
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: slotCard6.pageRequested("brightness")

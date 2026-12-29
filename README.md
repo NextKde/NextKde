@@ -20,19 +20,19 @@ Liquid glass, a floating dock, and a workspace you can make your own.</p>
   <strong>English</strong> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.ja.md">日本語</a> ·
-  <a href="README.es.md">Español</a>
+  <a href="README.es.md">Español</a> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 <p align="center"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![NextKDE desktop with the top bar, floating dock, desktop widgets, and appearance settings](docs/images/desktop.png)
+![NextKDE desktop with a top bar, a floating dock, and widgets for app usage, reminders, weather, and the calendar](docs/images/desktop.webp)
 
-<p align="center"><sub>The NextKDE desktop · macOS appearance · Theme settings</sub></p>
+<p align="center"><sub>The NextKDE desktop · Desktop widgets · Floating dock</sub></p>
 
 NextKDE's desktop experience extends to a growing family of companion apps:
 Calendar (including tasks), Weather and Calculator are available as optional apps, while
-[KMusic](https://github.com/NextKde/NkMusic) brings music into the mix. Mail and
-File Manager are planned for the future.
+[KMusic](https://github.com/NextKde/NkMusic) brings music into the mix.
 
 ![The NextKDE App Suite: Calendar, KMusic, and Weather in slim tablet frames](docs/images/apps-showcase.webp)
 
@@ -55,9 +55,10 @@ KWin, NetworkManager, PipeWire, BlueZ, and systemd.
 
 Calendar (including tasks), Calculator and Weather are available as
 [optional standalone applications](apps/README.md). `./tools/kosctl install apps`
-uses GitHub Release Flatpak bundles. The catalog integration adds signed,
-updatable application lists, third-party sources and automatic update notifications;
-package SHA-256 is required and developer signatures are optional. Availability
+uses GitHub Release Flatpak bundles. The official signed catalog lists approved
+versions, including third-party apps. You can enable update notifications.
+Package SHA-256 checks are mandatory. Entries with a `publisher` also require
+developer signatures. Availability
 requires a compatible client and an actual application Release. See the
 [signed catalog guide](docs/app-store/SignedCatalog.md) and
 [submit an application / Qt runtime guidance](https://github.com/NextKde/appCatalog).
@@ -93,11 +94,15 @@ for runtime requirements and testing status.
 
 ### 2. Select a release and install
 
-On NixOS, follow the flake guide above. On other systems, use the sequence below.
-To supply all dependencies yourself, select [manual mode](docs/GettingStarted.md#dependency-installation-modes).
+On NixOS, follow the flake guide above. On other systems, install the dependencies first,
+then use the sequence below. **We recommend a shallow clone** because the repository has
+a large history. `--depth 1` fetches the latest commit on the default branch and its
+full source tree, saving bandwidth and disk space. You can still select the stable release
+with `kosctl update`. To supply all dependencies yourself, select
+[manual mode](docs/GettingStarted.md#dependency-installation-modes).
 
 ```sh
-git clone --depth 1 https://github.com/SuceV587/NextKde.git
+git clone --depth 1 https://github.com/NextKde/NextKde.git
 cd NextKde
 ./tools/kosctl update &&
 ./tools/kosctl doctor &&
@@ -111,7 +116,7 @@ does not install or restart the desktop.
 
 ### Version selection
 
-By default, `update` selects the [latest official release](https://github.com/SuceV587/NextKde/releases/latest)
+By default, `update` selects the [latest official release](https://github.com/NextKde/NextKde/releases/latest)
 and stops if none is available. Only the latest official release is maintained;
 see the [release policy](docs/Releasing.md).
 

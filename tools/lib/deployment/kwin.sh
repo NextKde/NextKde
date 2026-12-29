@@ -39,6 +39,12 @@ enable_kwin_effects() {
     kwriteconfig6 --file kwinrc --group Plugins --key blurEnabled --type bool false
     local effect
     for effect in "${KOS_KWIN_EFFECTS[@]}"; do
+        # An explicit opt-out in KDE System Settings survives start and upgrades.
+        # kreadconfig6 --type bool reports its result via the exit status.
+        if [[ "$effect" == kos_dock_window_animation ]] && command -v kreadconfig6 >/dev/null 2>&1 \
+                && ! kreadconfig6 --file kwinrc --group Plugins --key "${effect}Enabled" --default true --type bool; then
+            continue
+        fi
         kwriteconfig6 --file kwinrc --group Plugins --key "${effect}Enabled" --type bool true
     done
     "$prefix/bin/kos-settings" --install-window-defaults
@@ -94,7 +100,7 @@ uninstall_kwin_plugins() {
         *) printf 'Invalid saved blur setting in %s.\n' "$kwin_effect_state" >&2; return 1 ;;
     esac
     if [[ -x "$prefix/bin/kos-settings" ]]; then
-        "$prefix/bin/kos-settings" --restore-window-defaults
+        "$prefix/bin/kos-settings" --restore-window-defaults || return 1
     fi
     # Keep these overrides and the saved preference on a failed removal.
     for effect in "${KOS_KWIN_EFFECTS[@]}"; do

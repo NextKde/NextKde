@@ -20,20 +20,20 @@ Vidrio líquido, un dock flotante y un espacio de trabajo a tu medida.</p>
   <a href="README.md">English</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.ja.md">日本語</a> ·
-  <strong>Español</strong>
+  <strong>Español</strong> ·
+  <a href="README.ar.md">العربية</a>
 </p>
 
 <p align="center"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![Escritorio de NextKDE con la barra superior, el dock flotante, los widgets de escritorio y los ajustes de apariencia](docs/images/desktop.png)
+![Escritorio de NextKDE con la barra superior, el dock flotante y widgets de uso de aplicaciones, recordatorios, clima y calendario](docs/images/desktop.webp)
 
-<p align="center"><sub>El escritorio de NextKDE · apariencia macOS · ajustes de tema</sub></p>
+<p align="center"><sub>El escritorio de NextKDE · widgets de escritorio · dock flotante</sub></p>
 
 La experiencia de escritorio de NextKDE se extiende a una familia creciente de
-aplicaciones complementarias: Calendario, Clima, Calculadora y Tareas están
+aplicaciones complementarias: Calendario (con tareas), Clima y Calculadora están
 disponibles como aplicaciones opcionales, mientras que
-[KMusic](https://github.com/NextKde/KMusic) añade la música. Correo y Gestor de
-archivos están previstos para el futuro.
+[KMusic](https://github.com/NextKde/NkMusic) añade la música.
 
 ![La suite de aplicaciones de NextKDE: Calendario, KMusic y Clima en marcos de tableta delgados](docs/images/apps-showcase.webp)
 
@@ -54,9 +54,9 @@ KWin, NetworkManager, PipeWire, BlueZ y systemd.
 - **Archivos del escritorio** — abrir, renombrar, copiar, mover, eliminar y elegir una aplicación.
 - **Ajustes y movimiento** — configura la barra, el dock, el lanzador, los atajos, la decoración de ventanas y las animaciones.
 
-Calendario, Calculadora, Tareas y Clima están disponibles como
+Calendario (con tareas), Calculadora y Clima están disponibles como
 [aplicaciones independientes opcionales](apps/README.md). `./tools/kosctl install apps`
-instala estas cuatro. ListenFree y su SDK de audio requieren
+instala las tres como Flatpaks de usuario. Para incluir ListenFree, usa
 `./tools/kosctl install apps --with-listenfree` de forma explícita; consulta la
 [guía de instalación de aplicaciones](docs/GettingStarted.md#optional-standalone-applications).
 
@@ -83,11 +83,10 @@ la guía de tu distribución antes de ejecutar los comandos de instalación:
 
 ### 2. Elegir una versión e instalar
 
-Para NixOS, sigue la guía de Flake anterior. Para las demás distribuciones, una
-vez preparadas las dependencias:
+Para NixOS, sigue la guía de Flake anterior. En las demás distribuciones, instala primero las dependencias. Como el historial del repositorio es extenso, recomendamos una clonación superficial (`--depth 1`) para descargar solo el último commit con todo el código fuente.
 
 ```sh
-git clone --depth 1 https://github.com/SuceV587/NextKde.git
+git clone --depth 1 https://github.com/NextKde/NextKde.git
 cd NextKde
 ./tools/kosctl update &&
 ./tools/kosctl doctor &&
@@ -102,7 +101,7 @@ Seleccionar solo el código fuente no instala ni reinicia el escritorio.
 ### Selección de versión
 
 De forma predeterminada, `update` selecciona la
-[última versión oficial](https://github.com/SuceV587/NextKde/releases/latest) y
+[última versión oficial](https://github.com/NextKde/NextKde/releases/latest) y
 se detiene si no hay ninguna. Solo se mantiene la última versión oficial;
 consulta la [política de versiones](docs/Releasing.md).
 
@@ -185,4 +184,4 @@ Consulta [LICENSE](LICENSE) para la licencia del proyecto.
 
 ## Aplicaciones y servicios
 
-El [catálogo firmado](docs/app-store/SignedCatalog.md) permite añadir aplicaciones, fuentes de terceros y avisos de actualización. Los paquetes se publican en GitHub Releases y se verifican con SHA-256; la firma del desarrollador es opcional. Consulta las [instrucciones de publicación y runtime Qt](https://github.com/NextKde/appCatalog). Su uso requiere un cliente compatible y un Release de la aplicación disponible.
+El [catálogo firmado](docs/app-store/SignedCatalog.md) oficial incluye aplicaciones de terceros y permite recibir avisos de actualización. Los paquetes se publican en GitHub Releases y se verifican con SHA-256; la firma del desarrollador es obligatoria si la entrada especifica `publisher`. Consulta las [instrucciones de publicación y runtime Qt](https://github.com/NextKde/appCatalog). Su uso requiere un cliente compatible y un Release de la aplicación disponible.

@@ -14,7 +14,7 @@ adapter_core_packages=(
     qt6-qttranslations qt6-qtquick3d-devel qt6-qtsvg-devel qt6-qtwayland-devel
     qt6-qtimageformats qt6-qt5compat-devel
     kf6-kwindowsystem-devel kf6-kiconthemes-devel kf6-kglobalaccel-devel
-    kf6-kio-devel kf6-kcmutils-devel kf6-kcalendarcore-devel
+    kf6-kio-devel kf6-kcmutils-devel kf6-kcalendarcore-devel kf6-kguiaddons-devel
     libxcb-devel
 )
 adapter_fcitx_packages=(
@@ -22,7 +22,7 @@ adapter_fcitx_packages=(
 )
 adapter_kwin_packages=(
     kwin-devel libdrm-devel mesa-libgbm-devel libepoxy-devel
-    kf6-kconfig-devel kf6-ki18n-devel kf6-kguiaddons-devel
+    kf6-kconfig-devel kf6-ki18n-devel
     kf6-kcoreaddons-devel kdecoration-devel libplasma-devel
     gettext vulkan-headers vulkan-loader-devel zlib-devel
 )

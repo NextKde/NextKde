@@ -91,6 +91,8 @@ qt_add_executable(kos-settings
     src/SettingsBridgeCustomTheme.cpp
     src/SettingsBridgeWallpaper.cpp
     src/SettingsBridgeScheduling.cpp
+    src/SchedulingConfig.cpp
+    src/SchedulingConfig.h
     src/SettingsProbeTasks.cpp
     src/ShellIpcClient.cpp
     src/CustomThemeIpcClient.cpp
@@ -286,6 +288,7 @@ if(BUILD_TESTING)
 
     add_executable(kos-settings-backend-test
         tests/backend/ModulesTest.cpp
+        src/SchedulingConfig.cpp
         src/SettingsProbeTasks.cpp
         src/ShellIpcClient.cpp
         src/WallpaperLibrary.cpp
@@ -384,6 +387,10 @@ if(BUILD_TESTING)
         LABELS ui
         TIMEOUT 15
     )
+    # Settings runs once per session: started next to the other test, it hands
+    # its request to that window and exits without loading a page.
+    set_tests_properties(kos-settings.window-page kos-settings.qml-smoke
+        PROPERTIES RESOURCE_LOCK kos-settings-window)
 
     # The settings QML imports the same static Demo module as the application.
     # A dedicated QuickTest host registers that module without installing it.
@@ -460,6 +467,11 @@ if(BUILD_TESTING)
     endif()
 
     if(KOS_NODE_EXECUTABLE)
+        add_test(NAME kos-settings.glass-debug
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/glass-debug/bridge.mjs
+                $<TARGET_FILE:kos-settings>)
+        set_tests_properties(kos-settings.glass-debug PROPERTIES LABELS ui TIMEOUT 25)
         find_program(KOS_QUICKSHELL_EXECUTABLE NAMES quickshell)
         if(KOS_QUICKSHELL_EXECUTABLE)
             add_test(NAME kos-settings.notifications-bridge
@@ -469,6 +481,11 @@ if(BUILD_TESTING)
         else()
             message(STATUS "Skipping kos-settings.notifications-bridge: Quickshell is unavailable")
         endif()
+        add_test(NAME kos-settings.text-scale
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/text-scale/run.mjs
+                $<TARGET_FILE:kos-settings>)
+        set_tests_properties(kos-settings.text-scale PROPERTIES LABELS ui TIMEOUT 25)
         add_test(NAME kos-settings.window-install
             COMMAND ${KOS_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/windows/installed.mjs
                 $<TARGET_FILE:kos-settings> $<TARGET_FILE:kos-gtk-window-controls>

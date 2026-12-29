@@ -115,11 +115,11 @@ ColumnLayout {
 
     Component.onCompleted: reloadFromBridge()
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Launcher animation")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Animation style")
 
             Controls.SettingsSelect {
@@ -146,11 +146,11 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Display shape")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Launcher shape")
 
             Controls.SettingsSelect {
@@ -186,11 +186,11 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Grid, icons and text")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Icon Size")
 
             Controls.SettingsSelect {
@@ -219,7 +219,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Grid density")
 
             Controls.SettingsSelect {
@@ -248,7 +248,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Font weight")
 
             Controls.SettingsSelect {
@@ -278,7 +278,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Restore recommended layout")
             description: I18n.tr("Current shape only")
             Demo.LiquidActionButton {
@@ -298,7 +298,7 @@ ColumnLayout {
         visible: launcherPage.errorText.length > 0
         text: launcherPage.errorText
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
     }
 }

@@ -33,6 +33,19 @@ doctor() {
             printf 'warn %-12s clipboard history unavailable\n' "$runtime_command"
         fi
     done
+    if ! is_nixos; then
+        if fcitx_panel_build_available; then
+            if command -v fcitx5 >/dev/null 2>&1; then
+                printf 'ok   %-12s input method panel available\n' fcitx
+            else
+                printf 'info %-12s panel headers found; Fcitx5 runtime is not installed\n' fcitx
+            fi
+        elif command -v fcitx5 >/dev/null 2>&1; then
+            printf 'warn %-12s input method panel unavailable (Fcitx5 development headers missing)\n' fcitx
+        else
+            printf 'info %-12s Fcitx5 not installed; optional input method panel skipped\n' fcitx
+        fi
+    fi
     if kwin_plugins_enabled && ! is_nixos; then
         for plugin_command in "${KOS_KWIN_INSTALL_TOOLS[@]}"; do
             if command -v "$plugin_command" >/dev/null 2>&1; then

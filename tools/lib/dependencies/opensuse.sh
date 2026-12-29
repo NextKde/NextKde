@@ -18,14 +18,14 @@ adapter_core_packages=(
     gtk3-devel gtk4-devel
     libxkbcommon-devel libxkbcommon-x11-devel
     kf6-kwindowsystem-devel kf6-kiconthemes-devel kf6-kglobalaccel-devel
-    kf6-kio-devel kf6-kcalendarcore-devel kf6-kcmutils-devel
+    kf6-kio-devel kf6-kcalendarcore-devel kf6-kcmutils-devel kf6-kguiaddons-devel
     libxcb-devel
 )
 adapter_fcitx_packages=(
     fcitx5-devel
 )
 adapter_kwin_packages=(
-    kf6-kconfig-devel kf6-ki18n-devel kf6-kguiaddons-devel
+    kf6-kconfig-devel kf6-ki18n-devel
     kf6-kcoreaddons-devel kwin6-devel kdecoration6-devel libplasma6-devel
     libdrm-devel libgbm-devel libepoxy-devel libX11-devel
     vulkan-devel zlib-devel

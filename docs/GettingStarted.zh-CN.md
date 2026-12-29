@@ -34,9 +34,10 @@ Fcitx5 开发包选择、后装 Fcitx5 后启用面板及清理旧扩展，见[�
 
 ```sh
 sudo pacman -S --needed \
-  git quickshell cmake ninja gcc qt6-base qt6-declarative \
+  git python quickshell cmake ninja gcc qt6-base qt6-declarative \
   qt6-tools qt6-translations qt6-quick3d qt6-svg qt6-imageformats qt6-5compat qt6-wayland \
-  go curl extra-cmake-modules wayland kwindowsystem kiconthemes kglobalaccel \
+  go curl extra-cmake-modules wayland wayland-protocols gtk3 gtk4 pkgconf flatpak ostree gnupg libarchive \
+  kwindowsystem kiconthemes kglobalaccel \
   kio patchelf kwin kconfig ki18n kguiaddons kcmutils \
   kcoreaddons kdecoration gettext libxcb vulkan-headers
 ```
@@ -64,8 +65,10 @@ Debian 系手工依赖参考：
 
 ```sh
 sudo apt install \
-  git cmake ninja-build g++ golang-go curl patchelf \
-  pkg-config extra-cmake-modules libwayland-dev wayland-protocols libxkbcommon-dev libgtk-3-dev libgtk-4-dev qt6-base-dev qt6-declarative-dev \
+  git python3 cmake ninja-build g++ golang-go curl patchelf quickshell \
+  libgtk-3-dev libgtk-4-dev libflatpak-dev libostree-dev flatpak gpgv libarchive-dev \
+  qt6-base-private-dev libfontconfig-dev \
+  pkg-config extra-cmake-modules libwayland-dev wayland-protocols libxkbcommon-dev qt6-base-dev qt6-declarative-dev \
   qt6-tools-dev qt6-l10n-tools qt6-translations-l10n qt6-quick3d-dev qt6-svg-dev qt6-wayland-dev qt6-image-formats-plugins \
   qt6-5compat-dev libqt6svg6 qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-window \
   qml6-module-qtquick-effects qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qt5compat-graphicaleffects libkf6windowsystem-dev libkf6iconthemes-dev libkf6globalaccel-dev \
@@ -78,8 +81,7 @@ sudo apt install \
 
 ### Ubuntu 26.04（resolute）
 
-用上方 Debian 系包参考及 `kosctl doctor`，最终发行实测采用 Kubuntu/Ubuntu 26.10，并非所有 Ubuntu。
-先确认 SDK/运行库匹配及 Quickshell 可用。
+参考上方 Debian 系依赖清单。先确认 Quickshell 0.3.x 的软件源可用，再用 `kosctl doctor` 检查 SDK 和运行库是否匹配。
 
 ### Fedora 44（社区提供）
 
@@ -88,7 +90,8 @@ sudo apt install \
 ```sh
 sudo dnf install \
   git python3 cmake ninja-build gcc-c++ golang curl patchelf pkgconf-pkg-config gettext \
-  quickshell extra-cmake-modules \
+  quickshell extra-cmake-modules gtk3-devel gtk4-devel flatpak-devel ostree-devel flatpak gnupg2 \
+  fontconfig-devel libarchive-devel \
   wayland-devel wayland-protocols-devel libxkbcommon-devel \
   qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools qt6-qttools-devel qt6-qttranslations qt6-qtquick3d-devel \
   qt6-qtsvg-devel qt6-qtwayland-devel qt6-qtimageformats qt6-qt5compat-devel \
@@ -122,12 +125,7 @@ qs --version                          # 应显示 0.3.x
 `dnf install quickshell` 只会提示“已安装”并保留 0.2.1，需用 `dnf upgrade` 选择 COPR 版本；
 需要开发版时可改装 `quickshell-git`（`sudo dnf install -y --allowerasing quickshell-git`）。
 
-上文 Fedora 44 的包清单同样适用。Fedora 45 全新 KDE 版还需 Fontconfig 开发文件，
-启用 Fcitx5 面板时也需要 Fcitx5 开发文件。
-
-```sh
-sudo dnf install fontconfig-devel
-```
+按上方 Fedora 44 清单安装其余依赖，再用 `kosctl doctor` 检查缺项。
 
 随后安装桌面：
 
@@ -186,7 +184,7 @@ Tumbleweed 升级 Qt 后，还需确保 Quickshell 与当前 Qt 匹配。
 
 ```sh
 export CPATH="/usr/include/libxkbcommon${CPATH:+:$CPATH}"
-git clone --depth 1 https://github.com/SuceV587/NextKde.git
+git clone --depth 1 https://github.com/NextKde/NextKde.git
 cd NextKde
 ./tools/kosctl update main
 ./tools/kosctl doctor
@@ -232,8 +230,10 @@ NetworkManager、WirePlumber/PipeWire、BlueZ、brightnessctl、wl-clipboard/cli
 
 ## 2. 选择版本并安装
 
+**首次安装推荐浅克隆（`--depth 1`）。** 仓库的历史版本较大，浅克隆只取默认分支的最新提交和完整源码，减少下载量和磁盘占用。已有源码目录的用户可直接进入该目录，从 `./tools/kosctl update` 开始，无需重新克隆。
+
 ```sh
-git clone --depth 1 https://github.com/SuceV587/NextKde.git
+git clone --depth 1 https://github.com/NextKde/NextKde.git
 cd NextKde
 ./tools/kosctl update &&
 ./tools/kosctl doctor &&
@@ -243,7 +243,7 @@ cd NextKde
 
 默认 update 选择 GitHub Latest 正式版，开发需显式 `update main`。脏源码、获取/API 错误即停止。
 选源码、install 部署、start 启动分开；`version` 区分 Installed/Source。
-KWin 插件及桌面接管需注销登录/重启。浅版本切换不下载旧过程资源，已有完整克隆仍保留历史。
+KWin 插件及桌面接管需注销登录或重启。`kosctl update` 在浅克隆中只获取指定版本所需的浅历史，已有完整克隆仍保留历史。
 
 用 `kosctl install` 安装的源码 checkout 也可以在 Settings → 关于 中检查更新，并提供两个通道：
 **Stable** 跟随 GitHub 最新正式 Release tag，**Canary** 跟随 `origin/main`。选择按安装保存
@@ -258,7 +258,7 @@ GitHub `origin` 上存在正式 Release。KWin 插件更新仍需注销登录或
 
 日历、计算器、天气合用独立 `NextKde/kos-apps` 仓库／版本／Release，各自仍是
 `org.nextks.<app>` 独立包，目录为 `apps/org.nextks.<app>`；ListenFree 保持独立。
-源码已公开；实际安装包可用性请查看对应正式 Release。旧 Flatpak ID 不自动改名、卸载或迁移数据。
+请在签名目录查看获批的兼容版本。旧 Flatpak ID 独立保留，不自动改名、卸载或迁移数据。
 
 ```sh
 ./tools/kosctl install apps
@@ -274,7 +274,7 @@ GitHub `origin` 上存在正式 Release。KWin 插件更新仍需注销登录或
 安装需要真实兼容的正式 Release，不会静默回退源码构建。普通卸载保留数据。libflatpak 可能建立无在线 URL
 的本地 bundle origin，取消安装后已准备的运行库源也可能保留。
 
-Settings → 应用与服务可以管理第三方目录来源、手动检查、自动检查与更新提示。后台只检查元数据，不自动安装。
+Settings → 应用与服务提供手动检查、自动检查与更新提示。后台只检查元数据，不自动安装。
 不承诺 Discover 发现这些 GitHub 包更新。详见[目录与更新机制](app-store/SignedCatalog.zh-CN.md)及
 [上架、Qt runtime 打包指南](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md)。
 

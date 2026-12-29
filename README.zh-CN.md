@@ -1,16 +1,16 @@
 # NextKDE
 
-[English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md)
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [Español](README.es.md) · [العربية](README.ar.md)
 
 [文档索引](docs/README.zh-CN.md)
 
 基于 Quickshell 的 KDE Plasma 桌面，包含顶栏、浮动 Dock、启动器、搜索、通知、设置、桌面文件及组件。
 支持液态玻璃、柔光/磨砂、Material 外观，接入 KWin、NetworkManager、PipeWire、BlueZ、systemd。
 
-![NextKDE 桌面](docs/images/desktop.png)
+![NextKDE 桌面上的顶栏、浮动 Dock 以及应用使用情况、提醒事项、天气和日历组件](docs/images/desktop.webp)
 
 NextKDE 的桌面体验也延伸到一套持续完善的配套应用：日历（含待办功能）、天气和计算器可按需安装，
-[KMusic](https://github.com/NextKde/KMusic) 则带来音乐体验。邮件和文件管理器也在后续规划中。
+[KMusic](https://github.com/NextKde/NkMusic) 则带来音乐体验。
 
 ![NextKDE 的全家桶：细边框展示的日历、KMusic 与天气](docs/images/apps-showcase.zh-CN.webp)
 
@@ -39,10 +39,12 @@ NextKDE 的桌面体验也延伸到一套持续完善的配套应用：日历（
 
 ### 2. 选择正式版并安装
 
-NixOS 请按上方声明式指南操作。其他系统使用下方命令。自行准备依赖时，可选择[手动模式](docs/GettingStarted.zh-CN.md#依赖安装模式)。
+NixOS 请按上方声明式指南操作。其他系统请先准备好依赖，再使用下方命令。仓库历史较大，**推荐使用浅克隆**：
+`--depth 1` 只下载默认分支最新一次提交及其完整源码，节省下载流量和磁盘空间。后续仍可用 `kosctl update`
+选择正式版。自行准备依赖时，可选择[手动模式](docs/GettingStarted.zh-CN.md#依赖安装模式)。
 
 ```sh
-git clone --depth 1 https://github.com/SuceV587/NextKde.git
+git clone --depth 1 https://github.com/NextKde/NextKde.git
 cd NextKde
 ./tools/kosctl update &&
 ./tools/kosctl doctor &&
@@ -55,7 +57,7 @@ cd NextKde
 
 ### 版本选择
 
-`update` 默认选择[最新正式版](https://github.com/SuceV587/NextKde/releases/latest)，没有正式版时会停止。
+`update` 默认选择[最新正式版](https://github.com/NextKde/NextKde/releases/latest)，没有正式版时会停止。
 项目只维护最新正式版，详见[发布策略](docs/Releasing.zh-CN.md)。
 
 如需体验开发分支，使用 `./tools/kosctl update main`（Debian 安装器使用 `--version main`）。
@@ -64,7 +66,7 @@ cd NextKde
 ### 可选应用与后续设置
 
 独立应用另装：`./tools/kosctl install apps` 默认使用用户级 Flatpak 后端，选择日历（含待办）、计算器、天气。
-应用包来自 GitHub Releases；目录改造支持签名可更新列表、第三方来源和自动更新提示，包 SHA-256 必须校验，开发者签名可选。实际可用性取决于兼容客户端和应用正式 Release。见[应用目录架构](docs/app-store/SignedCatalog.zh-CN.md)与[上架、Qt runtime 打包指南](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md)。历史源码构建需显式 `--backend=source`。
+应用包来自 GitHub Releases；官方签名目录可收录第三方应用，支持自动更新提示。客户端必须校验包的 SHA-256，条目指定 `publisher` 时还必须验证开发者签名。实际可用性取决于兼容客户端和应用正式 Release。见[应用目录架构](docs/app-store/SignedCatalog.zh-CN.md)与[上架、Qt runtime 打包指南](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md)。历史源码构建需显式 `--backend=source`。
 ListenFree 需显式 `./tools/kosctl install apps --with-listenfree`。
 核心 Settings 属于核心安装。锁屏可选；安装、桌面接管、更新、备份/回退、卸载及各发行版依赖统一见安装指南。
 

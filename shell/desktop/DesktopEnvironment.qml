@@ -22,6 +22,13 @@ import qs.desktop.modules.inputmethod
 Item {
     id: shell
 
+    Binding {
+        target: Foundation.AppTheme
+        property: "textScale"
+        value: AppearanceConfigService.textScale
+        restoreMode: Binding.RestoreNone
+    }
+
     // "Reduce animations" is a desktop-wide preference. Most shared controls
     // read it from AppTheme, which nothing else in the Shell process binds, so
     // those surfaces silently ignored the setting without this.
@@ -563,6 +570,9 @@ Item {
                 // This is kdeglobals' [General] font= family, resolved.
                 systemFontFamily: SystemFontService.family,
                 desktopFontFamily: AppearanceConfigService.desktopFontFamily,
+                textScale: AppearanceConfigService.textScale,
+                textScaleReady: AppearanceConfigService.textScaleReady,
+                profileLoaded: AppearanceConfigService.profileLoaded,
                 // Same reason as materialColorSwatches above: these are arrays,
                 // and a plain JSON string crosses the hand-written C++ whitelist
                 // with no conversion left to get wrong. They carry the *hidden*
@@ -699,6 +709,11 @@ Item {
 
         function updateDockWindowAnimationStyle(style: string): string {
             AppearanceConfigService.updateDockWindowAnimationStyle(style)
+            return snapshot()
+        }
+
+        function updateTextScale(value: real): string {
+            AppearanceConfigService.updateTextScale(value)
             return snapshot()
         }
 
@@ -887,11 +902,21 @@ Item {
     }
     AppLauncher {}
     Overview {}
-    StageSidebar {}
+    StageSidebar { id: stageSidebar }
+
+    // The shortcut and desktop IPC share one policy. Finish an existing KWin
+    // peek first, even if Stage was enabled while the desktop was exposed.
+    function toggleDesktop() {
+        if (StageModeService.enabled && !WindowService.showingDesktop)
+            stageSidebar.toggleDesktopShortcut()
+        else
+            WindowService.toggleNativeDesktop()
+    }
+
     IpcHandler {
         target: "desktop"
-        function toggle(): void { WindowService.toggleShowDesktop() }
-        function show(): void { WindowService.toggleShowDesktop() }
+        function toggle(): void { shell.toggleDesktop() }
+        function show(): void { shell.toggleDesktop() }
         function clearImportedWidgetData(ids: string): string {
             try {
                 const list = JSON.parse(ids)
