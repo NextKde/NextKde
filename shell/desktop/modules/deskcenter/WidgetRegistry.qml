@@ -22,10 +22,8 @@ QtObject {
         key: item.id, category: "builtin", categoryName: I18n.tr("Built-in"),
         present: !AppearanceConfigService.isDeskCenterWidgetHidden(item.id)
     }))
-    // Under the in-process, user-audited trust model (WidgetGalleryPreviewPlan
-    // R2), any valid package indexed from `$XDG_DATA_HOME/kos/widgets/` with
-    // verified `Widget.qml` and `Snapshot.qml` entry paths is dynamically
-    // executable — no hardcoded allowlist.
+    // User and bundled packages run in-process. The index validates entry
+    // paths, so only install packages whose code you trust.
     function canExecute(entryOrId) {
         if (!entryOrId || typeof entryOrId !== "object") return false
         return entryOrId.available === true

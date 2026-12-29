@@ -124,7 +124,8 @@ Dock 支持底部横向与左/右侧边竖向停靠，组件通过 `host` 区分
 - 弹窗和设置页可从 `appearance.textScale` 读取文字比例，旧宿主回退到 1。按原始字号取整一次，检查换行和内容高度，保留 Dock 图标的几何尺寸。
 - `required property var appearance`：`isDark`、`foreground`、`transparent`、`style`、`locale`、`palette`。
 - `property var host: null`：
-  - R1 数据快照（`host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim`）；
+  - `host.pointer` 提供全局指针位置 `{ available, x, y }`，预览时为 `null`。读取坐标前检查 `host?.pointer?.available`。
+  - 数据快照（`host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim`）；
   - `host.active`：弹框真正可见时为 `true`，收起时为 `false`（建议把弹框内的动画/定时器绑定到 `host?.active` 省电）；
   - `host.settings` & `host.patchSettings(partial)`：与同一包的 Dock `Widget.qml` 共享实例键 `"dock:<dockCardId>"`（兼容迁移旧版按子组件 ID 存储的配置），在弹框或设置窗里调整设置会实时持久化并同步到 Dock 槽位视图；
   - `host.openSettings()`：打开可聚焦的模态设置窗（`Settings.qml`），支持文本框与快捷键输入；
