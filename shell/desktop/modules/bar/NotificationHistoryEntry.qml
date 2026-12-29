@@ -30,6 +30,7 @@ Item {
         desktopEntry: desktopEntry, additionalCount: additionalCount})
     signal removeRequested(int key)
     height: exiting ? frozenHeight : content.implicitHeight + 48
+        + (moreLabel.visible && AppearanceTokens.typography.textScale > 1 ? moreLabel.implicitHeight + 4 : 0)
         + (painted.additionalCount > 0 ? 25 : 0)
     enabled: !exiting && !groupExiting
     ListView.onRemove: {
@@ -97,7 +98,7 @@ Item {
         color: entry.ink
         opacity: 1
         elide: Text.ElideRight
-        font { pixelSize: 10; weight: Font.DemiBold }
+        font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
     }
     GlassText {
         id: timeText
@@ -105,7 +106,7 @@ Item {
         text: entry.timeLabel()
         color: entry.ink
         opacity: 0.85
-        font.pixelSize: 9
+        font.pixelSize: AppearanceTokens.typography.px(9)
     }
     Column {
         id: content
@@ -120,7 +121,7 @@ Item {
             textFormat: Text.PlainText
             color: entry.ink
             elide: Text.ElideRight
-            font { pixelSize: 13; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
         }
         GlassText {
             width: parent.width
@@ -132,16 +133,17 @@ Item {
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
-            font.pixelSize: 12
+            font.pixelSize: AppearanceTokens.typography.px(12)
         }
     }
     GlassText {
         anchors { left: parent.left; bottom: parent.bottom; leftMargin: 12; bottomMargin: 11 }
+        id: moreLabel
         visible: entry.painted.additionalCount > 0
         text: I18n.tr("%1 more notifications").arg(entry.painted.additionalCount)
         color: entry.ink
         opacity: 0.85
-        font.pixelSize: 11
+        font.pixelSize: AppearanceTokens.typography.px(11)
     }
     AbstractButton {
         id: removeButton

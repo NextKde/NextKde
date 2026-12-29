@@ -5,6 +5,10 @@ Item {
 
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     required property var mediaData
     property var host: null
     property bool wavyProgress: false
@@ -26,6 +30,7 @@ Item {
     readonly property bool largeCard: spanCols >= 2 && spanRows >= 2
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
@@ -40,7 +45,7 @@ Item {
     readonly property string displayTitle: {
         const title = String(mediaData?.title ?? "").trim()
         if (ready && title.length > 0) return title
-        return isZh ? "未在播放" : "Nothing playing"
+        return isZh ? "未在播放" : isPt ? "Nada tocando" : "Nothing playing"
     }
     readonly property string displayArtist: ready ? String(mediaData?.artist || mediaData?.album || "") : ""
     readonly property string displayLyric: ready ? String(mediaData?.lyric ?? "") : ""
@@ -56,8 +61,8 @@ Item {
             return
         }
         _feedbackText = result.code === "unavailable"
-            ? (root.isZh ? "当前播放器不可用" : "Player unavailable")
-            : String(result.message || (root.isZh ? "操作失败" : "Action failed"))
+            ? (root.isZh ? "当前播放器不可用" : root.isPt ? "Player indisponível" : "Player unavailable")
+            : String(result.message || (root.isZh ? "操作失败" : root.isPt ? "A ação falhou" : "Action failed"))
         feedbackClearTimer.restart()
     }
     function triggerAction(action, payload) {
@@ -195,7 +200,7 @@ Item {
                         text: root.displayTitle
                         color: root.primaryInk
                         font {
-                            pixelSize: root.compactSquare ? 12 : (root.largeCard ? 17 : 14)
+                            pixelSize: Math.round((root.compactSquare ? 12 : (root.largeCard ? 17 : 14)) * root.compactScale)
                             weight: Font.DemiBold
                         }
                         elide: Text.ElideRight
@@ -209,7 +214,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: root.displayArtist
                         color: root.subtleInk
-                        font.pixelSize: root.largeCard ? 13 : 11
+                        font.pixelSize: Math.round((root.largeCard ? 13 : 11) * root.compactScale)
                         elide: Text.ElideRight
                         style: root.textStyle
                         styleColor: root.textStyleColor
@@ -221,7 +226,7 @@ Item {
                         horizontalAlignment: Text.AlignHCenter
                         text: root.displayLyric
                         color: Qt.rgba(root.primaryInk.r, root.primaryInk.g, root.primaryInk.b, 0.84)
-                        font { pixelSize: 11; weight: Font.Medium }
+                        font { pixelSize: Math.round(11 * root.compactScale); weight: Font.Medium }
                         elide: Text.ElideRight
                         style: root.textStyle
                         styleColor: root.textStyleColor
@@ -322,14 +327,14 @@ Item {
                     anchors { left: parent.left; bottom: parent.bottom }
                     text: root.formatSeconds(root.mediaData?.positionSeconds)
                     color: root.subtleInk
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * root.compactScale)
                 }
                 Text {
                     visible: !root.compactRow
                     anchors { right: parent.right; bottom: parent.bottom }
                     text: root.formatSeconds(root.mediaData?.lengthSeconds)
                     color: root.subtleInk
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * root.compactScale)
                 }
             }
 
@@ -353,9 +358,9 @@ Item {
                         primary: index === 1
                         iconName: index === 0 ? "previous" : index === 2 ? "next"
                             : root.playing ? "pause" : "play"
-                        text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                            : index === 2 ? (root.isZh ? "下一首" : "Next")
-                            : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                        text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                            : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                            : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                         enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
                             : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
                         busy: primary && Boolean(root.mediaData?.loading)
@@ -384,7 +389,7 @@ Item {
                 anchors.centerIn: parent
                 text: root._feedbackText
                 color: "white"
-                font { pixelSize: 10; weight: Font.DemiBold }
+                font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
             }
         }
     }

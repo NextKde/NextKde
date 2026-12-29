@@ -19,10 +19,7 @@ Item {
     // the arrow still strokes exactly the white it stroked before. With the
     // mac-style ground on, both halves take the strip's own ink instead.
     readonly property color glyphInk: ThemeService.barInk
-    // The arrow's readability edge. It keeps the exact condition it had before
-    // and is dropped while the ground paints a plate under the mark. The two
-    // labels take the same condition (see the Texts below), where the edge was
-    // unconditional.
+    // The arrow needs an edge on dark glass without a backing plate.
     readonly property bool arrowOutlined: AppearanceTokens.isDarkTheme
         && !AppearanceTokens.bar.macStyle
 
@@ -45,7 +42,7 @@ Item {
     readonly property font rateFont: {
         const spec = Qt.font({
             family: AppearanceTokens.typography.displayFamily,
-            pixelSize: 9,
+            pixelSize: AppearanceTokens.typography.px(9),
             weight: Font.DemiBold
         })
         try {
@@ -117,7 +114,7 @@ Item {
     implicitWidth: directionGlyph.width + trafficContent.spacing
         + labelColumnWidth + columnGap + numberColumnWidth
         + columnGap + unitColumnWidth
-    implicitHeight: 22
+    implicitHeight: 22 + 2 * AppearanceTokens.typography.extra(9)
     width: implicitWidth
     height: implicitHeight
     visible: NetworkService.available && NetworkService.deviceState === "connected"
@@ -131,6 +128,7 @@ Item {
         // NetworkStatus on transparent glass, independent of icon themes.
         Canvas {
             id: directionGlyph
+            anchors.verticalCenter: parent.verticalCenter
             width: 13
             height: 18
             // glyphInk lives on the root item, so the change signal is
@@ -139,9 +137,8 @@ Item {
                 target: root
                 function onGlyphInkChanged() { directionGlyph.requestPaint() }
             }
-            // The two labels beside this glyph carry Text.Outline; the arrows
-            // are painted, not typeset, so they draw the same edge themselves:
-            // the whole mark once more with a wider stroke underneath.
+            // The arrows can take a wider stroke underneath. The adjacent
+            // 9px text uses a one-sided shadow instead.
             function traceArrows(ctx) {
                 ctx.beginPath()
                 // Keep the opposing arrows offset: together they read as one
@@ -188,7 +185,7 @@ Item {
         }
     }
 
-    // Shared cell styling: every column takes the readout's single ink, outline
+    // Shared cell styling: every column takes the readout's single ink, shadow
     // and font policy, so the three cells of a row can never drift apart.
     component RateCell: Text {
         required property real columnWidth
@@ -196,8 +193,9 @@ Item {
 
         width: columnWidth
         horizontalAlignment: cellAlignment
+        renderType: Text.NativeRendering
         color: ThemeService.barInk
-        style: AppearanceTokens.bar.macStyle ? Text.Normal : Text.Outline
+        style: AppearanceTokens.bar.macStyle ? Text.Normal : Text.Raised
         styleColor: Qt.rgba(0, 0, 0, 0.38)
         font: root.rateFont
     }

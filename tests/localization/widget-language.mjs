@@ -43,6 +43,21 @@ function* qmlFiles(directory) {
     }
 }
 
+// Widget packages carry their own texts instead of using the catalogs. A
+// choice between Chinese and English leaves out Portuguese. The dock eyes
+// widget has not been translated yet.
+let widgetTexts = 0;
+for (const path of qmlFiles(new URL('../../widgets/', import.meta.url))) {
+    if (path.pathname.includes('/org.nextkde.dock.eyes/')) continue;
+    const source = readFileSync(path, 'utf8');
+    const untranslated = source.match(/isZh\s*\?\s*(?:"[^"]*"|\[[^\]]*\])\s*:\s*["[].*/);
+    assert.equal(untranslated?.[0], undefined, `${path.pathname}: a text has no Portuguese version`);
+    assert.equal((source.match(/const zh = \[/g) || []).length, (source.match(/const pt = \[/g) || []).length,
+        `${path.pathname}: a list has no Portuguese version`);
+    widgetTexts += (source.match(/isPt\s*\?/g) || []).length;
+}
+assert.ok(widgetTexts > 0, 'No widget texts found; check the extraction pattern');
+
 let checked = 0;
 const missingTranslations = [];
 for (const directory of ['../../shell/desktop/', '../../apps/settings/']) {

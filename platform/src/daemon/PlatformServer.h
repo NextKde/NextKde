@@ -26,8 +26,10 @@
 
 namespace KosPlatform {
 
+class ClipboardKeeper;
 class KeepAwakeLease;
 class KimpanelBridge;
+class TrashWatcher;
 struct NmConnectRequest;
 namespace WidgetPackageIndex { class WidgetPackageWatcher; }
 
@@ -232,6 +234,7 @@ private:
     std::optional<GtkMenuBridge::Address> m_appMenuGtk;
     QHash<int, int> m_appMenuGtkOpen;
     KimpanelBridge *m_kimpanelBridge = nullptr;
+    TrashWatcher *m_trashWatcher = nullptr;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;
     // A Shell can reconnect after Quickshell reloads while KWin has no new
@@ -241,6 +244,7 @@ private:
     QJsonObject m_latestDesktopSnapshot;
     QProcess *m_textHistoryWatcher = nullptr;
     QProcess *m_imageHistoryWatcher = nullptr;
+    ClipboardKeeper *m_clipboardKeeper = nullptr;
     // Used together with KWin's persistent Active setting: the setting keeps
     // the choice across login, while the cookie applies it immediately in the
     // current compositor session (KWin does not hot-reload NightColor Active).

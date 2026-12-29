@@ -29,6 +29,8 @@ const binary = process.argv[2];
 assert.ok(binary, "usage: run.mjs <kos-settings binary>");
 
 const scratch = mkdtempSync(join(tmpdir(), "kos-settings-dev-session-"));
+const runtime = join(scratch, "runtime");
+mkdirSync(runtime, { mode: 0o700 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function environmental(shellDir) {
@@ -37,6 +39,9 @@ function environmental(shellDir) {
         QT_QPA_PLATFORM: "offscreen",
         QT_QUICK_BACKEND: "software",
         QSG_RHI_BACKEND: "software",
+        // Its own runtime directory: Settings runs once per session, and a
+        // window left there by another test would answer instead of this one.
+        XDG_RUNTIME_DIR: runtime,
         // Without this the application's log lines do not reach stderr, and the
         // line under test is the only observable difference between the trees.
         QT_FORCE_STDERR_LOGGING: "1",

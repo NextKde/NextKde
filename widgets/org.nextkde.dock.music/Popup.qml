@@ -9,12 +9,15 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
     property var host: null
 
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property var mediaData: liveMode ? (host.media ?? snapshot) : snapshot
     readonly property bool material: appearance?.style === "material"
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property var pal: material ? (appearance?.palette ?? ({})) : ({})
     readonly property color ink: material
         ? (pal.onSurface ?? appearance?.foreground ?? "#1e293b")
@@ -124,19 +127,19 @@ Item {
                 spacing: 3
                 Text {
                     width: parent.width
-                    text: String(root.mediaData?.title || (root.isZh ? "未播放曲目" : "No track playing"))
+                    text: String(root.mediaData?.title || (root.isZh ? "未播放曲目" : root.isPt ? "Nenhuma faixa tocando" : "No track playing"))
                     color: root.ink
                     elide: Text.ElideRight
-                    font { pixelSize: 16; weight: Font.Bold }
+                    font { pixelSize: Math.round(16 * root.textScale); weight: Font.Bold }
                     textFormat: Text.PlainText
                 }
                 Text {
                     width: parent.width
-                    text: String(root.mediaData?.artist || (root.isZh ? "未知艺术家" : "Unknown artist"))
+                    text: String(root.mediaData?.artist || (root.isZh ? "未知艺术家" : root.isPt ? "Artista desconhecido" : "Unknown artist"))
                     color: root.ink
                     opacity: 0.72
                     elide: Text.ElideRight
-                    font.pixelSize: 12
+                    font.pixelSize: Math.round(12 * root.textScale)
                     textFormat: Text.PlainText
                 }
                 Text {
@@ -145,7 +148,7 @@ Item {
                     color: root.ink
                     opacity: 0.62
                     elide: Text.ElideRight
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * root.textScale)
                     textFormat: Text.PlainText
                 }
             }
@@ -154,7 +157,7 @@ Item {
         Item {
             id: progressArea
             width: parent.width
-            height: 20
+            height: root.textScale > 1 ? Math.ceil(track.y + track.height + elapsed.implicitHeight) : 20
 
             Rectangle {
                 id: track
@@ -185,18 +188,19 @@ Item {
             }
 
             Text {
+                id: elapsed
                 anchors { left: parent.left; bottom: parent.bottom }
                 text: root.fmt(root.mediaData?.positionSeconds)
                 color: root.ink
                 opacity: 0.6
-                font.pixelSize: 10
+                font.pixelSize: Math.round(10 * root.textScale)
             }
             Text {
                 anchors { right: parent.right; bottom: parent.bottom }
                 text: root.fmt(root.lengthSeconds)
                 color: root.ink
                 opacity: 0.6
-                font.pixelSize: 10
+                font.pixelSize: Math.round(10 * root.textScale)
             }
         }
 
@@ -213,9 +217,9 @@ Item {
                     primary: index === 1
                     iconName: index === 0 ? "previous" : index === 2 ? "next"
                         : root.playing ? "pause" : "play"
-                    text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                        : index === 2 ? (root.isZh ? "下一首" : "Next")
-                        : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                    text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                        : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                        : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                     enabled: Boolean(root.mediaData?.hasPlayer) && Boolean((index === 0 ? root.mediaData?.canPrevious
                         : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause) ?? !root.liveMode)
                     busy: primary && Boolean(root.mediaData?.loading)
@@ -239,7 +243,7 @@ Item {
             maximumLineCount: 2
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: 12
+            font.pixelSize: Math.round(12 * root.textScale)
             textFormat: Text.PlainText
         }
     }

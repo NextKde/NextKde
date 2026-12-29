@@ -98,7 +98,7 @@ AnimatedPopupWindow {
             verticalAlignment: Text.AlignVCenter
             color: ThemeService.foregroundColor
             opacity: 0.6
-            font.pixelSize: 12
+            font.pixelSize: AppearanceTokens.typography.px(12)
         }
         // DnD move events continue while this timer scrolls a tall collection.
         Timer {
@@ -120,7 +120,7 @@ AnimatedPopupWindow {
         horizontalAlignment: Text.AlignHCenter
         color: ThemeService.foregroundColor
         opacity: 0.6
-        font.pixelSize: 10
+        font.pixelSize: AppearanceTokens.typography.px(10)
     }
     StatusCollectionDropArea {
         id: popupDropArea

@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import "../../../Kos/Ui"
+import "../../../shared/qml/foundation/TextScalePolicy.mjs" as TextScalePolicy
 
 // Semantic shell-shape values. Consumers should depend on these roles instead
 // of branching on shellStyle themselves. Values describe geometry and motion;
@@ -394,6 +395,10 @@ QtObject {
     }
 
     readonly property QtObject typography: QtObject {
+        readonly property real textScale: AppearanceConfigService.textScale
+        function px(base) { return TextScalePolicy.pixels(base, textScale) }
+        function extra(base) { return Math.max(0, px(base) - base) }
+
         // General font is the default. A desktop override changes family only.
         // Surface pixel sizes remain owned by their layouts; emoji are separate.
         readonly property string systemFamily: SystemFontService.family
