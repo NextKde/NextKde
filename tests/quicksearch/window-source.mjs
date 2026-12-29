@@ -13,6 +13,6 @@ export function block(start) {
     return source.slice(at, end + indent.length + 2);
 }
 
-export const navigation = [block('function moveInGrid('), block('function select('),
+export const navigation = [block('function composingQuery('), block('function moveInGrid('), block('function select('),
     block('function moveSelection(')].join('\n');
 export const keys = block('Keys.onPressed:');

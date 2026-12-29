@@ -7,7 +7,7 @@ import * as Ranking from "../../shell/desktop/modules/quicksearch/SearchRanking.
 
 const script = new vm.Script(`${navigation}\n(${keys.slice(keys.indexOf(":") + 1)})`);
 const Qt = { Key_Left: 1, Key_Right: 2, Key_Up: 3, Key_Down: 4, Key_A: 5, Key_N: 6, Key_P: 7,
-    Key_0: 48, Key_1: 49, Key_2: 50, Key_3: 51,
+    Key_0: 48, Key_1: 49, Key_2: 50, Key_3: 51, Key_Escape: 16777216,
     ShiftModifier: 1, ControlModifier: 2, AltModifier: 4, MetaModifier: 8, KeypadModifier: 16 };
 
 function grid(resultCount, selectedIndex, overrides = {}) {
@@ -58,6 +58,23 @@ test("left and right step through the results", () => {
     assert.equal(after(12, 5, Qt.Key_Left), 4);
     assert.equal(after(12, 11, Qt.Key_Right), 0);
     assert.equal(after(12, 0, Qt.Key_Left), 11);
+});
+
+test("a committed candidate releases search keys even when Qt still reports composition", () => {
+    let closes = 0;
+    const searchInput = { inputMethodComposing: true, preeditText: "nihao" };
+    const context = grid(12, 1, { searchInput, inputPanelIdle: true, closeRequested() { closes++; } });
+    assert.equal(press(context, Qt.Key_Escape), false);
+    assert.equal(press(context, Qt.Key_Down), false);
+    searchInput.preeditText = "";
+    context.inputPanelIdle = false;
+    assert.equal(press(context, Qt.Key_Escape), false);
+    assert.equal(closes, 0);
+    context.inputPanelIdle = true;
+    assert.equal(press(context, Qt.Key_Down), true);
+    assert.equal(context.selectedIndex, 6);
+    assert.equal(press(context, Qt.Key_Escape), true);
+    assert.equal(closes, 1);
 });
 
 test("a short last row takes the selection on its last result", () => {

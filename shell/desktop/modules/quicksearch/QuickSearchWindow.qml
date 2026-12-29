@@ -5,6 +5,7 @@ import Quickshell.Widgets
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
+import qs.desktop.modules.inputmethod
 import qs.desktop.modules.platform
 import "SearchRanking.mjs" as Ranking
 import "../../../Kos/Ui"
@@ -445,10 +446,17 @@ PanelWindow {
         }
     }
 
+    // A Wayland commit can leave Qt's composing flag set with an empty
+    // preedit. Only discount it when our own input panel confirms it is idle.
+    readonly property bool inputPanelIdle: InputMethodService.takeoverActive && !InputMethodService.visible
+    function composingQuery() {
+        return searchInput.inputMethodComposing && (!root.inputPanelIdle || searchInput.preeditText.length > 0);
+    }
+
     // Plain arrow keys follow the grid, as in the launcher. With a modifier
     // they keep moving and selecting inside the search text.
     function moveInGrid(event) {
-        if (viewMode !== "grid" || resultCount < 2 || searchInput.inputMethodComposing
+        if (viewMode !== "grid" || resultCount < 2
                 || (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier
                 | Qt.AltModifier | Qt.MetaModifier)))
             return false;
@@ -761,12 +769,12 @@ PanelWindow {
                     root.selectedIndex = 0;
                 }
                 Keys.onPressed: function (event) {
+                    if (root.composingQuery())
+                        return;
                     if (root.moveInGrid(event)) {
                         event.accepted = true;
                         return;
                     }
-                    if (searchInput.inputMethodComposing)
-                        return;
                     const control = (event.modifiers & Qt.ControlModifier) !== 0;
                     const list = root.viewMode === "list";
                     if (control && event.key >= Qt.Key_0 && event.key <= Qt.Key_3) {
@@ -804,7 +812,7 @@ PanelWindow {
                 GlassText {
                     id: searchPlaceholder
                     anchors.fill: parent
-                    visible: !searchInput.text && !searchInput.inputMethodComposing
+                    visible: !searchInput.text && !root.composingQuery()
                     text: root.placeholder
                     color: AppearanceTokens.content.glassInk(0.54)
                     font: searchInput.font

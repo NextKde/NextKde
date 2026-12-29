@@ -22,6 +22,7 @@ Item {
         (_, index) => ({ kind: "file", path: "/item-" + index }))
     property int gridColumnCount: 5
     property string viewMode: "grid"
+    property bool inputPanelIdle: true
     ${navigation}
     TextInput {
         id: searchInput
