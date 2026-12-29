@@ -169,18 +169,27 @@ PanelWindow {
     readonly property real galleryY: Math.max(root.topInset + 24,
         root.height - root.galleryBottomInset - galleryHeight)
     property var activeDragCard: null
-    // The loaded grouped content, if the card is on screen. Its own editor is
-    // the only visible rename surface while the normal icon field is hidden.
-    property var groupsContentItem: null
 
+    // The grouped view is a package now, so its inline rename editor lives in
+    // the loaded Widget.qml instead of a shell-owned content item. Reach into
+    // the package root through WidgetPackageHost.widgetItem.
     function beginGroupsRename(entry) {
         const path = entry?.path ?? ""
-        if (!path || !groupsContentItem)
+        if (!path)
             return
-        Qt.callLater(function() {
-            if (root.groupsContentItem)
-                root.groupsContentItem.beginRename(path)
-        })
+        for (let i = 0; i < widgetRepeater.count; ++i) {
+            const card = widgetRepeater.itemAt(i)
+            if (!card || !WidgetRegistry.isGroupedEntry(card.modelData))
+                continue
+            const widgetItem = card.loadedContent?.widgetItem ?? null
+            if (!widgetItem || typeof widgetItem.beginRename !== "function")
+                return
+            Qt.callLater(function() {
+                if (widgetItem && typeof widgetItem.beginRename === "function")
+                    widgetItem.beginRename(path)
+            })
+            return
+        }
     }
     // Self-clearing: without this, a one-off "added"/"no room" message from
     // addGalleryWidget()/resizeNamedWidget() would sit in the gallery footer
@@ -258,7 +267,23 @@ PanelWindow {
         const retired = []
         const savedSizes = DeskCenterConfigService.parsedSizes()
         for (const record of allRecords) {
-            const entry = catalog.find(item => item.id === record.packageId)
+            let entry = catalog.find(item => item.id === record.packageId)
+            // The grouped view keeps the same placed instance across macOS and
+            // Material styles. When its parked entry belongs to the other
+            // style, resolve the same variant's active-style executable entry
+            // instead so it stays visible without losing top/compact layout.
+            if (entry && WidgetRegistry.isGroupedEntry(entry)
+                    && (!WidgetRegistry.canExecute(entry)
+                        || !WidgetRegistry.matchesActiveStyle(entry))) {
+                const variant = WidgetRegistry.groupedVariant(entry)
+                const alternate = catalog.find(item =>
+                    WidgetRegistry.isGroupedEntry(item)
+                    && WidgetRegistry.groupedVariant(item) === variant
+                    && WidgetRegistry.canExecute(item)
+                    && WidgetRegistry.matchesActiveStyle(item))
+                if (alternate)
+                    entry = alternate
+            }
             if (!entry || !WidgetRegistry.canExecute(entry)
                 || !WidgetRegistry.matchesActiveStyle(entry)
                 || WidgetCrashGuard.isBlocked(entry.id, entry.revision)) {
@@ -277,7 +302,7 @@ PanelWindow {
                 if (resolved.changed)
                     DeskCenterConfigService.setSpan(record.id, resolved.span[0], resolved.span[1])
             }
-            instances.push(Object.assign({}, entry, { id: record.id, packageId: record.packageId }))
+            instances.push(Object.assign({}, entry, { id: record.id, packageId: entry.id }))
         }
         root._retiredInstanceRecords = retired
         root.widgetInstances = instances
@@ -285,7 +310,16 @@ PanelWindow {
     }
 
     onDesktopOutputChanged: syncInstances()
-    onWidgetCatalogChanged: syncInstances()
+    onWidgetCatalogChanged: {
+        syncInstances()
+        migrateLegacyGroupsIfNeeded()
+    }
+    onIsGalleryHostChanged: migrateLegacyGroupsIfNeeded()
+    Connections {
+        target: AppearanceConfigService
+        function onProfileLoadedChanged() { root.migrateLegacyGroupsIfNeeded() }
+        function onHiddenDeskCenterWidgetsChanged() { root.migrateLegacyGroupsIfNeeded() }
+    }
     Connections {
         target: DeskCenterConfigService
         function onPackageInstancesRemoved(ids) {
@@ -308,9 +342,53 @@ PanelWindow {
             root.syncInstances()
         }
     }
+    Connections {
+        target: WidgetHostService
+        function onDesktopEntryMenuRequested(output, path, sceneX, sceneY) {
+            if (output !== root.desktopOutput) return
+            const entry = desktopFileGrid.orderedEntries.find(item => item.path === path)
+                ?? desktopFileGrid.screenEntries.find(item => item.path === path)
+            if (!entry) return
+            desktopFileGrid.setSelectedPaths([path])
+            desktopFileGrid.showMenu(entry,
+                Qt.point(sceneX - desktopFileGrid.x, sceneY - desktopFileGrid.y))
+        }
+        function onDesktopRenameRequested(output, path, name) {
+            if (output !== root.desktopOutput) return
+            const entry = desktopFileGrid.orderedEntries.find(item => item.path === path)
+                ?? desktopFileGrid.screenEntries.find(item => item.path === path)
+            if (!entry) return
+            root.desktopFiles.lastError = ""
+            desktopFileGrid.commitRename(entry, name)
+        }
+    }
     Component.onCompleted: {
         WidgetPackageService.refresh()
         syncInstances()
+        Qt.callLater(root.migrateLegacyGroupsIfNeeded)
+    }
+
+    function findGroupsCatalogEntry() {
+        const catalog = root.widgetCatalog
+        if (!catalog || typeof catalog.length !== "number") return null
+        for (let i = 0; i < catalog.length; ++i) {
+            const entry = catalog[i]
+            if (WidgetRegistry.isGroupedEntry(entry)
+                    && WidgetRegistry.groupedVariant(entry).length === 0
+                    && WidgetRegistry.canExecute(entry)
+                    && WidgetRegistry.matchesActiveStyle(entry))
+                return entry
+        }
+        return null
+    }
+
+    function anchoredGroupsPosition(instanceId, span) {
+        const rows = Math.min(span[1], root.usableRows)
+        if (rows < 2) return null
+        const placement = WidgetLayout.placeAnchoredWidget(
+            { id: instanceId, columns: span[0], rows: rows },
+            root.flowPlacements, root.columns, root.usableRows)
+        return placement ? { column: placement.column, row: placement.row } : null
     }
 
     function addGalleryWidget(entry, size, requestedPosition) {
@@ -318,17 +396,30 @@ PanelWindow {
         // the active desktop style, but a stale/manipulated catalog entry must
         // still not create a card that can never render.
         if (!WidgetRegistry.canExecute(entry) || !WidgetRegistry.matchesActiveStyle(entry)) return
+        const grouped = WidgetRegistry.isGroupedEntry(entry)
+        if (grouped && DeskCenterConfigService.hasInstanceInPackage(WidgetRegistry.groupsPackageId)) {
+            widgetFeedback = I18n.tr("Already on Desktop")
+            return
+        }
         const span = WidgetLayout.namedGallerySpan(size)
         const instanceId = entry.id + "#" + DeskCenterConfigService.allocateInstanceSeq()
         let position = requestedPosition
-        if (!position) {
+        if (grouped) {
+            const effectiveRows = Math.min(span[1], root.usableRows)
+            if (!position || !WidgetLayout.canPlace(root.placements, instanceId,
+                    position.column, position.row, span[0], effectiveRows,
+                    root.columns, root.usableRows))
+                position = anchoredGroupsPosition(instanceId, span)
+        } else if (!position) {
             for (let row = 0; row <= usableRows - span[1] && !position; ++row)
                 for (let column = 0; column <= maximumWidgetColumns - span[0] && !position; ++column)
                     if (WidgetLayout.canPlace(placements, instanceId, column, row, span[0], span[1], maximumWidgetColumns, usableRows))
                         position = {column, row}
         }
+        const maxColumns = grouped ? root.columns : maximumWidgetColumns
+        const placementRows = grouped ? Math.min(span[1], root.usableRows) : span[1]
         if (!position || !WidgetLayout.canPlace(placements, instanceId, position.column, position.row,
-            span[0], span[1], maximumWidgetColumns, usableRows)) {
+            span[0], placementRows, maxColumns, usableRows)) {
             widgetFeedback = I18n.tr("There is no room for this size. Move or remove another widget first.")
             return
         }
@@ -339,6 +430,27 @@ PanelWindow {
         widgetInstances = widgetInstances.concat([Object.assign({}, entry, { id: instanceId, packageId: entry.id })])
         persistInstances()
         widgetFeedback = I18n.tr("Widget added to the desktop.")
+    }
+
+    // Older builds stored the grouped view as a hidden-by-default built-in
+    // flag in appearance config. When that flag was enabled, convert it once
+    // into the package instance on the active output and consume the legacy
+    // flag so removing the widget later does not add it back.
+    function migrateLegacyGroupsIfNeeded() {
+        if (!root.isGalleryHost || !AppearanceConfigService.profileLoaded) return
+        if (AppearanceConfigService.isDeskCenterWidgetHidden("groups")) return
+        if (DeskCenterConfigService.hasInstanceInPackage(WidgetRegistry.groupsPackageId)) return
+        const entry = root.findGroupsCatalogEntry()
+        if (!entry) return
+        const span = DeskCenterConfigService.spanFor("groups")
+        const saved = DeskCenterConfigService.positionsForOutput(root.desktopOutput)["groups"]
+        const requested = saved && Number.isInteger(saved.column) && Number.isInteger(saved.row)
+            ? { column: saved.column, row: saved.row } : null
+        root.addGalleryWidget(entry, span[0] + "x" + span[1], requested)
+        if (DeskCenterConfigService.hasInstanceInPackage(WidgetRegistry.groupsPackageId)) {
+            AppearanceConfigService.setDeskCenterWidgetVisible("groups", false)
+            root.widgetFeedback = ""
+        }
     }
     function resizeNamedWidget(id, size) {
         const span = WidgetLayout.namedGallerySpan(size)
@@ -453,19 +565,25 @@ PanelWindow {
     // runs dynamically through WidgetPackageHost.
     property var widgetCatalog: WidgetPackageService.packages
     property var widgetInstances: []
-    readonly property bool groupsWidgetVisible:
-        !AppearanceConfigService.isDeskCenterWidgetHidden("groups")
+    readonly property bool groupsInstancePresent: {
+        const revision = DeskCenterConfigService.revision
+        return DeskCenterConfigService.hasInstanceInPackage(WidgetRegistry.groupsPackageId)
+    }
+    readonly property var groupsWidgetInstance: {
+        const revision = DeskCenterConfigService.revision
+        return widgetInstances.find(widget => WidgetRegistry.isGroupedEntry(widget)) ?? null
+    }
     // Widgets are authored on the active output only; the grouped view follows
     // that rule, and only its own output hides the normal file icons.
     readonly property bool groupsWidgetShown:
-        groupsWidgetVisible
+        groupsWidgetInstance !== null
         && !!groupsPlacement
         && root.screen?.name === ScreenLifecycle.activeScreen?.name
     readonly property var flowWidgetDefinitions: {
         const revision = DeskCenterConfigService.revision
         const sizes = DeskCenterConfigService.parsedSizes()
         const positions = DeskCenterConfigService.displayPositionsForOutput(desktopOutput, widgetGeometry)
-        return widgetInstances.map(widget => {
+        return widgetInstances.filter(widget => !WidgetRegistry.isGroupedEntry(widget)).map(widget => {
             const position = positions[widget.id]
             const span = sizes[widget.id] === undefined
                 ? [widget.columns ?? 1, widget.rows ?? 1]
@@ -479,25 +597,28 @@ PanelWindow {
     }
     readonly property var groupsWidgetDefinition: {
         const revision = DeskCenterConfigService.revision
-        if (!groupsWidgetVisible)
+        const widget = groupsWidgetInstance
+        if (!widget)
             return null
-        const span = DeskCenterConfigService.spanFor("groups")
+        const sizes = DeskCenterConfigService.parsedSizes()
+        const defaultSize = widget.defaultSize
+        const fallbackSpan = defaultSize && typeof defaultSize !== "string"
+            && defaultSize.length === 2
+            ? [Number(defaultSize[0]), Number(defaultSize[1])] : [2, 3]
+        const span = sizes[widget.id] === undefined
+            ? fallbackSpan : DeskCenterConfigService.spanFor(widget.id)
         const positions = DeskCenterConfigService.displayPositionsForOutput(desktopOutput, widgetGeometry)
-        const position = positions["groups"]
+        const position = positions[widget.id]
         const rows = Math.min(span[1], usableRows)
         if (rows < 2)
             return null
-        return {
-            id: "groups",
-            title: I18n.tr("Grouped View"),
-            surface: false,
-            startColor: "#51415d",
-            endColor: "#332a3d",
+        return Object.assign({}, widget, {
             columns: span[0],
             rows: rows,
             column: position?.column,
-            row: position?.row
-        }
+            row: position?.row,
+            title: ""
+        })
     }
     readonly property var widgetDefinitions: groupsWidgetDefinition
         ? flowWidgetDefinitions.concat([groupsWidgetDefinition])
@@ -536,15 +657,34 @@ PanelWindow {
         const definition = widgetDefinitions.find(widget => widget.id === widgetId)
         const limit = WidgetLayout.declaredSizeCeiling(definition?.sizes) ?? WidgetLayout.maxSpanFor(widgetId)
         const minimum = WidgetLayout.declaredSizeFloor(definition?.sizes) ?? WidgetLayout.minSpanFor(widgetId)
-        const maxColumns = widgetId === "groups" ? root.columns : maximumWidgetColumns
+        const grouped = WidgetRegistry.isGroupedEntry(widgetId)
+        const maxColumns = grouped ? root.columns : maximumWidgetColumns
         if (!WidgetLayout.isValidSize(widgetId, columns + "x" + rows)
                 || columns < minimum[0] || rows < minimum[1] || columns > limit[0]
-                || rows > limit[1] || !placement
-                || !WidgetLayout.canPlace(placements, widgetId,
+                || rows > limit[1] || !placement) return false
+        let targetColumn = placement.column
+        let targetRow = placement.row
+        if (grouped) {
+            // The grouped view is anchored to the top-right and may not fit
+            // its current left edge once it grows a column. Re-anchor against
+            // the other cards instead of rejecting the wider span outright.
+            const effectiveRows = Math.min(rows, usableRows)
+            if (effectiveRows < 2) return false
+            const others = placements.filter(item => item.id !== widgetId)
+            const anchored = WidgetLayout.placeAnchoredWidget(
+                { id: widgetId, column: placement.column, row: placement.row,
+                    columns: columns, rows: effectiveRows },
+                others, root.columns, usableRows)
+            if (!anchored) return false
+            targetColumn = anchored.column
+            targetRow = anchored.row
+        } else if (!WidgetLayout.canPlace(placements, widgetId,
                 placement.column, placement.row, columns, rows,
-                maxColumns, usableRows)) return false
+                maxColumns, usableRows)) {
+            return false
+        }
         if (!DeskCenterConfigService.savePosition(desktopOutput, placements,
-                widgetId, placement.column, placement.row, widgetGeometry))
+                widgetId, targetColumn, targetRow, widgetGeometry))
             return false
         DeskCenterConfigService.setSpan(widgetId, columns, rows)
         return true
@@ -668,6 +808,11 @@ PanelWindow {
         target: WidgetGalleryService
         when: root.isGalleryHost
         property: "catalog"; value: root.widgetCatalog
+    }
+    Binding {
+        target: WidgetGalleryService
+        when: root.isGalleryHost
+        property: "groupsPresent"; value: root.groupsInstancePresent
     }
     Binding {
         target: WidgetGalleryService
@@ -858,9 +1003,11 @@ PanelWindow {
                 WidgetLayout.declaredSizeCeiling(modelData.sizes) ?? WidgetLayout.maxSpanFor(widgetId)
             readonly property var sizeFloor:
                 WidgetLayout.declaredSizeFloor(modelData.sizes) ?? WidgetLayout.minSpanFor(widgetId)
-            readonly property int maxDropColumns: modelData.id === "groups"
+            readonly property bool groupedWidget:
+                WidgetRegistry.isGroupedEntry(modelData)
+            readonly property int maxDropColumns: groupedWidget
                 ? root.columns : root.maximumWidgetColumns
-            allowColorArtwork: modelData.id !== "groups"
+            allowColorArtwork: !groupedWidget
             readonly property var dropPosition: WidgetLayout.snappedPosition(
                 x - root.leftInset, y - root.topInset,
                 displayColumns, displayRows, root.cellSize, root.gap,
@@ -877,7 +1024,7 @@ PanelWindow {
             // The grouped view draws its own full header (title + count +
             // search) inside DesktopGroupsContent; a card-level title here
             // would overlap it and render the label twice (ghosting).
-            title: modelData.id === "groups" ? "" : (modelData.title ?? "")
+            title: groupedWidget ? "" : (modelData.title ?? "")
             // A resolved content instance's own backgroundSpec (SDK draft,
             // WidgetSDK.zh-CN.md section 4) takes over from the legacy
             // per-id static gradient the moment one is published. Glass mode
@@ -1292,35 +1439,6 @@ PanelWindow {
             }
 
             Component {
-                id: groupsHostContent
-                DesktopGroupsContent {
-                    anchors.fill: parent
-                    entries: desktopFileGrid.screenEntries
-                    editing: root.editMode
-                    initialCategory: root.desktopFiles.layout.groupSelectedCategory
-                    showExtensions: desktopFileGrid.desktopLayout.showExtensions
-                    folderCustomizations: desktopFileGrid._folderCustomCache
-                    iconSize: desktopFileGrid.desktopLayout.iconSize
-                    renameCallback: function(entry, name) {
-                        return desktopFileGrid.commitRename(entry, name)
-                    }
-                    onCategorySelected: function(category) {
-                        root.desktopFiles.setGroupSelectedCategory(category)
-                    }
-                    onOpenEntryRequested: function(entry) {
-                        root.desktopFiles.openEntry(entry)
-                    }
-                    onContextMenuRequested: function(entry, x, y) {
-                        desktopFileGrid.setSelectedPaths(entry?.path ? [entry.path] : [])
-                        desktopFileGrid.showMenu(entry,
-                            Qt.point(x - desktopFileGrid.x, y - desktopFileGrid.y))
-                    }
-                    Component.onCompleted: root.groupsContentItem = this
-                    Component.onDestruction: if (root.groupsContentItem === this) root.groupsContentItem = null
-                }
-            }
-
-            Component {
                 id: packageHostContent
                 WidgetPackageHost {
                     anchors.fill: parent
@@ -1330,15 +1448,16 @@ PanelWindow {
                     settingsEntry: String(card.modelData.settingsEntry ?? "")
                     packageRevision: String(card.modelData.revision ?? "")
                     hasSettings: Boolean(card.modelData.hasSettings)
+                    desktopOutput: root.desktopOutput
+                    editing: root.editMode
                     hostActive: root.visible && ScreenLifecycle.outputAvailable && !ScreenLifecycle.sessionLocked
                     widgetSize: [card.displayColumns, card.displayRows]
                     appearance: WidgetHostService.widgetAppearance
                 }
             }
 
-            contentComponent: card.modelData.id === "groups"
-                ? groupsHostContent
-                : (String(card.modelData.widgetEntry ?? "").length > 0 ? packageHostContent : null)
+            contentComponent: String(card.modelData.widgetEntry ?? "").length > 0
+                ? packageHostContent : null
             contentEnabled: !root.editMode
         }
     }
@@ -2106,9 +2225,6 @@ PanelWindow {
                 items.push(_ctxAct(I18n.tr("New Folder"), "newFolder"))
                 items.push(_ctxAct(I18n.tr("Paste"), "paste"))
                 items.push({ separator: true })
-                items.push(_ctxCheck(I18n.tr("Grouped View"), "toggleGroupsWidget",
-                    null, root.groupsWidgetVisible))
-                items.push({ separator: true })
                 const arrange = [
                     _ctxAct(I18n.tr("By Name"), "arrangeByName"),
                     _ctxAct(I18n.tr("By Type"), "arrangeByType"),
@@ -2186,12 +2302,6 @@ PanelWindow {
             case "setIconSize": setIconSize(v); break
             case "setIconSpacing": setIconSpacing(v); break
             case "setShortcutAlignment": setShortcutAlignment(v); break
-            case "toggleGroupsWidget": {
-                AppearanceConfigService.setDeskCenterWidgetVisible("groups",
-                    !root.groupsWidgetVisible)
-                desktopFileGrid.clearDesktopSelection()
-                break
-            }
             case "refresh": triggerContextAction("refresh"); break
             // Session entries live in a submenu; without these the menu closes
             // and the command is dropped.

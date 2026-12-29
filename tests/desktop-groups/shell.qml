@@ -39,6 +39,15 @@ ShellRoot {
         if (!ok)
             throw new Error(message)
     }
+    function findByObjectName(item, name) {
+        if (!item) return null
+        if (item.objectName === name) return item
+        for (const child of item.children || []) {
+            const found = findByObjectName(child, name)
+            if (found) return found
+        }
+        return null
+    }
 
     Timer {
         interval: 120
@@ -156,6 +165,41 @@ ShellRoot {
                         "switch type for the selection check")
                     check(!view.isSelected("/groups/photo.png"),
                         "changing type clears the selection")
+
+                    // Layout variants: top tabs replace the side rail with a
+                    // full-width grid; compact keeps the rail but narrows it
+                    // and scales member artwork/labels for more density.
+                    const sideTabs = findByObjectName(view, "desktop-groups-side-tabs")
+                    const topTabs = findByObjectName(view, "desktop-groups-top-tabs")
+                    const contentArea = findByObjectName(view, "desktop-groups-content")
+                    check(!!sideTabs && !!topTabs && !!contentArea,
+                        "variant layout anchors exist")
+                    check(!view.topTabs && !view.compactMode, "default variant state")
+                    check(sideTabs.visible && !topTabs.visible,
+                        "default variant shows the side rail")
+                    view.variant = "top"
+                    check(view.topTabs && !view.compactMode, "top variant state")
+                    check(!sideTabs.visible && topTabs.visible,
+                        "top variant shows the horizontal tab bar")
+                    check(contentArea.y >= topTabs.y + topTabs.height,
+                        "top variant grid starts below the tab bar")
+                    check(view.selectCategory("pictures"), "top variant keeps tab selection")
+                    check(view.contentCount === 2, "top variant keeps filtered content")
+                    view.variant = "compact"
+                    check(view.compactMode && !view.topTabs, "compact variant state")
+                    check(sideTabs.visible && !topTabs.visible,
+                        "compact variant keeps the side rail")
+                    check(sideTabs.width === 56, "compact side rail narrows")
+                    check(view.effectiveIconSize === 42,
+                        "compact scales member icons from 56 to 42")
+                    check(view.cellHeight === 88 && view.columnWidth === 78,
+                        "compact member cells shrink with the icon size")
+                    check(view.labelFontSize === 9, "compact labels use the smaller size")
+                    view.variant = "default"
+                    check(view.effectiveIconSize === 56 && sideTabs.width === 108,
+                        "default variant restores original metrics")
+                    check(view.selectCategory("shortcuts"),
+                        "return to shortcuts for the snapshot phase")
                     stage++
                     return
                 }

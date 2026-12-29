@@ -843,7 +843,7 @@ export const catalog = {
     "New File": "Novo arquivo",
     "New Folder": "Nova pasta",
     "Paste": "Colar",
-    "Grouped View": "Visualização agrupada",
+    "Desktop Categories": "Categorias da área de trabalho",
     "App shortcuts": "Atalhos de apps",
     "Pictures": "Imagens",
     "Folders": "Pastas",

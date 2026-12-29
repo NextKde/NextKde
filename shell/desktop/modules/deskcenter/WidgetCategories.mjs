@@ -150,12 +150,21 @@ export function groupEntriesByPackage(entries, choicesById, localizedFn, transla
             for (let j = 0; j < choices.length; j++) {
                 const choice = choices[j];
                 if (!choice) continue;
+                const choiceLabel = String(choice.label ?? "");
+                // Library cards are one per widget entry. For a package with
+                // several entries (style variants) the card names the variant;
+                // a single entry already carries the group title above it.
+                let label = "";
+                if (multi)
+                    label = choiceLabel.length > 0 ? (subName + " · " + choiceLabel) : subName;
+                else if (choiceLabel.length > 0)
+                    label = choiceLabel;
                 items.push({
                     entry,
                     value: String(choice.value ?? ""),
                     span: choice.span,
                     showSubName: multi,
-                    label: multi ? (subName + " · " + String(choice.label ?? "")) : String(choice.label ?? ""),
+                    label: label,
                 });
             }
         }

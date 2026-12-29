@@ -9,6 +9,7 @@ import qs.desktop.modules.weather
 import "../../../Kos/Ui"
 import "../../../shared/qml/i18n"
 import "ActivityAppRows.mjs" as ActivityAppRows
+import "DesktopGroups.mjs" as DesktopGroups
 
 // Host-provided read-only data snapshots (R1), palette/appearance context, and
 // reverse action dispatcher (R11) for package-backed desktop widgets.
@@ -17,21 +18,21 @@ import "ActivityAppRows.mjs" as ActivityAppRows
 // or per-capability permission gate). This singleton is exposed to every live
 // widget instance through a read-only `host` proxy so any installed package can
 // read live snapshots (`host.clock`, `host.media`, `host.weather`,
-// `host.system`, `host.activity`, `host.pim`) and call `host.invokeAction(...)`
-// without writing a per-package *WidgetDataService.qml or importing private
-// Shell singletons.
+// `host.system`, `host.activity`, `host.pim`, `host.desktop`) and call
+// `host.invokeAction(...)` without writing a per-package *WidgetDataService.qml
+// or importing private Shell singletons.
 QtObject {
     id: host
 
     // ── SDK version & capability probing ───────────────────────────────────
 
     readonly property int sdkVersion: 1
-    readonly property int apiRevision: 2
+    readonly property int apiRevision: 3
     readonly property string locale: String(I18n.language || "en")
     readonly property bool sessionLocked: ScreenLifecycle.sessionLocked
     readonly property bool systemSoundEnabled: NotificationPolicyService.ready && NotificationPolicyService.soundEnabled
     readonly property bool systemDoNotDisturb: NotificationPolicyService.ready && NotificationPolicyService.doNotDisturbEnabled
-    readonly property var availableSources: ["clock", "media", "weather", "system", "activity", "pim", "pointer"]
+    readonly property var availableSources: ["clock", "media", "weather", "system", "activity", "pim", "pointer", "desktop"]
     readonly property var supportedActions: [
         "media.previous",
         "media.toggle-play-pause",
@@ -47,7 +48,11 @@ QtObject {
         "dock.open-settings",
         "shell.play-sound",
         "shell.notify",
-        "shell.open-file"
+        "shell.open-file",
+        "desktop.open-entry",
+        "desktop.rename-entry",
+        "desktop.show-entry-menu",
+        "desktop.set-category"
     ]
 
     signal dockCalloutRequested(var payload)
@@ -56,6 +61,8 @@ QtObject {
     signal dockOverlayRequested(var payload)
     signal dockOverlayDismissRequested(string cardId)
     signal dockSettingsRequested(var payload)
+    signal desktopEntryMenuRequested(string output, string path, real sceneX, real sceneY)
+    signal desktopRenameRequested(string output, string path, string name)
 
     function triggerCalloutAction(cardId, actionId) {
         dockCalloutActionTriggered(String(cardId ?? ""), String(actionId ?? ""))
@@ -469,6 +476,71 @@ QtObject {
         }
     }
 
+    // ── Desktop files snapshot (apiRevision 3) ────────────────────────────
+    // The grouped desktop view is an official widget package, so the desktop
+    // file model crosses the same host boundary as the other R1 sources. The
+    // snapshot is scoped to one output because widgets are authored per
+    // output; entries mirror the live data-service fields and the desktop
+    // display preferences.
+    function desktopFolderCustomizations() {
+        try {
+            const parsed = JSON.parse(DesktopFilesService.layout.folderCustomJson)
+            return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : ({})
+        } catch (_) { return ({}) }
+    }
+
+    function desktopSnapshot(output) {
+        const layout = DesktopFilesService.layout
+        const showExtensions = layout.showExtensions !== false
+        const iconSize = Number(layout.iconSize) || 56
+        const selectedCategory = String(layout.groupSelectedCategory || "shortcuts")
+        const folderCustomizations = desktopFolderCustomizations()
+        const rawEntries = DesktopFilesService.entriesForOutput(output)
+        const entries = []
+        for (let i = 0; i < rawEntries.length; ++i) {
+            const entry = rawEntries[i]
+            if (!entry || !entry.path) continue
+            entries.push({
+                path: String(entry.path),
+                name: String(entry.name ?? ""),
+                title: String(entry.title ?? ""),
+                kind: String(entry.kind ?? "file"),
+                mimeType: String(entry.mimeType ?? ""),
+                icon: String(entry.icon ?? ""),
+                modifiedAt: Number(entry.modifiedAt) || 0,
+                output: String(entry.output ?? "")
+            })
+        }
+        return {
+            status: DesktopFilesService.ready ? "ready" : "loading",
+            output: String(output ?? ""),
+            showExtensions: showExtensions,
+            iconSize: iconSize,
+            selectedCategory: selectedCategory,
+            folderCustomizations: folderCustomizations,
+            entries: entries
+        }
+    }
+
+    function _desktopEntry(path, output) {
+        const target = String(path ?? "")
+        if (!target) return null
+        const entries = output
+            ? DesktopFilesService.entriesForOutput(output)
+            : (DesktopFilesService.entries ?? [])
+        for (let i = 0; i < entries.length; ++i) {
+            if (String(entries[i]?.path ?? "") === target)
+                return entries[i]
+        }
+        return null
+    }
+
+    function _desktopOutputFor(payload) {
+        const explicit = String(payload?.output ?? "").trim()
+        if (explicit.length > 0) return explicit
+        return String(ScreenLifecycle.activeScreen?.name ?? "")
+    }
+
     // ── R11: Reverse action channel (Widget -> Host) ──────────────────────
     // Synchronous structured result:
     //   { ok: bool, code: string, message: string }
@@ -624,6 +696,66 @@ QtObject {
                 ? String(payload.defaultContent) : ""
             if (!WidgetUserDataService.openInEditor(cardId, fileName, defContent))
                 return { ok: false, code: "invalid-argument", message: "Invalid widget data file path" }
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "desktop.open-entry": {
+            if (!payload || typeof payload !== "object" || Array.isArray(payload))
+                return { ok: false, code: "invalid-argument", message: "Invalid desktop entry payload" }
+            const output = _desktopOutputFor(payload)
+            const entry = _desktopEntry(payload.path, output)
+            if (!entry)
+                return { ok: false, code: "unavailable", message: "Desktop entry not found" }
+            DesktopFilesService.openEntry(entry)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "desktop.rename-entry": {
+            if (!payload || typeof payload !== "object" || Array.isArray(payload))
+                return { ok: false, code: "invalid-argument", message: "Invalid desktop rename payload" }
+            const output = _desktopOutputFor(payload)
+            const entry = _desktopEntry(payload.path, output)
+            if (!entry)
+                return { ok: false, code: "unavailable", message: "Desktop entry not found" }
+            const name = String(payload.name ?? "").trim()
+            if (!DesktopFilesService.validName(name))
+                return { ok: false, code: "invalid-argument", message: "Name cannot be empty and cannot contain /" }
+            if (name !== String(entry.name ?? "")) {
+                const directory = String(DesktopFilesService.directory ?? "")
+                const target = directory + "/" + name
+                const entries = DesktopFilesService.entriesForOutput(output)
+                for (let i = 0; i < entries.length; ++i) {
+                    if (String(entries[i]?.path ?? "") === target)
+                        return { ok: false, code: "invalid-argument", message: "That name is already in use" }
+                }
+            }
+            host.desktopRenameRequested(output, String(entry.path), name)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "desktop.show-entry-menu": {
+            if (!payload || typeof payload !== "object" || Array.isArray(payload))
+                return { ok: false, code: "invalid-argument", message: "Invalid desktop menu payload" }
+            const output = _desktopOutputFor(payload)
+            const entry = _desktopEntry(payload.path, output)
+            if (!entry)
+                return { ok: false, code: "unavailable", message: "Desktop entry not found" }
+            const sceneX = Number(payload.x)
+            const sceneY = Number(payload.y)
+            if (!Number.isFinite(sceneX) || !Number.isFinite(sceneY))
+                return { ok: false, code: "invalid-argument", message: "Invalid menu position" }
+            host.desktopEntryMenuRequested(output,
+                String(entry.path), sceneX, sceneY)
+            return { ok: true, code: "ok", message: "" }
+        }
+
+        case "desktop.set-category": {
+            if (!payload || typeof payload !== "object" || Array.isArray(payload))
+                return { ok: false, code: "invalid-argument", message: "Invalid category payload" }
+            const category = String(payload.category ?? "")
+            if (DesktopGroups.CATEGORY_ORDER.indexOf(category) < 0)
+                return { ok: false, code: "invalid-argument", message: "Unknown desktop category" }
+            DesktopFilesService.setGroupSelectedCategory(category)
             return { ok: true, code: "ok", message: "" }
         }
         }

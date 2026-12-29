@@ -1001,7 +1001,7 @@ export const catalog = {
     "New File": "新建文件",
     "New Folder": "新建文件夹",
     "Paste": "粘贴",
-    "Grouped View": "聚合显示",
+    "Desktop Categories": "桌面分类",
     "App shortcuts": "快捷方式",
     "Pictures": "图片",
     "Folders": "目录",

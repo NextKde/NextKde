@@ -85,6 +85,7 @@ PanelWindow {
         minimized: WidgetGalleryService.minimized
         placementEnabled: true
         catalog: WidgetGalleryService.catalog
+        groupsPresent: WidgetGalleryService.groupsPresent
         invalidPackages: WidgetGalleryService.invalidPackages
         trippedPackages: WidgetGalleryService.trippedPackages
         missingInstances: WidgetGalleryService.missingInstances

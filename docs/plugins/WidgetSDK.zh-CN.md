@@ -3,7 +3,7 @@
 **状态：原型 SDK（`sdkVersion: 1`）。** 平台服务扫描统一组件目录（`$XDG_DATA_HOME/kos/widgets/<组件 ID>/`）并提供只读包索引。组件采用**进程内运行、安全由使用者自行审计**的信任模型，**不再设硬编码包白名单**：任何通过校验且 `style` 匹配当前桌面风格（`material` / `macos`）的已安装包，都会由宿主动态加载磁盘上的 QML 入口：
 
 - **图库预览（`WidgetPreviewHost.qml`）**：动态加载包内的 `Snapshot.qml` 调用 `getSnapshot(size)`，将样例数据通过 `snapshot` 传给同一包的 `Widget.qml` 直接绘制预览，并注入只读预览桩 `host`（`isPreview: true`，快照为 `null`，反向动作禁用）。
-- **桌面落位（`WidgetPackageHost.qml`）**：动态加载包内的 `Widget.qml` 与可选 `Settings.qml`，在 `Component.onCompleted` 之前注入只读 `host` 对象，直调式提供响应式 R1 数据快照（`clock` / `media` / `weather` / `system` / `activity` / `pim`）、按实例持久化的 `settings` / `saveSettings()` / `patchSettings()`、能力探测 `hasAction()` / `apiRevision`、可见性 `active` 以及 R11 反向动作通道 `invokeAction()`——**新增组件包不需要修改 Shell 源码或手写 `*WidgetDataService.qml`**。
+- **桌面落位（`WidgetPackageHost.qml`）**：动态加载包内的 `Widget.qml` 与可选 `Settings.qml`，在 `Component.onCompleted` 之前注入只读 `host` 对象，直调式提供响应式 R1 数据快照（`clock` / `media` / `weather` / `system` / `activity` / `pim` / `desktop`）、按实例持久化的 `settings` / `saveSettings()` / `patchSettings()`、能力探测 `hasAction()` / `apiRevision`、可见性 `active` 与编辑态 `editing` 以及 R11 反向动作通道 `invokeAction()`——**新增组件包不需要修改 Shell 源码或手写 `*WidgetDataService.qml`**。
 - **文字缩放** 可从 `appearance.textScale` 读取。正文按设计字号乘比例取整一次，如 `Math.round(12 * (appearance?.textScale ?? 1))`。预览与实装共用比例。保留固定钟面、图标和网格尺寸，紧凑标签应检查长文本。
 - **外观与外罩**：`appearance` 提供 `isDark`、`foreground`、`transparent`、`style` 与完整的 Material 动态色板 `palette`；macOS 组件通过 `backgroundSpec` 声明面板底色，Material 组件的卡片背景色、透明度与合成器模糊均由宿主统一提供，组件可通过 `surfaceShape` 选择内置异形外罩轮廓。
 
@@ -100,7 +100,7 @@ Item {
 - **图库与桌面同壳同视图（仅数据不同）**：图库预览与桌面落位不仅加载同一份 `Widget.qml`，外层卡片也共用同一份 `DeskWidgetCard.qml`（图库侧启用 `preview: true`，按桌面逻辑网格尺寸——2× 缩略图尺寸，例如 2×1 为 `316×152` px——渲染后再等比 `scale: 0.5` 缩放进缩略图框），确保超椭圆圆角、渐变与 Material/玻璃外罩规则完全一致。开发者只需按正常桌面尺寸与像素字号编写一份 `Widget.qml`，无需为图库缩略图单独适配一套外观或迷你字号。
 - **热刷新与错误提示**：每次进入编辑模式 / 打开图库都会立即刷新包索引，平台索引会为每个包计算内容修订号 `revision` 并附带在 QML URL 查询参数（`?rev=...`）上绕过 `QQmlEngine` 编译缓存，改完 `Widget.qml` / `Snapshot.qml` / `Settings.qml` 保存后重新打开图库即可看到最新结果。若 QML 存在编译或运行期错误，桌面卡片与图库预览都会直接展示具体错误原因与行列号，不再静默空白。
 - **校验失败的原因**：在 **设置 → 应用与服务** 中导入 TGZ 被拒绝，或已安装的插件未通过校验时，页面会直接显示具体原因，例如 `metadata.json` 中哪个字段有误。
-- **桌面正式实例**：`WidgetPackageHost` 会把同一个只读 `host` 对象注入 `Widget.qml`，组件直接绑定 `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` 与 `host.settings` 即可，不需要再写一份 per-package 的 `*WidgetDataService.qml`。
+- **桌面正式实例**：`WidgetPackageHost` 会把同一个只读 `host` 对象注入 `Widget.qml`，组件直接绑定 `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` / `host.desktop` 与 `host.settings` 即可，不需要再写一份 per-package 的 `*WidgetDataService.qml`。
 - **响应式尺寸 `widgetSize`**：`widgetSize` 在组件的生命周期里会变化，不是只在创建时赋值一次。用户把已落位的组件拖拽调整尺寸后，宿主只按 `metadata.json` 的 `sizes` 离散吸附，并用新的 `[列, 行]` 更新同一个 `Widget.qml` 实例的 `widgetSize`，组件应响应式重新布局。
 
 `Snapshot.qml` 的根对象公开同步函数 `getSnapshot(size)`，参数是 `[列, 行]`，返回可 JSON 序列化的普通对象。预览使用固定样例；不读真实时间、用户文件、网络或 Shell IPC，确保图库只靠样例即可稳定绘制。
@@ -229,7 +229,7 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 | 属性 / 方法 | 桌面正式实例（`WidgetPackageHost`） | 图库预览（`WidgetPreviewHost`） |
 | --- | --- | --- |
-| `host.sdkVersion` / `host.apiRevision` | 主版本 `1` / 小版本修订号（当前 `2`） | 同右 |
+| `host.sdkVersion` / `host.apiRevision` | 主版本 `1` / 小版本修订号（当前 `3`） | 同右 |
 | `host.locale` | 当前生效的界面语言标签（如 `"zh-CN"`、`"en"`），可响应切换 | 同右 |
 | `host.container` / `host.orientation` | 宿主容器类型（`"desktop"` \| `"dock"`）与方向（`"horizontal"` \| `"vertical"`） | `"desktop"` / `"horizontal"` |
 | `host.availableSources` | 当前版本支持的数据源列表（如 `["clock", "media", ...]`） | 同右 |
@@ -237,7 +237,8 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 | `host.isPreview` | `false` | `true` |
 | `host.active` / `host.visible` | 桌面可见且未锁屏时为 `true`，锁屏或不可见时为 `false` | `active` 为 `false` / `visible` 随预览可见性 |
 | `host.packageId` / `host.instanceId` | 当前包 ID / 实例 ID | 包 ID / `""` |
-| `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` | 响应式只读 R1 数据快照对象 | `null`（预览请渲染 `snapshot`） |
+| `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` / `host.desktop` | 响应式只读 R1 数据快照对象 | `null`（预览请渲染 `snapshot`） |
+| `host.editing` | 桌面是否处于组件编辑模式（`apiRevision >= 3`） | `false` |
 | `host.settings` | 当前实例已持久化的 JSON 配置对象（初始 `{}`） | `{}` |
 | `host.saveSettings(next)` | 持久化完整配置对象并同步更新 `host.settings`，返回 `bool` | 返回 `false`（无副作用） |
 | `host.patchSettings(partial)` | 增量合并 `partial` 到 `host.settings` 并持久化，返回 `bool` | 返回 `false`（无副作用） |
@@ -254,6 +255,7 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 - **`host.system`**：`{ status, cpuUsage, cpuFrequencyMhz, memoryUsedBytes, memoryTotalBytes, diskUsedBytes, diskTotalBytes, temperatureMilliC, temperatureMaxMilliC, cpuHistory, memoryHistory, frequencyHistory }`。
 - **`host.activity`**：`{ status, todayKey, todayUptimeSeconds, recentUptimeDays, todayApps: [{ id, name, icon, seconds }] }`。`todayApps` 只包含当前仍能解析到桌面条目的应用（数据服务的当天账本会保留已卸载应用）。普通图标主题名仅在系统 provider 能解析时转换为 `image://icon` 地址，判断覆盖当前主题、继承主题和 Qt 回退。自定义绝对路径探测成功后保留 provider 包装地址，探测失败时裸路径转为 `file://`，包装地址则变为空字符串。带 `fallback` 的 provider 地址仅在主名称或有效 fallback 可解析时保留。`path`、`size`、未知或重复参数及非法百分号编码不被接受。调用方应在 `icon` 为空时回退到自绘占位图标。
 - **`host.pim`**：`{ status, available, ready, cached, today, errorMessage, todayEvents, pendingTodos }`。
+- **`host.desktop`**（`apiRevision >= 3`）：`{ status, output, showExtensions, iconSize, selectedCategory, folderCustomizations, entries: [{ path, name, title, kind, mimeType, icon, modifiedAt, output }] }`。按输出提供桌面文件快照；`kind` 为 `launcher` / `image` / `folder` / `pdf` / `text` / `code` 等，`selectedCategory` 为 `shortcuts` / `pictures` / `folders` / `files`。桌面文件变化、显示设置变化或分类切换后快照响应式更新。
 
 歌名、歌词、日程标题、应用名等文字来自组件之外。用 `Text` 显示时请设置 `textFormat: Text.PlainText`，否则其中的 HTML 标记会被解析，例如 `<img>` 会让 Shell 去加载对应的网络图片。
 
@@ -283,6 +285,10 @@ function triggerAction(action, payload) {
 | `dock.show-overlay` / `dock.dismiss-overlay` | 在屏幕中央显示或关闭置顶大卡片提醒（`apiRevision >= 2`）。 |
 | `dock.open-settings` | 打开 Dock 组件的可聚焦设置窗口 `Settings.qml`（`apiRevision >= 2`）。 |
 | `shell.play-sound` / `shell.notify` / `shell.open-file` | 播放组件独立提示音（可选 `{ tone: "alert" \| "break-start" \| "break-end", ignoreDnd?: bool }`，不依赖全局通知提示音开关，默认受勿扰约束）、发送桌面通知兜底或用默认编辑器打开组件 `$XDG_CONFIG_HOME/kos/widgets/<cardId>/*.json`（`apiRevision >= 2`）。 |
+| `desktop.open-entry` | 打开桌面条目（参数 `{ path }`，`apiRevision >= 3`）。 |
+| `desktop.rename-entry` | 校验并请求重命名桌面条目（参数 `{ path, name }`，`apiRevision >= 3`）。 |
+| `desktop.show-entry-menu` | 在该条目旁打开桌面文件右键菜单（参数 `{ path, x, y }`，`x`/`y` 为场景坐标，`apiRevision >= 3`）。 |
+| `desktop.set-category` | 保存桌面分类当前选中的类型（参数 `{ category }`，`apiRevision >= 3`）。 |
 
 返回码枚举：`ok`、`unknown-action`、`unavailable`、`invalid-argument`。
 

@@ -37,6 +37,36 @@ QtObject {
     // packages; macOS shell style shows/runs only "macos" packages. Other-style
     // instances stay parked on disk until the user switches back.
     readonly property string activePackageStyle: AppearanceTokens.isMaterial ? "material" : "macos"
+    // The grouped desktop view is shipped as an official package but keeps
+    // desktop-wide behavior only it has: one instance total, anchored at the
+    // top-right, hiding the normal icon layer while shown. Match both its
+    // package id and the per-style widget ids (and instance ids with a #seq
+    // suffix) so callers can pass catalog entries, instances or bare ids.
+    readonly property string groupsPackageId: "org.nextkde.widget.groups"
+    function isGroupedEntry(entryOrValue) {
+        const value = typeof entryOrValue === "string" ? entryOrValue
+            : String(entryOrValue?.packageId ?? entryOrValue?.id ?? "")
+        return value === groupsPackageId || value.indexOf(groupsPackageId + ".") === 0
+    }
+    // Variant suffix of a grouped-view entry or instance id: "" (default),
+    // "top" or "compact". The id looks like
+    // `<groupsPackageId>.<macos|material>[.<variant>][#<seq>]`.
+    function groupedVariant(entryOrValue) {
+        let id = typeof entryOrValue === "string" ? entryOrValue
+            : String(entryOrValue?.id ?? entryOrValue?.packageId ?? "")
+        id = id.replace(/#.*$/, "")
+        if (id !== groupsPackageId && id.indexOf(groupsPackageId + ".") !== 0)
+            return ""
+        const parts = id.slice(groupsPackageId.length).split(".")
+        const variant = []
+        for (let i = 0; i < parts.length; ++i) {
+            const part = parts[i]
+            if (part.length === 0 || part === "macos" || part === "material")
+                continue
+            variant.push(part)
+        }
+        return variant.join(".")
+    }
     function matchesActiveStyle(entry) {
         return String(entry?.style ?? "") === activePackageStyle
     }
