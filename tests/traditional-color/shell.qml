@@ -329,6 +329,7 @@ Item {
     // Let the palette rebuilds above settle into the scene graph before the
     // verdict, so a binding error raised by them is reported as a failure.
     property bool settled: false
+    property bool polled: false
     Timer {
         interval: 300
         running: true
@@ -343,10 +344,12 @@ Item {
         target: WallpaperColorSource._refreshTimer
         function onTriggered() {
             root.check("the KDE fallback arrived before the first poll", root.fallbackReady)
+            // Appending to failures alone does not notify the verdict binding.
+            root.polled = true
         }
     }
 
-    readonly property bool verdictReady: settled && (failures.length > 0 || fallbackReady)
+    readonly property bool verdictReady: settled && (failures.length > 0 || fallbackReady || polled)
     onVerdictReadyChanged: {
         if (!verdictReady)
             return
