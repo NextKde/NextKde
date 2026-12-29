@@ -36,13 +36,13 @@ operations:
 - `weather.snapshot`: returns the current weather object;
 - `weather.refresh`: requests an immediate refresh and reports whether work was accepted;
 - `weather.search`: geocodes a 2–128 character query without persisting it;
-- `weather.set-location`: selects and persists one normalized result;
+- `weather.set-location`: selects one normalized result and attempts to save it;
 - `weather.remove-location`: removes the saved city identified by payload `id` (idempotent);
   when removing the selected city, selects a remaining city or leaves an explicit empty state;
 - `weather.set-units`: selects `metric` or `imperial` and refreshes all values.
 
-After a persisted state transition, the service sends `weather.changed` to
-connected clients. Each client then requests a correlated snapshot. The
+The service sends `weather.changed` to connected clients when state changes.
+Clients request a fresh snapshot even when persistence is disabled. The
 weather object follows
 [`shared/contracts/weather-v1.schema.json`](../shared/contracts/weather-v1.schema.json).
 Timestamps are Unix milliseconds; provider-local forecast times remain ISO

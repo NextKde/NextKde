@@ -39,8 +39,9 @@ It may install dependencies first but must select the requested source before bu
    and version changes there. A patch to 0.1 uses `release/0.1`.
 2. Update the [English-first bilingual release notes](releases/TEMPLATE.md), dependencies,
    upgrade/rollback limits, known issues and affected PRs. Review current docs and translations.
-3. Set VERSION to the target version. Push the exact candidate to run all **seven** tests jobs:
-   source release selection; data/platform/logic/headless; apps; changed-file QML checks; KWin 6.6, 6.7 and 6.8 SDKs.
+3. Set VERSION to the target version and push the exact candidate. In addition to any other required checks,
+   verify **seven** results from the [tests workflow](../.github/workflows/tests.yml) covering
+   source release selection, data/platform/logic/headless, apps, changed-file QML checks and the KWin 6.6, 6.7 and 6.8 SDKs.
    Each SDK must use its complete matching dependency snapshot, build/link plugins and Glass,
    run offline regressions and inspect official headers. A different commit's green CI is insufficient.
 4. Save a VM snapshot, then complete the acceptance below on that exact commit. Fix issues and
@@ -66,8 +67,7 @@ three live desktop sessions. Clearly label unverified distributions, features an
 - Test the actual **`./tools/kosctl install apps`** default command, not a manual CMake substitute.
   Confirm three independent user Flatpaks (Calendar includes tasks), ListenFree unselected,
   no source SDK preparation, unchanged music MIME/legacy player and core Settings.
-  Confirm missing approved releases/runtime configuration fails explicitly, without source fallback
-  or automatic remote setup. Test explicit ListenFree and `--backend=source` separately;
+  Confirm a missing approved app release fails explicitly without a source fallback. Install or update may prepare the approved Flathub source for missing runtimes. Inventory checks leave sources unchanged. Test explicit ListenFree and `--backend=source` separately;
   check core cache migration, offline uninstall and preservation of app data/shared runtimes.
 - Verify service activation/autostart, reboot/logout plugin loading, launcher/Dock/bar/settings/
   notifications and affected app interactions. Test uninstall/reboot recovery to Plasma.

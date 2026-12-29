@@ -1,6 +1,8 @@
 # Independent NextKde applications
 
-The current signed catalog, third-party sources and background updater are described in [signed catalogs](SignedCatalog.md). The lifecycle boundaries and historical release/acceptance records below remain available for context.
+[简体中文](IndependentApps.zh-CN.md)
+
+The [signed catalog](SignedCatalog.md) authorizes app versions. Check Settings → Applications and services for versions available on this system.
 
 **Installation boundary:** Native and Flatpak versions may coexist. Settings uses
 only current Flatpak inventory for Install/Open/Uninstall; native executables,
@@ -18,7 +20,7 @@ source installation, Settings and the independent repositories ship the same
 Python 3 standard-library installer, `tools/app-installer.py`; that path never
 fetches or executes a replacement installer.
 
-| Key | Fixed repository | Application ID | Executables / desktop IDs |
+| Key | Fixed repository | Application ID | Native commands |
 | --- | --- | --- | --- |
 | `calendar` | `NextKde/kos-apps` | `org.nextks.calendar` | `kos-calendar` |
 | `calculator` | `NextKde/kos-apps` | `org.nextks.calculator` | `kos-calculator` |
@@ -44,32 +46,8 @@ deletion is the separate explicit `tools/maintenance/purge-legacy-apps.py`, prev
 Unproven core/system ownership and shared data are retained, not guessed. See
 [boundaries, exact paths and cleanup](ProfileMigration.md) and
 [human acceptance](ProfileMigration.md#vm-acceptance).
-The old per-app GitHub repositories were deleted in favor of NextKde/kos-apps;
-no signed release of these breaking changes is available yet.
 
-## Historical native lifecycle evidence (2026-11-05)
-
-The table and detailed lifecycle records below describe the earlier `ee0175f4`
-candidate and contemporaneous core, not the current breaking working tree.
-Old-to-new ownership upgrade/data readback is no longer a product requirement.
-Incomplete historical readback/reinstall rows are not outstanding delivery gates.
-No runtime acceptance of the current boundary or purge is claimed. Historical
-PASS applies only to its recorded VM route, not published Latest.
-
-| Acceptance item | Calculator | Calendar | Weather |
-| --- | --- | --- | --- |
-| Empty-profile cold build/install, repeat/current checks, offline removal | PASS | PASS | PASS |
-| Genuine historical 0.1.0 → 0.2.0 program/ownership upgrade and removal | PASS | PASS | PASS |
-| Actual old business data read by newer installation | Not executed: history/preferences | PASS: one event and todo | PASS: city list, selected city, units |
-| Real business files preserved on removal | Not executed | PASS | PASS |
-| Historical fresh source reinstall / retained data readback | Not executed (retired requirement) | Unfinished (retired requirement) | Historical PASS |
-
-Settings interaction and ordinary desktop activation remain unaccepted. Whole-NextKde
-historical upgrade/removal/Plasma recovery/reinstall is blocked by the absence of a
-verified system recovery point. These open gates do not invalidate the individual
-PASS results above.
-
-## Signed GitHub Flatpak bundles (not yet published)
+## Flatpak bundles on GitHub Releases
 
 The distribution route is independent app repositories → GitHub Release `.flatpak`
 assets → Settings/`kos-apps`. No hosted NextKde OSTree app repository or Flathub
@@ -87,7 +65,7 @@ metadata and its digest, installed size, runtime and required extensions. Develo
 signatures are optional unless the signed catalog entry specifies `publisher`; then
 the original manifest bytes and the bundle's OSTree commit must both verify.
 Publisher keys now belong to signed catalog entries, not a fixed application array
-in core. The five seed entries retain the existing primary fingerprint
+in core. The five publisher-pinned seed entries retain the primary fingerprint
 `3751DC833ED4BC7E797A9766ADF7411B531A56B4`; do not infer package availability from a seed.
 The runtime-only policy now
 accepts `https://dl.flathub.org/repo/` with primary fingerprint
@@ -162,8 +140,7 @@ record. This is not a hosted app source and is not claimed to roll back. Downloa
 and deployment together have a 60-minute operation deadline; the companion
 transaction process is supervised as described above. Results always re-query
 actual installed refs/commits; a partial runtime deployment or interrupted
-transaction is not claimed to be atomic. Isolated runtime-ready transaction
-acceptance is recorded below; interactive desktop acceptance remains outstanding.
+transaction may leave changes in place.
 
 Permissions in the manifest are not the complete effective permission set. The
 KDE 6.11 runtime used by the development builds also contributes read-only
@@ -184,105 +161,6 @@ a change during construction stops signing. A detached publisher signature cover
 and checksums, without recursively including itself. The existing source preparer
 also generates `app-release.json` from the same revision's exact GitHub codeload
 bytes so a new latest stable Release does not break the legacy source entry point.
-
-As of 2026-11-05, this helper has prepared signed Calendar, Calculator and Weather
-app/Sources candidates from the same reviewed `ee0175f4` source revision. In the
-dedicated VM, their manifest/material signatures, checksums and bundle identities
-passed verification; production `kos-apps` recognized their installed signatures
-and uninstalled them while retaining private-data sentinels. Those offline checks
-used a process-local libflatpak with the upstream cleanup fix; the system package
-was not replaced. In a separate disposable runtime-ready profile, all three apps
-also completed production signed discovery/download/install, current-version and
-duplicate-operation checks, offscreen sandbox startup, persistent-503 inventory
-preservation and uninstall with data/runtime retention. Discovery used a local
-process-only TLS fixture and genuine publisher-signed materials, not a published
-Latest. Calculator and Weather passed external Flatpak removal, periodic inventory
-refresh and reinstall; Calendar passed that cycle after transaction supervision
-was added. A passing rerun does not explain its earlier transfer timeout. Offscreen
-platform/portal warnings and optional compositor-module warnings remain.
-Calculator also completed a two-version signed metadata-fixture lifecycle through
-production discovery/download, supervised install/update, current-version checks
-and uninstall, retaining data and runtime. It ran as separate user operations with
-standard runtime-cache warmup between deployments; both versions retain the same
-executable source revision. Earlier cold-cache runs cancelled at diagnostic limits
-remain incomplete, not successful reruns. This is not historical executable/data-schema
-upgrade acceptance. Calculator's source route also completed real native-artifact
-installation, repeat-install/current checks, cleanup preview and offline removal
-with data retention, using retained codeload transport and a persistent CMake
-source/build-path fixture. A separate fresh-profile run subsequently completed the
-unchanged cold configure/build/install path in about 134 seconds, launched the
-installed executable, and passed repeat/current/cleanup/offline-removal checks with
-data retention. It used retained verified codeload transport, not published Latest;
-the earlier short diagnostic timeout remains a failed attempt. Calendar and Weather
-subsequently completed their own fresh-profile, unchanged cold builds/installations
-in about 247 and 206 seconds respectively, with repeat/current/cleanup/prune and
-offline removal checks retaining data sentinels and removing owned activation/build
-state. Those two runs did not launch their executables or validate business data.
-All use the same verified original archive, but separate empty build profiles;
-none represents published Latest, an unprovisioned OS or a historical upgrade.
-A separate genuine Calculator source upgrade then installed historical `0.1.0`
-(`9432b21d`) with its
-original installer and updated it to `0.2.0` (`ee0175f4`) with the current installer.
-Both revisions were freshly built and their actual executables launched; their
-binary hashes differ. Ownership and the desktop launcher changed from the retired
-identity to `org.nextks.calculator`; repeat/current checks and offline removal of
-both owned revisions passed, preserving the original data sentinel. Retained
-verified archives replace unpublished release transport. This validates source
-program/ownership upgrade, not historical Flatpak deployment or compatibility of
-actual calculation history/preferences across identities.
-Calendar separately completed a genuine native source upgrade from `0.1.0`
-(`ce8b36b5`, original installer) to `0.2.0` (`ee0175f4`, current installer), with
-fresh builds and different executable hashes. Ownership moved from the retired
-identity to `org.nextks.calendar`; the old managed Todo binary/desktop activation
-links were removed. The actual old PIM service created an event and a todo on a
-private bus in an isolated data directory. After the old service exited, the new
-service read both rows identically; `calendar.ics` and `metadata.json` hashes stayed
-unchanged. Repeat/current checks and offline removal passed, removing both owned
-program revisions and activation state while preserving those real data files.
-The historical archive was recovered from the exact commit in consolidated Git
-ancestry, not the original deleted-repository release bytes. This is native
-source/data compatibility evidence for those records, not historical Flatpak
-identity migration, all PIM data shapes, Calendar GUI or desktop activation acceptance.
-Weather also completed a genuine native source upgrade from `0.1.0` (`de8f9769`,
-original installer) to `0.2.0` (`ee0175f4`, current installer), freshly building both
-applications with different executable hashes and handing ownership/desktop entry
-to `org.nextks.weather`. The installed old helper saved a selected city, a two-city
-list and imperial units; the installed new helper read identical preference fields
-from the same isolated native state path. The Go helper hashes are identical across
-these builds; this is not evidence of a changed helper schema. Forecast requests
-were deliberately blocked, so transient weather status/timestamps and whole-file
-hashes changed on restart. Repeat/current checks and offline removal passed;
-both owned program revisions and activation state were removed, while real state
-and snapshot files retained their exact pre-uninstall hashes. This does not cover
-Weather GUI interaction or historical Flatpak identity migration.
-Weather subsequently completed a fresh source reinstall after removal in about
-197 seconds. The installer left retained real state/snapshot files byte-identical;
-the newly installed helper read the original city list, selected city and units.
-A second offline removal cleaned the owned program/activation state and preserved
-both files with their exact pre-removal hashes.
-Actual Calendar PIM mutations also reached the core widget
-reader through an app-published sandbox summary; uninstall retained the data but
-hid that summary from the widget. Weather published its own summary, correctly
-reported as missing without a current reading, and left no sandbox backend process
-after normal window exit. A matching upstream-fixed Flatpak CLI was installed only
-in the temporary prefix, not over the system CLI. All three unmodified exported
-Exec commands then started and exited normally with isolated offscreen and
-app-owned screenshot arguments added. This is not desktop-click or single-instance
-activation acceptance. With a longer application-owned window, Weather fetched
-real current conditions and published a ready summary whose current reading
-matched the production widget payload; supervised removal retained data/runtime.
-The three signed bundles also launched and exited normally in the VM's real
-Wayland session, producing nonempty app-owned screenshots and leaving no sandbox
-processes. Visual inspection showed actual Calculator/Weather content. Calendar's
-forced software-backend capture was black; removing that override rendered the UI,
-and an isolated activation bus let the native-rendered window visibly recover the
-retained synthetic event. This does not establish forced software-renderer support,
-ordinary desktop activation, portal, notification or single-instance acceptance.
-With actual signed Calendar/Weather deployments, adding an owned synthetic native
-launcher made the core withhold ambiguous widget data. Flatpak removal preserved
-that launcher and sandbox data; the native source did not consume the sandbox
-summary. This does not cover two running native/Flatpak applications or user/system
-duplicates. Live Settings action acceptance and a stable Release remain open.
 
 Preserve and publish the complete artifact directory with relative paths, not only
 the application bundle. Sources is not an app dependency and is not installed by
@@ -305,42 +183,16 @@ flatpak --user uninstall org.nextks.calculator
 
 Repeat verified bundle installation to update; `flatpak update`/Discover alone
 cannot discover a newer GitHub bundle with no online origin. Do not use
-`--delete-data` for ordinary removal. Publisher keys, matched-source signed
-candidates and runtime policy are prepared; full runtime/desktop and real-version
-update acceptance still remain.
+`--delete-data` for ordinary removal.
 
-## Application packaging readiness
+## Manual Flatpak checks
 
-The table below retains historical **old-ID** preparation. New `org.nextks.*`
-native builds and registered regressions run in hosted CI. At exact revision
-`03c92edd0b0c9f54013ba8c63ee1e591482eb928`, all three also completed KDE 6.11
-SDK app/Sources exports in
-[run 41945820505](https://github.com/NextKde/kos-apps/actions/runs/41945820505).
-These unsigned candidates do not establish signing, sandbox lifecycle or
-production acceptance.
-
-| App | Local preparation | Still required |
-| --- | --- | --- |
-| Calculator | Identity option, manifest, signed-bundle helper and artifact-only workflow; host identity and KDE 6.11 SDK builds compiled; unsigned development bundle exported | Reviewed immutable source, signing resources, signed Release and manual sandbox acceptance |
-| Weather | Identity/private backend-data option, pinned Go build module, bundle helper and artifact-only workflow; host and KDE 6.11 SDK application/backend builds compiled; cleaned unsigned development bundle exported | Reviewed immutable source, signing resources, signed Release and manual sandbox acceptance |
-| Calendar | Scoped PIM/activation/private storage, pre-store ownership lock, Background portal request, pinned dependency manifest, helper/workflow; host and KDE 6.11 SDK builds compiled; unsigned development bundle exported | Portal/background/relogin acceptance, limited ICS exchange and explicit host-widget limitations; reviewed immutable source, keys and signed Release |
-| ListenFree | Identity/MPRIS/private credential namespace, explicit optional-feature limits, declared dependency modules/patches, mandatory license inputs, helper/workflow; host and KDE 6.11 SDK app/sourcehost builds compiled; cleaned unsigned development bundle exported | Dependency/runtime/license/source delivery review, portal/audio/credential acceptance; reviewed immutable source, keys and signed Release |
-
-Host identity compilation does not mean a Flatpak bundle was built or accepted.
-The shared backend embeds the publisher key and the reviewed runtime-only policy,
-but no signed Release exists; none of these entries implies production availability.
-
-### Pending manual bundle acceptance
-
-None of the following scenarios is marked accepted by host compilation or the
-legacy source-installer records. Use a dedicated user/environment, approved
-runtime sources, reviewed public keys and signed artifacts; do not reuse personal
-profiles, credentials or an existing production installation.
+Use a dedicated account, approved runtime sources and disposable app data.
 
 | Scenario | What a person must verify |
 | --- | --- |
 | First installation | Settings, `kos-apps` and external Flatpak agree on the exact user ref/commit; the exported desktop entry opens the app |
-| New stable Release | Explicit checking offers the signed newer version without a core upgrade; identical commits are unchanged, downgrade and same-version replacement are refused |
+| Catalog approves a new stable Release | Explicit checking offers the approved version without a core upgrade; identical commits are unchanged, downgrade and same-version replacement are refused |
 | Download failure | Offline, 404, rate limiting, TLS failure, stalled/slow transfer and transient 5xx show distinct actionable errors; retry/deadline limits hold and no partial package is deployed |
 | Cancellation / space | Cancel during retry wait, download and deployment; inspect actual installed state and partial files, preserving the previous app where deployment has not changed it; verify disk-full diagnostics |
 | Invalid package | Altered manifest/bundle, unknown key, invalid signature, wrong app/arch/branch/commit and off-allowlist redirects are refused before app deployment |
@@ -351,9 +203,7 @@ profiles, credentials or an existing production installation.
 
 Record actual versions/commits, visible error text and diagnostic log paths for each
 manual scenario. Do not treat a screenshot, compiled workflow or successful build
-as lifecycle acceptance. The unpublished profile copier and Calendar finalizer have
-been withdrawn; see [compatibility and manual transition](ProfileMigration.md).
-Read-only app/widget summary integration is implemented locally; identity selection, failure states and pending manual acceptance are documented in [WidgetIntegration.md](WidgetIntegration.md). This is not profile migration or reminder handover.
+as lifecycle acceptance. See [widget integration](WidgetIntegration.md) for read-only app summaries.
 
 ## Unified Flatpak CLI
 
@@ -383,7 +233,7 @@ Discover-managed package installation. To use it through the wrapper, specify
 selection and build dependency checks are source-only. No automatic migration or
 data copying is performed.
 
-## Command interface
+## Source installer commands
 
 ```sh
 python3 tools/app-installer.py --app calculator check-update
@@ -424,7 +274,7 @@ source installer does not bootstrap that SDK automatically. Without it, the
 operation stops with `DEPENDENCY_UNSATISFIED`; the configure log contains the
 preparation instructions. The same SDK environment is required for later updates.
 
-## Result protocol
+## Source installer result protocol
 
 Stdout is JSON Lines. Every operation ends with exactly one `type: "result"`
 record; earlier `type: "progress"` records are optional. Child output goes only
@@ -447,7 +297,7 @@ Exit statuses: 0 success, 2 expected failure (dependency/release/conflict/state)
 3 child timeout, 130 cancellation, 1 unexpected installer error. Invalid CLI
 arguments also produce one JSON result. `--help` prints usage normally.
 
-## Release publication and trust
+## Source release publication and trust
 
 The legacy **source backend** (not the catalog Flatpak updater) uses the fixed endpoint
 `https://api.github.com/repos/NextKde/<repository>/releases/latest`.
@@ -491,7 +341,7 @@ is not an independent authenticity proof. CMake source is executable build
 logic: installing explicitly trusts the allowlisted publisher. Builds are not
 sandboxed. Never install untrusted source by editing the allowlist.
 
-## Storage, activation and ownership
+## Source installation storage, activation and ownership
 
 KEY is the full `org.nextks.<app>` ID for Calendar/Calculator/Weather, and
 `listenfree` for ListenFree. Old short-key roots are not adopted. Current native
@@ -540,7 +390,7 @@ failure or external file replacement can still require manual recovery. No autom
 stale-version garbage collection is performed; explicit cleanup-plan/prune keeps current
 and one rollback revision (see the compatibility guide).
 
-## Manual verification
+## Manual source installation checks
 
 Use an isolated HOME/XDG directory before trying a real source release. Check
 release discovery and dependency diagnostics, install an app, launch it from

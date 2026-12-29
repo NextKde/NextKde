@@ -19,11 +19,11 @@ Read the [submission guide](https://github.com/NextKde/appCatalog#submit-an-appl
 | `FlatpakRelease` | Read the approved embedded manifest or inspect the bundle named in a local test configuration |
 | `FlatpakApps` | Verify SHA-256, metadata, commit, architecture, runtime plan and installation ownership; perform the transaction |
 | `kos-app-update-agent` | Check metadata in the user session, persist results and notify about updates |
-| `ServicesSettingsPage` | Catalog sources, update controls, translated names/descriptions and installed-app actions |
+| `ServicesSettingsPage` | Update and developer mode controls, translated names/descriptions and installed-app actions |
 
 Flatpak is the first adapter. `format` keeps source/identity logic independent of package handling; another format needs a compiled adapter, its release contract and tests. It cannot be enabled by sending a shell command in a catalog.
 
-The bundled bootstrap is trusted through the core distribution until a verified official snapshot is received. Corrupt remote state must not reset history through fallback. Expired catalogs remain visible but cannot authorize installations or updates. The initial five applications retain their existing optional-publisher policy, with signatures required for those entries.
+The bundled bootstrap is trusted through the core distribution until a verified official snapshot is received. Corrupt remote state must not reset history through fallback. Expired catalogs remain visible but cannot authorize installations or updates. Entries with a `publisher` in the [bundled catalog](../../platform/app-catalog/bootstrap.json) require developer signatures.
 
 ## Trust boundaries
 
@@ -43,7 +43,7 @@ Settings and catalog seed metadata support English, Simplified Chinese and Brazi
 
 ## Release and acceptance
 
-The official source is `NextKde/appCatalog`. Publishing requires the matching private key, a monotonically increasing sequence and renewal before the default 30-day expiry. Sign on the key-holding machine or configure the optional `catalog-release` GitHub environment. See [maintainer instructions](https://github.com/NextKde/appCatalog/blob/main/MAINTAINING.md). A checked-in catalog or published repository is not evidence of end-to-end acceptance or of an available app Release.
+Normal mode uses only `NextKde/appCatalog`. Third-party authors submit entries to that catalog. Publishing requires the matching private key, a monotonically increasing sequence and renewal before the default 30-day expiry. Sign on the key-holding machine or configure the optional `catalog-release` GitHub environment. See [maintainer instructions](https://github.com/NextKde/appCatalog/blob/main/MAINTAINING.md). A checked-in catalog or published repository is not evidence of end-to-end acceptance or of an available app Release.
 
 Build and test only in a development VM or CI. Cover wrong/missing signatures, replay, expiry, SHA-256 mismatch, developer-signature failure, third-party add/remove/conflicts, unsigned receipts, concurrent transactions and update notification deduplication. Catalog logic tests live in `apps/settings/tests/store/catalog.cpp`; Flatpak release tests are alongside them. Real package deployment and desktop notifications also require VM acceptance before release.
 
