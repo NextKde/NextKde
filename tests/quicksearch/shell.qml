@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Wayland
 import qs.desktop.modules.platform
 import qs.desktop.modules.quicksearch
 
@@ -12,6 +13,12 @@ ShellRoot {
     property bool pending: false
     property bool released: false
     property int closes: 0
+    QuickSearch { id: controller }
+    Window {
+        id: editor
+        title: "Quick Search focus target"
+        TextInput { id: document; focus: true }
+    }
     QuickSearchWindow {
         id: search
         open: true
@@ -45,6 +52,9 @@ ShellRoot {
                 switch (test.stage) {
                 case 0:
                     if (!PlatformClient.supports("file.search") || !search.visible) return
+                    check(search.WlrLayershell.layer === WlrLayer.Overlay
+                        && search.WlrLayershell.namespace === "on-screen-display"
+                        && search.exclusionMode === ExclusionMode.Ignore, "search is not an overlay")
                     test.field = findField(search.contentItem)
                     check(!!test.field, "missing search field")
                     search.query = "old-fixture"
@@ -130,6 +140,47 @@ ShellRoot {
                     check(search.unavailable && search.fileResults.length === 0,
                         "older platform did not degrade cleanly")
                     check(search.includesApps, "older platform disabled app search")
+                    search.open = false
+                    break
+                case 14:
+                    if (search.visible) return
+                    editor.showFullScreen()
+                    break
+                case 15:
+                    if (!editor.active || editor.visibility !== Window.FullScreen) return
+                    controller.toggle("all")
+                    break
+                case 16:
+                    if (editor.active) return
+                    check(controller.overlayActive && controller.open, "overlay lost during map")
+                    console.log("INPUT key a key escape")
+                    break
+                case 17:
+                    if (controller.overlayActive || !editor.active) return
+                    check(!controller.open && !document.text, "search keys leaked to the application")
+                    console.log("INPUT key b")
+                    break
+                case 18:
+                    if (!document.text) return
+                    check(document.text === "b", "keyboard did not return to the application")
+                    controller.toggle("all")
+                    break
+                case 19:
+                    if (editor.active || !controller.open) return
+                    console.log("INPUT move 20 20 click left")
+                    break
+                case 20:
+                    if (controller.overlayActive || !editor.active) return
+                    controller.show("file")
+                    break
+                case 21:
+                    if (editor.active || !controller.open) return
+                    controller.toggle("all")
+                    check(!controller.open, "search shortcut failed to dismiss file mode")
+                    break
+                case 22:
+                    if (controller.overlayActive || !editor.active) return
+                    check(editor.visibility === Window.FullScreen, "application lost fullscreen")
                     console.log("QUICKSEARCH_PASS")
                     Qt.quit()
                     break
