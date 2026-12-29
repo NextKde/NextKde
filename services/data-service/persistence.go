@@ -20,35 +20,82 @@ func writeJSONBytes(path string, raw []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// loadState reads what the last run stored. The service replaces both files
-// right after the start, so a state.json that cannot be read is put aside
-// first, and snapshot.json, the other copy of the same data, is used instead.
+// Leave the original in place until the first atomic save. A crash between
+// recovery and that save must not turn the next startup into a first run.
+func keepDamagedState(path string, raw []byte) error {
+	backup := path + ".damaged"
+	f, err := os.OpenFile(backup, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if errors.Is(err, os.ErrExist) {
+		// Preserve earlier recoveries. Never follow a link or replace a directory.
+		if info, statErr := os.Lstat(backup); statErr == nil && info.Mode().IsRegular() {
+			f, err = os.CreateTemp(filepath.Dir(path), filepath.Base(backup)+".*")
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = f.Write(raw); err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		_ = os.Remove(f.Name())
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "kept damaged state in", f.Name())
+	return nil
+}
+
+func (s *Service) blockPersistence(err error) {
+	s.persistenceBlocked = true
+	fmt.Fprintln(os.Stderr, "state and snapshot writes disabled until restart:", err)
+}
+
+// ReadFile also returns ENOENT for a dangling link, which must be preserved.
+func missingEntry(path string, err error) bool {
+	if !errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	_, statErr := os.Lstat(path)
+	return errors.Is(statErr, os.ErrNotExist)
+}
+
 func (s *Service) loadState() {
 	raw, err := os.ReadFile(s.statePath)
-	if errors.Is(err, os.ErrNotExist) {
+	if missingEntry(s.statePath, err) {
 		return
 	}
-	if err == nil {
-		if err = json.Unmarshal(raw, &s.state); err == nil {
+	if err != nil {
+		// A failed read may have returned only a prefix. Never back that up
+		// as if it were the complete file, or move the unreadable entry.
+		s.blockPersistence(err)
+	} else {
+		// Unmarshalling null directly into a struct succeeds without loading it.
+		state := &s.state
+		err = json.Unmarshal(raw, &state)
+		if err == nil && state != nil {
+			return
+		}
+		if len(raw) > 0 {
+			if backupErr := keepDamagedState(s.statePath, raw); backupErr != nil {
+				s.blockPersistence(backupErr)
+			}
+		}
+		// Only a field error leaves a partially usable object. A top-level
+		// array or scalar needs the same snapshot fallback as truncated JSON.
+		var wrongType *json.UnmarshalTypeError
+		if errors.As(err, &wrongType) && wrongType.Field != "" {
 			return
 		}
 	}
-	fmt.Fprintln(os.Stderr, "cannot read", s.statePath+":", err)
-	if raw == nil || len(raw) > 0 { // An empty file holds nothing worth keeping.
-		if err := os.Rename(s.statePath, s.statePath+".damaged"); err != nil {
-			fmt.Fprintln(os.Stderr, "cannot keep it as a copy:", err)
+	var snapshot Snapshot
+	raw, err = os.ReadFile(s.snapshotPath)
+	if err != nil {
+		if !missingEntry(s.snapshotPath, err) {
+			s.blockPersistence(err)
 		}
-	}
-	// A single value of the wrong type does not stop the others from loading.
-	var wrongType *json.UnmarshalTypeError
-	if errors.As(err, &wrongType) {
 		return
 	}
-	var snapshot Snapshot
-	if raw, err = os.ReadFile(s.snapshotPath); err == nil {
-		err = json.Unmarshal(raw, &snapshot)
-	}
-	if err != nil {
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
 		fmt.Fprintln(os.Stderr, "cannot read", s.snapshotPath+":", err)
 		return
 	}
@@ -71,6 +118,10 @@ func (s *Service) persist() {
 	defer s.persistMu.Unlock()
 	s.mu.Lock()
 	s.settle(time.Now())
+	if s.persistenceBlocked {
+		s.mu.Unlock()
+		return
+	}
 	snapshot := Snapshot{
 		SchemaVersion: 1,
 		GeneratedAt:   time.Now().UnixMilli(),
