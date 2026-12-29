@@ -1,4 +1,11 @@
 #include "AiWorkerClient.h"
+#include "AiWorkerEnvironment.h"
+
+#if defined(__linux__) && defined(__aarch64__)
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
+#include <unistd.h>
+#endif
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -167,6 +174,15 @@ void AiWorkerClient::ensureWorker()
 
     const QString executable = QCoreApplication::applicationDirPath()
         + QStringLiteral("/kos-ai-worker");
+#if defined(__linux__) && defined(__aarch64__)
+    // A VM can expose the host CPU identity without exposing its SVE instructions.
+    auto env = QProcessEnvironment::systemEnvironment();
+    const long pages = sysconf(_SC_PHYS_PAGES);
+    const long pageSize = sysconf(_SC_PAGESIZE);
+    const qint64 ramBytes = pages > 0 && pageSize > 0 ? qint64(pages) * pageSize : 0;
+    applyArm64WorkerDefaults(env, (getauxval(AT_HWCAP) & HWCAP_SVE) != 0, ramBytes);
+    m_worker.setProcessEnvironment(env);
+#endif
     m_worker.setProgram(executable);
     m_worker.setArguments({});
     m_starting = true;
