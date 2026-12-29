@@ -6,6 +6,10 @@ Item {
 
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     required property var systemData
 
     property color cpuColor: "#ff375f"
@@ -23,6 +27,7 @@ Item {
     readonly property bool tall: spanRows >= 2
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText && Boolean(appearance?.isDark)
         ? Text.Outline : Text.Normal
@@ -57,8 +62,8 @@ Item {
 
     function metricName(idx) {
         if (idx === 0) return "CPU"
-        if (idx === 1) return root.isZh ? "内存" : "Memory"
-        return root.isZh ? "存储" : "Storage"
+        if (idx === 1) return root.isZh ? "内存" : root.isPt ? "Memória" : "Memory"
+        return root.isZh ? "存储" : root.isPt ? "Disco" : "Storage"
     }
 
     function metricValue(idx) {
@@ -277,7 +282,7 @@ Item {
                     ? (root.metricName(root.hoveredMetric) + " " + Math.round(root.metricValue(root.hoveredMetric) * 100) + "%")
                     : ("CPU " + Math.round(root.cpuValue * 100) + "%" + (root.tempAvailable ? (" · " + Math.round(root.tempC) + "°") : ""))
                 color: root.primaryInk
-                font { pixelSize: 11; weight: Font.DemiBold }
+                font { pixelSize: Math.round(11 * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -287,10 +292,10 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.hoveredMetric >= 0
                     ? root.metricDetail(root.hoveredMetric)
-                    : ((root.isZh ? "内存 " : "Mem ") + Math.round(root.memoryValue * 100) + "% · "
-                        + (root.isZh ? "存储 " : "Disk ") + Math.round(root.storageValue * 100) + "%")
+                    : ((root.isZh ? "内存 " : root.isPt ? "Mem. " : "Mem ") + Math.round(root.memoryValue * 100) + "% · "
+                        + (root.isZh ? "存储 " : root.isPt ? "Disco " : "Disk ") + Math.round(root.storageValue * 100) + "%")
                 color: root.subtleInk
-                font.pixelSize: 9
+                font.pixelSize: Math.round(9 * root.compactScale)
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -398,9 +403,9 @@ Item {
                                 styleColor: root.textStyleColor
                             }
                             Text {
-                                text: root.isZh ? "温度" : "Temp"
+                                text: root.isZh ? "温度" : root.isPt ? "Temp." : "Temp"
                                 color: root.subtleInk
-                                font.pixelSize: root.tall ? 9 : 8
+                                font.pixelSize: Math.round((root.tall ? 9 : 8) * root.compactScale)
                                 style: root.textStyle
                                 styleColor: root.textStyleColor
                             }
@@ -425,9 +430,9 @@ Item {
                             styleColor: root.textStyleColor
                         }
                         Text {
-                            text: root.isZh ? "存储" : "Disk"
+                            text: root.isZh ? "存储" : root.isPt ? "Disco" : "Disk"
                             color: root.subtleInk
-                            font.pixelSize: root.tall ? 9 : 8
+                            font.pixelSize: Math.round((root.tall ? 9 : 8) * root.compactScale)
                             style: root.textStyle
                             styleColor: root.textStyleColor
                         }
@@ -458,9 +463,9 @@ Item {
                     Text {
                         id: memTitle
                         anchors { left: parent.left; top: parent.top }
-                        text: (root.isZh ? "内存  " : "Memory  ") + Math.round(root.memoryValue * 100) + "%"
+                        text: (root.isZh ? "内存  " : root.isPt ? "Memória  " : "Memory  ") + Math.round(root.memoryValue * 100) + "%"
                         color: root.hoveredMetric === 1 && !root.outlineText ? root.memoryColor : root.primaryInk
-                        font { pixelSize: root.tall ? 11 : 9; weight: Font.DemiBold }
+                        font { pixelSize: Math.round((root.tall ? 11 : 9) * root.compactScale); weight: Font.DemiBold }
                         style: root.textStyle
                         styleColor: root.textStyleColor
                     }
@@ -480,7 +485,7 @@ Item {
                         anchors { left: parent.left; top: parent.top }
                         text: "CPU  " + Math.round(root.cpuValue * 100) + "%"
                         color: root.hoveredMetric === 0 && !root.outlineText ? root.cpuColor : root.primaryInk
-                        font { pixelSize: root.tall ? 11 : 9; weight: Font.DemiBold }
+                        font { pixelSize: Math.round((root.tall ? 11 : 9) * root.compactScale); weight: Font.DemiBold }
                         style: root.textStyle
                         styleColor: root.textStyleColor
                     }
@@ -498,9 +503,9 @@ Item {
                     Text {
                         id: freqTitle
                         anchors { left: parent.left; top: parent.top }
-                        text: (root.isZh ? "频率  " : "Freq  ") + Math.round(root.freqMhz) + " MHz"
+                        text: (root.isZh ? "频率  " : root.isPt ? "Freq.  " : "Freq  ") + Math.round(root.freqMhz) + " MHz"
                         color: root.primaryInk
-                        font { pixelSize: root.tall ? 11 : 9; weight: Font.DemiBold }
+                        font { pixelSize: Math.round((root.tall ? 11 : 9) * root.compactScale); weight: Font.DemiBold }
                         style: root.textStyle
                         styleColor: root.textStyleColor
                     }
@@ -521,18 +526,18 @@ Item {
 
                 Text {
                     width: parent.width
-                    text: (root.isZh ? "内存：" : "RAM: ") + root.metricDetail(1)
+                    text: (root.isZh ? "内存：" : root.isPt ? "RAM: " : "RAM: ") + root.metricDetail(1)
                     color: root.subtleInk
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * root.compactScale)
                     elide: Text.ElideRight
                     style: root.textStyle
                     styleColor: root.textStyleColor
                 }
                 Text {
                     width: parent.width
-                    text: (root.isZh ? "磁盘：" : "Disk: ") + root.metricDetail(2)
+                    text: (root.isZh ? "磁盘：" : root.isPt ? "Disco: " : "Disk: ") + root.metricDetail(2)
                     color: root.subtleInk
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * root.compactScale)
                     elide: Text.ElideRight
                     style: root.textStyle
                     styleColor: root.textStyleColor

@@ -4,13 +4,13 @@
 
 English is the default. Chinese companions are linked from each bilingual guide.
 The root README introduces the desktop in [English](../README.md), [简体中文](../README.zh-CN.md),
-[日本語](../README.ja.md), and [Español](../README.es.md); guides below own detailed instructions.
+[日本語](../README.ja.md), [Español](../README.es.md), and [العربية](../README.ar.md). The guides below provide detailed instructions.
 
 ## Users and releases
 
 | Topic | Canonical guide |
 | --- | --- |
-| Signed catalogs, third-party sources, update notifications and app submissions | [Applications and services](app-store/SignedCatalog.md), [appCatalog / Qt runtime](https://github.com/NextKde/appCatalog) |
+| Signed catalogs, third-party applications, update notifications and app submissions | [Applications and services](app-store/SignedCatalog.md), [appCatalog / Qt runtime](https://github.com/NextKde/appCatalog) |
 | Dependencies, install, update, uninstall | [Getting started](GettingStarted.md) |
 | NixOS declarative installation | [NixOS](nixos-quickstart.md) |
 | Window animation choices, native Genie and fallback | [Window animations](WindowAnimations.md) |
@@ -19,6 +19,7 @@ The root README introduces the desktop in [English](../README.md), [简体中文
 | App-provided placement and transparent compositor controls | [Cooperative window controls](CooperativeWindowControls.md) |
 | Native KDE decoration controls | [Native window decoration](NativeWindowDecoration.md) |
 | Maintenance, acceptance and publication | [Releasing](Releasing.md) |
+| Next release draft (unpublished) | [v0.2.0](releases/v0.2.0.md) |
 | Version-specific changes and actual evidence | [v0.1.1](releases/v0.1.1.md), [v0.1.0](releases/v0.1.0.md) |
 | Release-note format | [Template](releases/TEMPLATE.md) |
 
@@ -39,7 +40,7 @@ ownership; they are not chronological work logs or proof that a feature passed r
 | Dock input, lifecycle, animations and content geometry | [Dock](DockArchitecture.md), [content insets](DockContentInsets.md), [macOS icon geometry](MacDockIconGeometry.md) |
 | Wallpaper ownership and theme format | [Wallpaper](WallpaperArchitecture.md), [theme packs](ThemePackFormat.md), [depth engine](DepthEngine.md) |
 | Network, PIM and weather | [Network](NetworkArchitecture.md), [PIM](PimArchitecture.md), [weather](WeatherArchitecture.md) |
-| Independent applications and lifecycle | [Applications](../apps/README.md), [ListenFree](https://github.com/NextKde/ListenFree) |
+| Independent applications and lifecycle | [Applications](../apps/README.md), [installation and ownership](app-store/IndependentApps.md), [ListenFree](https://github.com/NextKde/ListenFree) |
 | Third-party desktop & Dock widget SDK | [Widget SDK (zh-CN)](plugins/WidgetSDK.zh-CN.md), [Dock Widget SDK (zh-CN)](plugins/DockWidgetSDK.zh-CN.md) |
 | Input method integration and compatibility | [Input method integration](InputMethodIntegration.md) |
 | Reusable QML components, Gallery and sidebar demo | [nextkdeAppDemo](https://github.com/NextKde/nextkdeAppDemo) |

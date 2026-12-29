@@ -6,6 +6,8 @@ Item {
 
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
     required property var activityData
 
     property color headerInk: Qt.rgba(1, 1, 1, 0.88)
@@ -23,6 +25,7 @@ Item {
     readonly property bool tall: spanRows >= 2
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText && Boolean(appearance?.isDark)
         ? Text.Outline : Text.Normal
@@ -55,6 +58,10 @@ Item {
     }
 
     property var hoveredDay: null
+    readonly property string hoveredDate: {
+        const date = String(hoveredDay?.key ?? "")
+        return isPt ? date.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1") : date
+    }
 
     function formatDuration(sec) {
         const s = Math.max(0, Math.round(Number(sec) || 0))
@@ -65,8 +72,9 @@ Item {
             if (m > 0) return m + "分钟"
             return Math.max(1, s) + "秒"
         }
-        if (h > 0) return h + "h " + m + "m"
-        if (m > 0) return m + "m"
+        const minute = root.isPt ? "min" : "m"
+        if (h > 0) return h + "h " + m + minute
+        if (m > 0) return m + minute
         return s + "s"
     }
 
@@ -129,10 +137,10 @@ Item {
             Text {
                 width: parent.width
                 text: root.hoveredDay
-                    ? String(root.hoveredDay.key ?? "")
-                    : (root.isZh ? "今日在线" : "Today Uptime")
+                    ? root.hoveredDate
+                    : (root.isZh ? "今日在线" : root.isPt ? "Tempo ativo hoje" : "Today Uptime")
                 color: root.subtleInk
-                font { pixelSize: 10; weight: Font.Medium }
+                font { pixelSize: Math.round(10 * root.textScale); weight: Font.Medium }
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -143,7 +151,9 @@ Item {
                     ? root.formatDuration(root.hoveredDay.seconds)
                     : root.formatDuration(root.todaySeconds)
                 color: root.headerInk
-                font { pixelSize: 20; weight: Font.DemiBold }
+                font { pixelSize: Math.round(20 * root.textScale); weight: Font.DemiBold }
+                fontSizeMode: root.textScale > 1 ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 20
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -208,10 +218,13 @@ Item {
                 Text {
                     anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter }
                     text: root.hoveredDay
-                        ? (String(root.hoveredDay.key ?? "") + " · " + root.formatDuration(root.hoveredDay.seconds))
-                        : ((root.isZh ? "在线：" : "Uptime: ") + root.formatDuration(root.todaySeconds))
+                        ? (root.hoveredDate + " · " + root.formatDuration(root.hoveredDay.seconds))
+                        : ((root.isZh ? "在线：" : root.isPt ? "Ativo: " : "Uptime: ") + root.formatDuration(root.todaySeconds))
                     color: root.headerInk
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: Math.round(13 * root.textScale); weight: Font.DemiBold }
+                    fontSizeMode: root.textScale > 1 || (root.isPt && root.hoveredDay)
+                        ? Text.HorizontalFit : Text.FixedSize
+                    minimumPixelSize: root.isPt && root.hoveredDay ? 10 : 13
                     elide: Text.ElideRight
                     style: root.textStyle
                     styleColor: root.textStyleColor
@@ -263,7 +276,7 @@ Item {
             // clipped both the first and last app. Reserve the same bottom
             // gap as the 2×2 view and shift the centred column up by half of
             // it, so equal margins still leave that gap below the last row.
-            readonly property int rowHeight: 17
+            readonly property int rowHeight: 17 + Math.max(0, Math.round(14 * (root.textScale - 1)))
             readonly property int rowSpacing: 3
             readonly property int bottomGap: 2
             readonly property int visibleRows: ActivityLayout.visibleRowCount(
@@ -296,7 +309,7 @@ Item {
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                             text: root.formatDuration(modelData?.seconds ?? 0)
                             color: root.subtleInk
-                            font.pixelSize: 9
+                            font.pixelSize: Math.round(9 * root.textScale)
                             style: root.textStyle
                             styleColor: root.textStyleColor
                         }
@@ -310,9 +323,10 @@ Item {
                             text: String(modelData?.name || modelData?.id || "")
                             color: root.primaryInk
                             elide: Text.ElideRight
-                            font.pixelSize: 10
+                            font.pixelSize: Math.round(10 * root.textScale)
                             style: root.textStyle
                             styleColor: root.textStyleColor
+                            textFormat: Text.PlainText
                         }
                     }
                 }
@@ -321,9 +335,10 @@ Item {
                     visible: root.topApps.length === 0
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.isZh ? "暂无应用使用记录" : "No app usage yet"
+                    wrapMode: Text.Wrap
+                    text: root.isZh ? "暂无应用使用记录" : root.isPt ? "Nenhum uso de apps ainda" : "No app usage yet"
                     color: root.subtleInk
-                    font.pixelSize: 10
+                    font.pixelSize: Math.round(10 * root.textScale)
                     style: root.textStyle
                     styleColor: root.textStyleColor
                 }
@@ -340,15 +355,17 @@ Item {
         Item {
             id: tallHeader
             anchors { left: parent.left; right: parent.right; top: parent.top }
-            height: 26
+            height: 26 + Math.max(0, Math.round(15 * (root.textScale - 1)))
 
             Text {
                 anchors { left: parent.left; right: tallSubtitle.left; verticalCenter: parent.verticalCenter; rightMargin: 8 }
                 text: root.hoveredDay
-                    ? (String(root.hoveredDay.key ?? "") + " · " + root.formatDuration(root.hoveredDay.seconds))
-                    : ((root.isZh ? "今日在线：" : "Uptime: ") + root.formatDuration(root.todaySeconds))
+                    ? (root.hoveredDate + " · " + root.formatDuration(root.hoveredDay.seconds))
+                    : ((root.isZh ? "今日在线：" : root.isPt ? "Ativo: " : "Uptime: ") + root.formatDuration(root.todaySeconds))
                 color: root.headerInk
-                font { pixelSize: 15; weight: Font.DemiBold }
+                font { pixelSize: Math.round(15 * root.textScale); weight: Font.DemiBold }
+                fontSizeMode: root.textScale > 1 ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 15
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor
@@ -357,9 +374,9 @@ Item {
             Text {
                 id: tallSubtitle
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                text: root.isZh ? "近 60 天" : "60 days"
+                text: root.isZh ? "近 60 天" : root.isPt ? "60 dias" : "60 days"
                 color: root.subtleInk
-                font.pixelSize: 11
+                font.pixelSize: Math.round(11 * root.textScale)
                 style: root.textStyle
                 styleColor: root.textStyleColor
             }
@@ -403,9 +420,9 @@ Item {
         Text {
             id: appsTitle
             anchors { left: parent.left; right: parent.right; top: tallHeatmap.bottom; topMargin: 12 }
-            text: root.isZh ? "今日应用" : "Today's Apps"
+            text: root.isZh ? "今日应用" : root.isPt ? "Apps de hoje" : "Today's Apps"
             color: root.subtleInk
-            font { pixelSize: 11; weight: Font.DemiBold }
+            font { pixelSize: Math.round(11 * root.textScale); weight: Font.DemiBold }
             style: root.textStyle
             styleColor: root.textStyleColor
         }
@@ -424,8 +441,8 @@ Item {
             // off at the bottom boundary. `bottomGap` also keeps the final row
             // clear of the card edge instead of ending flush with it.
             readonly property int rowSpacing: 5
-            readonly property int minRowHeight: 18
-            readonly property int maxRowHeight: 24
+            readonly property int minRowHeight: 18 + Math.max(0, Math.round(16 * (root.textScale - 1)))
+            readonly property int maxRowHeight: 24 + Math.max(0, Math.round(16 * (root.textScale - 1)))
             readonly property int maxRows: 6
             readonly property int bottomGap: 2
             readonly property int visibleRows: ActivityLayout.visibleRowCount(
@@ -464,19 +481,20 @@ Item {
                             text: String(modelData?.name || modelData?.id || "")
                             color: root.primaryInk
                             elide: Text.ElideRight
-                            font.pixelSize: 11
+                            font.pixelSize: Math.round(11 * root.textScale)
                             style: root.textStyle
                             styleColor: root.textStyleColor
+                            textFormat: Text.PlainText
                         }
 
                         Text {
                             id: tallDur
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            width: 52
+                            width: Math.max(52, implicitWidth)
                             horizontalAlignment: Text.AlignRight
                             text: root.formatDuration(modelData?.seconds ?? 0)
                             color: root.subtleInk
-                            font.pixelSize: 10
+                            font.pixelSize: Math.round(10 * root.textScale)
                             style: root.textStyle
                             styleColor: root.textStyleColor
                         }
@@ -508,9 +526,9 @@ Item {
                     visible: root.topApps.length === 0
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.isZh ? "暂无应用使用记录" : "No app usage yet"
+                    text: root.isZh ? "暂无应用使用记录" : root.isPt ? "Nenhum uso de apps ainda" : "No app usage yet"
                     color: root.subtleInk
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * root.textScale)
                     style: root.textStyle
                     styleColor: root.textStyleColor
                 }

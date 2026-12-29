@@ -59,7 +59,8 @@ ShellRoot {
         implicitWidth: 100; implicitHeight: 70
         Rectangle { anchors.fill: parent; color: "gray" }
     }
-    ContextMenu { id: menu; anchorItem: anchorItem }
+    // No real input here, and Qt grants no popup grab without it; see tests/popup-input.
+    ContextMenu { id: menu; anchorItem: anchorItem; grabFocus: false }
     DockWidgetPopup { id: info; anchorItem: anchorItem }
     AppLauncherWindow { id: launcher; outputAvailable: true }
 

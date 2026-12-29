@@ -8,6 +8,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
     property var lastActionResult: null
     signal actionRequested(string action, var payload)
@@ -21,6 +25,7 @@ Item {
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property var mediaData: liveMode ? (host.media ?? snapshot) : snapshot
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
 
     readonly property var pal: appearance?.palette ?? ({})
     readonly property color onSurface: pal.onSurface ?? appearance?.foreground ?? "#1e293b"
@@ -39,7 +44,7 @@ Item {
     readonly property string displayTitle: {
         const title = String(mediaData?.title ?? "").trim()
         if (ready && title.length > 0) return title
-        return isZh ? "未在播放" : "Nothing playing"
+        return isZh ? "未在播放" : isPt ? "Nada tocando" : "Nothing playing"
     }
     readonly property string displayArtist: ready ? String(mediaData?.artist || mediaData?.album || "") : ""
     readonly property string artworkUrl: ready ? String(mediaData?.artworkUrl ?? "") : ""
@@ -121,8 +126,9 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: root.displayTitle
                 color: root.onSurface
-                font { pixelSize: 13; weight: Font.DemiBold }
+                font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
+                textFormat: Text.PlainText
             }
 
             Row {
@@ -139,9 +145,9 @@ Item {
                         primary: index === 1
                         iconName: index === 0 ? "previous" : index === 2 ? "next"
                             : root.playing ? "pause" : "play"
-                        text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                            : index === 2 ? (root.isZh ? "下一首" : "Next")
-                            : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                        text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                            : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                            : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                         enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
                             : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
                         busy: primary && Boolean(root.mediaData?.loading)
@@ -196,16 +202,18 @@ Item {
                         width: parent.width
                         text: root.displayTitle
                         color: root.onSurface
-                        font { pixelSize: 15; weight: Font.Bold }
+                        font { pixelSize: Math.round(15 * root.compactScale); weight: Font.Bold }
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                     Text {
                         width: parent.width
                         visible: root.displayArtist.length > 0
                         text: root.displayArtist
                         color: root.onSurfaceVariant
-                        font { pixelSize: 12; weight: Font.Medium }
+                        font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Medium }
                         elide: Text.ElideRight
+                        textFormat: Text.PlainText
                     }
                 }
 
@@ -272,9 +280,9 @@ Item {
                             primary: index === 1
                             iconName: index === 0 ? "previous" : index === 2 ? "next"
                                 : root.playing ? "pause" : "play"
-                            text: index === 0 ? (root.isZh ? "上一首" : "Previous")
-                                : index === 2 ? (root.isZh ? "下一首" : "Next")
-                                : root.playing ? (root.isZh ? "暂停" : "Pause") : (root.isZh ? "播放" : "Play")
+                            text: index === 0 ? (root.isZh ? "上一首" : root.isPt ? "Anterior" : "Previous")
+                                : index === 2 ? (root.isZh ? "下一首" : root.isPt ? "Próxima" : "Next")
+                                : root.playing ? (root.isZh ? "暂停" : root.isPt ? "Pausar" : "Pause") : (root.isZh ? "播放" : root.isPt ? "Reproduzir" : "Play")
                             enabled: root.ready && Boolean(index === 0 ? root.mediaData?.canPrevious
                                 : index === 2 ? root.mediaData?.canNext : root.mediaData?.canTogglePlayPause)
                             busy: primary && Boolean(root.mediaData?.loading)

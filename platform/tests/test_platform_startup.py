@@ -7,6 +7,7 @@ dbus-run-session and a Python interpreter it needs nothing from the machine.
 """
 import json
 import os
+from pathlib import Path
 import selectors
 import shutil
 import socket
@@ -42,7 +43,9 @@ def main():
     env = dict(os.environ,
                QT_QPA_PLATFORM="offscreen",
                QT_QUICK_BACKEND="software",
-               XDG_RUNTIME_DIR=runtime)
+               XDG_RUNTIME_DIR=runtime,
+               XDG_DATA_HOME=os.path.join(runtime, "data"),
+               XDG_STATE_HOME=os.path.join(runtime, "state"))
 
     proc = subprocess.Popen(["dbus-run-session", "--", binary, "daemon"],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -108,6 +111,37 @@ def main():
                 fail("platform.ping missing capability " + capability + ": "
                      + buf.decode().strip(), output)
 
+        state = Path(env["XDG_STATE_HOME"]) / "quickshell" / "appearance"
+        state.mkdir(parents=True)
+        # The same decoded string can also be legitimate, including U+FFFD.
+        malformed = b'{"family":"A\xffB"}'
+        (state / "bad.json").write_bytes(malformed)
+        (state / "valid.json").write_text('{"family":"A\ufffdB"}', encoding="utf-8")
+
+        theme = os.path.join(env["XDG_DATA_HOME"], "plasma/shells/org.kos.desktop/contents/lockscreen")
+        os.makedirs(theme, exist_ok=True)
+        with open(os.path.join(theme, "LockScreen.qml"), "w") as handle:
+            handle.write("import QtQuick\nItem {}\n")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as weather:
+            weather.settimeout(5)
+            weather.connect(sock_path)
+            with weather.makefile("rb") as stream:
+                for tag, temperature in (("valid", "0°"), ("missing", "--°")):
+                    payload = {"weatherTemperature": temperature, "weatherApparent": temperature,
+                               "weatherCity": "", "weatherCondition": "", "weatherSymbol": "",
+                               "weatherHumidity": "--"}
+                    request = {"version": 1, "requestId": tag, "operation": "lockscreen.weather-publish",
+                               "payload": payload}
+                    weather.sendall((json.dumps(request) + "\n").encode())
+                    response = json.loads(stream.readline())
+                    if not response.get("ok") or not response["result"].get("published"):
+                        fail("weather publication failed: " + str(response), output)
+                    with open(os.path.join(theme, "LockFeed.qml"), encoding="utf-8") as handle:
+                        feed = handle.read()
+                    timestamp = int(feed.split("property double generatedAt: ")[1].splitlines()[0])
+                    if (tag == "missing" and timestamp != 0) or (tag == "valid" and timestamp <= 0):
+                        fail("unexpected timestamp for " + temperature + ": " + feed, output)
+
         # Pipeline requests across feature modules on one connection. Rejected
         # payloads must keep their domain error, request id and framing; an
         # unrelated request must remain usable after every rejection.
@@ -128,6 +162,10 @@ def main():
             ("application.launch", {}, "invalid-desktop-id"),
             ("file.copy", {}, "invalid-path"),
             ("state.read", {}, "invalid-state-path"),
+            ("state.read", {"dir": "appearance", "file": "bad.json", "strictUtf8": True},
+             "invalid-state-file"),
+            ("state.read", {"dir": "appearance", "file": "valid.json", "strictUtf8": True}, None),
+            ("state.read", {"dir": "appearance", "file": "bad.json"}, None),
             ("clipboard.set", {}, "invalid-clipboard-request"),
             ("display.unknown-operation", {}, "unknown-operation"),
             ("system.timezone", {}, None),
@@ -151,9 +189,49 @@ def main():
                         error = response.get("error", {})
                         if error.get("code") != code or error.get("retryable") is not False:
                             fail("domain error changed for " + operation + ": " + str(response), output)
+                    if operation == "state.read" and code is None:
+                        if response.get("result") != {"exists": True, "data": '{"family":"A\ufffdB"}'}:
+                            fail("unexpected UTF-8 response: " + str(response), output)
                     if operation == "system.timezone" and not isinstance(
                             response.get("result", {}).get("timeZone"), str):
                         fail("system.timezone omitted its zone ID: " + str(response), output)
+
+        # A failed lookup must never grant permission to create a new profile.
+        def read_state(name):
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+                client.settimeout(5)
+                client.connect(sock_path)
+                client.sendall((json.dumps({"version": 1, "requestId": "lookup",
+                    "operation": "state.read", "payload": {"dir": "appearance",
+                    "file": name, "strictUtf8": True}}) + "\n").encode())
+                with client.makefile("rb") as stream:
+                    reply = json.loads(stream.readline())
+                if reply.get("requestId") != "lookup":
+                    fail("invalid state lookup reply: " + str(reply), output)
+                return reply
+
+        missing = read_state("missing.json")
+        if missing.get("ok") is not True or missing.get("result") != {"exists": False, "data": ""}:
+            fail("missing state changed: " + str(missing), output)
+        (state / "pending.json").symlink_to("missing.json")
+        failures = [read_state("pending.json")]
+        state.chmod(0o400)
+        try:
+            # A privileged CI worker can still search the directory.
+            visible = os.access(state, os.X_OK)
+            reply = read_state("valid.json")
+            if visible:
+                if reply.get("ok") is not True or reply.get("result", {}).get("exists") is not True:
+                    fail("visible state not found: " + str(reply), output)
+            else:
+                failures.append(reply)
+        finally:
+            state.chmod(0o700)
+        for reply in failures:
+            err = reply.get("error", {})
+            if (reply.get("ok") is not False or err.get("code") != "state-read-failed"
+                    or err.get("retryable") is not True):
+                fail("state lookup failure treated as first run: " + str(reply), output)
 
         # This probe answers asynchronously, so give it its own exchange: in
         # the ordered batch above a late reply would overtake the next request.

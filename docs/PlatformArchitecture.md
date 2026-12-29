@@ -112,21 +112,22 @@ Requests and responses are UTF-8 JSON objects separated by `\n`:
 Failures use stable codes and never include passwords or raw command output:
 
 ```json
-{"version":1,"requestId":"uuid","ok":false,
- "error":{"code":"permission-denied","message":"无法修改亮度","retryable":true}}
+{"version":1,"requestId":"uuid","ok":false,"error":{"code":"permission-denied","message":"无法修改亮度","retryable":true}}
 ```
 
 Events are independent messages (`window.snapshot`, `thumbnail`,
-`desktop.changed`, and so on) and do not carry a request ID. The complete
-operation list and examples live in
+`widget-package.changed`) without a request ID. `desktop.changed` and
+`weather.changed` come from the [data service](DataServiceArchitecture.md).
+Platform operations and examples live in
 [`shared/contracts/platform.v1.md`](../shared/contracts/platform.v1.md).
 
 ## Security and lifecycle
 
 - Both sockets are created under `$XDG_RUNTIME_DIR` with mode `0600`.
 - Operations are explicit allow-listed names; clients cannot provide a shell
-  command. Paths must be absolute, canonicalized (including existing symlinks),
-  and validated against an existing parent directory before use.
+  command. Path handling depends on the operation. File transfers and clipboard
+  file selections resolve the parent and preserve the final directory entry,
+  including a symlink. State files must stay within their allowed root.
 - Wi-Fi credentials are passed in typed NetworkManager D-Bus settings and are
   not logged or persisted by QML; NetworkManager owns saved profile credentials.
 - Destructive session operations are explicit (`session.reboot`,
@@ -141,18 +142,18 @@ operation list and examples live in
 | Module | Operations | Implementation boundary |
 | --- | --- | --- |
 | `applications` | launch installed desktop entries with optional URLs, including `newWindow` requests | KDE `KService` + `KIO::ApplicationLauncherJob`; new-window requests use an exact entry action or `KIO::DesktopExecParser` + `KIO::CommandLauncherJob` for D-Bus-only entries. Desktop-entry parsing, activation and process grouping remain KDE-owned |
-| `clipboard` | `clipboard.set/read/save-image`, history watch/list/copy/delete/clear | Qt `QClipboard`, Wayland MIME ownership, `wl-paste` fallback for foreign file/image selections, platform-supervised cliphist |
+| `clipboard` | `clipboard.set/read/save-image`, history, thumbnails and pins | Qt `QClipboard`, Wayland MIME ownership, `wl-paste` fallback for foreign file/image selections, platform-supervised cliphist. `ClipboardKeeper` requests the regular selection directly via Wayland `ext-data-control-v1` and offers the bytes back when the clipboard becomes empty and all transfers finish. It preserves KDE/GNOME file operations and skips password hints, primary selections and previous restorations. A new selection or history clear cancels pending transfers. The in-memory copy is limited to 16 formats, 64 MiB total and a 10-second read deadline |
 | `files` | open, copy, launch, transfer, trash, Trash state/empty, Open-With | Qt file APIs, KDE application launch jobs and `gio` for file operations |
 | `kwin` | snapshots, activation, desktops, thumbnails, Dock animation tickets | KWin script + internal D-Bus |
 | `appmenu` | focused window's menu address, layout, opened/closed/clicked events, change watch while a menu is open | KWin bridge for the address; owner's `com.canonical.dbusmenu`, followed like libdbusmenu-qt (`LayoutUpdated`/`ItemsPropertiesUpdated` re-read without `AboutToShow`); for KDE's GTK proxy, GTK `submenu-action` state set through the window's X11 properties, a re-ask for silent layouts, and no toggles for Unity Editor (`GtkMenuBridge.*`) |
 | `network` | refresh, scan, connect, 802.1X, radio, traffic counters | NetworkManager/sysfs adapter |
-| `audio` | get volume, set volume/mute | PipeWire/WirePlumber adapter |
+| `audio` | volume, mute, per-app streams and output selection | PipeWire/WirePlumber adapter |
 | `bluetooth` | power, list, connect/disconnect | BlueZ adapter |
 | `display` | targeted or all-display brightness get/set | KDE ScreenBrightness; Solid / brightnessctl / logind fallback when no KDE display is available (never on a secondary seat) |
 | `session` | lock, suspend, hibernate, logout, power | logind/systemd adapter |
 | `theme` | toggle/reconfigure, glass and Dock-animation sync | KDE config and KWin reconfigure |
 | `screenshot` | interactive capture | first available supported utility |
-| `shortcuts` | install/uninstall, conflict checks, live registration | atomic `kglobalshortcutsrc` + desktop entries |
+| `shortcuts` | `shortcuts.apply`, `shortcuts.uninstall` | Shell supplies the bindings and validated launch arguments. The daemon registers actions with KGlobalAccel under `org.kos.Platform` |
 
 ## Failure and recovery
 

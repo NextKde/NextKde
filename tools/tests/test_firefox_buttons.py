@@ -39,6 +39,18 @@ class FirefoxButtons(unittest.TestCase):
         self.assertEqual(css.read_text(), original_css+'/* later edit */\n')
         self.assertEqual(js.read_text(), original_js)
 
+    def test_edits_between_two_syncs_survive_the_uninstall(self):
+        css = self.profile/'chrome/userChrome.css'
+        js = self.profile/'user.js'
+        m.write(css, '/* personal theme */\n')
+        m.install(self.config, [self.profile])
+        css.write_text(css.read_text()+'/* later edit */\n')
+        js.write_text('user_pref("browser.startup.page", 1);\n'+js.read_text())
+        m.sync(self.config, True, 'hover')
+        m.uninstall(self.config)
+        self.assertEqual(css.read_text(), '/* personal theme */\n/* later edit */\n')
+        self.assertEqual(js.read_text(), 'user_pref("browser.startup.page", 1);\n')
+
     def test_missing_profiles_and_symlinks_do_not_get_written(self):
         (self.profile/'chrome').symlink_to(self.home)
         with self.assertRaises(ValueError): m.install(self.config, [self.profile])

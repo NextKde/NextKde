@@ -204,6 +204,7 @@ QtObject {
         const c = AppearanceTokens.colors
         return {
             isDark: AppearanceTokens.isDarkTheme,
+            textScale: AppearanceTokens.typography.textScale,
             foreground: AppearanceTokens.widget.previewForeground,
             transparent: AppearanceTokens.widget.transparent,
             style: AppearanceTokens.isMaterial ? "material" : "macos",

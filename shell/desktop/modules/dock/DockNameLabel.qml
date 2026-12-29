@@ -68,7 +68,7 @@ Rectangle {
         color: ThemeService.foregroundColor
         elide: Text.ElideRight
         font.family: AppearanceTokens.typography.textChain
-        font.pixelSize: 11
+        font.pixelSize: AppearanceTokens.typography.px(11)
         font.weight: Font.DemiBold
     }
 }

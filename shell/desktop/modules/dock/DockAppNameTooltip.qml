@@ -81,9 +81,10 @@ PopupWindow {
             color: ThemeService.foregroundColor
             font {
                 family: AppearanceTokens.typography.textChain
-                pixelSize: 11
+                pixelSize: AppearanceTokens.typography.px(11)
                 weight: Font.DemiBold
             }
+            textFormat: Text.PlainText
         }
     }
 }

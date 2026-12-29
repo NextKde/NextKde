@@ -132,7 +132,7 @@ Item {
                 color: temperatureTooltipSurface.foregroundColor
                 font {
                     family: AppearanceTokens.typography.textFamily
-                    pixelSize: 12
+                    pixelSize: AppearanceTokens.typography.px(12)
                     weight: Font.DemiBold
                 }
             }
@@ -202,14 +202,14 @@ Item {
                         GlassText {
                             text: I18n.tr("Temperature Sensors")
                             color: ThemeService.foregroundColor
-                            font { family: AppearanceTokens.typography.textFamily; pixelSize: 16; weight: Font.DemiBold }
+                            font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(16); weight: Font.DemiBold }
                         }
 
                         GlassText {
                             text: I18n.tr("Updates every 10 s · %1 readings")
                                 .arg(MetricsService.sensors.length)
                             color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.62)
-                            font { family: AppearanceTokens.typography.textFamily; pixelSize: 11 }
+                            font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(11) }
                         }
                     }
 
@@ -253,8 +253,8 @@ Item {
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 2
-                                GlassText { text: modelData.label; color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.65); font.pixelSize: 11 }
-                                GlassText { text: modelData.value; color: ThemeService.foregroundColor; font { pixelSize: 19; weight: Font.DemiBold } }
+                                GlassText { text: modelData.label; color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.65); font.pixelSize: AppearanceTokens.typography.px(11) }
+                                GlassText { text: modelData.value; color: ThemeService.foregroundColor; font { pixelSize: AppearanceTokens.typography.px(19); weight: Font.DemiBold } }
                             }
                         }
                     }
@@ -276,8 +276,8 @@ Item {
                             Column {
                                 anchors.centerIn: parent
                                 spacing: 2
-                                GlassText { text: modelData.label; color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.65); font.pixelSize: 11 }
-                                GlassText { text: modelData.value; color: ThemeService.foregroundColor; font { pixelSize: 19; weight: Font.DemiBold } }
+                                GlassText { text: modelData.label; color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.65); font.pixelSize: AppearanceTokens.typography.px(11) }
+                                GlassText { text: modelData.value; color: ThemeService.foregroundColor; font { pixelSize: AppearanceTokens.typography.px(19); weight: Font.DemiBold } }
                             }
                         }
                     }
@@ -316,7 +316,7 @@ Item {
                             text: I18n.tr("Memory trend · last %1 s")
                                 .arg(MetricsService.memoryHistory.length * 10)
                             color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.62)
-                            font { family: AppearanceTokens.typography.textFamily; pixelSize: 10 }
+                            font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(10) }
                         }
                         UsageSparkline { width: parent.width; values: MetricsService.memoryHistoryValues; lineColor: "#5e5ce6"; adaptiveRange: true }
                     }
@@ -330,7 +330,7 @@ Item {
                                 .arg(Math.round(MetricsService.cpuUsage * 100))
                                 .arg(MetricsService.cpuHistory.length * 10)
                             color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.62)
-                            font { family: AppearanceTokens.typography.textFamily; pixelSize: 10 }
+                            font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(10) }
                         }
                         UsageSparkline { width: parent.width; values: MetricsService.cpuHistoryValues; lineColor: "#ff9f0a" }
                     }
@@ -346,7 +346,7 @@ Item {
                             .arg(Math.round(MetricsService.cpuFrequencyMhz))
                             .arg(MetricsService.frequencyHistory.length * 10)
                         color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.62)
-                        font { family: AppearanceTokens.typography.textFamily; pixelSize: 10 }
+                        font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(10) }
                     }
                     UsageSparkline {
                         width: parent.width
@@ -359,7 +359,7 @@ Item {
                 GlassText {
                     text: I18n.tr("Live readings")
                     color: ThemeService.foregroundColor
-                    font { family: AppearanceTokens.typography.textFamily; pixelSize: 12; weight: Font.DemiBold }
+                    font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                 }
 
                 ListView {
@@ -381,14 +381,14 @@ Item {
                             elide: Text.ElideRight
                             text: modelData.device + " · " + modelData.label
                             color: ThemeService.foregroundColor
-                            font { family: AppearanceTokens.typography.textFamily; pixelSize: 12 }
+                            font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(12) }
                         }
                         GlassText {
                             id: valueText
                             anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                             text: (modelData.milliC / 1000).toFixed(1) + "°C"
                             color: modelData.milliC >= 85000 ? "#ff453a" : modelData.milliC >= 70000 ? "#ff9f0a" : ThemeService.foregroundColor
-                            font { family: AppearanceTokens.typography.displayFamily; pixelSize: 13; weight: Font.DemiBold }
+                            font { family: AppearanceTokens.typography.displayFamily; pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                         }
                     }
                 }

@@ -1,7 +1,7 @@
 import "../components" as SettingsControls
-import Kos.Demo as Demo
 import "../../../shared/qml/i18n"
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import Kos.Icons as Symbols
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -598,7 +598,7 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    SettingsControls.SettingsGroup {
         id: currentWallpaperCard
         objectName: "currentWallpaperPreviewCard"
         backgroundColor: page.colors.card
@@ -647,14 +647,14 @@ ColumnLayout {
                         Layout.fillWidth: true
                         text: page.currentIsTheme ? ((WallpaperCatalog.theme(page.displayedThemeId) ? I18n.tr(WallpaperCatalog.theme(page.displayedThemeId).label) : "") || page.packItems.find(item => item.id === page.displayedThemeId)?.label || I18n.tr("Theme wallpaper")) : page.displayName(page.image)
                         color: page.colors.primaryText
-                        font.pixelSize: 13
+                        font.pixelSize: Foundation.AppTheme.px(13)
                         elide: Text.ElideRight
                     }
                     Text {
                         Layout.fillWidth: true
                         text: !page.bridgeCompatible ? I18n.tr("Settings app version mismatch") : !page.previewAvailable ? I18n.tr("Desktop preview is not supported in this environment yet") : I18n.tr("Enters a fullscreen simulated desktop; the wallpaper changes only after Apply")
                         color: page.colors.secondaryText
-                        font.pixelSize: 10
+                        font.pixelSize: Foundation.AppTheme.px(10)
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -664,7 +664,7 @@ ColumnLayout {
                     objectName: "currentWallpaperPreviewLabel"
                     text: page.previewPending ? I18n.tr("Loading…") : page.previewAvailable && page.bridgeCompatible ? I18n.tr("Desktop preview") : I18n.tr("Unavailable")
                     color: page.previewAvailable && page.bridgeCompatible ? page.colors.accent : page.colors.secondaryText
-                    font.pixelSize: 13
+                    font.pixelSize: Foundation.AppTheme.px(13)
                     font.weight: Font.Medium
                 }
                 Symbols.Icon {
@@ -684,7 +684,7 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    SettingsControls.SettingsGroup {
         backgroundColor: page.colors.card
         visible: page.galleryCategory !== "themes"
         WallpaperSettingsRow {
@@ -756,13 +756,13 @@ ColumnLayout {
         visible: page.spatialBusy || page.spatialPreparing || page.modelsChecking
         text: page.modelsChecking ? I18n.tr("Checking the spatial wallpaper model…") : I18n.tr("Preparing spatial wallpaper; cancel from the preview or Applications and services…")
         color: page.colors.secondaryText
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
     }
 
     // 原「图片库 / N 张 / 分类菜单 / 添加…」标题行已删；分类改由下面图集卡片
     // 内的「壁纸类型」行承担（下拉：图像 / 纯色），「添加…」入口一并移除。
 
-    Demo.SettingsGroup {
+    SettingsControls.SettingsGroup {
         id: galleryCard
         backgroundColor: page.colors.card
         Column {
@@ -827,7 +827,7 @@ ColumnLayout {
                 height: visible ? contentHeight + 16 : 0
                 text: I18n.tr("Wallpaper motion pauses while application windows are visible and resumes after 5 seconds on an empty desktop. Previews play immediately.")
                 color: page.colors.secondaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.WordWrap
             }
 
@@ -846,7 +846,7 @@ ColumnLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     text: I18n.tr("Import images")
                     color: page.bridgeCompatible ? page.colors.accent : page.colors.tertiaryText
-                    font.pixelSize: 12
+                    font.pixelSize: Foundation.AppTheme.px(12)
                     font.weight: Font.Medium
                     opacity: page.bridgeCompatible ? 1 : 0.6
                     MouseArea {
@@ -862,7 +862,7 @@ ColumnLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     text: I18n.tr("Import folder")
                     color: page.bridgeCompatible ? page.colors.accent : page.colors.tertiaryText
-                    font.pixelSize: 12
+                    font.pixelSize: Foundation.AppTheme.px(12)
                     font.weight: Font.Medium
                     opacity: page.bridgeCompatible ? 1 : 0.6
                     MouseArea {
@@ -966,7 +966,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignHCenter
                 text: page.galleryExpanded ? I18n.tr("Hide") : I18n.tr("Expand all (") + page.galleryItems.length + I18n.tr(" images)")
                 color: page.colors.accent
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 font.weight: Font.Medium
                 topPadding: 10
                 bottomPadding: 12
@@ -1003,7 +1003,7 @@ ColumnLayout {
         Layout.leftMargin: 13
         text: page.galleryCategory === "themes" ? I18n.tr("Select a theme to apply it, or use Desktop preview to try it first.") : page.galleryCategory === "slideshow" ? I18n.tr("Selected ") + page.selectedSlideshowImages.length + I18n.tr(" images · slideshow starts with at least two, preview on the desktop.") : page.galleryCategory === "colors" ? I18n.tr("Tap a color to apply a gradient wallpaper; custom colors stay in the list and can be removed on hover.") : page.galleryItems.length ? I18n.tr("Pick an image to apply it as the desktop wallpaper directly.") : I18n.tr("No images yet; add images or a folder.")
         color: page.colors.secondaryText
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
     }
 
@@ -1030,7 +1030,7 @@ ColumnLayout {
                 Layout.fillWidth: true
                 text: page.errorText || page.spatialError || page.takeoverError
                 color: "#b42318"
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
             }
         }

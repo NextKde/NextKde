@@ -5,8 +5,10 @@
 #include "ShellIpcClient.h"
 #include "WallpaperLibrary.h"
 
+#include <QFileSystemWatcher>
 #include <QJsonObject>
 #include <QObject>
+#include <QTimer>
 #include <QVariantMap>
 #include <functional>
 
@@ -23,6 +25,8 @@ class SettingsBridge final : public QObject {
     Q_PROPERTY(bool developmentBannerDismissed READ isDevelopmentBannerDismissed WRITE
             setDevelopmentBannerDismissed NOTIFY bannerDismissedChanged)
     Q_PROPERTY(QString savedLanguage READ savedLanguage CONSTANT)
+    Q_PROPERTY(double textScale READ textScale NOTIFY textScaleChanged)
+    Q_PROPERTY(bool textScaleAvailable READ textScaleAvailable NOTIFY textScaleChanged)
     // Whether applying a global theme keeps KOS's own window controls and
     // built-in effects (default true). Persisted so the CustomThemeSection
     // toggle survives restarts.
@@ -120,6 +124,10 @@ public:
     Q_INVOKABLE void updateDockAutoHideApp(const QString& appId, bool enabled);
     Q_INVOKABLE void updateDockWindowGrouping(const QString& mode);
     Q_INVOKABLE void appearanceSnapshot();
+    Q_INVOKABLE void refreshTextScale();
+    double textScale() const { return m_textScale; }
+    bool textScaleAvailable() const { return m_textScaleAvailable; }
+    Q_INVOKABLE void updateTextScale(double value);
     Q_INVOKABLE void updateBlurStrength(double strength);
     Q_INVOKABLE void updateLiquidStrength(double strength);
     Q_INVOKABLE void updateGlobalBlurStrength(double strength);
@@ -128,7 +136,7 @@ public:
     Q_INVOKABLE void updateWidgetStyle(const QString& style);
     Q_INVOKABLE void updateGlassPresetParameter(const QString& name, double value);
     Q_INVOKABLE void resetGlassPreset(const QString& style);
-    Q_INVOKABLE void fgSchedRunningApps();
+    Q_INVOKABLE void fgSchedRunningApps(bool schedulingPage = false);
     Q_INVOKABLE QString applicationIcon(const QString& appId) const;
     Q_INVOKABLE void fgSchedSnapshot();
     Q_INVOKABLE void fgSchedSetFreeze(bool on);
@@ -201,6 +209,8 @@ signals:
     void dockNotificationBadgeVisibilityChanged(const QVariantMap& snapshot);
     void dockRevealIndicatorVisibilityChanged(const QVariantMap& snapshot);
     void dockAutoHideAppChanged(const QVariantMap& snapshot);
+    void textScaleChanged();
+    void desktopFontSnapshotReceived(const QVariantMap& state);
     void appearanceSnapshotChanged(const QVariantMap& snapshot);
     void launcherSnapshotChanged(const QVariantMap& snapshot);
     void shortcutsSnapshotChanged(const QVariantMap& snapshot);
@@ -223,6 +233,8 @@ signals:
     void wallpaperThumbnailChanged();
     void galleryImportProgress(int imported);
     void galleryImportFinished(int imported);
+    // An empty error clears only the matching operation, including individual preset keys.
+    void schedulingResult(const QString& operation, const QString& error);
     void fgSchedSnapshotChanged(const QVariantMap& snapshot);
     void fgSchedRunningAppsChanged(const QVariantList& apps);
     void fgSchedMemStatusChanged(const QVariantMap& status);
@@ -245,7 +257,7 @@ private:
         GlassDebug,
         ApplySystemAppearance,
         FgSchedApps,
-        StageConfig,
+        SchedulingPageApps,
         StageSidebar,
         I18nSnapshot,
         OpenApp,
@@ -259,14 +271,14 @@ private:
 
     static QString fgSchedConfigPath();
     static QString fgSchedKnownAppsPath();
-    static bool writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate);
+    void writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate);
     void callStage(const QStringList& arguments);
-    QVariantMap stageConfigFromReply(const QString& payload);
+    QString applyStageReply(const QString& payload);
     QVariantMap notificationSnapshotFromReply(const QString& payload);
     QVariantMap snapshotFromReply(const QString& payload);
     QVariantMap wallpaperSnapshotFromReply(const QString& payload);
     QVariantMap i18nSnapshotFromReply(const QString& payload);
-    QVariantMap appearanceSnapshotFromReply(const QString& payload);
+    QVariantMap appearanceSnapshotFromReply(const QString& payload, bool cache = true);
     QVariantMap launcherSnapshotFromReply(const QString& payload);
     QVariantMap integrationSnapshotFromReply(const QString& payload);
     QVariantMap shortcutsSnapshotFromReply(const QString& payload);
@@ -281,6 +293,8 @@ private:
     void callWallpaper(const QStringList& arguments);
     void pumpWallpaperRequests();
     void callAppearance(const QStringList& arguments);
+    void initializeTextScale();
+    void requestAppearanceState(const QStringList& arguments);
     void callLauncher(const QStringList& arguments);
     void callShortcuts(const QStringList& arguments);
     void callI18n(const QStringList& arguments);
@@ -328,6 +342,18 @@ private:
     // reads the active preset out of it, and refreshed on every glass debug
     // snapshot so the style it names is the one being edited right now.
     QJsonObject m_appearanceSnapshot;
+    // Serialize reads with scale writes. Other appearance replies may arrive
+    // out of order and must never roll back the last confirmed text size.
+    double m_textScale = 1.0;
+    bool m_textScaleAvailable = false;
+    bool m_appearanceReadBusy = false;
+    bool m_scaleFileChanged = false;
+    bool m_scaleOnly = false;
+    bool m_appearanceUpdatedDuringRead = false;
+    QStringList m_nextScale;
+    QFileSystemWatcher m_scaleWatcher;
+    QTimer m_scaleRetry;
+    int m_scaleAttempts = 0;
     // The integration probe is a worker thread: while one is running the 5s
     // page poll must not pile up another.
     bool m_integrationPending = false;

@@ -10,6 +10,9 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <algorithm>
+#include <cmath>
+
 #include "contour.h"
 
 namespace KOS::WindowAppearance
@@ -107,7 +110,28 @@ struct ShadowSettings
     // The alpha of each stacking tier: active window first, then the layers
     // of background windows fading by `depthDecay` down to `minimumStrength`.
     qreal tierAlpha(int tier) const;
+
+    // How far the continuous shadow extends past the outer frame, in logical
+    // pixels. Covers both focus states, so a focus change never resizes
+    // anything derived from it.
+    qreal continuousReach() const
+    {
+        if (!enabled) {
+            return 0;
+        }
+        const qreal ambient = dynamic ? std::max(activeBlur, inactiveBlur) : activeBlur;
+        // The shifted shadow reaches one offset further on its cast side.
+        return 3 * std::max(ambient, contactBlur) + std::abs(offsetY);
+    }
 };
+
+// The margin a continuous window reserves around its frame, in logical pixels.
+// It depends on the style and output scale only, never on window geometry: the
+// reserved item bounds and the shared corner mask must agree on it.
+inline qreal continuousPadding(qreal frameWidth, const ShadowSettings &shadow, qreal scale)
+{
+    return frameWidth + shadow.continuousReach() + 1 / scale;
+}
 
 struct StateSettings
 {
