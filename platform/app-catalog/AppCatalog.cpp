@@ -356,14 +356,18 @@ static QByteArray fetchBounded(const QUrl& initial, const QString& repository, q
     QNetworkAccessManager manager;
     const QDeadlineTimer deadline(30000, Qt::PreciseTimer);
     auto url = initial;
+    const bool webTag = !iconOnly && repository == "NextKde/appCatalog"
+        && initial == QUrl("https://github.com/NextKde/appCatalog/releases/latest");
+    int retries = 0;
     for (int redirect = 0; redirect <= 5; ++redirect) {
         if (cancelled()) { *error = "Cancelled"; return {}; }
-        if (iconOnly ? (redirect != 0 || url != initial) : !githubUrl(url, repository, redirect > 0)) { *error = "Untrusted GitHub URL"; return {}; }
+        if (iconOnly ? (redirect != 0 || url != initial) : (!webTag && !githubUrl(url, repository, redirect > 0))) { *error = "Untrusted GitHub URL"; return {}; }
         QNetworkRequest request(url);
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         request.setRawHeader("User-Agent", "NextKde-AppCatalog/1");
         if (deadline.hasExpired()) { *error = "GitHub release request failed"; return {}; }
-        auto* reply = manager.get(request);
+        if (retries || webTag) request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+        auto* reply = webTag ? manager.head(request) : manager.get(request);
         QEventLoop loop;
         QTimer timeout, poll;
         timeout.setTimerType(Qt::PreciseTimer);
@@ -375,21 +379,45 @@ static QByteArray fetchBounded(const QUrl& initial, const QString& repository, q
             bytes += reply->readAll(); if (bytes.size() > maximum) reply->abort();
         });
         QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-        timeout.start(int(deadline.remainingTime()));
+        timeout.start(qMin(8000, int(deadline.remainingTime())));
         poll.start(100);
         loop.exec(); bytes += reply->readAll();
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const auto target = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
         const auto failure = reply->error();
+        if (failure != QNetworkReply::NoError || status >= 400)
+            qWarning() << "Catalog request" << url.host() << status << failure;
         delete reply;
         if (bytes.size() > maximum) { *error = "Response too large"; return {}; }
         if (deadline.hasExpired()) { *error = "GitHub release request failed"; return {}; }
-        if (status >= 300 && status < 400 && !target.isEmpty()) { url = url.resolved(target); continue; }
+        if (status >= 300 && status < 400 && !target.isEmpty()) {
+            url = url.resolved(target);
+            if (webTag) {
+                const auto tag = url.fileName();
+                if (failure == QNetworkReply::NoError && releaseTag(tag)
+                    && url == QUrl("https://github.com/NextKde/appCatalog/releases/tag/" + tag))
+                    return tag.toLatin1();
+                *error = "Untrusted GitHub URL";
+                return {};
+            }
+            continue;
+        }
+        // Retry transient GET failures within the original request deadline.
+        if (cancelled()) { *error = "Cancelled"; return {}; }
+        if (retries < (iconOnly ? 1 : 2) && ((status == 0 && failure != QNetworkReply::NoError)
+                || status == 502 || status == 503 || status == 504)) {
+            QEventLoop pause;
+            QTimer::singleShot(300 << retries, &pause, &QEventLoop::quit);
+            pause.exec();
+            ++retries;
+            --redirect;
+            continue;
+        }
         if (failure != QNetworkReply::NoError || status != 200) {
             *error = status == 403 || status == 429 ? "GitHub rate limit or access denied" : "GitHub release request failed";
             return {};
         }
-        return bytes;
+        return webTag ? QByteArray{} : bytes;
     }
     *error = "Too many redirects"; return {};
 }
@@ -689,8 +717,22 @@ RefreshResult refreshCatalog(const Cancelled& cancelled, bool ifNeeded,
         if (onCatalogFetch) onCatalogFetch();
         const auto releaseBytes = fetch(QUrl("https://api.github.com/repos/" + repository + "/releases/latest"), repository, limit, &releaseError, cancelled);
         const auto release = QJsonDocument::fromJson(releaseBytes).object();
-        const auto tag = release.value("tag_name").toString();
-        if (releaseError.isEmpty() && (release.value("draft").toBool(true) || release.value("prerelease").toBool(true)
+        auto tag = release.value("tag_name").toString();
+        bool fromWeb = false;
+        // Only the built-in catalog has a known signed attachment layout.
+        if (id == "nextkde" && repository == "NextKde/appCatalog" && !cancelled()
+            && (releaseError == "GitHub rate limit or access denied" || releaseError == "GitHub release request failed")) {
+            QString webError;
+            const auto resolved = fetchBounded(QUrl("https://github.com/NextKde/appCatalog/releases/latest"),
+                repository, 4096, &webError, cancelled, false);
+            if (webError.isEmpty() && !resolved.isEmpty()) {
+                tag = QString::fromLatin1(resolved);
+                fromWeb = true;
+                releaseError.clear();
+                qInfo() << "Catalog: using GitHub release redirect" << tag;
+            }
+        }
+        if (!fromWeb && releaseError.isEmpty() && (release.value("draft").toBool(true) || release.value("prerelease").toBool(true)
             || !releaseTag(tag))) releaseError = "Expected a published stable GitHub Release";
         const auto hasAssetNamed = [&](const QString& name) {
             for (const auto& value : release.value("assets").toArray())
@@ -705,7 +747,7 @@ RefreshResult refreshCatalog(const Cancelled& cancelled, bool ifNeeded,
                 const auto asset = value.toObject();
                 if (asset.value("name").toString() == name && asset.value("browser_download_url").toString() == expected) ++count;
             }
-            if (count != 1) { *targetError = "Missing unique catalog release attachment"; return {}; }
+            if (!fromWeb && count != 1) { *targetError = "Missing unique catalog release attachment"; return {}; }
             return fetch(QUrl(expected), repository, maximum, targetError, cancelled);
         };
         if (!widgetsOnly) {
@@ -732,7 +774,7 @@ RefreshResult refreshCatalog(const Cancelled& cancelled, bool ifNeeded,
         }
 
         QString widgetError = releaseError;
-        if (widgetError.isEmpty() && (hasAssetNamed("widgets.json") || hasAssetNamed("widgets.json.sig"))) {
+        if (widgetError.isEmpty() && (fromWeb || hasAssetNamed("widgets.json") || hasAssetNamed("widgets.json.sig"))) {
             const auto widgetBytes = attachment("widgets.json", limit, &widgetError);
             const auto widgetSignature = attachment("widgets.json.sig", 65536, &widgetError);
             const auto widgetCatalog = QJsonDocument::fromJson(widgetBytes).object().toVariantMap();
