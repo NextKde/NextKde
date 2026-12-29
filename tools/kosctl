@@ -1050,6 +1050,7 @@ deploy_artifacts() {
     fi
     if [[ -f "$project_dir/tools/ai/kos-ai-agent.py" ]]; then
         install -m 0755 "$project_dir/tools/ai/kos-ai-agent.py" "$prefix/libexec/kos-ai-agent.py"
+        install -m 0644 "$project_dir/tools/common/agent_logs.py" "$prefix/libexec/agent_logs.py"
     fi
     if [[ -f "$project_dir/apps/settings/app-store/ai-services.json" ]]; then
         mkdir -p "$prefix/share/kos/ai"
@@ -2021,6 +2022,7 @@ install_apps() {
 prune_install_logs() {
     local logs_dir="$1" keep="$2"
     local path
+    local max_files=20
     local -a old=()
     while IFS= read -r path; do
         if [[ "$path" == "$keep" ]]; then
@@ -2029,8 +2031,8 @@ prune_install_logs() {
         old+=("$path")
     done < <(find "$logs_dir" -maxdepth 1 -type f -name 'install-*.log' \
         -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
-    if (( ${#old[@]} > 19 )); then
-        rm -f -- "${old[@]:19}" 2>/dev/null || true
+    if (( ${#old[@]} >= max_files )); then
+        rm -f -- "${old[@]:max_files-1}" 2>/dev/null || true
     fi
 }
 

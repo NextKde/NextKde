@@ -26,12 +26,12 @@ QString shellQuote(const QString &value)
 }
 
 // KTerminalLauncherJob splits this string like a shell after appending it to
-// " -e ", so every argument is quoted and a wrapping shell keeps the window
-// open after the agent exits.
+// " -e ", so every argument is quoted and a wrapping shell prints the result
+// and waits before the session exits.
 QString updateTerminalCommand(const QString &python, const QString &agent, const QString &channel)
 {
     const QString script = QStringLiteral(
-        "\"$@\"; status=$?; printf \"\\nUpdate finished (exit %s). Press Enter to close... \" "
+        "\"$@\"; status=$?; printf \"\\nUpdate finished (exit %s). Press Enter when done... \" "
         "\"$status\"; read -r _");
     const QStringList parts = {
         shellQuote(QStringLiteral("/bin/sh")), QStringLiteral("-c"), shellQuote(script),

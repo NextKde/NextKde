@@ -11,6 +11,7 @@ from pathlib import Path
 import socketserver
 import stat
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -20,6 +21,8 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 AGENT = ROOT / "tools/ai/kos-ai-agent.py"
+sys.path.insert(0, str(ROOT / "tools/common"))
+import agent_logs
 
 
 def load_agent():
@@ -192,6 +195,34 @@ class AiAgentTests(unittest.TestCase):
         self.assertFalse(oldest.exists())
         self.assertTrue(second.exists(), "the previous operation log should be kept")
         self.assertEqual(stat.S_IMODE(third.stat().st_mode), 0o600)
+
+    def test_active_operation_status_points_to_current_log(self):
+        module = load_agent()
+        with mock.patch.dict(os.environ, self.env, clear=False):
+            agent = module.Agent()
+            agent.start_log("install-engine")
+            current = str(agent.log_path)
+            self.assertEqual(agent.status["logPath"], current)
+            agent.set_progress("install-engine", "engine", "Building", 0.5)
+            status = self.read_status()
+            self.assertEqual(status["state"], "busy")
+            self.assertEqual(status["logPath"], current)
+            self.assertTrue(Path(current).is_file())
+            self.assertIn("--- install-engine ---", Path(current).read_text())
+
+    def test_operation_log_is_trimmed_within_retention_limit(self):
+        module = load_agent()
+        with mock.patch.dict(os.environ, self.env, clear=False):
+            agent = module.Agent()
+            agent.start_log("install-engine")
+            agent.set_progress("install-engine", "engine", "Building", 0.5)
+            current = Path(agent.status["logPath"])
+            for _ in range(5):
+                agent.log("x" * (1024 * 1024))
+            agent.prune_run_logs()
+            self.assertLessEqual(current.stat().st_size, agent_logs.LOG_LIMIT_BYTES)
+            self.assertTrue(current.read_bytes().startswith(agent_logs.TRUNCATION_NOTICE))
+            self.assertEqual(self.read_status()["logPath"], str(current))
 
     def test_install_engine_blocks_on_missing_deps_without_sudo(self):
         res = self.run_agent("--install-engine", extra_env={"KOS_AI_MISSING_DEPS": "opencv4,cmake"})

@@ -120,7 +120,7 @@ void UpdateStatusTest::updateOpensTerminalWithAgentCommand()
         + ('\'' + calls.toUtf8().replace('\'', "'\\''") + '\'') + "\nexit 0\n";
     QVERIFY(writeFile(terminal, script, true));
     QVERIFY(writeFile(config + QStringLiteral("/kdeglobals"),
-                       "[General]\nTerminalApplication=" + terminal.toUtf8() + "\n"));
+                       "[General]\nTerminalApplication=konsole\n"));
 
     struct SavedEnvironment {
         struct Entry {
@@ -167,12 +167,13 @@ void UpdateStatusTest::updateOpensTerminalWithAgentCommand()
                                                                      Qt::SkipEmptyParts);
     QVERIFY2(args.contains(QStringLiteral("/bin/sh")), file.fileName().toLatin1().constData());
     QVERIFY(args.contains(QStringLiteral("-c")));
+    QVERIFY(args.contains(QStringLiteral("--noclose")));
     QVERIFY(args.contains(agent));
     QVERIFY(args.contains(QStringLiteral("--run")));
     QVERIFY(args.contains(QStringLiteral("--channel")));
     QVERIFY(args.contains(QStringLiteral("main")));
     QVERIFY(std::any_of(args.cbegin(), args.cend(), [](const QString &arg) {
-        return arg.contains(QStringLiteral("Press Enter to close"));
+        return arg.contains(QStringLiteral("Press Enter when done"));
     }));
 }
 

@@ -347,6 +347,10 @@ jobs:
         run: python3 tools/tests/test_kosctl_opensuse.py
       - name: Test AI catalog, model installation and cleanup
         run: python3 -m unittest discover -s tools/tests -p 'test_ai_agent.py' -v
+      - name: Test update agent logs, retention and lock handling
+        run: python3 -m unittest discover -s tools/tests -p 'test_update_agent.py' -v
+      - name: Test shared bounded agent log storage
+        run: python3 -m unittest discover -s tools/tests -p 'test_agent_logs.py' -v
       - name: Check KMusic catalogue preparation
         run: python3 -m unittest discover -s tools/tests -p 'test_kmusic_catalog.py'
       - name: Check project contracts and documentation

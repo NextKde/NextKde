@@ -4,6 +4,8 @@ The agent is driven as a subprocess against a throwaway checkout, a local
 "remote", and fake askpass/kosctl scripts placed first on PATH.
 """
 import fcntl
+import importlib.machinery
+import importlib.util
 import json
 import os
 from datetime import datetime, timedelta
@@ -15,8 +17,23 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 AGENT = Path(__file__).parents[1] / "update/kos-update-agent.py"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/common"))
+import agent_logs
+
+
+def load_agent():
+    spec = importlib.util.spec_from_loader(
+        "kos_update_agent",
+        importlib.machinery.SourceFileLoader("kos_update_agent", str(AGENT)),
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 STATUS_KEYS = {
     "schemaVersion", "state", "stage", "checkedAt", "startedAt", "finishedAt",
     "sourceRoot", "channel", "branch", "upstream", "dirty", "ahead", "behind",
@@ -44,6 +61,9 @@ if record and os.environ.get("FAKE_VERSION"):
         "dirty": False,
         "sourceRoot": os.environ.get("FAKE_SOURCE_ROOT", ""),
     }}))
+output = int(os.environ.get("FAKE_OUTPUT_BYTES", "0"))
+if output:
+    sys.stdout.write("A" * output)
 sys.stdout.write("kosctl-output-marker\\n")
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
@@ -214,6 +234,21 @@ class UpdateAgentTests(unittest.TestCase):
         self.assertTrue(previous.exists(), "the previous operation log should be kept")
         self.assertLess(current.stat().st_size, 64 * 1024)
         self.assertIn("--- check channel=main ---", current.read_text())
+
+    def test_large_install_output_is_trimmed_within_budget(self):
+        self.advance(1)
+        result = self.agent("--run", FAKE_RECORD=self.record, FAKE_VERSION="0.1.1",
+                            FAKE_SOURCE_ROOT=self.root, FAKE_OUTPUT_BYTES=5 * 1024 * 1024)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        status = self.read_status()
+        logs = list((self.state_home / "kos/update/logs").glob("*.log"))
+        self.assertLessEqual(
+            sum(path.stat().st_size for path in logs), agent_logs.LOG_LIMIT_BYTES
+        )
+        run_log = Path(status["logPath"])
+        self.assertLessEqual(run_log.stat().st_size, agent_logs.LOG_LIMIT_BYTES)
+        self.assertIn("kosctl-output-marker", run_log.read_text())
+        self.assertIn("state=updated", run_log.read_text())
 
     def test_unreachable_remote_blocks_before_the_long_timeout(self):
         self.git(self.root, "remote", "set-url", "origin", "http://127.0.0.1:1/NextKde.git")
@@ -425,6 +460,61 @@ class UpdateAgentTests(unittest.TestCase):
         self.assertEqual(status["stage"], "install")
         self.assertIn("exit 7", status["error"])
 
+    def test_install_log_error_terminates_child(self):
+        module = load_agent()
+        agent = object.__new__(module.Agent)
+        agent.log_path = self.state_home / "kos/update/logs/run.log"
+        agent.log_path.parent.mkdir(parents=True)
+        agent.log_path.write_text("marker\n")
+        agent.kosctl = self.fake_kosctl
+        agent.root = self.root
+        agent.terminal = False
+        errors = []
+        agent.set_state = lambda state, stage=None, error=None, **fields: errors.append(
+            (state, stage, error)
+        )
+
+        child_output = self.root / "child-output.txt"
+        child_output.write_text("kosctl output\n")
+
+        class FakeProcess:
+            def __init__(self, stream):
+                self.stdout = stream
+                self.killed = False
+                self.waited = False
+
+            def poll(self):
+                return -9 if self.waited else None
+
+            def kill(self):
+                self.killed = True
+
+            def wait(self, timeout=None):
+                self.waited = True
+                return -9
+
+        calls = 0
+        real_append = module.append_log
+
+        def fail_on_child_output(path, data):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return real_append(path, data)
+            raise OSError("disk full")
+
+        with child_output.open("rb") as stream:
+            fake = FakeProcess(stream)
+            with mock.patch.object(module, "append_log", side_effect=fail_on_child_output), \
+                    mock.patch.object(module.subprocess, "Popen", return_value=fake):
+                code = agent.install()
+        self.assertEqual(code, 2)
+        self.assertTrue(fake.killed)
+        self.assertTrue(fake.waited)
+        self.assertEqual(errors[0][0], "failed")
+        self.assertEqual(errors[0][1], "install")
+        self.assertIn("disk full", errors[0][2])
+
     def test_lock_conflict_exits_three_and_keeps_running_status(self):
         directory = self.state_home / "kos/update"
         directory.mkdir(parents=True)
@@ -443,6 +533,22 @@ class UpdateAgentTests(unittest.TestCase):
         lock_logs = sorted((directory / "logs").glob("lock-*.log"))
         self.assertTrue(lock_logs)
         self.assertIn("already running", lock_logs[-1].read_text())
+
+    def test_lock_conflict_does_not_prune_active_log(self):
+        logs = self.state_home / "kos/update/logs"
+        logs.mkdir(parents=True)
+        active = logs / "run-active.log"
+        payload = b"x" * (5 * 1024 * 1024)
+        active.write_bytes(payload)
+        os.utime(active, (1, 1))
+        lock = (logs.parent / "agent.lock").open("a")
+        self.addCleanup(lock.close)
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for _ in range(2):
+            result = self.agent("--check")
+            self.assertEqual(result.returncode, 3)
+        self.assertTrue(active.exists())
+        self.assertEqual(active.read_bytes(), payload)
 
     def test_root_override_wins_over_release_record(self):
         self.write_record("9.9.9", self.head, source_root=self.home / "missing")

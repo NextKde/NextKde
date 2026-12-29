@@ -262,8 +262,9 @@ journalctl --user -u kos-platform.service -u kos-data.service -u kos-shell.servi
 Settings → 关于 会原地更新源码 checkout：点击“立即更新”会打开终端显示更新代理和 `kosctl`
 的输出，进度同时写入 `status.json`，每次操作各写一份日志到
 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/update/logs/`；在终端手动运行
-`./tools/kosctl install` 会在 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/install/logs/` 写入
-`install-*.log`。关闭设置窗口或终端后更新仍会继续；
+`./tools/kosctl install`（包括 `lockscreen` 和 `apps`）会在
+`${XDG_STATE_HOME:-$HOME/.local/state}/kos/install/logs/` 写入 `install-*.log`。
+关闭设置窗口或终端后更新仍会继续；
 在点“重启 KOS”之前不会动正在运行的 Shell。如果授权或构建失败，源码可能已经更新；请查看日志并重试，确认前不要注销。
 
 ```sh

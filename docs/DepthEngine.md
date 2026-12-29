@@ -72,9 +72,10 @@ project links this ONNX implementation from its community-support section.
 downloads models from `NextKde/depthrelease` (or the configured `ai-services.json`
 manifest) to `~/.cache/liquid-shell/models/`, verifies SHA256 before atomically
 installing them, and records active hashes in `~/.local/state/kos/ai/models-manifest.json`.
-Each AI action writes its own log under `~/.local/state/kos/ai/logs/`, and `status.json`
-points to the latest log for the Settings log viewer. `kos-ai-worker` verifies local files
-offline against that manifest and rejects a mismatched input signature.
+Operations that write log output keep one file per operation under
+`~/.local/state/kos/ai/logs/`, and `status.json` points to the current or most recent log for
+the Settings log viewer. `kos-ai-worker` verifies local files offline against that manifest
+and rejects a mismatched input signature.
 
 The agent validates remote catalogs before caching them and again before use.
 Only the bundled catalog assigns generated-cache directories to services.
