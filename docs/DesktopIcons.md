@@ -102,13 +102,21 @@ copy jobs (32 total, 8 per client).
 ## Desktop Categories
 
 Desktop Categories is the official widget package `org.nextkde.widget.groups`, available in
-the widget library under **Utilities** / **All Widgets** as **Desktop Categories**. The library
-shows a single card for it and `+` adds it at its default 2×3 size; drag the resize
-handle or use the card menu in desktop edit mode to switch among its supported spans,
-and remove it there as well. The desktop context menu no longer offers a grouped-view
-toggle. It does not start
-on the desktop, so upgrades keep the normal desktop. Only one Desktop Categories instance is allowed per desktop: while one exists the
-gallery card says **Already on Desktop** and refuses a second copy. A placed instance
+the widget library under **Utilities** / **All Widgets**. It ships three layout variants,
+each shown as a single card at its default size (not one card per supported size):
+
+| Variant | Layout | Default size |
+| :-- | :-- | :-- |
+| Desktop Categories | Left vertical category rail + member grid | 2×3 |
+| Desktop Categories · Top Tabs | Category tabs across the top; the grid uses the full width | 3×2 |
+| Desktop Categories · Compact | Narrow icon-and-count rail with smaller member icons and cells | 2×2 |
+
+Tap `+` to add; drag the resize handle or use the card menu in desktop edit mode to
+switch among its supported spans, and remove it there as well. The desktop context menu
+no longer offers a Desktop Categories toggle. It does not start on the desktop, so
+upgrades keep the normal desktop. Only one Desktop Categories instance is allowed per
+desktop across all three variants: while one exists every variant card says **Already on
+Desktop** and refuses a second copy. A placed instance
 stays visible when switching between the macOS and Material styles instead of being
 parked as another style's retired widget. The legacy appearance flag for `groups` is
 migrated to a package instance once on first start and consumed, so deleting the widget
