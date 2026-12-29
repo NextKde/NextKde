@@ -165,6 +165,7 @@
     "kos-settings.window-page",
     "kos-settings.qml-smoke",
     "kos-settings.text-scale",
+    "kos-settings.glass-debug",
     "kos-settings.page-contracts",
     "kos-settings.window-interactions",
     "kos-settings.wallpaper-page",
