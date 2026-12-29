@@ -7,6 +7,15 @@ The default shortcut is **Meta+Shift+Space**; existing custom key bindings are
 preserved. Clipboard history remains a separate mode and is never included in
 combined results.
 
+Search floats above the foreground application, including fullscreen windows.
+It opens on that application's display when available, falling back to the main
+display. Stage keeps the current group in place. The panel stays out of the Dock
+and the window switcher.
+
+Press the search shortcut again, press **Esc**, or click outside the card to
+dismiss it. KWin returns keyboard focus to the application. Switching to a
+different window dismisses search and leaves focus on the new window.
+
 ## Searching and opening
 
 - **Ctrl+0 / Ctrl+1 / Ctrl+2 / Ctrl+3** select all results, apps, files or windows.
