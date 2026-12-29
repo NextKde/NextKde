@@ -56,11 +56,12 @@ PanelWindow {
     anchors { top: true; bottom: true; left: true; right: true }
 
     // ── 舞台视角的活动窗 ──
-    // 桥的活动窗在 shell 覆盖层（启动台）拿走焦点时会变空——但桌面上的
+    // 桥的活动窗在 shell 覆盖层（启动台、快速搜索）拿走焦点时会变空——但桌面上的
     // 应用一个都没动。此刻冻结"最后一个真实活动应用"：活动组照样不出
     // 卡（否则窗口还在桌面、卡却先冒出来＝幽灵卡），交换/收编路径也不
     // 跑。覆盖层关掉后焦点回到哪个应用就正常跟随哪个。
-    readonly property bool shellOverlayActive: AppLauncherService.open
+    property bool quickSearchActive: false
+    readonly property bool shellOverlayActive: AppLauncherService.open || quickSearchActive
     property string stageActiveId: ""
     // 桌面聚焦期间的"扣卡"：true 时 stageActiveId 保持冻结（活动组的卡
     // 不先冒出来），收编派发最小化的同一拍（或 600ms 兜底）释放
@@ -433,7 +434,7 @@ PanelWindow {
         }
         function onStageActiveWindowIdChanged() {
             const current = WindowService.stageActiveWindowId
-            // 覆盖层（启动台）拿走焦点：活动窗变空但桌面应用没动——
+            // 覆盖层拿走焦点：活动窗变空但桌面应用没动——
             // 冻结舞台活动窗、不走任何切换/收编路径。
             if (current === "" && root.shellOverlayActive) {
                 root._desktopFocusTimer.stop()
@@ -496,7 +497,7 @@ PanelWindow {
                 // ① 焦点在桌面上（kwinActiveId 为空＝真无活动窗，或
                 //    kwinActiveDesktop＝活动窗是我们自己的全屏桌面表面，
                 //    点桌面后正是这种）→ 收编
-                // ② 覆盖层拿走焦点（启动台）→ 上面已经 return，走不到这
+                // ② 覆盖层拿走焦点 → 上面已经 return，走不到这
                 // ③ 焦点在未跟踪窗上（transient 弹窗；kwinActiveId 非空
                 //    且非桌面表面）→ 什么都不做
                 if (current === "") {
@@ -3416,19 +3417,14 @@ PanelWindow {
         function onDeskRevealToggleRequested() { root.toggleDeskReveal() }
     }
 
-    Connections {
-        target: AppLauncherService
-        function onOpenChanged() {
-            // 启动台只盖在桌面上，不改变台前调度状态（2026-10-18 用户
-            // 定案：点启动台不得把桌面窗口收进卡）
-            if (AppLauncherService.open)
-                return
-            // 覆盖层关在桌面上（点外部关闭/启动应用后又回桌面）：此刻
-            // 活动窗已是空且不会再变——手动补一次桌面聚焦判定
-            if (WindowService.stageActiveWindowId === ""
-                    && root._prevActiveId !== "")
-                root._desktopFocusTimer.restart()
+    onShellOverlayActiveChanged: {
+        if (shellOverlayActive) {
+            _desktopFocusTimer.stop()
+            return
         }
+        // 最后一层覆盖关闭时，若焦点留在桌面，可能没有下一次窗口切换。
+        if (WindowService.stageActiveWindowId === "" && _prevActiveId !== "")
+            _desktopFocusTimer.restart()
     }
 
     Component.onCompleted: {

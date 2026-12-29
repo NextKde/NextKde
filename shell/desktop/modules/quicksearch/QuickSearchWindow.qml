@@ -16,10 +16,10 @@ import "GridSelection.mjs" as GridSelection
 PanelWindow {
     id: root
 
-    // Distinguish this surface from other quickshell panels so the glass
-    // plugin can give it its own highlight direction (kwin reads the
-    // layer-shell namespace as the window class).
-    WlrLayershell.namespace: "quickshell-quicksearch"
+    // KWin uses the namespace for the special window type and the layer
+    // for stacking. A custom namespace would still be a normal window.
+    WlrLayershell.namespace: "on-screen-display"
+    WlrLayershell.layer: WlrLayer.Overlay
 
     property bool open: false
     property string mode: "all"
@@ -277,12 +277,19 @@ PanelWindow {
 
     visible: popupMotion.mapped
     color: "transparent"
-    // Anchor coordinates are relative to the whole output. If layer-shell
-    // also offsets this surface around panels, their reservation is applied
-    // twice. The card itself is clamped to KWin's placement area instead.
-    exclusionMode: mode === "clipboard" ? ExclusionMode.Ignore : ExclusionMode.Auto
+    // Cover the output without reserving space or moving the foreground app.
+    // Clipboard placement already accounts for KWin's reserved areas.
+    exclusionMode: ExclusionMode.Ignore
     focusable: open
     WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    // Only a transition from focused to unfocused should dismiss search.
+    // Window.active also emits during creation of the backing surface.
+    // Leave the clipboard's confirmation dialog and paste handoff alone.
+    readonly property bool hasKeyboardFocus: contentItem.Window.active
+    onHasKeyboardFocusChanged: {
+        if (!hasKeyboardFocus && open && mode !== "clipboard")
+            closeRequested();
+    }
     contentItem.enabled: open
     mask: open ? null : emptyInputRegion
     Region { id: emptyInputRegion }
