@@ -37,6 +37,17 @@ QtObject {
     // packages; macOS shell style shows/runs only "macos" packages. Other-style
     // instances stay parked on disk until the user switches back.
     readonly property string activePackageStyle: AppearanceTokens.isMaterial ? "material" : "macos"
+    // The grouped desktop view is shipped as an official package but keeps
+    // desktop-wide behavior only it has: one instance total, anchored at the
+    // top-right, hiding the normal icon layer while shown. Match both its
+    // package id and the per-style widget ids (and instance ids with a #seq
+    // suffix) so callers can pass catalog entries, instances or bare ids.
+    readonly property string groupsPackageId: "org.nextkde.widget.groups"
+    function isGroupedEntry(entryOrValue) {
+        const value = typeof entryOrValue === "string" ? entryOrValue
+            : String(entryOrValue?.packageId ?? entryOrValue?.id ?? "")
+        return value === groupsPackageId || value.indexOf(groupsPackageId + ".") === 0
+    }
     function matchesActiveStyle(entry) {
         return String(entry?.style ?? "") === activePackageStyle
     }

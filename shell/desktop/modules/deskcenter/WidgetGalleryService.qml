@@ -32,6 +32,10 @@ QtObject {
     property string requestedCategory: "all"
 
     property var catalog: []
+    // Whether the singleton grouped desktop view already has a placed instance
+    // (on any output). The gallery keeps its cards visible but blocks adding a
+    // second copy and labels it "Already on Desktop".
+    property bool groupsPresent: false
     property var invalidPackages: []
     property var trippedPackages: []
     property var missingInstances: []

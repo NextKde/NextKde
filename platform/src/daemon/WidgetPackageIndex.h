@@ -11,7 +11,7 @@ namespace KosPlatform::WidgetPackageIndex {
 
 inline constexpr int kMinSupportedSdkVersion = 1;
 inline constexpr int kMaxSupportedSdkVersion = 1;
-inline constexpr int kCurrentApiRevision = 1;
+inline constexpr int kCurrentApiRevision = 3;
 
 // Discovery only: inspect package metadata without instantiating either QML entry.
 QJsonObject snapshot();

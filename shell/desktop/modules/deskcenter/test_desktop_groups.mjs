@@ -92,12 +92,12 @@ assert.match(service, /function pasteImageToDesktop\(output\)/);
 assert.match(service, /"clipboard\.save-image"/);
 assert.match(service, /I18n\.tr\("Clipboard image"\)/);
 assert.match(service, /No files or images to paste in the clipboard/);
-assert.match(deskcenter,
-    /_ctxCheck\(I18n\.tr\("Grouped View"\), "toggleGroupsWidget"/);
-assert.match(deskcenter, /case "toggleGroupsWidget": \{/);
-assert.match(deskcenter,
-    /AppearanceConfigService\.setDeskCenterWidgetVisible\("groups"/);
-assert.match(deskcenter, /readonly property bool groupsWidgetVisible/);
+// The grouped view is enabled from the widget library only; the old desktop
+// context-menu toggle was retired together with the built-in implementation.
+assert.ok(!deskcenter.includes('toggleGroupsWidget'),
+    'desktop context menu no longer offers the grouped view toggle');
+assert.ok(!deskcenter.includes('setGroupsWidgetVisible'));
+assert.ok(!deskcenter.includes('groupsWidgetVisible'));
 assert.match(deskcenter, /readonly property bool groupsWidgetShown/);
 assert.match(deskcenter,
     /visible: !root\.groupsWidgetShown/,
@@ -112,15 +112,89 @@ assert.match(deskcenter, /WidgetLayout\.insetRightEdge\(/,
     'the anchored card keeps the visible right margin');
 assert.match(deskcenter, /WidgetLayout\.maxSpanFor/);
 assert.match(deskcenter, /maxDropColumns/);
-assert.match(deskcenter, /allowColorArtwork: modelData\.id !== "groups"/);
-assert.match(deskcenter, /card\.modelData\.id === "groups"/);
-assert.match(deskcenter, /DesktopGroupsContent \{/);
+assert.match(deskcenter, /allowColorArtwork: !groupedWidget/);
+assert.match(deskcenter, /WidgetRegistry\.isGroupedEntry/);
+assert.match(deskcenter, /desktopOutput: root\.desktopOutput/);
+assert.match(deskcenter, /editing: root\.editMode/);
+assert.ok(!deskcenter.includes('groupsHostContent'),
+    'the grouped view now renders through the package host');
+assert.ok(!deskcenter.includes('DesktopGroupsContent {'),
+    'the shell window no longer owns a private grouped content instance');
 // Editing chrome lives in the floating WidgetGalleryWindow (driven by
 // WidgetGalleryService) anchored along the free bottom edge, independent of the
 // top-right grouped card.
 assert.match(deskcenter, /WidgetGalleryService\.show\(root\.screen\)/);
 assert.match(deskcenter, /readonly property real galleryX:/);
 assert.match(deskcenter, /readonly property real galleryY:/);
+// Singleton placement + legacy flag migration.
+assert.match(deskcenter, /hasInstanceInPackage\(WidgetRegistry\.groupsPackageId\)/);
+assert.match(deskcenter, /migrateLegacyGroupsIfNeeded\(\)/);
+assert.match(deskcenter,
+    /AppearanceConfigService\.setDeskCenterWidgetVisible\("groups", false\)/);
+
+// ── Official package wiring ──
+const groupPackage = name => readFileSync(
+    new URL('../../../../widgets/org.nextkde.widget.groups/' + name, import.meta.url), 'utf8');
+const groupMeta = JSON.parse(groupPackage('metadata.json'));
+assert.equal(groupMeta.id, 'org.nextkde.widget.groups');
+assert.equal(groupMeta.category, 'utilities');
+assert.equal(groupMeta.minApiRevision, 3);
+assert.deepEqual(groupMeta.sizes, [[2, 2], [2, 3], [3, 2], [3, 3]]);
+assert.deepEqual(groupMeta.defaultSize, [2, 3]);
+assert.deepEqual(groupMeta.widgets.map(item => item.style).sort(), ['macos', 'material']);
+const groupMetaText = JSON.stringify(groupMeta);
+assert.match(groupMetaText, /桌面分类/);
+const groupView = groupPackage('GroupsWidget.qml');
+assert.match(groupView, /import qs\.desktop\.modules\.deskcenter/);
+assert.match(groupView, /DesktopGroupsContent \{/);
+assert.match(groupView, /host\.desktop/);
+assert.match(groupView, /desktop\.rename-entry/);
+assert.match(groupView, /desktop\.set-category/);
+assert.match(groupView, /desktop\.open-entry/);
+assert.match(groupView, /desktop\.show-entry-menu/);
+assert.match(groupView, /function beginRename\(path\)/);
+const groupSnapshot = groupPackage('Snapshot.qml');
+assert.match(groupSnapshot, /function getSnapshot\(size\)/);
+assert.match(groupSnapshot, /selectedCategory: "shortcuts"/);
+for (const style of ['macos', 'material']) {
+    const wrapper = groupPackage(style + '/Widget.qml');
+    assert.match(wrapper, /import "\.\." as Shared/);
+    assert.match(wrapper, /Shared\.GroupsWidget \{/);
+    assert.match(wrapper, /function beginRename\(path\)/);
+}
+const hostService = qml('WidgetHostService.qml');
+assert.match(hostService, /readonly property int apiRevision: 3/);
+assert.match(hostService, /"desktop"/);
+assert.match(hostService, /"desktop\.open-entry"/);
+assert.match(hostService, /"desktop\.rename-entry"/);
+assert.match(hostService, /"desktop\.show-entry-menu"/);
+assert.match(hostService, /"desktop\.set-category"/);
+assert.match(hostService, /function desktopSnapshot\(output\)/);
+assert.match(hostService, /signal desktopEntryMenuRequested/);
+assert.match(hostService, /signal desktopRenameRequested/);
+const packageHost = qml('WidgetPackageHost.qml');
+assert.match(packageHost, /property string desktopOutput: ""/);
+assert.match(packageHost, /property bool editing: false/);
+assert.match(packageHost, /readonly property var desktop: WidgetHostService\.desktopSnapshot/);
+assert.match(packageHost, /readonly property bool editing: root\.editing/);
+assert.match(packageHost, /name\.indexOf\("desktop\."\) === 0/);
+const previewHost = qml('WidgetPreviewHost.qml');
+assert.match(previewHost, /readonly property var desktop: null/);
+assert.match(previewHost, /readonly property bool editing: false/);
+const gallery = qml('WidgetGallery.qml');
+assert.match(gallery, /property bool groupsPresent: false/);
+assert.match(gallery, /WidgetRegistry\.isGroupedEntry\(choice\.entry\)/);
+assert.match(gallery, /choice\.groupedPackage && root\.groupsPresent/);
+// The library shows one card per widget at its default size; sizing happens
+// on the desktop afterwards.
+assert.match(gallery, /function defaultChoice\(entry\)/);
+assert.match(gallery, /choicesById\[entry\.id\] = \[choice\]/);
+assert.ok(!gallery.includes('sizeChoices'), 'gallery no longer expands one card per size');
+const configService = qml('DeskCenterConfigService.qml');
+assert.match(configService, /function hasInstanceInPackage\(packagePrefix\)/);
+const registry = qml('WidgetRegistry.qml');
+assert.match(registry, /groupsPackageId: "org\.nextkde\.widget\.groups"/);
+assert.match(registry, /function isGroupedEntry\(entryOrValue\)/);
 
 assert.ok(!deskcenter.includes('DesktopGroupsView'),
     'the standalone view is replaced by the widget content');
@@ -198,18 +272,17 @@ assert.match(view, /root\.selectOnly\(tile\.path\)/);
 assert.match(view, /root\.isSelected\(tile\.path\)/);
 assert.match(view, /id: tileHover/);
 assert.match(view, /tileHover\.hovered/);
-assert.match(deskcenter,
-    /iconSize: desktopFileGrid\.desktopLayout\.iconSize/);
-assert.match(deskcenter, /property var groupsContentItem/);
 assert.match(deskcenter, /function beginGroupsRename\(entry\)/);
 assert.match(deskcenter, /root\.beginGroupsRename\(entry\)/);
-assert.match(deskcenter, /onContextMenuRequested: function\(entry, x, y\)/);
+assert.match(deskcenter, /loadedContent\?\.widgetItem/);
+assert.match(deskcenter, /function onDesktopEntryMenuRequested\(output, path, sceneX, sceneY\)/);
+assert.match(deskcenter, /function onDesktopRenameRequested\(output, path, name\)/);
 assert.match(deskcenter, /desktopFileGrid\.showMenu\(entry,/);
-assert.match(deskcenter,
-    /showExtensions: desktopFileGrid\.desktopLayout\.showExtensions/);
-assert.match(deskcenter,
-    /folderCustomizations: desktopFileGrid\._folderCustomCache/);
-assert.match(deskcenter, /renameCallback: function\(entry, name\)/);
+assert.match(groupView, /host\.desktop/);
+assert.match(groupView, /folderCustomizations: root\.desktopData\.folderCustomizations/);
+assert.match(groupView, /showExtensions: root\.desktopData\.showExtensions !== false/);
+assert.match(groupView, /iconSize: Number\(root\.desktopData\.iconSize\) \|\| 56/);
+assert.match(groupView, /renameCallback: function\(entry, name\)/);
 assert.match(memberIcon, /property var folderCustom: null/);
 assert.match(memberIcon, /folderCustomized/);
 assert.match(memberIcon, /DesktopFolderIcon \{/);

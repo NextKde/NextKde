@@ -83,6 +83,7 @@ Item {
         readonly property bool sessionLocked: false
         readonly property bool systemSoundEnabled: true
         readonly property bool systemDoNotDisturb: false
+        readonly property bool editing: false
         readonly property var clock: null
         readonly property var media: null
         readonly property var weather: null
@@ -90,6 +91,7 @@ Item {
         readonly property var activity: null
         readonly property var pim: null
         readonly property var pointer: null
+        readonly property var desktop: null
         readonly property var settings: ({})
         readonly property var lastActionResult: null
         readonly property var calloutEvent: ({ actionId: "", seq: 0 })

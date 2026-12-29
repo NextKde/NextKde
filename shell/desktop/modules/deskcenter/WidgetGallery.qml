@@ -11,6 +11,7 @@ import "WidgetLocalization.mjs" as WidgetLocalization
 Rectangle {
     id: root
     property var catalog: []
+    property bool groupsPresent: false
     property var invalidPackages: []
     property var trippedPackages: []
     property var missingInstances: []
@@ -130,30 +131,37 @@ Rectangle {
             return Number(size[0]) + "×" + Number(size[1])
         return I18n.tr(size === "small" ? "Small" : size === "large" ? "Large" : "Medium")
     }
-    // Read every executable package's own declared sizes instead of assuming
-    // fixed presets. Duck-type the nested arrays on `.length`: arrays that
-    // crossed a QML property boundary may be Qt sequence wrappers where
-    // Array.isArray() is false (see R9).
-    function sizeChoices(entry) {
+    // The widget library offers one card per executable widget entry, at the
+    // entry's declared defaultSize. Size is something the user adjusts on the
+    // desktop afterwards (via the card's resize handle/menu), so the gallery
+    // only advertises that the widget exists and adds it at its default span.
+    function defaultChoice(entry) {
         if (!WidgetRegistry.canExecute(entry)
-                || !WidgetRegistry.matchesActiveStyle(entry)) return []
-        const choices = []
+                || !WidgetRegistry.matchesActiveStyle(entry)) return null
+        const defaultSize = entry.defaultSize
+        if (defaultSize == null || typeof defaultSize === "string"
+                || defaultSize.length !== 2) return null
+        const columns = Number(defaultSize[0])
+        const rows = Number(defaultSize[1])
+        if (!Number.isInteger(columns) || !Number.isInteger(rows)
+                || columns < 1 || columns > 4 || rows < 1 || rows > 4) return null
+        // Keep the package contract that defaultSize is one of the declared
+        // sizes. Duck-type nested arrays on `.length` (see R9).
         const sizes = entry.sizes ?? []
+        let declared = sizes.length === 0
         for (let i = 0; i < sizes.length; i++) {
             const span = sizes[i]
             if (span == null || span.length !== 2) continue
-            const columns = Number(span[0])
-            const rows = Number(span[1])
-            if (!Number.isInteger(columns) || !Number.isInteger(rows)
-                    || columns < 1 || columns > 4 || rows < 1 || rows > 4) continue
-            const value = columns + "x" + rows
-            if (choices.some(choice => choice.value === value)) continue
-            choices.push({ value: value, span: [columns, rows], label: root.sizeName([columns, rows]) })
+            if (Number(span[0]) === columns && Number(span[1]) === rows) {
+                declared = true
+                break
+            }
         }
-        return choices
+        if (!declared) return null
+        return { value: columns + "x" + rows, span: [columns, rows], label: "" }
     }
-    // Resolve sizes from the IPC catalog before entries cross the ListView's
-    // model boundary. Delegates use the published choices by package ID.
+    // Resolve the default card per IPC catalog entry before entries cross the
+    // ListView's model boundary. Delegates use the published choice by entry ID.
     readonly property var publishedCatalog: {
         // Bind explicitly to activePackageStyle so switching shellStyle
         // immediately re-filters the gallery to matching packages.
@@ -163,13 +171,10 @@ Rectangle {
         for (const entry of root.catalog) {
             if (String(entry.style ?? "") !== styleFilter) continue
             if (!root.supportsContainer(entry, "desktop")) continue
-            const defaultSize = entry.defaultSize
-            if (defaultSize == null || typeof defaultSize === "string" || defaultSize.length !== 2) continue
-            const choices = root.sizeChoices(entry)
-            const defaultValue = Number(defaultSize[0]) + "x" + Number(defaultSize[1])
-            if (!choices.some(choice => choice.value === defaultValue)) continue
+            const choice = root.defaultChoice(entry)
+            if (!choice) continue
             entries.push(entry)
-            choicesById[entry.id] = choices
+            choicesById[entry.id] = [choice]
         }
         return { entries: entries, choicesById: choicesById }
     }
@@ -511,19 +516,23 @@ Rectangle {
                         readonly property bool hasSpan: !!modelData.span && modelData.span.length === 2
                         readonly property int cols: hasSpan ? modelData.span[0] : 1
                         readonly property int rows: hasSpan ? modelData.span[1] : 1
-                        // A preview scales with the widget's own declared span
-                        // instead of a uniform per-row tile size, so a 3x2
-                        // choice visibly reads as wider than its 2x2 sibling
-                        // (see docs/plugins — size choices must stay visually
-                        // distinguishable, not just labeled differently).
+                        // Preview the entry's own declared default span. The
+                        // desktop resizes it later; the library card stays one
+                        // per widget instead of one per size.
                         readonly property real cellUnit: 76
                         readonly property real cellGap: 6
                         readonly property real previewScale: 0.5
                         readonly property real previewWidth: cols * cellUnit + (cols - 1) * cellGap
                         readonly property real previewHeight: rows * cellUnit + (rows - 1) * cellGap
+                        readonly property bool hasCardLabel:
+                            String(modelData.label ?? "").length > 0
                         width: Math.max(previewWidth + 16, choice.modelData.showSubName ? 128 : 112)
-                        height: previewHeight + 16 + Math.max(44, 28 + descriptionText.implicitHeight + 6)
-                        readonly property bool blocked: !root.placementEnabled || !!entry.present
+                        height: previewHeight + 16 + Math.max(44, (choice.hasCardLabel ? 28 : 10) + descriptionText.implicitHeight + 6)
+                        readonly property bool groupedPackage:
+                            WidgetRegistry.isGroupedEntry(choice.entry)
+                        readonly property bool presentOnDesktop:
+                            !!entry.present || (choice.groupedPackage && root.groupsPresent)
+                        readonly property bool blocked: !root.placementEnabled || choice.presentOnDesktop
                         readonly property string sizeValue: String(modelData.value ?? "")
                         readonly property bool isDefaultSize: {
                             const ds = choice.entry.defaultSize
@@ -747,8 +756,9 @@ Rectangle {
                             }
                         }
                         Text {
+                            visible: choice.hasCardLabel
                             anchors { left: parent.left; right: parent.right; leftMargin: 4; rightMargin: 4; top: previewBox.bottom; topMargin: 10 }
-                            text: choice.modelData.label
+                            text: modelData.label
                             color: root.ink
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
@@ -756,8 +766,8 @@ Rectangle {
                         }
                         Text {
                             id: descriptionText
-                            anchors { left: parent.left; right: parent.right; top: previewBox.bottom; topMargin: 27; margins: 6 }
-                            text: choice.entry.present ? I18n.tr("Already on Desktop") : root.localized(choice.entry, "description")
+                            anchors { left: parent.left; right: parent.right; top: previewBox.bottom; topMargin: choice.hasCardLabel ? 27 : 10; margins: 6 }
+                            text: choice.presentOnDesktop ? I18n.tr("Already on Desktop") : root.localized(choice.entry, "description")
                             textFormat: Text.PlainText
                             color: root.ink
                             opacity: 0.65
@@ -769,7 +779,8 @@ Rectangle {
                         }
                         activeFocusOnTab: !blocked
                         Accessible.role: blocked ? Accessible.StaticText : Accessible.Button
-                        Accessible.name: root.localized(entry, "name") + ", " + modelData.label
+                        Accessible.name: root.localized(entry, "name")
+                            + (String(modelData.label ?? "").length > 0 ? ", " + modelData.label : "")
                         Keys.onReturnPressed: if (!blocked) root.addRequested(entry, modelData.value)
                         Keys.onSpacePressed: if (!blocked) root.addRequested(entry, modelData.value)
                         MouseArea {

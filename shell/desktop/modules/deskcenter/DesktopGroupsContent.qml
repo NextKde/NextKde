@@ -260,7 +260,7 @@ Item {
                 leftMargin: 16
                 verticalCenter: parent.verticalCenter
             }
-            text: I18n.tr("Grouped View")
+            text: I18n.tr("Desktop Categories")
             color: AppearanceTokens.surface.widgetForeground
             font {
                 family: AppearanceTokens.typography.textFamily

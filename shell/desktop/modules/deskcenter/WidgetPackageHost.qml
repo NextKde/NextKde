@@ -30,6 +30,8 @@ Item {
     property string packageRevision: ""
     property string containerType: "desktop"
     property string containerOrientation: "horizontal"
+    property string desktopOutput: ""
+    property bool editing: false
     property bool hasSettings: false
     property bool hostActive: true
     property bool dockRevealed: true
@@ -169,7 +171,13 @@ Item {
     }
 
     function dispatchAction(actionName, payload) {
-        const result = WidgetHostService.invokeAction(actionName, payload)
+        const name = String(actionName ?? "")
+        let nextPayload = payload
+        if (name.indexOf("desktop.") === 0 && root.desktopOutput.length > 0
+                && payload && typeof payload === "object" && !Array.isArray(payload)
+                && String(payload.output ?? "").length === 0)
+            nextPayload = Object.assign({}, payload, { output: root.desktopOutput })
+        const result = WidgetHostService.invokeAction(name, nextPayload)
         root.lastActionResult = result
         return result
     }
@@ -201,6 +209,7 @@ Item {
         readonly property bool sessionLocked: WidgetHostService.sessionLocked
         readonly property bool systemSoundEnabled: WidgetHostService.systemSoundEnabled
         readonly property bool systemDoNotDisturb: WidgetHostService.systemDoNotDisturb
+        readonly property bool editing: root.editing
         readonly property var clock: WidgetHostService.clock
         readonly property var media: WidgetHostService.media
         readonly property var weather: WidgetHostService.weather
@@ -208,6 +217,7 @@ Item {
         readonly property var activity: WidgetHostService.activity
         readonly property var pim: WidgetHostService.pim
         readonly property var pointer: WidgetHostService.pointer
+        readonly property var desktop: WidgetHostService.desktopSnapshot(root.desktopOutput)
         readonly property var settings: root.settingsData
         readonly property var lastActionResult: root.lastActionResult
         readonly property var calloutEvent: root._lastCalloutEvent

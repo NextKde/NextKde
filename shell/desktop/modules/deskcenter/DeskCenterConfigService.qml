@@ -246,6 +246,31 @@ QtObject {
         if (removed.length) packageInstancesRemoved(removed)
     }
 
+    // Package-level queries for singleton official packages (the grouped
+    // desktop view): the base package id plus any per-style child id or
+    // instance id with its #seq suffix. Scans every output's persisted records
+    // so a single placed instance blocks duplicates on any screen.
+    function instanceMatchesPackage(record, packagePrefix) {
+        const prefix = String(packagePrefix ?? "")
+        if (!validInstanceRecord(record) || prefix.length === 0) return false
+        const packageId = String(record.packageId)
+        const id = String(record.id)
+        return packageId === prefix || packageId.indexOf(prefix + ".") === 0
+            || id === prefix || id.indexOf(prefix + ".") === 0
+    }
+
+    function hasInstanceInPackage(packagePrefix) {
+        const all = parsedInstances()
+        for (const output of Object.keys(all)) {
+            const list = Array.isArray(all[output]) ? all[output] : []
+            for (const record of list) {
+                if (instanceMatchesPackage(record, packagePrefix))
+                    return true
+            }
+        }
+        return false
+    }
+
     function _ensureInstanceConfigs() {
         if (_instanceConfigs === null)
             _instanceConfigs = WidgetInstanceConfig.parseConfigMap(_settings.instanceConfigsJson)

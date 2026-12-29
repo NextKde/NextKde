@@ -1,0 +1,44 @@
+{
+  "id": "org.nextkde.widget.groups",
+  "name": "Desktop Categories",
+  "description": "Desktop shortcuts, pictures, folders and files organized by type, with search.",
+  "category": "utilities",
+  "categoryName": "Utilities",
+  "i18n": {
+    "en": {
+      "name": "Desktop Categories",
+      "description": "Desktop shortcuts, pictures, folders and files organized by type, with search.",
+      "categoryName": "Utilities"
+    },
+    "zh-CN": {
+      "name": "桌面分类",
+      "description": "按类型分类桌面快捷方式、图片、目录与文件，支持搜索。",
+      "categoryName": "实用工具"
+    },
+    "pt-BR": {
+      "name": "Categorias da área de trabalho",
+      "description": "Atalhos, imagens, pastas e arquivos da área de trabalho organizados por tipo, com busca.",
+      "categoryName": "Utilitários"
+    }
+  },
+  "version": "1.0.0",
+  "sdkVersion": 1,
+  "minApiRevision": 3,
+  "containers": ["desktop"],
+  "sizes": [[2, 2], [2, 3], [3, 2], [3, 3]],
+  "defaultSize": [2, 3],
+  "widgets": [
+    {
+      "id": "org.nextkde.widget.groups.macos",
+      "style": "macos",
+      "widgetEntry": "macos/Widget.qml",
+      "snapshotEntry": "Snapshot.qml"
+    },
+    {
+      "id": "org.nextkde.widget.groups.material",
+      "style": "material",
+      "widgetEntry": "material/Widget.qml",
+      "snapshotEntry": "Snapshot.qml"
+    }
+  ]
+}
