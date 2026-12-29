@@ -292,12 +292,23 @@ Item {
             WallpaperColorSource.configPath === kdeConfigPath
             && WallpaperColorSource.configCandidates.length === 1)
 
-        // Simulate a screen notification with the same file bytes, but a
-        // selection left over from another screen. No new file event is due.
+        // Deliver KDE first, before any queued FileView callbacks. A screen
+        // change must not publish an unconfirmed URL for first-run migration.
         const source = WallpaperColorSource
+        const desktop = configDirectory + "/desktop.ppm"
         const owned = configDirectory + "/owned.ppm"
-        source._lastConfigText = "[Containments][1]\nlastScreen=0\n"
-            + "[Containments][1][Wallpaper][org.kde.image][General]\nImage=" + owned + "\n"
+        const imageEntry = "[Containments][1]\nlastScreen=0\n"
+            + "[Containments][1][Wallpaper][org.kde.image][General]\nImage="
+        source._configFile.accept(imageEntry + desktop + "\n")
+        source.preferredScreenChanged()
+        check("an early KDE read waits for the shell package",
+            source.configuredWallpaperUrl !== desktop)
+        source._reloadApplets()
+        check("selecting KDE consumes the completed read",
+            source.configuredWallpaperUrl === desktop)
+
+        // A different output needs a fresh selection without a file event.
+        source._lastConfigText = imageEntry + owned + "\n"
         source.preferredScreenChanged()
         check("a screen change reselects from the cached config",
             source.configuredWallpaperUrl === owned)

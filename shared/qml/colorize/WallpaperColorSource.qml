@@ -51,8 +51,10 @@ QtObject {
     // switches to its lightweight backdrop. Empty keeps the Plasma migration
     // path used by existing sessions and standalone Kos.Ui consumers.
     property string preferredWallpaperUrl: ""
-    // Resolve the shell package before reading applets on startup or after
-    // giving the wallpaper back to Plasma. The old path may no longer be live.
+    // Start the KDE read alongside plasmashellrc on first load only. The
+    // desktop may persist the first local URL, so hold an early result until
+    // the shell package confirms that the KDE file is the active one.
+    property var _startupDefault: ({})
     property bool _shellConfigReady: false
     // Even an empty file has to be processed once for paletteCleared.
     // null means we have not received the current file yet.
@@ -297,15 +299,29 @@ QtObject {
     }
 
     function _reloadApplets() {
-        // Attaching the path starts the first read via preload.
-        if (_shellConfigReady)
+        if (preferredWallpaperUrl)
+            return
+        if (_shellConfigReady) {
             _configFile.reload()
-        else
-            _shellConfigReady = true
+            return
+        }
+
+        // Keep the KDE read in flight if the path stays the same. On handback
+        // there is no prefetch: attaching the selected path starts its read.
+        const early = _startupDefault
+        _shellConfigReady = true
+        _startupDefault = null
+        if (!early || configPath !== defaultConfigPath)
+            return
+        if (early.content !== undefined)
+            _configFile.accept(early.content)
+        else if (early.error !== undefined)
+            _fallBackToNextConfig(early.error)
     }
 
     onPreferredWallpaperUrlChanged: {
         if (preferredWallpaperUrl) {
+            _startupDefault = null
             _shellConfigReady = false
             _lastConfigText = null
             configuredWallpaperUrl = preferredWallpaperUrl
@@ -387,22 +403,29 @@ QtObject {
     }
 
     property FileView _configFile: FileView {
-        path: svc._shellConfigReady ? svc.configPath : ""
+        path: svc._shellConfigReady ? svc.configPath
+            : (svc._startupDefault ? svc.defaultConfigPath : "")
         preload: true
         // Keep the existing periodic reload: atomic replacement must not
         // depend on a watch of the old inode. Failed reads retain the palette.
         watchChanges: false
-        onLoaded: {
-            // Same early-out as _shellConfigFile: unchanged bytes mean the
-            // whole _parseWallpaperConfig pass would produce the same URL.
-            const content = text()
-            if (content === svc._lastConfigText)
+        function accept(content) {
+            if (svc._startupDefault) {
+                svc._startupDefault.content = content
+                return
+            }
+            if (!svc._shellConfigReady || content === svc._lastConfigText)
                 return
             svc._lastConfigText = content
             svc._contentChanged()
             svc._readWallpaperText(content)
         }
+        onLoaded: accept(text())
         onLoadFailed: error => {
+            if (svc._startupDefault) {
+                svc._startupDefault.error = error
+                return
+            }
             // FileView clears the current operation after emitting loadFailed.
             // Switching paths inside that signal can lose the fallback read.
             const failedPath = path
