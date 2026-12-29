@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
@@ -62,9 +61,7 @@ func newService() *Service {
 	}
 	s.state.Activity.TodayApps = map[string]AppUsage{}
 	s.state.Activity.UptimeByDay = map[string]float64{}
-	if raw, err := os.ReadFile(s.statePath); err == nil {
-		_ = json.Unmarshal(raw, &s.state)
-	}
+	s.loadState()
 	if s.state.Activity.TodayApps == nil {
 		s.state.Activity.TodayApps = map[string]AppUsage{}
 	}
