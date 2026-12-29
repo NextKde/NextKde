@@ -152,4 +152,29 @@ assert.equal(isRenderActive(q, "c@3x2", f3NonDefOld), false);
 q = releaseRender(q, "b@3x2", 2);
 assert.equal(isRenderActive(q, "c@3x2", f3NonDefOld), true);
 
+// The same size can be visible in two windows while one of them fades.
+// A replacement request from that same delegate must not displace its peer.
+const retiring = {};
+const incoming = {};
+const request = { slotKey: "shared@1x1", fileName: f1, isDefaultSize: true };
+q = enqueueRender(createQueueState(), { ...request, owner: retiring }, 2);
+assert.equal(isRenderActive(q, request.slotKey, f1, incoming), false);
+q = enqueueRender(q, { ...request, owner: incoming }, 2);
+assert.equal(q.active.length, 2);
+q = enqueueRender(q, { ...request, owner: incoming, fileName: f2Def }, 2);
+assert.ok(isRenderActive(q, request.slotKey, f2Def, incoming));
+assert.ok(isRenderActive(q, request.slotKey, f1, retiring));
+q = releaseRender(q, request.slotKey, 2, retiring);
+assert.equal(q.active.length, 1);
+assert.ok(isRenderActive(q, request.slotKey, f2Def, incoming));
+assert.equal(releaseRender(q, request.slotKey, 2, retiring), q);
+
+// The same ownership rule applies when the incoming request is still queued.
+q = enqueueRender(createQueueState(), { ...request, owner: retiring }, 1);
+q = enqueueRender(q, { ...request, owner: incoming }, 1);
+assert.equal(q.pending.length, 1);
+q = releaseRender(q, request.slotKey, 1, retiring);
+assert.ok(isRenderActive(q, request.slotKey, f1, incoming));
+assert.equal(q.pending.length, 0);
+
 console.log("test_widget_preview_cache: all checks passed");

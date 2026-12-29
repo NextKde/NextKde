@@ -137,6 +137,13 @@ class Platform(socketserver.StreamRequestHandler):
                             "widget-package.snapshot",
                         ]
                     }
+                elif operation == "test.blockPreviewCache":
+                    # Turn the test's empty preview directory into a regular file.
+                    # This fails saveToFile even when CI runs with elevated privileges.
+                    directory = self.server.preview_dir
+                    directory.rmdir()
+                    directory.touch()
+                    result = {"blocked": directory.is_file()}
                 elif operation == "widget-package.snapshot":
                     result = {"packages": WIDGET_PACKAGES, "invalidPackages": []}
                 elif operation == "state.read":
@@ -213,6 +220,29 @@ def run(base_env=None):
                 assert saved["splashBackgroundImage"] == "/home/u/start #1 100%.png", saved
                 assert json.loads(state["appearance/icon-appearance.json"])["mode"] == "grayscale"
                 print(f"PASS: {expected} load, SDK package catalog/add/park/restore, gestures, edit-mode dismissal, 18 appearance combinations, persistence")
+            preview = root / "preview"
+            preview.mkdir()
+            (preview / "Snapshot.qml").write_text("import QtQuick\nQtObject { function getSnapshot(size) { return {} } }\n")
+            (preview / "Widget.qml").write_text("""import QtQuick
+Rectangle {
+    objectName: "preview-test-live"
+    property var snapshot
+    property var widgetSize
+    property var appearance
+    property var host
+    color: "#3161bf"
+}
+""")
+            shutil.copy(Path(__file__).with_name("gallery-preview.qml"), root / "shell.qml")
+            server.preview_dir = preview / "cache/kos/widgets"
+            result = subprocess.run(["quickshell", "--path", str(root), "--no-color"],
+                                    env=dict(env, HOME=str(preview), XDG_CACHE_HOME=str(preview / "cache"),
+                                             XDG_STATE_HOME=str(preview / "state"), KOS_TEST_PREVIEW=str(preview)),
+                                    capture_output=True, text=True, timeout=30)
+            output = result.stdout + result.stderr
+            assert result.returncode == 0 and "GALLERY_PREVIEW_PASS" in output, output
+            assert not re.search(r"GALLERY_PREVIEW_FAIL|ReferenceError|TypeError|Cannot assign|Unable to assign|Binding loop|is not a type", output), output
+            print("PASS: gallery keeps captured pixels after a failed cache write")
             server.shutdown()
 
 
