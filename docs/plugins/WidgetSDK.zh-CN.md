@@ -1,5 +1,7 @@
 # 第三方 QML 组件开发指南
 
+[从时钟示例入门](GettingStarted.zh-CN.md) · [English quick start](GettingStarted.md)
+
 **原型 SDK（`sdkVersion: 1`）**。图库预览与正式实例都会在 Shell 进程内执行组件 QML。平台服务校验元数据和入口路径，无法隔离组件对用户文件或网络的访问。安装前请审查来源和代码。预览中的只读 `host` 仅约束宿主提供的接口。
 
 - **图库预览（`WidgetPreviewHost.qml`）**：动态加载包内的 `Snapshot.qml` 调用 `getSnapshot(size)`，将样例数据通过 `snapshot` 传给同一包的 `Widget.qml` 直接绘制预览，并注入只读预览桩 `host`（`isPreview: true`，快照为 `null`，反向动作禁用）。
@@ -78,7 +80,7 @@ com.example.weatherpack/
 - 切换桌面风格时，另一风格已放置到桌面的实例不会丢失，而是保留在磁盘配置中；切回对应桌面风格后自动恢复。
 - **如果开发者希望同时适配两种桌面风格**：可在同一个包内通过 `widgets` 数组分别声明 `"style": "material"` 与 `"style": "macos"` 两份入口（见第 1.1 节），或分别发布两个独立 ID 的包。
 
-时钟声明 `style: "macos"`、`sizes: [[1, 1], [2, 1]]`、默认 `[1, 1]`。只为声明过的档位设计布局，不使用 `small`、`medium` 或 `large`。档位不是像素尺寸：`Widget.qml` 可结合 `widgetSize` 选择布局，再按宿主实际给出的 `width`、`height` 排版。宿主网格上限与屏幕放不下时的处理仍在规划中。
+[时钟示例](../../examples/widgets/org.nextkde.example.clock/metadata.json)声明 `style: "macos"`、`sizes: [[1, 1]]`、默认 `[1, 1]`。只为声明过的档位设计布局，不使用 `small`、`medium` 或 `large`。档位不是像素尺寸：`Widget.qml` 可结合 `widgetSize` 选择布局，再按宿主实际给出的 `width`、`height` 排版。宿主网格上限与屏幕放不下时的处理仍在规划中。
 
 ## 3. 写一份视图，接两种数据
 
@@ -110,7 +112,7 @@ Item {
 
 `Snapshot.qml` 的根对象公开同步函数 `getSnapshot(size)`，参数是 `[列, 行]`，返回可 JSON 序列化的普通对象。预览使用固定样例；不读真实时间、用户文件、网络或 Shell IPC，确保图库只靠样例即可稳定绘制。
 
-以数字时钟示例（`examples/widgets/org.nextkde.example.clock/`）为例：预览样例返回 `{ timeText: "09:41", dateText: "2026-11-24" }`；桌面正式运行时 `Widget.qml` 直接读 `host.clock.time24h` / `host.clock.time12h`、`host.clock.isoDate` 和 `host.settings.format24h`。`1×1` 只显示时间，`2×1` 增加日期。
+以数字时钟示例（`examples/widgets/org.nextkde.example.clock/`）为例：预览样例包含 `time24h: "09:41"`、`time12h: "9:41 AM"` 和回退值 `timeText: "09:41"`；桌面正式运行时 `Widget.qml` 直接读 `host.clock.time24h` / `host.clock.time12h`、`host.clock.isoDate` 和 `host.settings.format24h`。`1×1` 只显示时间，`2×1` 增加日期。
 
 ## 4. 组件内容、面板底色、自定义形状、输入与主题
 
@@ -315,7 +317,9 @@ qml examples/widgets/MusicPreview.qml
 - 切换「样例」与「实时」，确认样例模式点击控制按钮不会执行真实动作；在「实时」模式点上一首/下一首，确认背景渐变随每首模拟曲目的 `artworkColors` 平滑过渡。
 - 勾选「透明模式」，确认背景隐藏且文字出现描边。
 
-## 8. 发布到插件市场（`NextKde/appCatalog`）
+## 8. 分享插件与签名目录协议
+
+本地导入支持 `.tgz` 和 `.tar.gz`。按[入门指南](GettingStarted.zh-CN.md#分享插件)向 [appCatalog](https://github.com/NextKde/appCatalog) 提交插件条目和清单，维护者审核后统一发布签名目录。下文为客户端协议。
 
 桌面组件插件复用设置中心「应用与服务 → 插件」标签页，以及与桌面应用相同的 GitHub Release + `NextKde/appCatalog` 签名索引流程，但索引文件独立为 **`widgets.json`**（配合 **`widgets.json.sig`**）。
 
@@ -338,7 +342,7 @@ qml examples/widgets/MusicPreview.qml
 
 ### 8.2 `NextKde/appCatalog` 中的 `widgets.json` 条目格式
 
-将插件的 GitHub 仓库与审核版本登记到目录仓库的 `widgets.json`：
+以下是供目录维护者参考的索引结构示例。作者无需自行签发 `widgets.json`。
 
 ```json
 {

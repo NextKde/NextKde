@@ -12,7 +12,7 @@ Liquid glass, a floating dock, and a workspace you can make your own.</p>
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
-  <a href="#the-desktop">Explore</a> ·
+  <a href="#features">Explore</a> ·
   <a href="docs/Development.md">Develop</a>
 </p>
 
@@ -38,32 +38,87 @@ Calendar (including tasks), Weather and Calculator are available as optional app
 
 ---
 
-## The desktop
+## Features
 
-NextKDE's **KOS Desktop Shell** brings the bar, dock, launcher, search,
-notifications, and settings together on KDE Plasma 6 Wayland. It works with
-KWin, NetworkManager, PipeWire, BlueZ, and systemd.
+### Spatial and live wallpapers
 
-| A workspace at a glance | A desktop in motion | Your choice of appearance |
-| :--- | :--- | :--- |
-| Clock, weather, calendar, system metrics, app usage, and media widgets. | A floating dock, window previews, app search, and a fullscreen launcher. | Liquid glass, soft-light and frosted materials, or a tonal Material Design interface. |
+- **3D spatial wallpapers**　Add depth with optional on-device AI and watch nearby branches drift in front of the clock.
+- **Live wallpapers**　Explore five scenes with fireflies, underwater light, a black hole, stars and weather.
+- **Photo slideshows and previews**　Preview a folder of photos full-screen, then pick a schedule and transition.
+- **Gradients and color picking**　Sample colors from the screen to create your own gradient.
 
-- **Top bar & system menu** — app menus, system status, and the NextKDE logo menu for settings and session actions.
-- **Control center** — Wi-Fi, Bluetooth, volume, brightness, screenshots, and Do Not Disturb.
-- **Desktop files** — open, rename, copy, move, delete, and choose an application.
-- **Settings & motion** — configure the bar, dock, launcher, shortcuts, window decoration, and animations.
+### Design and personalization
 
-Calendar (including tasks), Calculator and Weather are available as
-[optional standalone applications](apps/README.md). `./tools/kosctl install apps`
-uses GitHub Release Flatpak bundles. The official signed catalog lists approved
-versions, including third-party apps. You can enable update notifications.
-Package SHA-256 checks are mandatory. Entries with a `publisher` also require
-developer signatures. Availability
-requires a compatible client and an actual application Release. See the
-[signed catalog guide](docs/app-store/SignedCatalog.md) and
-[submit an application / Qt runtime guidance](https://github.com/NextKde/appCatalog).
-Legacy source builds require explicit `--backend=source`; ListenFree requires
-`./tools/kosctl install apps --with-listenfree`.
+- **Liquid Glass**　See wallpaper colors bend around the Dock, or switch to soft-light or frosted glass.
+- **Material Design**　Match your wallpaper with Monet or use traditional Chinese or Japanese palettes.
+- **Themes and icons**　Import KDE themes, change cursors and give icons a tint or a monochrome look.
+- **Text and accessibility**　Scale desktop and Settings text independently and reduce motion.
+- **Startup and lock screen**　Set a splash image and add an optional lock screen with a calendar, weather and lyrics.
+
+### Stage Manager and windows
+
+- **Stage Manager**　Group an editor and browser, then bring both back with one click on the sidebar.
+- **Workspace overview**　Press Meta+Tab to browse virtual desktops and switch to or close windows.
+- **Window animations**　Minimize into the Dock with Genie, or choose scaling and fading effects.
+- **Window decoration**　Tune corners and shadows and save window button rules per app.
+
+### Apps and updates
+
+- **NextKDE apps**　Choose Calendar with tasks, Notes, NkMail, Weather, Calculator, KMusic or ListenFree.
+- **App updates and desktop maintenance**　Review downloads and app updates in Settings. Choose Stable or Canary for the desktop.
+
+### Dock and top bar
+
+- **Floating Dock**　Dock on the bottom or sides, zoom on hover and hide automatically or by app.
+- **Dock window previews**　Pick a preview, middle-click to open a new window or organize pins with dividers.
+- **Dock widgets**　Scroll through time, weather, music and system cards. Hover for details.
+- **Top bar and global menu**　Tuck away tray icons, use supported app menus or merge the bar into the bottom Dock.
+
+### Widgets and extensions
+
+- **Widget gallery**　Preview 44 styles across 12 bundled packs at different sizes.
+- **Desktop widget layout**　Drag, resize and configure multiple instances of the same widget.
+- **Plugins and development**　Build desktop and Dock widgets in QML or share your own live wallpaper packs.
+
+### Companions and screen time
+
+- **Dock Buddy**　Choose a cat, robot, pair of specs or ghost for your Dock and write custom messages.
+- **Break reminders**　Set focus and break times and let your companion remind you to stretch or look away.
+- **Screen time**　Find your most-used apps today and explore a 60-day activity heatmap.
+
+### Music and daily updates
+
+- **Music and lyrics**　Match the player to album colors, skip tracks from the Dock and see available lyrics.
+- **Weather and forecasts**　Check current conditions on a compact card or expand it for the week ahead.
+- **Clock and agenda**　Start a timer on the clock and keep your calendar, agenda and tasks beside it.
+
+### Launcher and input
+
+- **App launcher**　Choose one of four layouts, group apps into folders, rename them or paste new icons.
+- **Quick search and shortcuts**　Tab between windows, apps and clipboard search. Remap seven global shortcuts.
+- **Clipboard history**　Press Meta+V for text and images. Pinned items survive a history clear.
+- **Fcitx5 input**　Style the candidate panel, change its layout and use supported right-click actions.
+
+### Files and displays
+
+- **Desktop files**　Label folders with colors and emoji. Paste a copied screenshot to save it as a PNG.
+- **Grouped view and multiple displays**　Search four file categories by name and keep widget positions per display.
+
+### Control Center and notifications
+
+- **Control Center**　Press Meta+B for screenshots, Keep Awake, Night Light, dark mode and Do Not Disturb.
+- **Network and Bluetooth**　Join Wi-Fi, check transfer rates and connect paired Bluetooth devices.
+- **Audio and brightness**　Quiet the browser without affecting calls and adjust supported displays independently.
+- **Notifications**　Review grouped messages and manage permissions, previews, banners, sounds and badges.
+
+### System and maintenance
+
+- **System monitoring and power**　Track CPU temperature, memory trends and battery health, then switch power profiles.
+- **Background resources**　Use fg-schedd to compress background memory and exempt apps such as download managers.
+- **Widget compatibility and recovery**　Find incompatible widgets and re-enable individual widgets paused after a crash.
+- **Installation and Plasma recovery**　Check dependencies, rebuild plugins after KWin updates and restore Plasma on uninstall.
+
+<small>Some features depend on hardware or system services. Clipboard history requires wl-clipboard and cliphist. App availability varies by system.</small>
 
 ## Get started
 
@@ -127,6 +182,18 @@ installed files and source separately.
 Read the [installation guide](docs/GettingStarted.md) for desktop takeover,
 optional lock screen setup, first-login notes, updating, and uninstalling.
 
+### Optional apps
+
+Open **Settings → Applications and services → Apps**, choose an
+[optional app](apps/README.md) and click **Install**. Review the download plan,
+then click **Download and install**. Settings installs Flatpaks for your user
+account and can notify you about updates.
+
+The [signed catalog](docs/app-store/SignedCatalog.md) lists approved versions.
+Settings checks each package’s SHA-256 checksum and verifies developer signatures
+for entries with a `publisher`. Installation requires a compatible client and a
+published app release.
+
 <details>
 <summary><strong>Everyday commands</strong></summary>
 
@@ -178,17 +245,24 @@ Quickshell Shell ──► kos-platform ──────► KWin / network / a
 Next steps include per-screen layouts, consistent widgets across displays,
 expanded settings and applications, and better keyboard navigation and accessibility.
 
+### Share your plugins and apps
+
+We welcome third-party **desktop and Dock plugins** and **Flatpak apps**.
+
+- **QML widgets** — [Build your first widget](docs/plugins/GettingStarted.md). Publish the archive and manifest on GitHub, then [submit a pull request](https://github.com/NextKde/appCatalog) with `widgets/<appId>.json` and the original manifest in `releases/`.
+- **Flatpak apps** — Publish the bundle and [release manifest](https://github.com/NextKde/appCatalog/blob/main/RELEASE-CONTRACT.md) in your own GitHub Release. Follow the [submission guide](https://github.com/NextKde/appCatalog#submit-an-application) to open a pull request in **NextKde/appCatalog** for each version. For Qt apps, see the [runtime and packaging guide](https://github.com/NextKde/appCatalog/blob/main/docs/QtRuntime.md).
+
 ---
 
-## Contributors
+## Screenshots
 
-Thank you to everyone who contributes to NextKDE!
+<p align="center"><a href="docs/images/material-design.webp"><img src="docs/images/material-design.webp" alt="Material Design" width="100%"></a><br><sub>Material Design</sub></p>
 
-<a href="https://github.com/NextKde/NextKde/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=NextKde/NextKde&amp;max=1000" alt="NextKDE contributor avatars" />
-</a>
+<p align="center"><a href="docs/images/spatial-wallpaper.webp"><img src="docs/images/spatial-wallpaper.webp" alt="3D spatial wallpaper · Desktop widgets behind the foreground subject" width="100%"></a><br><sub>3D spatial wallpaper · Desktop widgets behind the foreground subject</sub></p>
 
-Automatically generated from GitHub contributions with [contrib.rocks](https://contrib.rocks).
+<p align="center"><a href="docs/images/stage-manager.webp"><img src="docs/images/stage-manager.webp" alt="Stage Manager" width="49%"></a> <a href="docs/images/control-center.webp"><img src="docs/images/control-center.webp" alt="Control Center" width="49%"></a><br><sub>Stage Manager　 / 　Control Center</sub></p>
+
+<p align="center"><a href="docs/images/launcher-fullscreen.webp"><img src="docs/images/launcher-fullscreen.webp" alt="Full-screen launcher" width="49%"></a> <a href="docs/images/launcher-windowed.webp"><img src="docs/images/launcher-windowed.webp" alt="Side launcher" width="49%"></a><br><sub>Full-screen launcher　 / 　Side launcher</sub></p>
 
 ## License
 

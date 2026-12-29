@@ -14,9 +14,13 @@
 | NixOS 声明式安装 | [NixOS](nixos-quickstart.zh-CN.md) |
 | 窗口动画选择、原生神灯及回退 | [窗口动画](WindowAnimations.zh-CN.md) |
 | 维护、验收、发布 | [发布流程](Releasing.zh-CN.md) |
-| 下一版草稿（尚未发布） | [v0.2.0](releases/v0.2.0.zh-CN.md) |
+| 正式版本 | [v0.2.0](https://github.com/NextKde/NextKde/releases/tag/v0.2.0) |
 | 各版改动与实际证据 | [v0.1.1](releases/v0.1.1.zh-CN.md)、[v0.1.0](releases/v0.1.0.zh-CN.md) |
 | 发布说明格式 | [模板](releases/TEMPLATE.zh-CN.md) |
+
+## 第三方开发者
+
+[开发第一个桌面或 Dock 组件](plugins/GettingStarted.zh-CN.md) · [示例源码](../examples/widgets/) · [提交 Flatpak 应用](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md#开发者如何上架)
 
 ## AI 贡献者参考
 
