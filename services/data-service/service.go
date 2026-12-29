@@ -10,6 +10,7 @@ import (
 type Service struct {
 	mu                      sync.Mutex
 	persistMu               sync.Mutex
+	persistenceBlocked      bool // Set only during startup, before the service is shared.
 	desktopMu               sync.Mutex
 	desktopOutputs          []string
 	defaultDesktopOutput    string
