@@ -966,6 +966,7 @@ test("DockWidgetCenterOverlay defers during output loss and reopens on recovery 
             "QtObject {",
             "    readonly property bool resolvedAppearanceIsDark: true",
             "    readonly property bool isMaterial: false",
+            "    readonly property QtObject typography: QtObject { function px(base) { return base } }",
             "    readonly property var shape: ({ cornerExponent: 2.0 })",
             "    readonly property var motion: ({",
             "        popupAnimatesOnShow: true,",

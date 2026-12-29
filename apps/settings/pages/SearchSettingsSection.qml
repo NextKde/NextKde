@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Dialogs as Dialogs
 import Kos.Demo as Demo
+import "../../../shared/qml/foundation" as Foundation
 import "../../../shared/qml/i18n"
 import "../components" as Controls
 
@@ -179,7 +180,7 @@ ColumnLayout {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
     }
     Dialogs.FolderDialog {
         id: folderDialog

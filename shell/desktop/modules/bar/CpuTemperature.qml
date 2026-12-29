@@ -20,7 +20,7 @@ Item {
         MetricsService.maximum5MinuteMilliC / 1000)
 
     implicitWidth: available ? content.implicitWidth : 0
-    implicitHeight: 20
+    implicitHeight: 20 + 2 * AppearanceTokens.typography.extra(9)
     width: implicitWidth
     height: implicitHeight
     visible: available
@@ -37,9 +37,8 @@ Item {
             height: 19
             kind: "temperature"
             glyphColor: ThemeService.barInk
-            // The labels beside this glyph carry a Text.Outline edge; the
-            // glyph takes the same one so the row reads as a single mark. The
-            // mac-style ground drops the edge on both halves at once.
+            // The icon keeps its edge on dark glass. Use a one-sided shadow
+            // for the adjacent 9px labels so CJK strokes stay separate.
             outlined: ThemeService.isDark && !AppearanceTokens.bar.macStyle
             outlineColor: Qt.rgba(0, 0, 0, 0.40)
             anchors.verticalCenter: parent.verticalCenter
@@ -50,27 +49,29 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
 
             Text {
+                renderType: Text.NativeRendering
                 text: I18n.tr("Avg temperature %1°").arg(root.currentC)
                 color: ThemeService.barInk
                 style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
-                    ? Text.Outline : Text.Normal
+                    ? Text.Raised : Text.Normal
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
                     family: AppearanceTokens.typography.textChain
-                    pixelSize: 9
+                    pixelSize: AppearanceTokens.typography.px(9)
                     weight: Font.Normal
                 }
             }
 
             Text {
+                renderType: Text.NativeRendering
                 text: I18n.tr("Max temperature %1°").arg(root.maximum5MinuteC)
                 color: ThemeService.barInk
                 style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
-                    ? Text.Outline : Text.Normal
+                    ? Text.Raised : Text.Normal
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
                     family: AppearanceTokens.typography.textChain
-                    pixelSize: 9
+                    pixelSize: AppearanceTokens.typography.px(9)
                     weight: Font.Normal
                 }
             }

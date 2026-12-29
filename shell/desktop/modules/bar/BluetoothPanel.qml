@@ -17,10 +17,10 @@ AnimatedPopupWindow {
     property Item anchorItem: null
     property bool dockHosted: false
     property string dockEdge: "bottom"
-    implicitWidth: 300
+    implicitWidth: 300 + 15 * AppearanceTokens.typography.extra(12)
     implicitHeight: 340
     color: "transparent"
-    grabFocus: interactive
+    grabFocus: true
     motionOrigin: !dockHosted ? Item.Top
         : dockEdge === "left" ? Item.Left
         : dockEdge === "right" ? Item.Right : Item.Bottom
@@ -63,12 +63,20 @@ AnimatedPopupWindow {
         hide()
     }
 
+    onClosed: if (requestedOpen) close()
+
     Connections {
         target: ScreenLifecycle
         function onOutputAvailableChanged() {
             if (!ScreenLifecycle.outputAvailable)
                 panel.close()
         }
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: panel.requestedOpen
+        onActivated: panel.close()
     }
 
     function openBluetoothSettings() {
@@ -143,12 +151,14 @@ AnimatedPopupWindow {
                         leftMargin: 58
                         rightMargin: panelBatteryArea.hasBattery ? 8 : 0
                         verticalCenter: parent.verticalCenter
+                        verticalCenterOffset: panelDeviceStatus.visible ? -8 : 0
                     }
                     text: modelData.name
                     elide: Text.ElideRight
                     color: surface.foregroundColor
-                    style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
-                    font { pixelSize: 12; weight: Font.DemiBold }
+                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                    font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
+                    textFormat: Text.PlainText
                 }
                 Item {
                     id: panelBatteryArea
@@ -177,10 +187,29 @@ AnimatedPopupWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             text: panelBatteryArea.percent + "%"
                             color: panelBatteryArea.levelColor
-                            style: Text.Outline; styleColor: Qt.rgba(0, 0, 0, 0.50)
-                            font { pixelSize: 11; weight: Font.Medium }
+                            style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Medium }
                         }
                     }
+                }
+                Text {
+                    id: panelDeviceStatus
+                    readonly property bool failed: ControlCenterService.bluetoothDeviceFailed(modelData)
+                    // The connected mark covers the settled states.
+                    visible: failed || modelData.address === ControlCenterService.bluetoothChangingAddress
+                    anchors {
+                        left: parent.left
+                        right: panelBatteryArea.left
+                        leftMargin: 58
+                        rightMargin: panelBatteryArea.hasBattery ? 8 : 0
+                        verticalCenter: parent.verticalCenter
+                        verticalCenterOffset: 9
+                    }
+                    text: ControlCenterService.bluetoothDeviceStatus(modelData)
+                    elide: Text.ElideRight
+                    color: failed ? "#ff6b61" : surface.foregroundColor
+                    style: Text.Raised; styleColor: Qt.rgba(0, 0, 0, 0.50)
+                    font.pixelSize: AppearanceTokens.typography.px(10)
                 }
                 MouseArea {
                     id: devicePointer
@@ -199,15 +228,17 @@ AnimatedPopupWindow {
                 text: I18n.tr("No paired devices found")
                 color: surface.secondaryForegroundColor
                 opacity: 0.52
-                font.pixelSize: 12
+                font.pixelSize: AppearanceTokens.typography.px(12)
             }
             GlassText {
                 anchors.centerIn: parent
+                // Devices already listed stay readable during a refresh.
                 visible: ControlCenterService.bluetoothDevicesRefreshInProgress
+                    && deviceList.count === 0
                 text: I18n.tr("Refreshing…")
                 color: surface.secondaryForegroundColor
                 opacity: 0.52
-                font.pixelSize: 12
+                font.pixelSize: AppearanceTokens.typography.px(12)
             }
             GlassText {
                 anchors.centerIn: parent
@@ -215,7 +246,7 @@ AnimatedPopupWindow {
                 text: I18n.tr("Bluetooth is off")
                 color: surface.secondaryForegroundColor
                 opacity: 0.52
-                font.pixelSize: 12
+                font.pixelSize: AppearanceTokens.typography.px(12)
             }
         }
 
@@ -232,9 +263,9 @@ AnimatedPopupWindow {
                 anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
                 text: I18n.tr("Bluetooth settings…")
                 color: surface.foregroundColor
-                style: Text.Outline
+                style: Text.Raised
                 styleColor: Qt.rgba(0, 0, 0, 0.50)
-                font { pixelSize: 14; weight: Font.DemiBold }
+                font { pixelSize: AppearanceTokens.typography.px(14); weight: Font.DemiBold }
             }
             MouseArea {
                 anchors.fill: parent

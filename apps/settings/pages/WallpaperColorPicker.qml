@@ -3,6 +3,7 @@ import "../components" as SettingsControls
 import "../../../shared/qml/i18n"
 import "../../../shared/qml/controls" as SharedControls
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../../shared/qml/controls" as LiquidControls
@@ -60,7 +61,7 @@ Dialog {
                 id: titleLabel
                 text: I18n.tr("Color")
                 color: picker.colors.primaryText
-                font.pixelSize: 18
+                font.pixelSize: Foundation.AppTheme.px(18)
                 font.weight: Font.DemiBold
                 Layout.fillWidth: true
                 horizontalAlignment: Text.AlignHCenter
@@ -157,13 +158,13 @@ Dialog {
                     y: (1 - picker.selectedColor.hslLightness) * parent.height - height / 2
                 }
             }
-            Demo.SettingsGroup {
+            SettingsControls.SettingsGroup {
                 visible: picker.selectedTab === 2
                 anchors.fill: parent
                 backgroundColor: picker.colors.card
                 Repeater {
                     model: [I18n.tr("Red"), I18n.tr("Green"), I18n.tr("Blue")]
-                    delegate: Demo.SettingsItem {
+                    delegate: SettingsControls.SettingsItem {
                         required property int index
                         required property string modelData
                         title: modelData
@@ -171,7 +172,7 @@ Dialog {
                             id: channelLabel
                             text: Math.round([picker.selectedColor.r, picker.selectedColor.g, picker.selectedColor.b][index] * 255)
                             color: picker.colors.secondaryText
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             SettingsControls.SettingsTextRendering { target: channelLabel }
                         }
                         LiquidControls.ColorRampSlider {
@@ -193,7 +194,7 @@ Dialog {
                         }
                     }
                 }
-                Demo.SettingsItem {
+                SettingsControls.SettingsItem {
                     Demo.LiquidTextField {
                         implicitWidth: 170
                         implicitHeight: 24

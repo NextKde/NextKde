@@ -5,9 +5,11 @@ socket is a per-user Unix socket with mode `0600`; it is not a network API.
 Messages are UTF-8 JSON objects separated by newlines.
 
 Every request contains `version`, `requestId`, `operation`, and an optional
-`payload`. A response echoes `version` and `requestId`, and contains `ok` plus
+`payload`. Send `version: 1`. The daemon defaults a missing version to 1 and
+rejects other integer versions with `unsupported-version`. Responses use
+version 1, echo `requestId` and contain `ok` plus
 either `result` or an `error` object. Long-lived subscriptions receive event
-objects independently of request responses.
+objects with `version`, `event` and `payload` independently of request responses.
 
 ```json
 {"version":1,"requestId":"42","operation":"platform.ping","payload":{}}
@@ -20,7 +22,28 @@ Errors use stable machine-readable codes:
 {"version":1,"requestId":"42","ok":false,"error":{"code":"permission-denied","message":"操作被系统拒绝","retryable":true}}
 ```
 
-Current operation groups are:
+`error.details` may carry operation-specific information. Capability names in
+`platform.ping` describe supported features. Some have no matching request.
+
+## Platform operations
+
+- `platform.ping` returns `ready` and `capabilities`. `widget-package.snapshot`
+  returns the package index. The `widget-package.watch` capability signals
+  automatic `widget-package.changed` events carrying the index in `payload`.
+- `session.visibility` returns `locked` or fails with `session-state-unavailable`.
+  `session.lock-changed` reports changes. Session commands are `session.lock`,
+  `session.switch-user`, `session.logout`, `session.suspend`, `session.hibernate`,
+  `session.reboot` and `session.poweroff`.
+- `inputmethod.kimpanel` identifies the input method bridge. `inputmethod.subscribe`
+  returns `subscribed` and sends the initial `inputmethod.state` event. Subscribers
+  receive `inputmethod.state` and `inputmethod.menu`. Query `inputmethod.state`
+  directly or use `inputmethod.set-enabled` with boolean `enabled`.
+- `inputmethod.select-candidate` takes `index`. `inputmethod.candidate-actions`
+  takes `index` and string `revision` and returns `actions` and `supported`.
+  `inputmethod.trigger-candidate-action` also takes `actionId`. Check `triggered`
+  even on success. `inputmethod.trigger-property` takes `property`. Other commands
+  are `inputmethod.page-up`, `inputmethod.page-down`, `inputmethod.configure`
+  and `inputmethod.reload-config`.
 
 - `application.launch` (KDE-native desktop-entry launch; accepts a desktop ID,
   optional URLs and an optional new-window flag, never an arbitrary command)
@@ -113,11 +136,11 @@ Current operation groups are:
   SHA256, and keeps the ONNX session warm for up to one idle minute. Inference
   runs asynchronously and may take up to five minutes on the first request;
   worker failures are request-local and do not affect unrelated platform
-  operations. Images remain local. This operation, the `spatial.*` group and
-  the `spatial.resources` capability exist only when `KOS_BUILD_SPATIAL` resolved
-  to a build: the worker is the one part of the daemon that links OpenCV and the
-  ONNX Runtime, and a build without it reports `platform.ping` without that
-  capability, which is what keeps the Shell's spatial wallpaper switched off.)
+  operations. Images remain local. The daemon advertises `spatial.resources`
+  independently of worker installation. Use `spatial.inspect` to check local
+  resources. `spatial.status`, `spatial.initialize`, `spatial.cancel` and
+  `spatial.clear` manage worker activity and resources. See the
+  [depth engine](../../docs/DepthEngine.md) for optional worker installation.)
 - `settings.open` (allow-listed KDE System Settings modules) and
   `settings.launch` (launch the `kos-settings` app with a fixed argv; the
   optional `shellDir` must canonicalise to an existing absolute directory and
@@ -137,7 +160,11 @@ Current operation groups are:
   Paths are canonicalized and must remain under the root (`..` and symlink
   escapes are rejected); payloads are capped at 1 MiB. `state.write` commits
   rename. `state.read` returns `{data, exists}` and reports `exists:false`
-  with an empty `data` for a missing file)
+  with an empty `data` for a missing file. Readers that rewrite a profile can
+  request `strictUtf8: true` in `state.read`. An invalid byte sequence then
+  returns `invalid-state-file` before decoding. Other readers retain replacement
+  decoding. A file I/O error, an inaccessible directory or a dangling file
+  symlink returns `state-read-failed`.)
 - `system.timezone` (read-only system zone lookup; returns `{timeZone}` as the
   system IANA ID, or an empty string when the platform cannot resolve one)
 - `session.user` (read-only current user profile lookup via AccountsService
@@ -201,15 +228,21 @@ Current operation groups are:
   Returns `{"names": {"<itemId>": "<friendly name>"}}`; an item whose name
   cannot be derived is omitted rather than mapped to an empty string, and the
   Shell keeps its own fallback for those)
-- `network.*` (including `network.traffic` for read-only interface counters),
-  `audio.*` (including `audio.applications`,
-  `audio.application.set-volume`, and `audio.application.set-mute` for
-  per-application PipeWire/PulseAudio sink-input control), `bluetooth.*`
+- `network.refresh`, `network.scan`, `network.wifi-power`, `network.connect`,
+  `network.connect-enterprise`, `network.disconnect`, `network.forget`,
+  `network.details`, `network.applications` and `network.traffic`.
+- `audio.get`, `audio.set-volume` and `audio.set-mute` control device audio.
+  Use `audio.applications`,
+  `audio.application.set-volume` and `audio.application.set-mute` for
+  per-application PipeWire/PulseAudio sink-input control.
+- `bluetooth.power`, `bluetooth.connect`, `bluetooth.disconnect`, `bluetooth.list`
   (`bluetooth.list` returns `{available, powered, devices}` where each device
   carries `{address, name, paired, connected}` plus optional BlueZ `icon` and
   connected `battery` percentage 0–100 from `org.bluez.Battery1` or kernel HID
-  `power_supply`), `display.*`, `session.*`,
-  `theme.*`, and `screenshot.*`
+  `power_supply`).
+- `display.outputs.get`, `screenshot.capture`, `theme.reconfigure`,
+  `theme.custom-installed`, `theme.custom-install`, `theme.custom-apply`,
+  `theme.custom-preserve-effects` and `theme.custom-remove`.
 
 `network.details {device}` includes `macAddress` from NetworkManager's device
 properties alongside `ipv4`, `ssid`, `connectionName` and `signalStrength`.
@@ -266,8 +299,8 @@ the gate when its platform connection drops. Replayed snapshots carry the
 latest gate value.
 
 Platform adapters validate all paths and operation names before executing a
-system action. Existing paths are canonicalized and new targets are resolved
-through a canonical existing parent. Passwords and raw command output
+system action. For operations on a directory entry, resolve the parent and
+preserve the final link as described below. Passwords and raw command output
 containing secrets must never be logged.
 
 Global shortcuts are registered by the platform daemon through the
@@ -283,6 +316,14 @@ the validated command the Shell supplied, so it always addresses the live
 Shell instance (dev `-p` or installed `-c kos`).
 `shortcuts.uninstall` unregisters the actions and removes leftover files
 from superseded layouts.
+
+The configured Show Desktop key belongs to one KOS action. Only its matching
+KWin Show Desktop binding is released. Rebinding or uninstalling returns the
+previous key if the remaining native bindings are unchanged. Ordinary mode
+sends the `toggle-show-desktop` action through `kwin.command` to KWin. The
+`desktops` event includes `showingDesktop` so Stage can suspend automatic
+collection during a native peek. Stage uses its own card animation and stores
+the restoration group and focus per virtual desktop.
 
 `kwin.animation.*` accepts a JSON string payload produced by the Dock animation
 model and forwards it only to the project-owned KWin effect. `theme.apply-system`,
@@ -319,7 +360,7 @@ configuration and runtime state; rollback failure is reported explicitly.
 - The visible output list refreshes while the control centre is open, including
   device hotplug. Errors remain visible with a click-to-retry action.
 
-`application.launch` takes `{desktopId, urls?, newWindow?}`. `desktopId` names
+`application.launch` takes `{desktopId, urls?, newWindow?, action?}`. `desktopId` names
 an installed application entry and `urls` is an optional list the entry opens.
 `newWindow: true` asks for an additional window instead of focusing the one the
 application already has. Entries that declare
@@ -333,10 +374,14 @@ entry's Exec line through `KIO::DesktopExecParser` and
 `KIO::CommandLauncherJob`, because plain D-Bus `Activate` would only raise the
 existing window. All other cases keep the normal
 `KIO::ApplicationLauncherJob` path. URL requests never select an action; the
-Exec fallback still passes the URLs through the parser. The reply reports
+Exec fallback still passes the URLs through the parser. `action` is the id of a
+desktop action the entry declares, such as `new-private-window`, and runs that
+action instead of the application; it cannot be combined with `urls` or
+`newWindow: true`. The reply reports
 launch acceptance (`started`, `pids`), never window creation. Errors are
 `invalid-desktop-id`, `application-not-found`, `invalid-urls`, `too-many-urls`,
-`invalid-new-window`, and `application-launch-failed`.
+`invalid-new-window`, `invalid-action`, `action-not-found`, and
+`application-launch-failed`.
 
 `file.launch` and `file.open-kde` always use an ordinary
 `KIO::ApplicationLauncherJob`; they never request `newWindow`. A desktop-file
@@ -418,13 +463,21 @@ existing file or link at the destination is left untouched and reported with
 `invalid-desktop-id`, `application-not-found`, `invalid-desktop-entry`,
 `desktop-directory-unavailable`, and `shortcut-create-failed`. The shell must
 not write desktop files directly; the data service's watcher or an explicit
-`desktop.refresh` makes the new icon visible.
+The [data service](../../docs/DataServiceArchitecture.md) handles `desktop.refresh` to rescan icons.
 
 `file.rename`, `file.transfer`, `file.trash` and `clipboard.set` operate on the
 named directory entry itself. Their source paths canonicalise the parent
 directory but do not resolve the final component, so renaming, copying, moving
 or trashing a shortcut symlink leaves the installed `.desktop` file it points at
-untouched. A symlink is not followed to its target by these operations.
+untouched. A symlink is not followed to its target by these operations, and
+`clipboard.read` returns the entries on the clipboard, not their targets.
+
+Query `file.trash-state` on connection and reconnection for the current home
+trash state `{hasItems}`. The daemon coalesces directory changes for 200 ms
+and broadcasts `file.trash-changed` with the same payload when the observed
+state changes. A query samples immediately and can trigger a broadcast before
+its reply. Match replies by `requestId`. Changes that cancel out between
+samples produce no event.
 
 ### Status panel operations
 

@@ -9,6 +9,8 @@ import qs.desktop.modules.platform
 import "SearchRanking.mjs" as Ranking
 import "../../../Kos/Ui"
 import "ClipboardPlacement.mjs" as ClipboardPlacement
+import "ClipboardHistory.mjs" as ClipboardHistory
+import "GridSelection.mjs" as GridSelection
 
 // Focusable full-screen layer containing search or anchored clipboard history.
 PanelWindow {
@@ -258,7 +260,19 @@ PanelWindow {
         : includesFiles ? Ranking.merge(localResults, fileResults, usage) : localResults
     readonly property int resultCount: results.length
     readonly property int visibleResultCount: Math.min(6, resultCount)
-    readonly property int gridColumnCount: 5
+    // Keep the translated newest badge clear of the 28 px delete target,
+    // its 2 px inset, the badge padding and its 7 px trailing margin.
+    TextMetrics {
+        id: newestMetrics
+        text: I18n.tr("Newest")
+        font.pixelSize: AppearanceTokens.typography.px(8)
+        font.weight: Font.DemiBold
+    }
+    // Short translations still occupy a 34 px badge.
+    readonly property real clipboardCellMinimum: 38 + Math.max(34, newestMetrics.advanceWidth + 10)
+    readonly property int gridColumnCount: mode === "clipboard"
+        ? Math.max(1, Math.min(5, Math.floor(gridView.width / clipboardCellMinimum)))
+        : 5
     readonly property int visibleGridRowCount: Math.min(3, Math.ceil(resultCount / gridColumnCount))
 
     visible: popupMotion.mapped
@@ -337,6 +351,35 @@ PanelWindow {
     // Clipboard list is narrowed to the pin store.
     property bool clipboardPinnedOnly: false
 
+    readonly property string clearAction: open ? ClipboardHistory.clearAction(mode, resultCount,
+        clipboardPinnedOnly, query, ClipboardService.historyTruncated) : "hidden"
+    onClearActionChanged: {
+        if (clearAction !== "confirm" && clearDialog?.requestedOpen)
+            clearDialog.close();
+    }
+
+    function requestClearHistory() {
+        if (clearAction === "confirm") {
+            clipboardSettingsOpen = false;
+            clearDialog.open();
+        } else if (clearAction === "clear") {
+            ClipboardService.clearAll();
+        }
+    }
+
+    readonly property DesktopConfirmDialog clearDialog: DesktopConfirmDialog {
+        targetScreen: root.screen
+        iconName: "clipboard.text"
+        titleText: I18n.tr("Clear clipboard history?")
+        bodyText: I18n.tr("This will delete all history, including entries not shown here. Pinned items will be kept.")
+        confirmText: I18n.tr("Clear all")
+        confirmEnabled: requestedOpen && root.clearAction === "confirm"
+        onAccepted: {
+            if (confirmEnabled)
+                ClipboardService.clearAll();
+        }
+    }
+
     // Star toggles the pin; the platform owns both the payload and its preview
     // file, so unpinning is also what deletes them from disk.
     function togglePin(item) {
@@ -393,6 +436,23 @@ PanelWindow {
             else
                 resultView.positionViewAtBeginning();
         }
+    }
+
+    // Plain arrow keys follow the grid, as in the launcher. With a modifier
+    // they keep moving and selecting inside the search text.
+    function moveInGrid(event) {
+        if (viewMode !== "grid" || resultCount < 2 || searchInput.inputMethodComposing
+                || (event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier
+                | Qt.AltModifier | Qt.MetaModifier)))
+            return false;
+        if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+            moveSelection(event.key === Qt.Key_Left ? -1 : 1);
+        else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+            moveSelection(GridSelection.rowStep(selectedIndex, event.key === Qt.Key_Up ? -1 : 1,
+                resultCount, gridColumnCount) - selectedIndex);
+        else
+            return false;
+        return true;
     }
 
     function deleteCurrentSelection() {
@@ -684,7 +744,7 @@ PanelWindow {
                 color: ThemeService.foregroundColor
                 font {
                     family: AppearanceTokens.typography.textFamily
-                    pixelSize: 15
+                    pixelSize: AppearanceTokens.typography.px(15)
                 }
                 clip: true
                 selectByMouse: true
@@ -694,16 +754,21 @@ PanelWindow {
                     root.selectedIndex = 0;
                 }
                 Keys.onPressed: function (event) {
-                    const control = (event.modifiers & Qt.ControlModifier) !== 0;
+                    if (root.moveInGrid(event)) {
+                        event.accepted = true;
+                        return;
+                    }
                     if (searchInput.inputMethodComposing)
                         return;
+                    const control = (event.modifiers & Qt.ControlModifier) !== 0;
+                    const list = root.viewMode === "list";
                     if (control && event.key >= Qt.Key_0 && event.key <= Qt.Key_3) {
                         root.modeRequested(["all", "app", "file", "window"][event.key - Qt.Key_0]);
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Down || (control && event.key === Qt.Key_N)) {
+                    } else if ((list && event.key === Qt.Key_Down) || (control && event.key === Qt.Key_N)) {
                         root.moveSelection(1);
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Up || (control && event.key === Qt.Key_P)) {
+                    } else if ((list && event.key === Qt.Key_Up) || (control && event.key === Qt.Key_P)) {
                         root.moveSelection(-1);
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -738,7 +803,7 @@ PanelWindow {
                     font: searchInput.font
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
             }
@@ -773,8 +838,8 @@ PanelWindow {
                 visible: modeHintShort.advanceWidth <= budget
                 text: modeHintFull.advanceWidth <= budget ? fullText : shortText
                 color: AppearanceTokens.content.glassInk(0.46)
-                font.pixelSize: 11
-                style: ThemeService.isDark ? Text.Outline : Text.Normal
+                font.pixelSize: AppearanceTokens.typography.px(11)
+                style: ThemeService.isDark ? Text.Raised : Text.Normal
                 styleColor: dialog.textOutlineColor
             }
 
@@ -787,9 +852,9 @@ PanelWindow {
                 }
                 spacing: 6
 
-                // Clear all clipboard history button
                 Item {
-                    visible: root.mode === "clipboard" && root.resultCount > 0
+                    objectName: "quicksearch-clear-history"
+                    visible: root.clearAction !== "hidden"
                     width: clearText.implicitWidth + 12
                     height: 22
                     anchors.verticalCenter: parent.verticalCenter
@@ -809,8 +874,8 @@ PanelWindow {
                         color: clearMouse.containsMouse
                             ? "#ff453a"
                             : AppearanceTokens.content.glassInk(0.60)
-                        font.pixelSize: 11
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        font.pixelSize: AppearanceTokens.typography.px(11)
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -819,7 +884,7 @@ PanelWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: ClipboardService.clearAll()
+                        onClicked: root.requestClearHistory()
                     }
                 }
 
@@ -851,8 +916,8 @@ PanelWindow {
                         color: root.clipboardPinnedOnly
                             ? (ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.96) : "#0066cc")
                             : AppearanceTokens.content.glassInk(0.60)
-                        font.pixelSize: 11
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        font.pixelSize: AppearanceTokens.typography.px(11)
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -996,9 +1061,9 @@ PanelWindow {
                         width: parent.width - 24
                         elide: Text.ElideRight
                         text: I18n.tr("Clipboard Preferences")
-                        font { pixelSize: 13; bold: true; family: AppearanceTokens.typography.textFamily }
+                        font { pixelSize: AppearanceTokens.typography.px(13); bold: true; family: AppearanceTokens.typography.textFamily }
                         color: ThemeService.foregroundColor
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                     BundledIcon {
@@ -1035,18 +1100,18 @@ PanelWindow {
                             width: parent.width
                             elide: Text.ElideRight
                             text: I18n.tr("Monitor image content")
-                            font { pixelSize: 12; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+                            font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                             color: ThemeService.foregroundColor
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                         GlassText {
                             width: parent.width
                             wrapMode: Text.WordWrap
                             text: I18n.tr("Automatically record screenshots and copied images")
-                            font.pixelSize: 10
+                            font.pixelSize: AppearanceTokens.typography.px(10)
                             color: AppearanceTokens.content.glassInk(0.55)
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                     }
@@ -1086,9 +1151,9 @@ PanelWindow {
 
                     GlassText {
                         text: I18n.tr("History size")
-                        font { pixelSize: 12; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+                        font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                         color: ThemeService.foregroundColor
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -1113,11 +1178,11 @@ PanelWindow {
                                 GlassText {
                                     anchors.centerIn: parent
                                     text: I18n.tr("%1 entries").arg(modelData)
-                                    font.pixelSize: 11
+                                    font.pixelSize: AppearanceTokens.typography.px(11)
                                     color: ClipboardService.maxItems === modelData
                                         ? (ThemeService.isDark ? "#64b5ff" : "#0066cc")
                                         : ThemeService.foregroundColor
-                                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                                     styleColor: dialog.textOutlineColor
                                 }
 
@@ -1158,9 +1223,9 @@ PanelWindow {
                             anchors.verticalCenter: parent.verticalCenter
                             elide: Text.ElideRight
                             text: I18n.tr("⌨ Configure global shortcut (Meta+V)")
-                            font { pixelSize: 11; family: AppearanceTokens.typography.textFamily }
+                            font { pixelSize: AppearanceTokens.typography.px(11); family: AppearanceTokens.typography.textFamily }
                             color: ThemeService.foregroundColor
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                         BundledIcon {
@@ -1301,10 +1366,10 @@ PanelWindow {
                         color: ThemeService.foregroundColor
                         elide: Text.ElideRight
                         font {
-                            pixelSize: 14
+                            pixelSize: AppearanceTokens.typography.px(14)
                             weight: Font.DemiBold
                         }
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
 
@@ -1314,8 +1379,8 @@ PanelWindow {
                         text: resultItem.modelData.subtitle
                         color: AppearanceTokens.content.glassInk(0.68)
                         elide: resultItem.modelData.kind === "file" ? Text.ElideMiddle : Text.ElideRight
-                        font.pixelSize: 11
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        font.pixelSize: AppearanceTokens.typography.px(11)
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                 }
@@ -1328,7 +1393,7 @@ PanelWindow {
                     anchors.verticalCenter: parent.verticalCenter
                     text: resultItem.modelData.detail ?? ""
                     color: AppearanceTokens.content.glassInk(0.64)
-                    font.pixelSize: 11
+                    font.pixelSize: AppearanceTokens.typography.px(11)
                 }
 
                 // Right action badges. z lifts the star and delete buttons over
@@ -1362,9 +1427,9 @@ PanelWindow {
                             anchors.centerIn: parent
                             text: I18n.tr("Newest")
                             color: ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.94) : Qt.rgba(0.0, 0.45, 0.85, 1.0)
-                            font.pixelSize: 9
+                            font.pixelSize: AppearanceTokens.typography.px(9)
                             font.weight: Font.DemiBold
-                            style: ThemeService.isDark ? Text.Outline : Text.Normal
+                            style: ThemeService.isDark ? Text.Raised : Text.Normal
                             styleColor: dialog.textOutlineColor
                         }
                     }
@@ -1468,7 +1533,7 @@ PanelWindow {
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                     onPositionChanged: root.select(resultItem.index)
                     onClicked: function (mouse) {
-                        root.selectedIndex = resultItem.index;
+                        root.select(resultItem.index);
                         // Ctrl (or middle click) means "only put it on the
                         // clipboard", for pasting somewhere else later.
                         root.activateSelection((mouse.modifiers & Qt.ControlModifier) !== 0
@@ -1484,6 +1549,17 @@ PanelWindow {
         GridView {
             id: gridView
             visible: root.viewMode === "grid"
+            property point lastPointer: Qt.point(-1, -1)
+            onVisibleChanged: lastPointer = Qt.point(-1, -1)
+
+            // Scrolling can send hover events to a new delegate under a stationary pointer.
+            function hoverResult(index, position) {
+                if (Math.abs(position.x - lastPointer.x) < 0.5 && Math.abs(position.y - lastPointer.y) < 0.5)
+                    return;
+                lastPointer = position;
+                root.select(index);
+            }
+
             anchors {
                 top: searchHeader.bottom
                 left: parent.left
@@ -1543,8 +1619,8 @@ PanelWindow {
                     visible: root.mode === "clipboard" && !root.clipboardPinnedOnly
                         && gridResultItem.index === 0
                     width: Math.max(34, gridNewestLabel.implicitWidth + 10)
-                    height: 17
-                    radius: 8.5
+                    height: Math.max(17, gridNewestLabel.implicitHeight + 4)
+                    radius: height / 2
                     anchors {
                         right: parent.right
                         rightMargin: 7
@@ -1556,11 +1632,10 @@ PanelWindow {
                     GlassText {
                         id: gridNewestLabel
                         anchors.centerIn: parent
-                        text: I18n.tr("Newest")
+                        text: newestMetrics.text
                         color: ThemeService.isDark ? Qt.rgba(0.84, 0.93, 1, 0.96) : Qt.rgba(0.0, 0.45, 0.85, 1.0)
-                        font.pixelSize: 8
-                        font.weight: Font.DemiBold
-                        style: ThemeService.isDark ? Text.Outline : Text.Normal
+                        font: newestMetrics.font
+                        style: ThemeService.isDark ? Text.Raised : Text.Normal
                         styleColor: dialog.textOutlineColor
                     }
                 }
@@ -1665,10 +1740,10 @@ PanelWindow {
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
                     font {
-                        pixelSize: 11
+                        pixelSize: AppearanceTokens.typography.px(11)
                         weight: Font.DemiBold
                     }
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
 
@@ -1689,8 +1764,8 @@ PanelWindow {
                     color: AppearanceTokens.content.glassInk(0.54)
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
-                    font.pixelSize: 9
-                    style: ThemeService.isDark ? Text.Outline : Text.Normal
+                    font.pixelSize: AppearanceTokens.typography.px(9)
+                    style: ThemeService.isDark ? Text.Raised : Text.Normal
                     styleColor: dialog.textOutlineColor
                 }
 
@@ -1699,9 +1774,12 @@ PanelWindow {
                     anchors.fill: parent
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                    onPositionChanged: root.select(gridResultItem.index)
+                    onPositionChanged: function (mouse) {
+                        if (containsMouse && !pressed)
+                            gridView.hoverResult(gridResultItem.index, mapToItem(null, mouse.x, mouse.y));
+                    }
                     onClicked: function (mouse) {
-                        root.selectedIndex = gridResultItem.index;
+                        root.select(gridResultItem.index);
                         root.activateSelection((mouse.modifiers & Qt.ControlModifier) !== 0
                             || mouse.button === Qt.MiddleButton);
                     }
@@ -1722,7 +1800,7 @@ PanelWindow {
             wrapMode: Text.Wrap
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            font.pixelSize: 11
+            font.pixelSize: AppearanceTokens.typography.px(11)
             color: AppearanceTokens.content.glassInk(0.68)
             textFormat: Text.PlainText
             text: root.actionError || (root.actionPending ? I18n.tr("Opening…")
@@ -1762,8 +1840,8 @@ PanelWindow {
                             : I18n.tr("Clipboard history unavailable: install cliphist and wl-clipboard")))
                     : I18n.tr("No matching windows"))
             color: AppearanceTokens.content.glassInk(0.52)
-            font.pixelSize: 13
-            style: ThemeService.isDark ? Text.Outline : Text.Normal
+            font.pixelSize: AppearanceTokens.typography.px(13)
+            style: ThemeService.isDark ? Text.Raised : Text.Normal
             styleColor: dialog.textOutlineColor
         }
     }

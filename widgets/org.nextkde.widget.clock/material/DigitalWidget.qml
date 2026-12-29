@@ -7,6 +7,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
 
     readonly property bool inDock: host?.container === "dock"
@@ -22,6 +26,7 @@ Item {
     readonly property color accentCol: pal.primary ?? "#3b82f6"
     readonly property color pillBg: Qt.rgba(accentCol.r, accentCol.g, accentCol.b, 0.18)
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
+    readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
 
     readonly property string timeText: {
         const preferred = format24h ? clockData?.time24h : clockData?.time12h
@@ -30,9 +35,10 @@ Item {
     readonly property int weekdayIndex: Number(clockData?.weekday ?? 0)
     readonly property string weekdayText: {
         const zh = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        const pt = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"]
         const en = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
         const idx = ((weekdayIndex % 7) + 7) % 7
-        return isZh ? zh[idx] : en[idx]
+        return (isZh ? zh : isPt ? pt : en)[idx]
     }
     readonly property string utcOffsetText: {
         const raw = clockData?.utcOffsetMinutes
@@ -58,7 +64,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: root.weekdayText
             color: root.accentCol
-            font { pixelSize: 12; weight: Font.Bold; letterSpacing: 1.2 }
+            font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Bold; letterSpacing: 1.2 }
         }
 
         Text {
@@ -86,7 +92,7 @@ Item {
                 text: root.utcOffsetText
                 color: root.inkCol
                 opacity: 0.90
-                font { pixelSize: 10; weight: Font.DemiBold }
+                font { pixelSize: Math.round(10 * root.compactScale); weight: Font.DemiBold }
             }
         }
     }

@@ -10,16 +10,31 @@ class FakeKWin : public KOS::WindowAnimation::EffectRuntime {
 public:
     std::function<void()> onFailure;
     bool connected = true;
+    bool unresponsive = false;
     bool supportsLamp = true;
     bool failLampLoad = false;
     bool failDock = false;
+    bool failDockQuery = false;
+    bool failDockUnload = false;
+    int dockReconfigures = 0;
+    int dockLoads = 0;
+    std::optional<bool> dockLoaded() override {
+        if (failDockQuery) return std::nullopt;
+        return loaded["kos_dock_window_animation"];
+    }
     bool failDisableAfterLoadOnce = false;
     bool failSquashDisableOnce = false;
     QMap<QString, bool> loaded{{"magiclamp", false}, {"squash", true},
                               {"kos_dock_window_animation", true}};
-    bool available() override { return connected; }
+    bool available() override { return connected && !unresponsive; }
+    bool sessionRunning() override { return connected; }
     bool supported(const QString &name) override { return name == "magiclamp" && supportsLamp; }
     bool setEnabled(const QString &name, bool enabled) override {
+        if (unresponsive) return false;
+        if (name == "kos_dock_window_animation") {
+            if (enabled) ++dockLoads;
+            else if (failDockUnload) return false;
+        }
         if (name == "magiclamp" && !enabled && failDisableAfterLoadOnce && loaded[name]) {
             failDisableAfterLoadOnce = false;
             return false;
@@ -33,7 +48,7 @@ public:
         loaded[name] = enabled;
         return true;
     }
-    bool reloadDock() override { return !failDock; }
+    bool reconfigureDock() override { ++dockReconfigures; return !failDock && loaded["kos_dock_window_animation"]; }
 };
 
 int main(int argc, char **argv)
@@ -48,6 +63,7 @@ int main(int argc, char **argv)
         plugins.writeEntry("magiclampEnabled", false);
         plugins.writeEntry("squashEnabled", true);
         plugins.writeEntry("blurEnabled", true);
+        plugins.writeEntry("kos_dock_window_animationEnabled", true);
         KConfigGroup animation(config, "Effect-kos_dock_window_animation");
         animation.writeEntry("CloseAnimation", "fade");
         CHECK(config->sync());
@@ -181,5 +197,110 @@ int main(int argc, char **argv)
         CHECK(KConfigGroup(config, "Effect-kos_dock_window_animation").entryMap() == before);
         CHECK(kwin.loaded["magiclamp"] && !kwin.loaded["squash"]);
         qInfo("PASS failed switch from active native Genie restores active native state");
+    }
+    // Default Scale installation/startup must disable KWin's built-in minimize
+    // effects once so squash does not play a second minimize animation (issue #602).
+    {
+        auto config = fresh(); FakeKWin kwin;
+        CHECK(KOS::WindowAnimation::selection(config) == "scale");
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        KConfigGroup plugins(config, "Plugins");
+        KConfigGroup animation(config, "Effect-kos_dock_window_animation");
+        CHECK(!kwin.loaded["squash"] && !kwin.loaded["magiclamp"]);
+        CHECK(!plugins.readEntry("squashEnabled", true));
+        CHECK(!plugins.readEntry("magiclampEnabled", true));
+        CHECK(animation.readEntry("NativeEffectsManaged", false));
+        // Once managed, later startup reconciliation does not override manual tweaks.
+        kwin.loaded["squash"] = true;
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(kwin.loaded["squash"]);
+        qInfo("PASS default Scale startup reconciliation disables squash once");
+    }
+    // Install only persists the Dock plugin choice. Wait for a live backend,
+    // including when the daemon starts first or a plugin upgrade fails.
+    {
+        auto config = fresh(); FakeKWin kwin;
+        KConfigGroup plugins(config, "Plugins");
+        KConfigGroup animation(config, "Effect-kos_dock_window_animation");
+        const auto original = plugins.entryMap();
+        kwin.connected = false;
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(plugins.entryMap() == original);
+        kwin.connected = true;
+        kwin.loaded["kos_dock_window_animation"] = false;
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(!KOS::WindowAnimation::applyWithRuntime(config, "scale", kwin, error));
+        CHECK(!animation.hasKey("NativeEffectsManaged") && plugins.entryMap() == original);
+        CHECK(kwin.loaded["squash"] && !kwin.dockLoads && !kwin.dockReconfigures);
+        kwin.loaded["kos_dock_window_animation"] = true;
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(!kwin.loaded["squash"] && animation.readEntry("NativeEffectsManaged", false));
+        kwin.failDockQuery = true;
+        CHECK(!KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(animation.readEntry("NativeEffectsManaged", false));
+        kwin.failDockQuery = false;
+        kwin.loaded["kos_dock_window_animation"] = false;
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(plugins.entryMap() == original && kwin.loaded["squash"] && !kwin.dockLoads);
+        CHECK(KOS::WindowAnimation::selection(config) == "scale");
+        qInfo("PASS activation waits for a loaded Dock and restores native effects after loss");
+    }
+    for (bool missing : {false, true}) {
+        auto config = fresh(); FakeKWin kwin;
+        KConfigGroup plugins(config, "Plugins");
+        if (missing) plugins.deleteEntry("kos_dock_window_animationEnabled");
+        else plugins.writeEntry("kos_dock_window_animationEnabled", false);
+        CHECK(config->sync());
+        const auto before = plugins.entryMap();
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(kwin.loaded["squash"] && !kwin.dockReconfigures && !kwin.dockLoads);
+        CHECK(plugins.entryMap() == before);
+    }
+    {
+        auto config = fresh(); FakeKWin kwin;
+        KConfigGroup plugins(config, "Plugins");
+        KConfigGroup lamp(config, "Effect-magiclamp");
+        CHECK(KOS::WindowAnimation::applyWithRuntime(config, "genie", kwin, error));
+        lamp.writeEntry("AnimationDuration", 712);
+        CHECK(config->sync());
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(lamp.readEntry("AnimationDuration", 0) == 712);
+        CHECK(KOS::WindowAnimation::applyWithRuntime(config, "scale", kwin, error));
+        plugins.writeEntry("magiclampEnabled", true);
+        CHECK(config->sync());
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        CHECK(KOS::WindowAnimation::selection(config) == "none");
+        CHECK(kwin.loaded["magiclamp"] && !kwin.loaded["squash"]);
+        CHECK(lamp.readEntry("AnimationDuration", 0) == 712);
+        qInfo("PASS subsequent native choices and custom duration take precedence");
+    }
+    {
+        auto config = fresh(); FakeKWin kwin;
+        KConfigGroup plugins(config, "Plugins");
+        KConfigGroup animation(config, "Effect-kos_dock_window_animation");
+        plugins.writeEntry("magiclampEnabled", true);
+        plugins.writeEntry("squashEnabled", false);
+        CHECK(config->sync());
+        CHECK(KOS::WindowAnimation::reconcileWithRuntime(config, kwin, error));
+        kwin.failDock = true;
+        kwin.unresponsive = true;
+        CHECK(!KOS::WindowAnimation::restoreDefaultsWithRuntime(config, kwin, error));
+        CHECK(animation.readEntry("NativeEffectsManaged", false));
+        kwin.unresponsive = false;
+        kwin.failDockUnload = true;
+        CHECK(!KOS::WindowAnimation::restoreDefaultsWithRuntime(config, kwin, error));
+        CHECK(error.contains("unload") && animation.readEntry("NativeEffectsManaged", false));
+        kwin.failDockUnload = false;
+        kwin.failLampLoad = true;
+        CHECK(!KOS::WindowAnimation::restoreDefaultsWithRuntime(config, kwin, error));
+        CHECK(error.contains("retry") && animation.readEntry("NativeRestorePending", false));
+        CHECK(plugins.readEntry("magiclampEnabled", false) && !plugins.readEntry("squashEnabled", true));
+        kwin.failLampLoad = false;
+        CHECK(KOS::WindowAnimation::restoreDefaultsWithRuntime(config, kwin, error));
+        CHECK(!animation.hasKey("NativeEffectsManaged") && !animation.hasKey("NativeRestorePending"));
+        CHECK(!kwin.loaded["kos_dock_window_animation"] && !kwin.dockLoads);
+        CHECK(!kwin.loaded["squash"] && kwin.loaded["magiclamp"]);
+        CHECK(KOS::WindowAnimation::restoreDefaultsWithRuntime(config, kwin, error));
+        qInfo("PASS failed uninstall reports errors and retry succeeds without loading Dock");
     }
 }

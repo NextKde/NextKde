@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -23,6 +24,8 @@ SettingsDialogBase {
         return (map && id && map[id]) ? map[id] : (id ? { id: id, name: "" } : ({}));
     }
     readonly property string effectiveId: itemData.id || targetId || ""
+    readonly property bool hasOperationResult: !!itemData.code && itemData.code !== "EXTERNALLY_MANAGED"
+    readonly property string validationReason: isWidget ? itemData.invalidReason || "" : ""
     readonly property bool blocked: !!(page && page.store && page.store.anyBusy)
     readonly property bool testMode: !!itemData.testPackage
     readonly property string repositoryUrl: itemData.repository || ""
@@ -137,7 +140,7 @@ SettingsDialogBase {
                         Layout.fillWidth: true
                         text: detailsDialog.displayTitle
                         color: detailsDialog.primaryTextColor
-                        font.pixelSize: 17
+                        font.pixelSize: Foundation.AppTheme.px(17)
                         font.weight: Font.Bold
                         elide: Text.ElideRight
                     }
@@ -146,7 +149,7 @@ SettingsDialogBase {
                         Layout.fillWidth: true
                         text: detailsDialog.displayDescription
                         color: detailsDialog.secondaryTextColor
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -198,7 +201,7 @@ SettingsDialogBase {
                                     : (detailsAction.enabled && detailsDialog.actionAvailable)
                                     ? detailsDialog.accentColor
                                     : Qt.rgba(detailsDialog.secondaryTextColor.r, detailsDialog.secondaryTextColor.g, detailsDialog.secondaryTextColor.b, 0.6)
-                                font.pixelSize: 11
+                                font.pixelSize: Foundation.AppTheme.px(11)
                                 font.weight: Font.DemiBold
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -232,7 +235,7 @@ SettingsDialogBase {
                 Layout.topMargin: 14
                 text: I18n.tr("STATUS")
                 color: detailsDialog.secondaryTextColor
-                font.pixelSize: 10
+                font.pixelSize: Foundation.AppTheme.px(10)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.6
             }
@@ -247,7 +250,7 @@ SettingsDialogBase {
                         : page.appStatusText(detailsDialog.itemData))
                     : ""
                 color: detailsDialog.secondaryTextColor
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 lineHeight: 1.15
                 wrapMode: Text.Wrap
             }
@@ -263,7 +266,7 @@ SettingsDialogBase {
                     .arg(detailsDialog.itemData.version || I18n.tr("Not installed"))
                     .arg(detailsDialog.itemData.latestVersion || detailsDialog.itemData.catalogVersion || I18n.tr("Not checked"))
                 color: detailsDialog.secondaryTextColor
-                font.pixelSize: 11
+                font.pixelSize: Foundation.AppTheme.px(11)
                 wrapMode: Text.Wrap
             }
             ColumnLayout {
@@ -277,7 +280,7 @@ SettingsDialogBase {
                     textFormat: Text.PlainText
                     text: I18n.tr("GitHub repository")
                     color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 11
+                    font.pixelSize: Foundation.AppTheme.px(11)
                 }
                 Basic.Button {
                     id: repositoryLink
@@ -298,7 +301,7 @@ SettingsDialogBase {
                         textFormat: Text.PlainText
                         text: repositoryLink.text
                         color: detailsDialog.accentColor
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         font.underline: true
                         font.weight: repositoryLink.visualFocus ? Font.DemiBold : Font.Normal
                         wrapMode: Text.Wrap
@@ -319,7 +322,7 @@ SettingsDialogBase {
                     visible: !!detailsDialog.itemData.lastChecked
                     text: I18n.tr("Last checked: %1").arg(detailsDialog.itemData.lastChecked || "")
                     color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 11
+                    font.pixelSize: Foundation.AppTheme.px(11)
                     wrapMode: Text.Wrap
                 }
 
@@ -331,7 +334,7 @@ SettingsDialogBase {
                     visible: detailsDialog.itemData.backend === "flatpak"
                     text: I18n.tr("SOURCE")
                     color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 10
+                    font.pixelSize: Foundation.AppTheme.px(10)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.6
                 }
@@ -342,7 +345,7 @@ SettingsDialogBase {
                     visible: detailsDialog.itemData.backend === "flatpak"
                     text: I18n.tr("Flatpak · %1 · %2").arg(detailsDialog.itemData.scope || "").arg(detailsDialog.itemData.origin || "")
                     color: detailsDialog.primaryTextColor
-                    font.pixelSize: 12
+                    font.pixelSize: Foundation.AppTheme.px(12)
                     wrapMode: Text.Wrap
                 }
                 Text {
@@ -355,7 +358,7 @@ SettingsDialogBase {
                             : I18n.tr("Trusted GitHub repository and SHA-256 verification"))
                         : I18n.tr("This installation could not be associated with its application source. Settings will not update it.")
                     color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 11
+                    font.pixelSize: Foundation.AppTheme.px(11)
                     wrapMode: Text.Wrap
                 }
             }
@@ -369,7 +372,7 @@ SettingsDialogBase {
                     && !!detailsDialog.itemData.flatpakUpdate && !!detailsDialog.itemData.flatpakUpdate.commit
                 text: I18n.tr("WHAT'S NEW")
                 color: detailsDialog.secondaryTextColor
-                font.pixelSize: 10
+                font.pixelSize: Foundation.AppTheme.px(10)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.6
             }
@@ -383,7 +386,7 @@ SettingsDialogBase {
                     ? I18n.tr("An update is available. Review and confirm to install it.")
                     : I18n.tr("The installed version matches the approved catalog release.")
                 color: detailsDialog.secondaryTextColor
-                font.pixelSize: 11
+                font.pixelSize: Foundation.AppTheme.px(11)
                 wrapMode: Text.Wrap
             }
 
@@ -398,7 +401,7 @@ SettingsDialogBase {
                     Layout.fillWidth: true
                     text: I18n.tr("PROGRESS")
                     color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 10
+                    font.pixelSize: Foundation.AppTheme.px(10)
                     font.weight: Font.DemiBold
                     font.letterSpacing: 0.6
                 }
@@ -414,7 +417,7 @@ SettingsDialogBase {
                     text: I18n.tr("Elapsed: %1").arg(Math.floor((detailsDialog.itemData.elapsedSeconds || 0) / 60) + ":" + ("0" + ((detailsDialog.itemData.elapsedSeconds || 0) % 60)).slice(-2))
                         + " · " + I18n.tr("Tasks continue in the background after closing this window.")
                     color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 11
+                    font.pixelSize: Foundation.AppTheme.px(11)
                     wrapMode: Text.Wrap
                 }
             }
@@ -427,17 +430,48 @@ SettingsDialogBase {
                 Layout.topMargin: detailsDialog.isWidget ? 12 : 14
                 visible: text.length > 0
                 text: page
-                    ? (detailsDialog.itemData.code && detailsDialog.itemData.code !== "EXTERNALLY_MANAGED"
+                    ? (detailsDialog.hasOperationResult
                         ? page.appFailureText(detailsDialog.itemData)
-                        : detailsDialog.isWidget && detailsDialog.itemData.invalidReason
-                        ? I18n.tr("The installed plugin failed validation. View the log for details.")
+                        : detailsDialog.validationReason
+                        ? I18n.tr("The installed plugin failed validation.")
                         : (!detailsDialog.isWidget && page.store && page.store.catalogError)
                         ? page.catalogMessage(page.store.catalogError)
                         : "")
                     : ""
                 color: detailsDialog.errorColor
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 font.weight: Font.Medium
+                wrapMode: Text.Wrap
+            }
+
+            // Plugins keep no log to open, so the reason stands here. It is
+            // English and meant for the plugin's author.
+            Text {
+                textFormat: Text.PlainText
+                objectName: detailsDialog.effectiveId + "WidgetErrorDetail"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: {
+                    const item = detailsDialog.itemData;
+                    if (!detailsDialog.hasOperationResult) return detailsDialog.validationReason;
+                    if (!detailsDialog.isWidget || item.code === "CANCELLED" || item.message === detailsDialog.validationReason)
+                        return "";
+                    return item.message || "";
+                }
+                color: detailsDialog.secondaryTextColor
+                font.pixelSize: Foundation.AppTheme.px(11)
+                wrapMode: Text.Wrap
+            }
+
+            Text {
+                objectName: detailsDialog.effectiveId + "WidgetValidationError"
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                visible: detailsDialog.hasOperationResult && detailsDialog.validationReason.length > 0
+                textFormat: Text.PlainText
+                text: I18n.tr("The installed plugin failed validation.") + "\n" + detailsDialog.validationReason
+                color: detailsDialog.errorColor
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
             }
 
@@ -449,7 +483,7 @@ SettingsDialogBase {
                 visible: !detailsDialog.isWidget && (detailsDialog.itemData.dependencies || []).length > 0
                 text: I18n.tr("REQUIRES")
                 color: detailsDialog.secondaryTextColor
-                font.pixelSize: 10
+                font.pixelSize: Foundation.AppTheme.px(10)
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.6
             }
@@ -462,7 +496,7 @@ SettingsDialogBase {
                     Layout.topMargin: 4
                     text: typeof modelData === "string" ? modelData : (modelData.id || modelData.name || "") + " " + (modelData.required || "")
                     color: detailsDialog.secondaryTextColor
-                    font.pixelSize: 11
+                    font.pixelSize: Foundation.AppTheme.px(11)
                     wrapMode: Text.Wrap
                 }
             }

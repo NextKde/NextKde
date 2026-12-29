@@ -12,7 +12,9 @@ combined results.
 - **Ctrl+0 / Ctrl+1 / Ctrl+2 / Ctrl+3** select all results, apps, files or windows.
   Switching among these modes preserves the query. Entering or leaving clipboard
   mode clears it.
-- **Up / Down** select a result; **Enter** opens it. For files, **Ctrl+Enter**
+- Use **Up / Down** in the list or all four arrow keys in the grid. In the grid,
+  modified arrows stay with the text field. New file results preserve the selected item.
+- **Enter** opens a result. For files, **Ctrl+Enter**
   shows the item in its folder and **Alt+Enter** opens native properties.
 - File actions keep the palette open on reported failure, with a recovery message.
   A successful file-manager dispatch acknowledges the request, not that a native

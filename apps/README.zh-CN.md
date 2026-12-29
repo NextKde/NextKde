@@ -50,7 +50,7 @@ Flatpak 管理安装记录，外部 Flatpak 工具可卸载同一 ref。GitHub �
 
 显式源码模式从固定 NextKde 仓库下载稳定 **源码** Release，在本地编译；其私有所有权记录
 不是 Discover 软件包。两种模式均不回退本仓库源码或开发分支；批量操作遇错即停，保留已完成项。
-上架、第三方源、自动更新和 Qt runtime 打包见[签名目录指南](../docs/app-store/SignedCatalog.zh-CN.md)。
+上架、第三方应用、更新提示和 Qt runtime 打包见[签名目录指南](../docs/app-store/SignedCatalog.zh-CN.md)。
 完整边界见[生命周期与信任契约](../docs/app-store/IndependentApps.zh-CN.md)。
 
 核心 `services/data-service` 仍是 Shell 依赖，保留共享天气能力和 Go 测试。

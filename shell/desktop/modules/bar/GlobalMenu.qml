@@ -44,14 +44,14 @@ Item {
     property bool _pressCloses: false
     implicitHeight: 28
     implicitWidth: available && items.length > 0
-        ? Math.min(maximumWidth, menuRow.implicitWidth + (overflowItems.length > 0 ? 34 : 0)) : 0
+        ? Math.min(maximumWidth, menuRow.implicitWidth) : 0
     width: implicitWidth
     visible: true
 
     FontMetrics {
         id: labelMetrics
         font.family: AppearanceTokens.typography.displayChain
-        font.pixelSize: 13
+        font.pixelSize: AppearanceTokens.typography.px(13)
         font.weight: Font.DemiBold
     }
 
@@ -60,21 +60,24 @@ Item {
     }
 
     function updateVisibleCount() {
+        const widths = Array.from(items, item => itemWidth(item))
+        const total = widths.reduce((sum, width) => sum + width, 0) + Math.max(0, widths.length - 1)
+        // Only a row that overflows needs room for the overflow button.
+        if (total <= maximumWidth) {
+            visibleCount = widths.length
+            return
+        }
+        const reserve = 34 // 33 px for the button and 1 px for Row spacing
         let used = 0
         let count = 0
-        const reserve = items.length > 0 ? 34 : 0
-        for (let i = 0; i < items.length; ++i) {
-            const next = itemWidth(items[i]) + (count > 0 ? 1 : 0)
+        while (count < widths.length) {
+            const next = widths[count] + (count > 0 ? 1 : 0)
             if (used + next + reserve > maximumWidth)
                 break
             used += next
             count++
         }
-        // Avoid an orphaned overflow button: if all entries fit, show them all.
-        if (count === items.length)
-            visibleCount = count
-        else
-            visibleCount = Math.max(0, count)
+        visibleCount = count
     }
 
     // ContextMenu has a synchronous page stack, so submenus need their children
@@ -360,6 +363,7 @@ Item {
                     elide: Text.ElideRight
                     width: parent.width - 14
                     horizontalAlignment: Text.AlignHCenter
+                    textFormat: Text.PlainText
                 }
                 MouseArea {
                     id: pointer

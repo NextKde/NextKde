@@ -66,8 +66,19 @@ Keyboard and pointer activity also restart authentication if the initial request
 was refused or a noninteractive channel timed out. Failed channels are retried
 without cancelling the password conversation or clearing typed text. Retries
 respect PAM's failure delay and require user activity; they do not run a camera
-in a background retry loop. The headless suite covers real key/click delivery,
-password preservation, channel timeout, failure delay, and successful unlock.
+in a background retry loop.
+
+A submitted password is held until PAM asks for one. `respond()` is forwarded
+whether or not a prompt is waiting, and `state` does not tell: Plasma 6.8 runs
+PAM in a separate process, reports `Authenticating` even if that process was not
+ready, and drops an answer that beats the prompt. `WakeAuthentication.qml`
+therefore follows the prompt signals, keeps asking for a conversation only while
+a password is waiting, and never asks again while one is running. The held
+password is forgotten on Escape, rejection, unlock, and the 30-second idle timer.
+
+The headless suite covers real key/click delivery, password preservation, early
+submission under the 6.7 and 6.8 rules, channel timeout, failure delay, and
+successful unlock. Its authenticator is a model of the greeter, not the greeter.
 
 ## The wallpaper, and why the theme draws it again
 

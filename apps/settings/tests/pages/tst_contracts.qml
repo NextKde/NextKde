@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Kos.Demo as Demo
+import "../../../../shared/qml/foundation" as Foundation
 import "../../../../shared/qml/i18n"
 
 Item {
@@ -48,6 +49,41 @@ Item {
         function applyCustomTheme(kind, id) { calls = calls.concat([{apply: [kind, id]}]) }
         function installCustomThemeUrl(url) { calls = calls.concat([{url: url}]) }
         function installCustomThemeFile(path) { calls = calls.concat([{file: path}]) }
+    }
+
+    QtObject {
+        id: scaleBridge
+        property real textScale: 1
+        property bool textScaleAvailable: false
+        property var writes: []
+        signal appearanceSnapshotChanged(var state)
+        signal desktopFontSnapshotReceived(var state)
+        function appearanceSnapshot() {}
+        function updateTextScale(value) { writes = writes.concat([value]) }
+    }
+
+    Component {
+        id: shortcutsBridgeComponent
+        QtObject {
+            property string lastError: ""
+            property var saved: []
+            signal shortcutsSnapshotChanged(var state)
+            function shortcutsSnapshot() {}
+            function updateShortcut(id, combo) { saved = saved.concat([combo]) }
+        }
+    }
+
+    QtObject {
+        id: schedulingBridge
+        property string lastError: ""
+        signal fgSchedSnapshotChanged(var snapshot)
+        signal fgSchedRunningAppsChanged(var apps)
+        signal fgSchedMemStatusChanged(var status)
+        signal stageConfigChanged(var config)
+        function fgSchedSnapshot() {}
+        function fgSchedRunningApps() {}
+        function fgSchedMemStatus() {}
+        function stageConfigSnapshot() {}
     }
 
     QtObject {
@@ -117,6 +153,23 @@ Item {
                 .map(name => ({tag: name, name: name}))
         }
 
+        // A refused save or an unreachable Shell used to leave this page silent.
+        function test_scheduling_page_shows_backend_errors() {
+            schedulingBridge.lastError = "left over from another page"
+            const page = makePage("FgSchedSettingsPage")
+            page.bridge = schedulingBridge
+            const message = findChild(page, "schedulingError")
+            verify(message)
+            verify(!message.visible)
+            schedulingBridge.lastError = "Could not save the scheduling configuration"
+            verify(message.visible)
+            const language = I18n.language
+            I18n.language = "zh-CN"
+            compare(message.text, "无法保存调度配置")
+            I18n.language = language
+            schedulingBridge.lastError = ""
+            verify(!message.visible)
+        }
         function test_candidate_controls_only_update_presentation() {
             const page = makePage("IntegrationStatusPage")
             page.bridge = candidateBridge
@@ -605,6 +658,100 @@ Item {
             page.applyState({shellStyle: "macos", materialColorSwatches: "broken-json"})
             compare(seedSpy.signalArguments[1][0], "")
         }
+        function test_font_snapshot_failure_preserves_the_confirmed_family() {
+            const page = makePage("FontSettingsPage")
+            page.bridge = scaleBridge
+            scaleBridge.appearanceSnapshotChanged({desktopFontAvailable: true,
+                desktopFontFamily: "Noto Sans", systemFontFamily: "Sans Serif"})
+            const picker = findChild(page, "font-picker")
+            picker.category = "desktop"
+            picker.followSystem = true
+            verify(picker.validSelection)
+            scaleBridge.appearanceSnapshotChanged({})
+            verify(!page.desktopFontAvailable)
+            verify(!picker.validSelection)
+            compare(page.desktopFontFamily, "Noto Sans")
+            compare(page.currentSystemFamily, "Sans Serif")
+            scaleBridge.appearanceSnapshotChanged({desktopFontAvailable: true,
+                desktopFontFamily: "Noto Sans", systemFontFamily: "Sans Serif"})
+            verify(page.desktopFontAvailable && picker.validSelection)
+            scaleBridge.appearanceSnapshotChanged({textScaleReady: false})
+            verify(!page.desktopFontAvailable)
+            compare(page.desktopFontFamily, "Noto Sans")
+            compare(page.currentSystemFamily, "Sans Serif")
+            scaleBridge.desktopFontSnapshotReceived({desktopFontAvailable: true,
+                desktopFontFamily: "New", systemFontFamily: "Fallback"})
+            compare(page.desktopFontFamily, "New")
+            compare(page.currentSystemFamily, "Fallback")
+            verify(picker.validSelection)
+            scaleBridge.desktopFontSnapshotReceived({})
+            verify(!picker.validSelection)
+            compare(page.desktopFontFamily, "New")
+            scaleBridge.appearanceSnapshotChanged({desktopFontAvailable: false})
+            verify(!page.desktopFontAvailable)
+            compare(page.desktopFontFamily, "")
+        }
+        function test_text_scale_uses_confirmed_values_without_a_kcm() {
+            const page = makePage("FontSettingsPage")
+            const select = findChild(page, "text-scale-select")
+            verify(select !== null)
+            verify(!select.enabled)
+            scaleBridge.writes = []
+            scaleBridge.textScale = 1
+            scaleBridge.textScaleAvailable = true
+            page.bridge = scaleBridge
+            verify(select.enabled)
+            compare(select.currentIndex, 1)
+            const label = findChild(select, "select-label")
+            const menu = findChild(select, "select-menu")
+            verify(label !== null && menu !== null)
+            const oldScale = Foundation.AppTheme.textScale
+            const density = Foundation.AppTheme.densityScale
+            const desktop = findChild(page, "choose-desktop-font")
+            try {
+                const sizes = [11, 12, 13, 15, 18]
+                for (let index = 0; index < sizes.length; ++index) {
+                    select.select(index)
+                    const requested = [0.9, 1, 1.1, 1.25, 1.5][index]
+                    compare(scaleBridge.writes[index], requested)
+                    scaleBridge.textScale = requested
+                    Foundation.AppTheme.textScale = requested
+                    compare(select.currentIndex, index)
+                    compare(desktop.titleFont.pixelSize, sizes[index])
+                    const option = findChild(menu.contentItem, "select-option-" + index)
+                    verify(option !== null)
+                    compare(label.text, select.model[index])
+                    compare(option.text, label.text)
+                    compare(label.font.pixelSize, Math.round(13 * requested))
+                    compare(option.font.pixelSize, label.font.pixelSize)
+                    verify(option.parent.height >= option.implicitHeight)
+                    compare(Foundation.AppTheme.densityScale, density)
+                }
+                const family = findChild(page, "desktop-font-value")
+                page.desktopFontFamily = "Noto Sans Regular 123"
+                // Leave enough room on its own line, but not alongside the label.
+                page.width = Math.ceil(family.implicitWidth) + 96
+                tryVerify(() => desktop.stacked && family.width > 0 && !family.truncated)
+                const actions = family.parent
+                const chevron = actions.children.find(item => item instanceof Demo.VectorIcon)
+                verify(chevron !== undefined)
+                page.desktopFontFamily = "Noto Sans Mono CJK SC ExtraCondensed SemiBold Oblique 示例长字体名称"
+                page.width = 346
+                // Wait until the row has laid out the longer family at the new width.
+                tryCompare(actions, "width", desktop.availableWidth)
+                tryCompare(chevron, "x", actions.width - chevron.width)
+                verify(desktop.stacked && family.truncated && family.width > 0)
+                verify(family.x + family.width <= chevron.x)
+                scaleBridge.textScaleAvailable = false
+                select.activated(1)
+                compare(scaleBridge.writes.length, 5)
+                compare(select.currentIndex, 4)
+                scaleBridge.textScale = 42
+                compare(select.currentIndex, 1)
+            } finally {
+                Foundation.AppTheme.textScale = oldScale
+            }
+        }
         function test_fonts_are_a_theme_subpage() {
             const component = Qt.createComponent("../../main.qml")
             compare(component.status, Component.Ready, component.errorString())
@@ -718,6 +865,39 @@ Item {
             const initial = createTemporaryObject(component, harness, {currentPage: 11})
             verify(initial !== null)
             verify(!initial.canGoBack, "a directly opened page starts its own history")
+        }
+        // A bare letter as a global shortcut could no longer be typed anywhere.
+        function test_shortcut_needs_a_modifier() {
+            const bridge = createTemporaryObject(shortcutsBridgeComponent, harness)
+            const page = makePage("ShortcutsSettingsPage")
+            page.bridge = bridge
+            page.applyState({shortcuts: [{id: "test", description: "A shortcut",
+                                           combo: "Meta+Space", custom: false}]})
+            const pill = findChild(page, "shortcutCombo")
+            verify(pill !== null)
+            const press = (key, modifiers) => {
+                if (!pill.recording) pill.clicked()
+                verify(pill.recording)
+                keyClick(key, modifiers)
+            }
+            for (const [key, modifiers] of [[Qt.Key_A, Qt.NoModifier], [Qt.Key_A, Qt.ShiftModifier],
+                    [Qt.Key_7, Qt.NoModifier], [Qt.Key_Space, Qt.NoModifier],
+                    [Qt.Key_Return, Qt.NoModifier], [Qt.Key_Backspace, Qt.ShiftModifier],
+                    [Qt.Key_Left, Qt.NoModifier]]) {
+                press(key, modifiers)
+                compare(bridge.saved, [], "key " + key + " must not be saved on its own")
+                verify(pill.recording, "another key can be pressed right away")
+                verify(page.errorText.length > 0)
+            }
+            keyClick(Qt.Key_Escape)
+            verify(!pill.recording)
+            compare(page.errorText, "")
+            press(Qt.Key_A, Qt.MetaModifier)
+            verify(!pill.recording)
+            press(Qt.Key_Left, Qt.ControlModifier | Qt.AltModifier)
+            press(Qt.Key_F9, Qt.NoModifier)
+            press(Qt.Key_Print, Qt.ShiftModifier)
+            compare(bridge.saved, ["Meta+A", "Ctrl+Alt+Left", "F9", "Shift+Print"])
         }
         function test_navigation_releases_inactive_pages() {
             const component = Qt.createComponent("../../main.qml")

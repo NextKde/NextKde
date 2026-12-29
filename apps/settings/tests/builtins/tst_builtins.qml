@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import ".." as Fixtures
 Item {
     property var appStore: closeStore
     QtObject {
@@ -9,12 +10,8 @@ Item {
         signal taskFinished(string name, string code)
     }
     property var settingsBridge: bridge
-    QtObject {
+    Fixtures.WindowBridgeStub {
         id: bridge
-        property bool sourceTreeEntry: false
-        property string sessionShellDir: ""
-        property bool developmentBannerDismissed: false
-        property string lastError: ""
         property var snapshot: ({baseHeight:60, position:"bottom", contentStyle:"compact", dockStyle:"floating", visibilityMode:"smart", windowGrouping:"grouped", showLauncher:true, showTrash:true})
         property var calls: []
         property var groupingCalls: []

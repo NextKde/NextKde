@@ -27,13 +27,50 @@ Standalone app preferences remain separate; see [project context](../PROJECT_CON
 
 ## Persistence and IPC
 
-`Quickshell.stateDir/appearance/config.json` is currently written with schema **36**; source
-`serialize()`/load migrations are authoritative for the full field set. Do not copy a partial
+`Quickshell.stateDir/appearance/config.json` is currently written with schema **37**. Source
+`_save()` and load migrations are authoritative for the full field set. Do not copy a partial
 JSON example over a user's whole file. Keep old-version migration, per-preset optical values,
 validation and range clamping. Unsupported style values must not become unvalidated runtime state.
 Icon settings use separate `appearance/icon-appearance.json` (schema 1), including the one-time
 legacy Dock migration. Saving is debounced through `JsonConfigStore` → platform `state.write`
 → `QSaveFile`, rather than a QML shell command.
+
+Schema 37 adds `textScale` as a JSON number. Settings → Theme → Fonts offers 90%,
+100% (reset), 110%, 125% and 150%. Only 0.9, 1, 1.1, 1.25 and 1.5 are valid.
+Missing or malformed values load as 1. Invalid and redundant updates are ignored.
+The Shell is the sole writer. Only a confirmed missing file starts a new profile.
+An empty file, malformed JSON, a non-object or an unsupported schema blocks
+migration, edits, saves and effect synchronization until a successful reload.
+The Shell reports `profileLoaded` and returns unchanged values for rejected edits. Repair
+the profile before restarting the Shell. The matching platform daemon also
+rejects invalid UTF-8 for this read. A transport failure triggers bounded
+retries. Reconnecting retries the read or schedules an unsaved snapshot.
+
+Settings seeds its first frame from the same file, then requests
+`appearance-settings.snapshot`. The response includes `textScaleReady`.
+The selector is independent of the KDE font KCM. It stays disabled until a
+capable Shell confirms readiness. An older Shell selects 100%. During a failed
+request the last confirmed value stays visible. The bridge serializes scale
+requests and retains just the newest pending choice. After a lost reply it
+reads before replaying a change, with up to three retries at 0.5, 1 and 2 s.
+Settings coalesces directory changes and reads the saved scale in the background.
+Window activation refreshes scale and font names without resetting unrelated
+previews, even after retries run out. The Shell submits the first
+change immediately and coalesces subsequent choices for 350 ms. A reply from
+`updateTextScale` confirms the in-memory value. Exiting abruptly can still
+lose a pending write. Settings does not maintain a second preference file.
+
+`TextScalePolicy.mjs` rounds logical design pixels once and bounds the result
+to 1–512. Pass unscaled sizes to `AppTheme.px(base)` in Settings and shared
+controls, or `AppearanceTokens.typography.px(base)` in the Shell. Match the
+font used for measurement to the one used for drawing. Allow extra line space
+with `extra(base)` or use content height. Keep KDE point sizes, application
+density, output DPR, icon glyphs, type specimens and clock faces independent.
+Widget packages receive `appearance.textScale` in live and preview contexts.
+Use 1 with older hosts. Fixed cells can cap individual labels to fit their grid.
+The gallery includes the normalized text scale in its preview key. A scale change
+replaces the PNG in the same widget and size slot after rendering.
+Keep synchronized Demo internals unchanged and use public font properties.
 
 Schema 36 adds the optional startup-splash background: `splashBackgroundMode` (`solid`/`image`)
 and `splashBackgroundImage` (an absolute local path). The login splash runs as its own Quickshell
@@ -193,11 +230,22 @@ Quick Search, desktop widgets and Dock information popups inherit it through
 `GlassText`. Font families, sizes, weights and system hinting preferences remain
 owned by their existing callers/platform settings.
 
-`ShellText` tracks its own and ancestor Item scale/rotation and uses distance-field
-rendering while transformed; it returns to native rendering at rest. A host using
-an explicit Scale/Rotation transform list must set `scalableRendering` while that
-transform is active. Launcher search/rename inputs follow their motion wrappers
-and use native rendering at rest too.
+`ShellText` tracks its own and ancestor Item scale/rotation and requests
+`QtRendering` while transformed. A host using a Scale/Rotation transform list
+sets `scalableRendering` during motion. Launcher search and rename inputs follow
+their motion wrappers. All three return to native rendering at rest.
+
+The installed Shell service (systemd and NixOS) sets
+`QML_DISABLE_DISTANCEFIELD=1` before Qt starts. Qt then uses native glyphs
+even for `QtRendering` requests. This avoids filling per-window distance-field
+atlases with new CJK glyphs during animation. Native bitmaps can soften briefly
+during transforms. Small labels use a one-sided shadow where a full outline
+would thicken strokes. This setting is scoped to the Shell service. A direct
+development launch needs the same environment to reproduce that path.
+
+`kos-shell.cjk-glyph-cache` renders changing text and input under Mesa OpenGL.
+It requires distance-field activity in a control process and none under the
+service configuration. It measures glyph generation, not physical GPU memory.
 
 Context menus mask the full content during capsule reveal and for overflowing
 lists, whose partially scrolled rows can cross the corners. Settled menus that
@@ -226,6 +274,11 @@ glyphs are unavailable at fractional ratios. Scaled or rotated text is not
 shifted: the local correction would no longer be a device-pixel move.
 
 ## Verification and review
+
+Check all five text settings at 100%, 125% and 150% output scale, especially
+2560×1600 on Wayland at 125%. Compare the default to the same baseline. Exercise
+restart, disconnection, font-family changes, long labels and narrow forms in both
+languages and themes. Include the system-font, widget and Settings test groups.
 
 Run tests only in VM/CI per [Development](Development.md). Cover migrations, snapshot/IPC values,
 light/dark/system themes, dark glass on a light desktop, all glass/material/color schemes,
