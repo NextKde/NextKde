@@ -58,7 +58,11 @@ export function buildGroups(entries) {
         folders: [],
         files: []
     }
-    const list = Array.isArray(entries) ? entries : []
+    // Entries can arrive from QML as a Qt sequence wrapper when they crossed
+    // a property or snapshot boundary; duck-type on `.length` instead of
+    // Array.isArray(), which is false for that wrapper.
+    const list = entries && typeof entries !== "string"
+        && typeof entries.length === "number" ? entries : []
     for (let index = 0; index < list.length; ++index) {
         const entry = list[index]
         if (!entry)

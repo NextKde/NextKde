@@ -64,6 +64,12 @@ assert.deepEqual(buildGroups([{ path: '/d/photo.png', kind: 'image' }])
     .map(group => group.category), ['pictures']);
 assert.deepEqual(buildGroups([]), []);
 assert.deepEqual(buildGroups(null), []);
+// Sequence-wrapper arrays crossing a QML property boundary are accepted too.
+assert.deepEqual(buildGroups({ 0: { path: '/d/App.desktop', kind: 'launcher' },
+    1: { path: '/d/notes.txt', kind: 'text' }, length: 2 })
+    .map(group => group.category), ['shortcuts', 'files']);
+assert.deepEqual(buildGroups({ length: 0 }), []);
+assert.deepEqual(buildGroups('not-an-array'), []);
 
 // Building groups never mutates the caller's entries.
 const untouched = entries.slice();
