@@ -237,22 +237,15 @@ or a compositor restart.
 
 ## Optional standalone applications
 
-Calendar, Calculator and Weather share the independent `NextKde/kos-apps`
-repository/version/Release with separate `org.nextks.<app>` packages and
-`apps/org.nextks.<app>` source directories. ListenFree stays independent. Check the signed catalog for compatible releases. Old Flatpak IDs remain separate.
-There is no automatic rename, removal or data migration.
+Open **Settings → Applications and services → Apps**, select an app and click **Install**. Review the download plan and click **Download and install**.
+Repeat for each app you want, including Calendar (with tasks), Calculator, Weather or ListenFree.
+The core desktop does not install them automatically.
 
-```sh
-./tools/kosctl install apps
-./tools/kosctl install apps --app calendar
-./tools/kosctl install apps --with-listenfree
-./tools/kosctl install apps check-update --app weather
-```
+- **Update** opens a fresh plan. Review it and choose **Download and update**.
+- To remove an app, click its icon or name, choose **Uninstall** and confirm. Personal data stays in place.
+- Old native apps and Flatpak IDs remain separate. Back up your data before switching and see the [migration guide](app-store/ProfileMigration.md).
 
-The dispatcher defaults to `kos-apps`, the same user-Flatpak backend as Settings.
-Default selection is Calendar (including tasks), Calculator and Weather; ListenFree
-requires explicit selection. Mutations require terminal confirmation or `--yes`.
-The route uses GitHub Release bundles listed in a signed application catalog.
+Settings installs user Flatpaks. It uses GitHub Release bundles listed in a signed application catalog.
 SHA-256 is required; developer signatures are optional unless specified by the
 catalog entry. Explicit Install/Update may prepare the approved Flathub runtime
 source for missing dependencies. Applications themselves stay on GitHub Releases;
@@ -267,16 +260,9 @@ it does not install updates automatically. Discover is not promised to detect th
 GitHub bundle updates. See [catalog and update behavior](app-store/SignedCatalog.md)
 and [submission / Qt runtime instructions](https://github.com/NextKde/appCatalog).
 
-Explicit `--backend=source` retains legacy/developer source Releases and local
-builds; these are not Discover-managed packages. Build dependencies and custom
-SDK/video builds are documented by each independent repository, including
-[ListenFree](https://github.com/NextKde/ListenFree). Root application presets and
-ON build switches are no longer supported. Neither backend automatically migrates
-legacy players or personal data.
-Use `update`, `status`, `check-update` or `uninstall` through the same app dispatcher.
+For development builds and custom SDK or video features, follow the individual
+repositories linked in the [application guide](../apps/README.md).
 Calculator currency conversion uses a dated offline reference, not live rates.
-See [apps](../apps/README.md) for repository ownership and lifecycle usage.
-
 
 ## Desktop takeover and optional lockscreen
 

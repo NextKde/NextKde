@@ -2,7 +2,8 @@
 
 [简体中文](IndependentApps.zh-CN.md)
 
-The [signed catalog](SignedCatalog.md) authorizes app versions. Check Settings → Applications and services for versions available on this system.
+The [signed catalog](SignedCatalog.md) authorizes app versions. Open **Settings → Applications and services → Apps** to see compatible releases.
+Choose **Install** or **Update** for one app, review the plan, then choose **Download and install** or **Download and update**.
 
 **Installation boundary:** Native and Flatpak versions may coexist. Settings uses
 only current Flatpak inventory for Install/Open/Uninstall; native executables,
@@ -15,10 +16,8 @@ System installations and ambiguous multiple Flatpak refs require their own manag
 Calendar, Calculator and Weather share the independent `NextKde/kos-apps` source
 repository and release version. ListenFree remains in its own repository.
 KMusic now uses the same Settings Flatpak controller with `org.nextkde.KMusic`;
-its native installation is not opened or counted as a Flatpak installation. The recommended backend is user Flatpak as described below. For explicit
-source installation, Settings and the independent repositories ship the same
-Python 3 standard-library installer, `tools/app-installer.py`; that path never
-fetches or executes a replacement installer.
+its native installation is not opened or counted as a Flatpak installation. Settings manages user Flatpaks.
+The separate source installer is for development and maintenance of existing native installations.
 
 | Key | Fixed repository | Application ID | Native commands |
 | --- | --- | --- | --- |
@@ -50,7 +49,7 @@ Unproven core/system ownership and shared data are retained, not guessed. See
 ## Flatpak bundles on GitHub Releases
 
 The distribution route is independent app repositories → GitHub Release `.flatpak`
-assets → Settings/`kos-apps`. No hosted NextKde OSTree app repository or Flathub
+assets → Settings. No hosted NextKde OSTree app repository or Flathub
 listing is required. Discover is not promised to discover GitHub bundle updates.
 Flatpak owns the installed files and refs; external Flatpak tools can remove the
 same installation. Settings re-reads user and system installations every five
@@ -98,7 +97,7 @@ Native executable/desktop/ownership records do not block new Flatpak installs. D
 system, other-branch/architecture and concurrent changes are not silently resolved.
 
 Before downloading a bundle, the backend checks signed-bundle transaction cleanup
-in an isolated, bounded `kos-apps` subprocess without executing an installation.
+in an isolated, bounded `kos-flatpak-worker` subprocess without executing an installation.
 Some libflatpak packages (including unpatched 1.16.6) incorrectly release explicit
 GPG `GBytes` as a GObject and crash on transaction destruction. A failed/crashing
 probe reports `FLATPAK_INCOMPATIBLE`, rather than crashing Settings or partially
@@ -109,7 +108,7 @@ It neither runs a transaction nor changes the user's Flatpak installation. Direc
 manual Flatpak CLI installs need the same upstream correction; do not omit explicit
 trusted keys or signature checks to avoid the crash.
 
-Mutation transactions run in the fixed companion `kos-apps` process, preserving
+Mutation transactions run in the fixed companion `kos-flatpak-worker` process, preserving
 the same bundle/publisher/runtime/ownership checks. Cancellation requests graceful
 termination, then kills a non-responsive helper after two seconds; Settings keeps
 the operation busy until the helper exits and actual inventory is re-read. This
@@ -167,31 +166,13 @@ the application bundle. Sources is not an app dependency and is not installed by
 Settings. It does not automatically supply external SDK/runtime sources or approve
 source completeness, linked component configuration, aggregate licensing or notice obligations.
 
-### Without Settings
-
-The recommended non-graphical route is the shared `kos-apps` CLI below. Manual
-bundle installation is also possible, but first obtain the reviewed public key
-through a trusted core distribution or independently authenticated channel, verify
-the detached manifest signature with `gpgv` in a private keyring, and verify the
-bundle's signed size/SHA256, app/ref/arch/commit. Do not trust a key supplied beside
-the download. Then use explicit key material, never a verification bypass:
-
-```sh
-flatpak --user install --gpg-file=/trusted/publisher.gpg ./application.flatpak
-flatpak --user uninstall org.nextks.calculator
-```
-
-Repeat verified bundle installation to update; `flatpak update`/Discover alone
-cannot discover a newer GitHub bundle with no online origin. Do not use
-`--delete-data` for ordinary removal.
-
 ## Manual Flatpak checks
 
 Use a dedicated account, approved runtime sources and disposable app data.
 
 | Scenario | What a person must verify |
 | --- | --- |
-| First installation | Settings, `kos-apps` and external Flatpak agree on the exact user ref/commit; the exported desktop entry opens the app |
+| First installation | Settings and external Flatpak agree on the exact user ref/commit; the exported desktop entry opens the app |
 | Catalog approves a new stable Release | Explicit checking offers the approved version without a core upgrade; identical commits are unchanged, downgrade and same-version replacement are refused |
 | Download failure | Offline, 404, rate limiting, TLS failure, stalled/slow transfer and transient 5xx show distinct actionable errors; retry/deadline limits hold and no partial package is deployed |
 | Cancellation / space | Cancel during retry wait, download and deployment; inspect actual installed state and partial files, preserving the previous app where deployment has not changed it; verify disk-full diagnostics |
@@ -205,35 +186,9 @@ Record actual versions/commits, visible error text and diagnostic log paths for 
 manual scenario. Do not treat a screenshot, compiled workflow or successful build
 as lifecycle acceptance. See [widget integration](WidgetIntegration.md) for read-only app summaries.
 
-## Unified Flatpak CLI
-
-`kos-apps` links the same backend as Settings, is installed with core Settings, and
-requires neither a graphical session nor a replacement installer download:
-
-```sh
-kos-apps status --app calculator
-kos-apps check-update --app calculator
-kos-apps install --app calculator --yes
-kos-apps update --app calculator --yes
-kos-apps uninstall --app calculator --yes
-./tools/kosctl install apps status --app calculator
-```
-
-Mutations ask for terminal confirmation unless `--yes` is explicit; without a TTY
-and without `--yes`, they are refused. SIGINT/SIGTERM request cancellation; the CLI
-waits for the real inventory re-query instead of promising rollback. Stdout contains
-one JSON result (including actual state and diagnostic log path), while progress
-is printed to stderr. Missing publisher trust or bundles do not trigger online source setup or a
-source-install fallback. `tools/install-apps.sh` defaults to this backend; batches
-stop on the first failure, retaining earlier successes.
-
-The source CLI below remains an explicit legacy/developer interface, not a
-Discover-managed package installation. To use it through the wrapper, specify
-`./tools/install-apps.sh --backend=source status --app calculator`. Source version
-selection and build dependency checks are source-only. No automatic migration or
-data copying is performed.
-
 ## Source installer commands
+
+These developer commands manage native builds independently of Settings. They do not import user data.
 
 ```sh
 python3 tools/app-installer.py --app calculator check-update
@@ -269,7 +224,7 @@ inspect; missing tools are named explicitly.
 
 ListenFree additionally requires its checksum-pinned private audio/JavaScript SDK.
 Prepare it using the independent repository's documented SDK script in a stable
-location, and export `LISTENFREE_SDK` when launching Settings or the CLI. The
+location, and export `LISTENFREE_SDK` when invoking the source installer. The
 source installer does not bootstrap that SDK automatically. Without it, the
 operation stops with `DEPENDENCY_UNSATISFIED`; the configure log contains the
 preparation instructions. The same SDK environment is required for later updates.

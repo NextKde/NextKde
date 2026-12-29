@@ -97,7 +97,7 @@ private slots:
         const bool existed = QFileInfo::exists(repo);
         const auto entries = QDir(repo).entryList(QDir::AllEntries | QDir::NoDotAndDotDot);
         QProcess probe;
-        probe.start(QCoreApplication::applicationDirPath() + "/kos-apps",
+        probe.start(QCoreApplication::applicationDirPath() + "/kos-flatpak-worker",
                     {"--probe-flatpak-bundle-cleanup"});
         QVERIFY(probe.waitForStarted(1000));
         QVERIFY(probe.waitForFinished(5000));

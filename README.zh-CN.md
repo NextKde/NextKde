@@ -53,9 +53,10 @@ cd NextKde
 
 ### 可选应用与后续设置
 
-独立应用另装：`./tools/kosctl install apps` 默认使用用户级 Flatpak 后端，选择日历（含待办）、计算器、天气。
-应用包来自 GitHub Releases；官方签名目录可收录第三方应用，支持自动更新提示。客户端必须校验包的 SHA-256，条目指定 `publisher` 时还必须验证开发者签名。实际可用性取决于兼容客户端和应用正式 Release。见[应用目录架构](docs/app-store/SignedCatalog.zh-CN.md)与[上架、Qt runtime 打包指南](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md)。历史源码构建需显式 `--backend=source`。
-ListenFree 需显式 `./tools/kosctl install apps --with-listenfree`。
+打开**设置 → 应用与服务 → 应用**，找到需要的应用，点击“安装”。核对下载计划后点击“下载并安装”。日历（含待办）、计算器、天气和 ListenFree 均按需独立安装为用户级 Flatpak。
+
+应用包来自 GitHub Releases；官方签名目录可收录第三方应用，支持自动更新提示。客户端必须校验包的 SHA-256，条目指定 `publisher` 时还必须验证开发者签名。实际可用性取决于兼容客户端和应用正式 Release。见[应用目录架构](docs/app-store/SignedCatalog.zh-CN.md)与[上架、Qt runtime 打包指南](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md)。
+
 核心 Settings 属于核心安装。锁屏可选；安装、桌面接管、更新、备份/回退、卸载及各发行版依赖统一见安装指南。
 
 ## 项目与开发

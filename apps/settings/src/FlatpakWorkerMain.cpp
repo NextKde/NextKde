@@ -212,7 +212,7 @@ bool dispatch(FlatpakApps& backend, const QJsonObject& request)
             finishRequest(backend, "PLAN_CHANGED", "The requested plan is no longer available; prepare a fresh plan.");
             return true;
         }
-        // A worker started for a later CLI invocation has no discovery cache. Rebuild
+        // A restarted worker has no discovery cache. Rebuild
         // the signed candidate first; confirmPlan performs the full exact-plan check.
         confirmRechecking = true;
         if (!backend.checkUpdates(appId)) {

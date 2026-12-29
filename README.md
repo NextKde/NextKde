@@ -54,16 +54,15 @@ KWin, NetworkManager, PipeWire, BlueZ, and systemd.
 - **Settings & motion** — configure the bar, dock, launcher, shortcuts, window decoration, and animations.
 
 Calendar (including tasks), Calculator and Weather are available as
-[optional standalone applications](apps/README.md). `./tools/kosctl install apps`
-uses GitHub Release Flatpak bundles. The official signed catalog lists approved
+[optional standalone applications](apps/README.md). Open **Settings → Applications and services → Apps**, select an app and click **Install**. Review the download plan and click **Download and install**.
+Choose ListenFree separately if available. Settings installs user Flatpaks from GitHub Releases.
+The official signed catalog lists approved
 versions, including third-party apps. You can enable update notifications.
 Package SHA-256 checks are mandatory. Entries with a `publisher` also require
 developer signatures. Availability
 requires a compatible client and an actual application Release. See the
 [signed catalog guide](docs/app-store/SignedCatalog.md) and
 [submit an application / Qt runtime guidance](https://github.com/NextKde/appCatalog).
-Legacy source builds require explicit `--backend=source`; ListenFree requires
-`./tools/kosctl install apps --with-listenfree`.
 
 ## Get started
 

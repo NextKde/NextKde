@@ -16,8 +16,8 @@ KDE Plasma 6 **Wayland**、Quickshell 0.3.x。先读本文件，再读[文档索
   （`apps/org.nextks.<app>`），ListenFree 保持 NextKde/ListenFree 独立仓库，包含私有 PIM/运行时代码。
   前三款统一版本／Release，分别安装卸载；源码已公开，包的可用性取决于对应正式 Release。
   根应用 preset/目标及已拆出的应用源码已移除，旧开关 ON 明确报错。
-- 核心安装负责完整 Settings/运行 QML 树；兼容应用入口默认使用 GitHub Release Flatpak 包，
-  源码须显式 --backend=source；无认可 Release/runtime 策略则不可用。默认选择日历（含待办功能）、计算器和天气；ListenFree 显式选择。
+- 核心安装负责完整 Settings/运行 QML 树。独立应用在“设置 → 应用与服务 → 应用”中逐个安装为用户级 Flatpak。
+  用户核对计划并确认下载。缺少签名目录批准的兼容版本或运行库策略时，安装不可用。
   生命周期操作不启停服务、不改 MIME 默认关联、不移除旧播放器、不覆盖核心 Settings。
   核心 data-service 仍是 Shell 依赖。
 - 不在运行中的合成器热替换/重载 KWin 插件；安装后注销登录或重启。

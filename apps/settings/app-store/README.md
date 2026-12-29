@@ -9,8 +9,8 @@ This removes only the selected user Flatpak, keeping personal data and native ap
 System installations and ambiguous multiple Flatpak refs require their own manager.
 
 Applications come from a signed, refreshable catalog maintained in
-[NextKde/appCatalog](https://github.com/NextKde/appCatalog). Settings and `kos-apps`
-share the user-Flatpak backend. Package SHA-256 is mandatory; developer signatures
+[NextKde/appCatalog](https://github.com/NextKde/appCatalog). Settings manages user Flatpaks
+through `kos-flatpak-worker`. Package SHA-256 is mandatory; developer signatures
 are optional unless the entry pins a publisher, in which case manifest and commit
 signatures are both mandatory. `gpgv` verifies the catalog using the trusted source
 key. Entries cannot supply scripts or arbitrary installer URLs.
@@ -24,7 +24,7 @@ and [Qt runtime packaging](https://github.com/NextKde/appCatalog/blob/main/docs/
 Libflatpak may create a URL-less local origin/key record even before a refused or
 cancelled deployment; complete rollback is not claimed. An automatically prepared
 runtime source can also remain after cancelling the plan. Read-only inventory and ordinary offline user
-uninstall remain available and preserve data. Settings and CLI share the backend;
+uninstall remain available and preserve data.
 Discover is not promised to discover GitHub bundle updates.
 
 Settings inventories, opens, installs, updates and removes these independent

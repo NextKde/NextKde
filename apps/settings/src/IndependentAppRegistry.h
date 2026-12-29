@@ -3,7 +3,7 @@
 #include <optional>
 
 // Compatibility facade for the Flatpak adapter. Catalog entries and source trust
-// are shared with Settings, the CLI and the background updater.
+// are shared with Settings, the Flatpak worker and the background updater.
 namespace IndependentAppRegistry {
 struct App {
     QString key, appId, executable, desktop, repository, manifest;

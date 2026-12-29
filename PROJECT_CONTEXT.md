@@ -22,12 +22,11 @@ KDE Plasma 6 **Wayland**, Quickshell 0.3.x. Start with this file, then
   share a version/Release, not an installation; package availability depends on
   the actual application Release. Root app presets/targets and extracted app sources
   are removed; deprecated ON build switches fail explicitly.
-- Core installation owns the complete Settings/runtime QML trees. The compatibility
-  apps dispatcher defaults to GitHub Release Flatpak bundles; source is explicit
-  --backend=source. Signed catalogs supply app identities; package SHA-256 is mandatory,
-  developer signatures are optional unless pinned by the entry. See
+- Core installation owns the complete Settings/runtime QML trees. Users manage independent
+  Flatpaks in Settings → Applications and services → Apps. Signed catalogs supply app identities.
+  Settings checks package SHA-256 and requires developer signatures when the entry pins a publisher. See
   [catalog architecture](docs/app-store/SignedCatalog.md). No compatible Release/runtime policy means unavailable.
-  Default selection is Calendar (including tasks), Calculator and Weather; ListenFree is explicit.
+  Each app has its own download plan and requires confirmation.
   Lifecycle actions never activate services, modify MIME defaults, remove legacy players
   or overwrite core Settings. Core data-service remains a Shell dependency.
 - Never hot-replace/reload KWin plugins in a running compositor. Install, then logout/login or reboot.

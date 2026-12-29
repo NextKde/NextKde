@@ -30,7 +30,7 @@ foreach(app CALENDAR TODO WEATHER LISTENFREE CALCULATOR)
     if(DEFINED KOS_BUILD_${app} AND KOS_BUILD_${app})
         message(FATAL_ERROR
             "KOS_BUILD_${app} moved to its independent NextKde repository. "
-            "Use tools/kosctl install apps --app <calendar|calculator|weather|listenfree> "
+            "Install the app in Settings > Applications and services > Apps "
             "or build that repository directly (Todo belongs to kos-calendar). "
             "Remove the old ON cache entry before configuring core.")
     endif()

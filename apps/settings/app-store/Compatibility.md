@@ -15,7 +15,7 @@ ListenFree、KMusic 的应用身份不变；五款应用均只通过 Flatpak 管
 原生 KMusic 不再被视为已安装的 Flatpak，也不再由 Settings 直接启动。
 清理脚本额外支持旧原生 ListenFree 程序。
 
-Settings 和 kos-apps 只管理当前身份，不提供 remove-retired、迁移或兼容说明按钮。
+Settings 只管理当前身份，不提供 remove-retired、迁移或兼容说明按钮。
 正常更新／卸载保留当前身份资料；同 ID 重装可以复用这些资料，不等于读取旧版资料。
 旧 ID 或旧源码目录存在本身不是新版库存或升级路径。
 

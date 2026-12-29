@@ -147,8 +147,8 @@ nor finalizes them. Preserve those artifacts for manual recovery if needed.
 Current-ID program revision cleanup is separate from legacy purge:
 
 ```sh
-tools/install-apps.sh --backend=source --app calculator cleanup-plan
-tools/install-apps.sh --backend=source --app calculator prune --yes
+python3 tools/app-installer.py --app calculator cleanup-plan
+python3 tools/app-installer.py --app calculator prune --yes
 # In kos-apps:
 python3 packaging/installer.py --app calculator cleanup-plan
 python3 packaging/installer.py --app calculator prune --yes

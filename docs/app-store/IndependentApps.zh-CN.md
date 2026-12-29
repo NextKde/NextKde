@@ -2,7 +2,8 @@
 
 [English](IndependentApps.md)
 
-应用版本由[签名目录](SignedCatalog.zh-CN.md)授权。请在设置 → 应用与服务查看本机可用版本。
+应用版本由[签名目录](SignedCatalog.zh-CN.md)授权。打开**设置 → 应用与服务 → 应用**查看兼容版本。
+选择一个应用，点击“安装”或“更新”，核对计划后点击“下载并安装”或“下载并更新”。
 
 **安装边界：原生版与 Flatpak 版允许共存。** Settings 的“安装／打开／卸载”只看当前
 Flatpak 库存；原生程序、桌面入口、源码安装记录均不得阻止查询、计划或安装。
@@ -13,8 +14,7 @@ Flatpak 库存；原生程序、桌面入口、源码安装记录均不得阻止
 Calendar、Calculator、Weather 合用独立的 `NextKde/kos-apps` 源码仓库与版本；
 ListenFree 继续使用自己的独立仓库。
 KMusic 改用统一 Flatpak 控制器（`org.nextkde.KMusic`），不再识别或打开旧原生安装。
-推荐后端为下述用户级 Flatpak。显式选择源码安装时，Settings 与独立仓库随代码分发
-同一份 `tools/app-installer.py`，只依赖 Python 3 标准库，不下载或执行替代安装器。
+设置管理用户级 Flatpak。独立的源码安装器仅供开发和维护已有原生安装使用。
 
 | 应用键 | 固定仓库 | 应用 ID | 原生命令 |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ Settings 只管理当前 ID，已移除 remove-retired。旧程序及个人资�
 
 ## GitHub Release 中的 Flatpak 包
 
-发行路线为：独立应用仓库 → GitHub Release 的 `.flatpak` 附件 → Settings／`kos-apps`。
+发行路线为：独立应用仓库 → GitHub Release 的 `.flatpak` 附件 → 设置。
 不要求自建公开 NextKde OSTree 应用源，也不以上架 Flathub 为前提。不承诺 Discover 自动发现
 GitHub 包更新。Flatpak 管理文件及 ref，外部 Flatpak 工具能卸载同一份安装；Settings 每五秒
 复查本地状态。唯一用户级安装可离线卸载，普通卸载保留数据与 runtime；系统级或多份安装须先消除歧义。
@@ -72,7 +72,7 @@ origin 必须是没有在线 URL 的本地 bundle 来源，不能接管第三方
 新安装不检查原生可执行文件／桌面入口／ownership，也不迁移原生资料；Flatpak 系统级／多份／其他分支或架构／
 并发状态变化都不会静默解决。
 
-下载包之前，后端通过隔离且有时限的 `kos-apps` 子进程检查签名包事务的销毁，不执行安装。
+下载包之前，后端通过隔离且有时限的 `kos-flatpak-worker` 子进程检查签名包事务的销毁，不执行安装。
 部分 libflatpak 软件包（包括未打补丁的 1.16.6）错误地把公钥 `GBytes` 当作 GObject 释放，
 导致事务销毁时崩溃。探测失败或崩溃时返回 `FLATPAK_INCOMPATIBLE`，而不是让 Settings 崩溃
 或留下部分部署。请更新到包含[上游修复 95b70b71](https://github.com/flatpak/flatpak/commit/95b70b71e366c78d16abadaa7e33f6d6bcdc01f4)
@@ -80,7 +80,7 @@ origin 必须是没有在线 URL 的本地 bundle 来源，不能接管第三方
 不运行事务、不改用户 Flatpak 安装。直接手动使用 Flatpak CLI 同样需要上游修复，不能靠省略
 认可公钥或签名校验规避崩溃。
 
-修改安装的事务在固定伴随 `kos-apps` 进程中执行，保留原有包／发布者／runtime／所有权检查。
+修改安装的事务在固定伴随 `kos-flatpak-worker` 进程中执行，保留原有包／发布者／runtime／所有权检查。
 取消先请求正常终止，两秒后强制结束不响应的伴随进程；进程退出并复查真实库存前仍保持忙碌。
 这也覆盖 libflatpak 下载 runtime 元数据时未传递 GCancellable 的路径。中断不代表回滚，真实库存才是准数；
 伴随程序缺失、崩溃或返回损坏协议时报告 `RESULT_UNKNOWN`，不虚报部署成功。
@@ -117,27 +117,13 @@ manifest 不是完整的最终权限清单。本次开发构建所用 KDE 6.11 r
 Sources 包不是应用运行依赖，Settings 不会安装它。它也不自动提供外部 SDK/runtime 的对应源码；
 完整性、实际链接配置及各组件许可／告知义务仍须维护者审核。
 
-### 不通过 Settings 安装
-
-推荐使用下面共用后端的 `kos-apps`。也可手工装包，但必须先通过受信 core 或独立认证渠道取得公钥，
-在私有 keyring 中用 `gpgv` 核验清单原始字节的独立签名，再核验包大小／SHA256 及 app/ref/arch/commit。
-不要信任与下载包一起提供的公钥，显式传入已认可公钥，禁止跳过校验：
-
-```sh
-flatpak --user install --gpg-file=/trusted/publisher.gpg ./application.flatpak
-flatpak --user uninstall org.nextks.calculator
-```
-
-更新重复“核验后安装新版 bundle”。没有在线 origin 时，`flatpak update`／Discover 不能自动发现 GitHub 新包。
-普通卸载保留个人数据，请勿添加 `--delete-data`。
-
 ## Flatpak 人工核对
 
 请使用独立账户、受认可的运行库来源和专用测试资料。
 
 | 场景 | 人工需要确认 |
 | --- | --- |
-| 首次安装 | Settings、`kos-apps`、外部 Flatpak 的用户级 ref／commit 一致，导出桌面入口可启动 |
+| 首次安装 | 设置与外部 Flatpak 的用户级 ref／commit 一致，导出桌面入口可启动 |
 | 目录批准新稳定 Release | 手动检查能发现获批新版，无需升级 core；相同 commit 无变化，降级和同版本替换被拒绝 |
 | 下载失败 | 断网、404、限流、TLS 错误、停滞／慢速传输和临时 5xx 有明确且可操作的提示；重试／时限有效，半包不部署 |
 | 取消／空间不足 | 分别在退避、下载、部署时取消，检查真实安装状态和半包；尚未发生部署变更时旧应用保留，磁盘满有诊断 |
@@ -150,28 +136,9 @@ flatpak --user uninstall org.nextks.calculator
 逐项记录实际版本／commit、可见错误文案和诊断日志路径。截图、工作流文件或编译成功
 不能代替生命周期验收。应用与组件只交换只读摘要，详见 [WidgetIntegration.md](WidgetIntegration.md)。
 
-## 统一 Flatpak CLI
-
-`kos-apps` 与 Settings 链接同一后端，随 core Settings 安装，不需要图形会话：
-
-```sh
-kos-apps status --app calculator
-kos-apps check-update --app calculator
-kos-apps install --app calculator --yes
-kos-apps update --app calculator --yes
-kos-apps uninstall --app calculator --yes
-./tools/kosctl install apps status --app calculator
-```
-
-修改安装前要求终端确认或显式 `--yes`；无 TTY 且未给 `--yes` 时拒绝执行。SIGINT／SIGTERM 请求取消，
-等待真实状态复查，不谎称一定回滚。stdout 输出一个 JSON 结果，包含实际状态和诊断日志路径；进度写入
-stderr。`tools/install-apps.sh` 默认使用此后端，缺公钥或包不自动配置在线源／回退源码；批量执行遇错停止，保留已完成项。
-
-下述源码 CLI 仍是显式的历史兼容／开发入口，不代表 Discover 软件包。如需经包装脚本使用，指定
-`./tools/install-apps.sh --backend=source status --app calculator`。版本选择及构建依赖检查仅属于源码模式。
-不自动迁移或复制个人数据。
-
 ## 源码安装器命令接口
+
+以下开发者命令独立管理原生构建，不经过设置，也不会导入个人数据。
 
 ```sh
 python3 tools/app-installer.py --app calculator check-update
@@ -200,7 +167,7 @@ revision 选择器。版本必须是三个数字组成的语义版本，不接�
 仅当前用户可读的完整日志路径。
 
 ListenFree 还需要校验和固定的私有音频／JavaScript SDK。请按独立仓库文档，使用其
-SDK 准备脚本将 SDK 构建到稳定目录，并在启动 Settings 或 CLI 时导出 `LISTENFREE_SDK`。
+SDK 准备脚本将 SDK 构建到稳定目录，并在运行源码安装器时导出 `LISTENFREE_SDK`。
 源码安装器不会自动构建这份 SDK；缺失时以 `DEPENDENCY_UNSATISFIED` 停止，配置日志
 会给出准备指令。后续更新也需要相同的 SDK 环境。
 

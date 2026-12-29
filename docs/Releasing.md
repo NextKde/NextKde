@@ -64,11 +64,12 @@ three live desktop sessions. Clearly label unverified distributions, features an
   Shell flows. Confirm configuration loaded and inspect runtime/QML errors.
 - Test fresh **default core install**, installed stable → candidate upgrade, same-version reinstall,
   candidate → previous supported tag reinstall rollback, retained settings and backup recovery.
-- Test the actual **`./tools/kosctl install apps`** default command, not a manual CMake substitute.
-  Confirm three independent user Flatpaks (Calendar includes tasks), ListenFree unselected,
-  no source SDK preparation, unchanged music MIME/legacy player and core Settings.
-  Confirm a missing approved app release fails explicitly without a source fallback. Install or update may prepare the approved Flathub source for missing runtimes. Inventory checks leave sources unchanged. Test explicit ListenFree and `--backend=source` separately;
-  check core cache migration, offline uninstall and preservation of app data/shared runtimes.
+- In **Settings → Applications and services → Apps**, select Calendar, Calculator and Weather individually.
+  Review each plan, choose **Download and install**, then open each app and check tasks in Calendar.
+  Confirm three user Flatpaks, no ListenFree or source SDK installation, and unchanged audio MIME defaults, legacy player and core Settings.
+  Check update confirmation and explicit failure for missing approved versions. Settings must never fall back to source builds.
+  Install or update may prepare the approved Flathub source for missing runtimes. Inventory checks leave sources unchanged.
+  Check ListenFree separately, core cache migration, offline uninstall and retention of app data and shared runtimes.
 - Verify service activation/autostart, reboot/logout plugin loading, launcher/Dock/bar/settings/
   notifications and affected app interactions. Test uninstall/reboot recovery to Plasma.
 - Verify invalid refs, dirty sources, unavailable API/network and build/deploy failures stop correctly;

@@ -379,7 +379,7 @@ record_kwin_plugin_api_version() {
 
 usage() {
     cat <<'EOF'
-Usage: ./tools/kosctl <update [stable|main|vX.Y.Z[-rc.N]]|version|doctor|build|install [lockscreen|apps]|kwin-rebuild|start|dev [shell|settings]|run|uninstall [lockscreen]|glass-settings|nix [build|install|start|shell]|nix-status|shortcuts install|shortcuts uninstall>
+Usage: ./tools/kosctl <update [stable|main|vX.Y.Z[-rc.N]]|version|doctor|build|install [lockscreen]|kwin-rebuild|start|dev [shell|settings]|run|uninstall [lockscreen]|glass-settings|nix [build|install|start|shell]|nix-status|shortcuts install|shortcuts uninstall>
 
 NixOS remote install:
   git clone <repo> && cd NextKde
@@ -400,13 +400,8 @@ Firefox native buttons (one-time profile registration, then the common switch):
   ./tools/kosctl firefox-buttons install [--profile PATH]
   ./tools/kosctl firefox-buttons uninstall
 
-Optional components are installed by naming them:
+Optional lock screen:
   ./tools/kosctl install lockscreen   # lock screen (user level, no root)
-  ./tools/kosctl install apps         # independent user Flatpaks: Calendar, Calculator, Weather
-  ./tools/kosctl install apps --app calendar # one independent app; also calculator/weather/listenfree
-  ./tools/kosctl install apps --with-listenfree # explicitly include ListenFree
-  ./tools/kosctl install apps status --app calendar # also update/check-update/uninstall
-  # --with-listenfree-video is unsupported; use NextKde/ListenFree for video builds.
   ./tools/kosctl uninstall lockscreen
 
 Rebuild the KWin effects after a system KWin upgrade without a full install:
@@ -414,9 +409,9 @@ Rebuild the KWin effects after a system KWin upgrade without a full install:
                                 # and installs them into /usr (prompts for root);
                                 # log out and back in afterwards
 
-Plain `install` / `uninstall` cover the core desktop only -- no apps, no lock
-screen. The SDDM sign-in theme (apps/sddm) is not installed by kosctl while its
-greeter integration is being reworked; see the README for the status.
+Plain `install` and `uninstall` cover the core desktop only.
+Manage independent apps in Settings > Applications and services > Apps.
+The SDDM sign-in theme (apps/sddm) has no supported installer.
 
 Environment overrides: KOS_BUILD_DIR, KOS_PREFIX, KOS_BUILD_TYPE, KOS_BUILD_KWIN_PLUGINS, GOPROXY
 
@@ -702,9 +697,7 @@ configure_build() {
     #     data service, none of which come from the BUILD_TESTING block;
     #   - the KWin plugin components are governed by KOS_BUILD_KWIN_PLUGINS,
     #     not BUILD_TESTING, so `cmake --install --component kwin_plugins`
-    #     still finds its binaries;
-    #   - `kosctl install apps` dispatches to kos-apps through tools/install-apps.sh
-    #     (Flatpak by default; explicit legacy source mode), not core app targets.
+    #     still finds its binaries.
     # Tests now have one owner: ./tools/run-tests.sh, which keeps its own
     # .build/tests directory.
     # Core upgrades may reuse a cache that previously enabled bundled apps.
@@ -967,9 +960,9 @@ deploy_artifacts() {
     local required
     local -a required_files
     if [[ "$nix_artifact" == true ]]; then
-        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
+        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
     else
-        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
+        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
     fi
     for required in "${required_files[@]}"; do
         [[ -x "$artifact_root/$required" ]] || {
@@ -1034,14 +1027,12 @@ deploy_artifacts() {
         ln -s "$artifact_root/libexec/kos-platform"    "$prefix/libexec/kos-platform"
         ln -s "$artifact_root/libexec/kos-data-service" "$prefix/libexec/kos-data-service"
         ln -s "$artifact_root/bin/kos-settings"          "$prefix/bin/kos-settings"
-        ln -s "$artifact_root/bin/kos-apps"              "$prefix/bin/kos-apps"
         ln -s "$artifact_root/bin/kos-flatpak-worker"     "$prefix/bin/kos-flatpak-worker"
         ln -s "$artifact_root/bin/kos-app-update-agent"   "$prefix/bin/kos-app-update-agent"
     else
         install -m 0755 "$artifact_root/platform/kos-platform"    "$prefix/libexec/kos-platform"
         install -m 0755 "$artifact_root/bin/kos-data-service"     "$prefix/libexec/kos-data-service"
         install -m 0755 "$artifact_root/apps/settings/kos-settings" "$prefix/bin/kos-settings"
-        install -m 0755 "$artifact_root/apps/settings/kos-apps"     "$prefix/bin/kos-apps"
         install -m 0755 "$artifact_root/apps/settings/kos-flatpak-worker" "$prefix/bin/kos-flatpak-worker"
         install -m 0755 "$artifact_root/apps/settings/kos-app-update-agent" "$prefix/bin/kos-app-update-agent"
         if command -v patchelf >/dev/null 2>&1; then
@@ -1158,12 +1149,7 @@ deploy_artifacts() {
         sed "s|%h/.local|$prefix|g" \
             "$project_dir/packaging/systemd/kos-platform.service" \
             > "$runtime_unit_dir/kos-platform.service"
-        # Single source of truth: the unit template lives next to the service
-        # it starts (services/data-service/systemd/kos-data.service.in). The
-        # apps install (tools/install-apps.sh) generates the same template
-        # through CMake configure_file, so a second copy under packaging/
-        # meant two writers for ~/.config/systemd/user/kos-data.service --
-        # whichever install ran last silently won.
+        # Use the same data service unit template as CMake.
         sed "s|@CMAKE_INSTALL_FULL_LIBEXECDIR@|$prefix/libexec|g" \
             "$project_dir/services/data-service/systemd/kos-data.service.in" \
             > "$runtime_unit_dir/kos-data.service"
@@ -1735,12 +1721,7 @@ install_kwin_plugins() {
     warn_replaced_decoration_selected
 }
 
-# ---- optional: lock screen and standalone apps ---------------------------
-#
-# They are installed by naming them (`install lockscreen`, `install apps`)
-# rather than by flags: a bare `install` covers the core desktop only, and an
-# optional system surface should not appear as a side effect of the command
-# someone runs every day.
+# ---- optional lock screen ------------------------------------------------
 #
 # The SDDM theme (apps/sddm) has no installer here for now. It is a greeter
 # theme, so it writes to /usr/share/sddm/themes and the system config; that
@@ -2007,14 +1988,6 @@ remove_lockscreen() {
     fi
 }
 
-# The standalone apps are built and installed by their own script: they carry
-# their own CMake presets, tests and service registration, and several of them
-# pull heavy optional dependencies. Naming them keeps that cost out of the
-# default install.
-install_apps() {
-    PATH="$prefix/bin:$PATH" "$project_dir/tools/install-apps.sh" "$@"
-}
-
 install_all() {
     if is_nixos; then
         nix_install install
@@ -2237,6 +2210,7 @@ uninstall() {
     rm -f "$prefix/lib/fcitx5/libnextkde-inputpanel.so" \
         "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon/nextkde-inputpanel.conf"
     rm -f "$prefix/share/kos/release.json"
+    # Also remove the retired kos-apps executable from older installations.
     rm -f "$prefix/libexec/kos-platform" "$prefix/libexec/kos-ai-worker" \
         "$prefix/libexec/kos-data-service" "$prefix/bin/kos-settings" "$prefix/bin/kos-apps" "$prefix/bin/kos-flatpak-worker" "$prefix/bin/kos-app-update-agent"
     rm -f "$prefix/lib/libonnxruntime.so" "$prefix/lib/libonnxruntime.so.1" \
@@ -2405,7 +2379,6 @@ case "${1:-}" in
         case "${2:-}" in
             "") install_all ;;
             lockscreen) install_lockscreen ;;
-            apps) install_apps "${@:3}" ;;
             *) usage >&2; exit 2 ;;
         esac ;;
     kwin-rebuild) kwin_rebuild ;;

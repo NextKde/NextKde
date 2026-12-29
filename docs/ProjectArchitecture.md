@@ -4,9 +4,9 @@ KOS is organized by runtime boundary and lifecycle, not by the command used
 to reach a feature. The core produces one Quickshell process, one C++ platform
 daemon, one Go data daemon, one settings app, and KWin effects and decoration.
 Calendar (including tasks), Calculator and Weather share the independent kos-apps
-repository; ListenFree retains its own repository. The compatibility app installer
-selects Flatpak bundles approved by the signed catalog by default, with source builds explicitly selected
-through `--backend=source`. ListenFree is explicitly selected. It does not
+repository. ListenFree retains its own repository. Settings uses the signed catalog
+and delegates confirmed user Flatpak installations to `kos-flatpak-worker`.
+The background update agent checks metadata. Installing apps does not
 migrate legacy players or change MIME/default-app associations.
 
 ```text

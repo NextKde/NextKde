@@ -43,17 +43,9 @@ if(NOT KOS_FLATPAK_SUPPORT STREQUAL "OFF")
     elseif(KOS_FLATPAK_SUPPORT STREQUAL "ON")
         message(FATAL_ERROR "KOS_FLATPAK_SUPPORT=ON requires flatpak>=1.12 and ostree-1>=2021.4 development libraries")
     else()
-        message(STATUS "Optional Flatpak backend not built; Settings, platform and kos-apps remain available")
+        message(STATUS "Optional Flatpak backend not built; Settings and platform remain available")
     endif()
 endif()
-add_executable(kos-apps src/FlatpakAppsCli.cpp)
-if(TARGET kos-flatpak-apps)
-    target_link_libraries(kos-apps PRIVATE kos-flatpak-apps kos-flatpak-client)
-    target_compile_definitions(kos-apps PRIVATE KOS_FLATPAK_NATIVE_HELPERS)
-else()
-    target_link_libraries(kos-apps PRIVATE kos-flatpak-client)
-endif()
-install(TARGETS kos-apps RUNTIME DESTINATION bin)
 add_executable(kos-app-update-agent src/AppUpdateAgentMain.cpp src/AppUpdateAgent.cpp src/AppUpdateAgent.h
     src/TaskNotifications.cpp src/TaskNotifications.h)
 target_link_libraries(kos-app-update-agent PRIVATE kos-flatpak-client Qt6::Concurrent Qt6::DBus Qt6::Network)
@@ -125,7 +117,7 @@ target_include_directories(kos-settings PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../services/ai/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/src/daemon)
 
-add_dependencies(kos-settings kos-apps kos-app-update-agent)
+add_dependencies(kos-settings kos-app-update-agent)
 target_link_libraries(kos-settings PRIVATE
     kos_demo_ui
     kos_demo_ui_plugin
@@ -242,7 +234,7 @@ if(BUILD_TESTING)
     add_executable(kos-flatpak-compatibility-test tests/store/flatpak_compatibility.cpp)
     target_include_directories(kos-flatpak-compatibility-test PRIVATE src)
     target_link_libraries(kos-flatpak-compatibility-test PRIVATE kos-flatpak-apps Qt6::Test)
-    add_dependencies(kos-flatpak-compatibility-test kos-apps)
+    add_dependencies(kos-flatpak-compatibility-test kos-flatpak-worker)
     add_test(NAME kos-settings.flatpak-compatibility COMMAND kos-flatpak-compatibility-test)
     set_tests_properties(kos-settings.flatpak-compatibility PROPERTIES
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/../.. LABELS logic TIMEOUT 20)

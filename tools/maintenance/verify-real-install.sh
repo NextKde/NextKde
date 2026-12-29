@@ -168,6 +168,6 @@ ck 'desktop package selected' config_is plasmashellrc Shell ShellPackage org.kos
 if [[ -f "$plasma/contents/lockscreen/LockScreen.qml" ]]; then
     ck 'optional lockscreen look-and-feel metadata' nonempty "$prefix/share/plasma/look-and-feel/org.kos.desktop/metadata.json"
 fi
-# Independent application health belongs to kosctl install apps status --app APP.
+# Check independent apps in Settings > Applications and services > Apps.
 printf '\n%d passed, %d failed, %d skipped\n' "$ok" "$bad" "$skipped"
 (( bad == 0 ))

@@ -55,11 +55,9 @@ PipeWire、BlueZ、systemd と連携します。
 
 カレンダー（タスク機能を含む）、電卓、天気は
 [オプションの単体アプリケーション](apps/README.md)として利用できます。
-`./tools/kosctl install apps` はユーザー Flatpak バックエンドを使用します。
-公式の署名付きカタログで承認された GitHub Releases の Flatpak バンドルを使います。
-従来のソースビルドには明示的な `--backend=source` が必要です。
-ListenFree は明示的に
-`./tools/kosctl install apps --with-listenfree` を指定する必要があります。
+**設定 → アプリケーションとサービス → アプリ** で必要なアプリの「インストール」を選びます。
+ダウンロード内容を確認し、「ダウンロードしてインストール」を押してください。
+署名付きカタログで承認された Flatpak がユーザー単位でインストールされます。ListenFree は提供されている場合に個別に選べます。
 詳しくは[アプリケーションのインストールガイド](docs/GettingStarted.md#optional-standalone-applications)を参照してください。
 
 ## はじめに

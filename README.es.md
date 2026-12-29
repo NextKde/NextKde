@@ -55,9 +55,9 @@ KWin, NetworkManager, PipeWire, BlueZ y systemd.
 - **Ajustes y movimiento** — configura la barra, el dock, el lanzador, los atajos, la decoración de ventanas y las animaciones.
 
 Calendario (con tareas), Calculadora y Clima están disponibles como
-[aplicaciones independientes opcionales](apps/README.md). `./tools/kosctl install apps`
-instala las tres como Flatpaks de usuario. Para incluir ListenFree, usa
-`./tools/kosctl install apps --with-listenfree` de forma explícita; consulta la
+[aplicaciones independientes opcionales](apps/README.md). Abre **Ajustes → Aplicaciones y servicios → Aplicaciones**.
+Elige una aplicación, pulsa **Instalar**, revisa el plan y confirma con **Descargar e instalar**.
+Cada Flatpak se instala para tu usuario. Puedes elegir ListenFree por separado si está disponible. Consulta la
 [guía de instalación de aplicaciones](docs/GettingStarted.md#optional-standalone-applications).
 
 ## Primeros pasos

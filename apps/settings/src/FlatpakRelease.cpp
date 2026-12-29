@@ -67,7 +67,7 @@ bool validUrl(const QUrl& url, const QString& repo, bool redirected)
 }
 
 // Runs only inside the QtConcurrent worker. The local event loop lets Qt's
-// network timers and cancellation run without blocking the Settings/CLI thread.
+// network timers and cancellation run without blocking the worker event loop.
 class Download {
 public:
     QString repo;

@@ -17,7 +17,7 @@
 #
 # 典型用法（最省事）：
 #   bash install-debian13.sh
-#   bash install-debian13.sh --all --start          # 连锁屏/独立应用一起装，装完立即生效
+#   bash install-debian13.sh --all --start          # 同时安装锁屏，装完立即生效
 #   bash install-debian13.sh --check                # 只做预检，不改动系统
 #
 # ────────────────────────────────────────────────────────────────────────────
@@ -61,7 +61,7 @@ INSTALLER_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CLONE_DIR="${HOME}/NextKde"
 KOS_PREFIX="${KOS_PREFIX:-}"
 KOS_SPATIAL="${KOS_BUILD_SPATIAL:-auto}"   # auto | on | off
-INSTALL_ALL=0        # --all：额外装锁屏与独立应用
+INSTALL_ALL=0        # --all：额外装锁屏
 DO_START=0           # --start：装完立刻 kosctl start
 CHECK_ONLY=0         # --check：只预检
 SKIP_DEPS=0          # --no-deps：跳过 apt 依赖安装
@@ -128,7 +128,7 @@ clone → 构建 → 安装 → 校验。
   --spatial <模式>     景深/空间壁纸：auto（默认）| on | off
                        auto/on 会从 GitHub 拉取 ONNX Runtime SDK（需要代理）；
                        --spatial off 可完全跳过这个下载
-  --all                核心之外再装锁屏与独立应用
+  --all                核心之外再装锁屏，独立应用在设置中安装
   --start              安装完成后立即 ./tools/kosctl start（不必注销）
   --no-deps            跳过 apt 依赖安装（依赖已备齐时用）
 
@@ -738,9 +738,8 @@ build_and_install() {
     if (( INSTALL_ALL )); then
         info "额外安装：锁屏"
         kosctl_run install lockscreen || warn "锁屏安装失败（核心桌面不受影响）"
-        info "额外安装：独立应用"
-        kosctl_run install apps || warn "独立应用安装失败（核心桌面不受影响）"
     fi
+    info "如需独立应用，请打开设置 → 应用与服务 → 应用"
 }
 
 verify_install() {

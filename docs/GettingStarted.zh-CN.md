@@ -203,32 +203,23 @@ GitHub `origin` 上存在正式 Release。KWin 插件更新仍需注销登录或
 
 ## 可选独立应用
 
-日历、计算器、天气合用独立 `NextKde/kos-apps` 仓库／版本／Release，各自仍是
-`org.nextks.<app>` 独立包，目录为 `apps/org.nextks.<app>`；ListenFree 保持独立。
-请在签名目录查看获批的兼容版本。旧 Flatpak ID 独立保留，不自动改名、卸载或迁移数据。
+打开**设置 → 应用与服务 → 应用**，找到需要的应用，点击“安装”。核对下载计划后点击“下载并安装”。
+日历（含待办）、计算器、天气和 ListenFree 均按需逐个安装为用户级 Flatpak，核心桌面不会自动安装这些应用。
 
-```sh
-./tools/kosctl install apps
-./tools/kosctl install apps --app calendar
-./tools/kosctl install apps --with-listenfree
-./tools/kosctl install apps check-update --app weather
-```
+- 更新时点击“更新”，核对新计划后点击“下载并更新”。
+- 卸载时点击应用图标或名称展开详情，选择“卸载”并确认。个人数据会保留。
+- 旧原生应用和旧 Flatpak ID 仍独立保留。切换前请备份数据，参阅[资料迁移指南](app-store/ProfileMigration.md)。
 
-分发入口默认经 `kos-apps` 使用与 Settings 相同的用户级 Flatpak 后端。
-默认选择日历（含待办）、计算器和天气；ListenFree 必须显式选择。修改操作要求终端确认或 `--yes`。
 应用包通过 GitHub Releases 发布，由签名目录提供列表。SHA-256 必须校验；目录配置 publisher 时才要求开发者签名。
 明确安装／更新时可为缺失依赖准备已批准的 Flathub runtime 源，应用本身仍来自 GitHub，不必上架 Flathub。
 安装需要真实兼容的正式 Release，不会静默回退源码构建。普通卸载保留数据。libflatpak 可能建立无在线 URL
 的本地 bundle origin，取消安装后已准备的运行库源也可能保留。
 
-Settings → 应用与服务提供手动检查、自动检查与更新提示。后台只检查元数据，不自动安装。
+设置中的“应用与服务”提供手动检查、自动检查与更新提示。后台只检查元数据，不自动安装。
 不承诺 Discover 发现这些 GitHub 包更新。详见[目录与更新机制](app-store/SignedCatalog.zh-CN.md)及
 [上架、Qt runtime 打包指南](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md)。
 
-显式 `--backend=source` 保留历史兼容／开发用源码 Release 本地构建；这些不是 Discover 管理的软件包。
-开发依赖及自定义 SDK/视频构建见各独立仓库，包含 [ListenFree](https://github.com/NextKde/ListenFree)。
-根应用 preset 和 ON 构建开关不再支持；两种后端均不自动迁移旧播放器或个人数据。
-`update`、`status`、`check-update`、`uninstall` 使用同一应用分发入口。
+开发依赖及自定义 SDK 或视频构建见各独立仓库，包含 [ListenFree](https://github.com/NextKde/ListenFree)。
 计算器汇率为注明日期的离线参考，不是实时。详见[应用指南](../apps/README.zh-CN.md)。
 
 
