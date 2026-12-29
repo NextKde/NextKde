@@ -19,7 +19,7 @@ The root README introduces the desktop in [English](../README.md), [简体中文
 | App-provided placement and transparent compositor controls | [Cooperative window controls](CooperativeWindowControls.md) |
 | Native KDE decoration controls | [Native window decoration](NativeWindowDecoration.md) |
 | Maintenance, acceptance and publication | [Releasing](Releasing.md) |
-| Next release draft (unpublished) | [v0.2.0](releases/v0.2.0.md) |
+| Release candidate (unpublished) | [v0.2.0](releases/v0.2.0.md) |
 | Version-specific changes and actual evidence | [v0.1.1](releases/v0.1.1.md), [v0.1.0](releases/v0.1.0.md) |
 | Release-note format | [Template](releases/TEMPLATE.md) |
 
