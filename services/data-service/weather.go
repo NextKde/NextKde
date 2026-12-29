@@ -867,6 +867,12 @@ func (s *Service) setWeatherUnits(units string) error {
 	s.weatherRequestSerial++
 	s.weatherFailStreak = 0
 	s.state.Weather.Units = units
+	// Summaries use the state's units. A partial batch refresh can leave a
+	// saved city untouched, so discard the old values before publishing.
+	s.state.Weather.Location.Summary = nil
+	for i := range s.state.Weather.Locations {
+		s.state.Weather.Locations[i].Summary = nil
+	}
 	s.state.Weather.Status = weatherStatusIdle
 	s.state.Weather.Error = ""
 	s.state.Weather.Current = nil

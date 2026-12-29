@@ -800,6 +800,41 @@ func (fixedWeatherProvider) Summaries(context.Context, []WeatherLocation, string
 	return map[string]WeatherLocationSummary{}, nil
 }
 
+func TestWeatherUnitChangeClearsOldCitySummaries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		state := defaultWeatherState()
+		state.Location.Summary = &WeatherLocationSummary{Temperature: 20}
+		state.Locations = []WeatherLocation{
+			state.Location,
+			{ID: "city-b", Name: "B", Summary: &WeatherLocationSummary{Temperature: 25}},
+		}
+		service := &Service{
+			state:           State{Weather: state},
+			statePath:       filepath.Join(dir, "state.json"),
+			snapshotPath:    filepath.Join(dir, "snapshot.json"),
+			weatherProvider: fixedWeatherProvider{temperature: 68},
+			last:            time.Now(),
+		}
+
+		// The selected forecast succeeds, but the batch has no result for B.
+		if err := service.setWeatherUnits(weatherUnitsImperial); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		weather := service.state.Weather
+		if got := weather.Locations[0].Summary; got == nil || got.Temperature != 68 {
+			t.Fatalf("selected city should have the new Fahrenheit forecast, got %+v", got)
+		}
+		if got := weather.Locations[1].Summary; got != nil {
+			t.Errorf("unrefreshed city kept its Celsius summary: %+v", got)
+		}
+		if got := weather.Location.Summary; got != nil && got.Temperature != 68 {
+			t.Errorf("selected location kept its Celsius summary: %+v", got)
+		}
+	})
+}
+
 func TestRemoveWeatherLocationPersistsEmptyAndRejectsLateForecast(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		directory := t.TempDir()
