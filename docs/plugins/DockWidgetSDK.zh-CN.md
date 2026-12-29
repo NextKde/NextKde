@@ -1,14 +1,16 @@
 # 第三方 Dock 组件开发指南
 
+[从时钟示例入门](GettingStarted.zh-CN.md) · [English quick start](GettingStarted.md)
+
 **状态：原型 SDK（`sdkVersion: 1`）。** Dock 组件与桌面组件共用同一个扫描目录（`$XDG_DATA_HOME/kos/widgets/<组件 ID>/`）、同一套信任模型与同一套 `host` / `appearance` / `Snapshot.qml` 契约，只是容器形态为 Dock 信息槽（并支持可选的悬停详细弹框 `Popup.qml`）。
 
-与桌面组件的通用部分（多语言 `i18n`、R1 数据快照、R11 反向动作、可选 `Settings.qml` 配置及发布到 `NextKde/appCatalog`）见[桌面组件开发指南](WidgetSDK.zh-CN.md)。
+与桌面组件的通用部分（多语言 `i18n`、R1 数据快照、R11 反向动作、可选 `Settings.qml` 配置及发行包与目录协议）见[桌面组件开发指南](WidgetSDK.zh-CN.md)。
 
 ---
 
 ## 1. 组件包目录结构
 
-与桌面组件完全一致：**一个组件一个目录**，目录名与 `metadata.json` 中的 `id` 相同：
+与桌面组件完全一致：**一个包一个目录**，目录名与 `metadata.json` 中的 `id` 相同：
 
 ```text
 com.example.mydockwidget/

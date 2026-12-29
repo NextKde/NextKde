@@ -55,6 +55,10 @@ CI 对识别出的软件包下载错误最多重试两次（总计三次），�
 容器缺少 GL 上下文时 GPU 读回可能跳过，需在 VM 补验并记录。构建兼容不代表真实桌面加载通过。
 测试数量记录当次实测值，不复制旧报告数字。
 
+## 第三方开发者
+
+[开发第一个桌面或 Dock 组件](plugins/GettingStarted.zh-CN.md) · [示例源码](../examples/widgets/) · [提交 Flatpak 应用](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md#开发者如何上架)
+
 ## 可选应用
 
 应用开发及运行测试现由独立仓库负责：
@@ -62,10 +66,7 @@ CI 对识别出的软件包下载错误最多重试两次（总计三次），�
 [NextKde/ListenFree](https://github.com/NextKde/ListenFree)。
 根应用 preset、构建目标及已拆出的应用源码已移除；原应用开关设为 ON 会报错并提示迁移。
 
-`./tools/kosctl install apps` 默认使用 GitHub Release 签名 Flatpak 包；
-源码构建须显式 `--backend=source`。`--app APP` 选择单个应用，`--with-listenfree` 显式包含 ListenFree。
-`update`、`status`、`check-update`、`uninstall` 使用同一分发入口。
-尚无稳定 Release 时明确显示不可用。此路径不启停服务，不修改 MIME/默认应用关联。
+在**设置 → 应用与服务 → 应用**中逐项安装、更新或卸载用户级 Flatpak。安装和更新需要签名目录批准的兼容版本。此路径不启停服务，不修改 MIME/默认应用关联。
 用法及所有权边界见[应用指南](../apps/README.zh-CN.md)。
 
 核心 CI 用 `tools/tests/test_app_installer.py` 与 `tools/tests/test_app_release.py`
