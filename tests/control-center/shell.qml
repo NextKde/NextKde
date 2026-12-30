@@ -38,15 +38,18 @@ ShellRoot {
         property bool available: true
         property bool wifiEnabled: false
         property bool wifiToggleInProgress: false
-        property bool wifiScanInProgress: false
-        property string connectionType: "wifi"
-        property string deviceState: "connected"
-        property string ssid: "Fixture"
-        property int signalStrength: 80
+        readonly property bool wifiAvailable: available
+        readonly property bool canToggleWifi: wifiAvailable && !wifiToggleInProgress
+        property bool wifiScanning: false
+        readonly property bool wifiConnected: wifiAvailable && wifiEnabled
+        readonly property string wifiSsid: wifiConnected ? "Fixture" : ""
+        readonly property int wifiSignalStrength: wifiConnected ? 80 : -1
+        readonly property string wifiNotice: wifiEnabled ? "No Wi‑Fi networks found" : "Wi‑Fi is off"
         property var nearbyWifi: []
         function setWifiEnabled(value) { wifiEnabled = value; test.record("wifi:" + value) }
         function connectWifi(ssid, password, uuid) { test.record("connect:" + ssid + ":" + uuid) }
-        function disconnectActiveWifi() { test.record("disconnect") }
+        function canDisconnect(row) { return wifiConnected && !!row.active && row.ssid === wifiSsid }
+        function disconnectActiveWifi(row) { if (canDisconnect(row)) test.record("disconnect") }
     }
     QtObject {
         id: serviceBackend
