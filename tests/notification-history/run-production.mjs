@@ -10,7 +10,7 @@ if (!process.argv.includes("--session")) {
     console.log(result.stdout.trim());
 } else {
     const directory = mkdtempSync(join(tmpdir(), "nextkde-notification-production-"));
-    let shell, output = "";
+    let shell, monitor, signals = "", output = "";
     const quickshell = process.argv.at(-1);
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     function fixture(module, entries) {
@@ -43,13 +43,15 @@ if (!process.argv.includes("--session")) {
         return Number(result.stdout.match(/uint32 (\d+)/)[1]);
     }
     async function start() {
-        output = "";
+        output = signals = ""; // A new server counts its ids from 1 again.
         shell = spawn(quickshell, ["-p", directory], {env: {...process.env, QT_QPA_PLATFORM: "offscreen", QT_QUICK_BACKEND: "software", KOS_NOTIFICATION_TEST_STATE_ROOT: join(directory, "state")}, stdio: ["ignore", "pipe", "pipe"]});
         shell.stdout.on("data", chunk => { output += chunk; });
         shell.stderr.on("data", chunk => { output += chunk; });
         await waitFor(() => output.includes("Configuration Loaded"));
         await waitFor(() => stats().ready);
     }
+    // What the senders hear: the ids the server reported as closed.
+    function closed() { return [...signals.matchAll(/NotificationClosed \(uint32 (\d+)/g)].map(match => Number(match[1])); }
     async function stop() {
         shell.kill("SIGTERM");
         await new Promise(resolve => shell.once("exit", resolve));
@@ -62,7 +64,7 @@ if (!process.argv.includes("--session")) {
         const common = fixture("common", [
             ["AppNotificationService", "@../../shell/desktop/modules/common/AppNotificationService.qml", true],
             ["AppPresentationService", 'pragma Singleton\nimport QtQuick\nQtObject { function normalize(value) { return String(value || "").toLowerCase() } }', true],
-            ["ScreenLifecycle", 'pragma Singleton\nimport QtQuick\nQtObject { property var activeScreen: null; property bool outputAvailable: false; property int testBannerCount: 0; property int testSoundCount: 0 }', true]]);
+            ["ScreenLifecycle", 'pragma Singleton\nimport QtQuick\nQtObject { property var activeScreen: null; property bool outputAvailable: false; property int testBannerCount: 0; property int testSoundCount: 0; signal testBanner(string action) }', true]]);
         copyFileSync(new URL("../../shell/desktop/modules/common/NotificationCountMatch.mjs", import.meta.url), join(common, "NotificationCountMatch.mjs"));
         fixture("bar", [["ControlCenterService", 'pragma Singleton\nimport QtQuick\nQtObject { property bool doNotDisturbEnabled: false }', true]]);
         const notificationDir = fixture("notifications", [
@@ -82,10 +84,13 @@ QtObject {
     }
     function cancel() { busy = false; end.stop() }
 }`, false],
-            ["NotificationWindow", 'import QtQuick\nimport qs.desktop.modules.common\nQtObject { property var screen; property bool visible; property var groupService; property Timer timer: Timer { running: true; repeat: true; interval: 30; onTriggered: ScreenLifecycle.testBannerCount = groupService.groupsModel.count } }', false]]);
+            ["NotificationWindow", 'import QtQuick\nimport qs.desktop.modules.common\nQtObject { property var screen; property bool visible; property var groupService; property Timer timer: Timer { running: true; repeat: true; interval: 30; onTriggered: ScreenLifecycle.testBannerCount = groupService.groupsModel.count }\nproperty Connections control: Connections { target: ScreenLifecycle\nfunction onTestBanner(action) { groupService[action + "GroupByKey"](groupService.groupsModel.get(0).groupKey) } } }', false]]);
         copyFileSync(new URL("../../shell/desktop/modules/notifications/NotificationIdentity.mjs", import.meta.url),
             join(notificationDir, "NotificationIdentity.mjs"));
         await start();
+        monitor = spawn("gdbus", ["monitor", "--session", "--dest", "org.freedesktop.Notifications"], {stdio: ["ignore", "pipe", "inherit"]});
+        monitor.stdout.on("data", chunk => { signals += chunk; });
+        await waitFor(() => signals.includes("is owned by"));
         assert.equal(stats().soundEnabled, false, "new profiles default to silent");
         assert.equal(stats().soundBackendLoaded, false, "disabled profiles do not load multimedia");
         const id = notify("Same Name", 0, "first", "old", "org.test.one");
@@ -96,6 +101,18 @@ QtObject {
         assert.equal(stats().rows.length, 1);
         assert.equal(stats().rows[0].key, key);
         assert.equal(stats().soundPlays, 0);
+        // Closing a banner must not close what the same app sent earlier.
+        ipc("banner", "expire");
+        await waitFor(() => stats().banners === 0);
+        const laterId = notify("Same Name", 0, "later", "closed by the user", "org.test.one");
+        await waitFor(() => stats().banners === 1);
+        ipc("banner", "dismiss");
+        await waitFor(() => closed().includes(laterId));
+        assert.deepEqual(closed(), [laterId], "the expired notification stays open for its history row");
+        ipc("clear");
+        await waitFor(() => stats().rows.length === 0 && closed().includes(id));
+        notify("Same Name", 0, "first again", "new", "org.test.one");
+        await waitFor(() => stats().rows.length === 1 && stats().banners === 1);
         ipc("dnd", true);
         const silentId = notify("DND", 0, "silent", "history", "org.test.dnd");
         await waitFor(() => stats().rows.length === 2 && stats().banners === 0);
@@ -135,8 +152,29 @@ QtObject {
         await waitFor(() => stats().rows.length === quietCount + 1 && stats().banners === 0);
         ipc("preference", "historyEnabled", false);
         const historyCount = stats().rows.length;
-        notify("Quiet", 0, "no history", "not stored", "org.test.quiet");
+        const closedBefore = closed();
+        const unlistedId = notify("Quiet", 0, "no history", "not stored", "org.test.quiet");
         await sleep(150);
+        assert.equal(stats().rows.length, historyCount);
+        assert.deepEqual(closed(), [...closedBefore, unlistedId], "a notification shown nowhere is closed");
+        // So are several that arrive while the shell is busy.
+        shell.kill("SIGSTOP");
+        for (const summary of ["one", "two", "three"])
+            spawn("gdbus", ["call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", "--", "Quiet", "0", "", summary, "", "[]", "{}", "-1"], {stdio: "ignore"});
+        await sleep(400);
+        shell.kill("SIGCONT");
+        await waitFor(() => closed().length === closedBefore.length + 4);
+        // Without a history row, a banner that expires is the end of it.
+        ipc("preference", "bannersEnabled", true);
+        for (const end of [() => ipc("banner", "expire"), () => ipc("dnd", true)]) {
+            const shownId = notify("Quiet", 0, "banner only", "not stored", "org.test.quiet");
+            await waitFor(() => stats().banners === 1);
+            assert(!closed().includes(shownId));
+            end();
+            await waitFor(() => stats().banners === 0 && closed().includes(shownId));
+        }
+        ipc("dnd", false);
+        ipc("preference", "bannersEnabled", false);
         assert.equal(stats().rows.length, historyCount);
         ipc("preference", "showPreview", false);
         ipc("preference", "doNotDisturbEnabled", true);
@@ -230,6 +268,7 @@ QtObject {
         assert(stats().ready, "multimedia failure does not break notifications");
         console.log("Production NotificationCenter: normal, DND, identity isolation, block/replacement, unblock, persisted policy and global notification sound controls passed");
     } finally {
+        monitor?.kill("SIGTERM");
         shell?.kill("SIGTERM");
         rmSync(directory, {recursive: true, force: true});
     }

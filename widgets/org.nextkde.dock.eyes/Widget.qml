@@ -924,34 +924,29 @@ Item {
 
     function dispatchLinkedEvents(events) {
         if (!events || events.length === 0) return
-        let calloutSent = false
-        for (let i = 0; i < events.length; ++i) {
-            const ev = events[i]
-            if (ev.layer === 2 && !calloutSent && !root.isQuietNow) {
-                calloutSent = true
-                const msg = Phrases.decorateWithPersonality(ev.message, root.skin, ev.source, root.langCode, root.personalityEnabled)
-                showSlotFlash(ev.slotText || ev.title, 6000)
-                if (host && host.hasAction("dock.show-callout") && root.dockRevealed) {
-                    host.invokeAction("dock.show-callout", {
-                        cardId: host.cardId,
-                        style: "speech",
-                        tailRatio: 0.24,
-                        badgeText: ev.badge || "",
-                        title: ev.title,
-                        message: msg,
-                        category: ev.source,
-                        tone: ev.tone || "accent",
-                        durationMs: ev.durationMs || 7000,
-                        actions: ev.actions || []
-                    })
-                } else if (ev.priority >= 70) {
-                    sendSystemNotifyFallback(ev.title, msg, "normal", ev.source)
-                }
-                if (ev.priority >= 70) playChimeIfAllowed("alert")
-            } else {
-                showSlotFlash(ev.slotText || ev.title, 5000)
-            }
+        const alerts = Events.selectAlerts(events, root.isZh)
+        const ev = root.isQuietNow ? null : alerts.callout
+        showSlotFlash(alerts.slot.slotText || alerts.slot.title, ev ? 6000 : 5000)
+        if (!ev) return
+
+        const msg = Phrases.decorateWithPersonality(ev.message, root.skin, ev.source, root.langCode, root.personalityEnabled)
+        if (host && host.hasAction("dock.show-callout") && root.dockRevealed) {
+            host.invokeAction("dock.show-callout", {
+                cardId: host.cardId,
+                style: "speech",
+                tailRatio: 0.24,
+                badgeText: ev.badge || "",
+                title: ev.title,
+                message: msg,
+                category: ev.source,
+                tone: ev.tone || "accent",
+                durationMs: ev.durationMs || 7000,
+                actions: ev.actions || []
+            })
+        } else if (ev.priority >= 70) {
+            sendSystemNotifyFallback(ev.title, msg, "normal", ev.source)
         }
+        if (ev.priority >= 70) playChimeIfAllowed("alert")
     }
 
     // ── Pointer, petting & shake detection ────────────────────────────────
@@ -1407,7 +1402,7 @@ Item {
             if (res.events.length > 0)
                 root.dispatchLinkedEvents(res.events)
 
-            if (root.linkConfig.wellness.idleChatterEnabled && !root.isQuietNow
+            if (root.linkConfig.wellness.idleChatterEnabled && !root.isQuietNow && !root.hasFlash
                     && root.timerPhase !== "breakDue" && !root.breakActive && !root.playingMusic && !root.hotState) {
                 const intervalMs = root.linkConfig.wellness.idleChatterMinutes * 60 * 1000
                 if (t - root._lastIdleChatterMs >= intervalMs) {
