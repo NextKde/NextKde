@@ -522,9 +522,10 @@ static void cacheIcons(const QVariantMap& catalog, const QVariantMap& source, co
     rememberIcons(source, catalog, widgetCatalog);
 }
 
-bool verify(const QByteArray& bytes, const QByteArray& signature, const QByteArray& keys, const QString& fingerprint)
+static bool verifyBounded(const QByteArray& bytes, const QByteArray& signature, const QByteArray& keys,
+                          const QString& fingerprint, qsizetype maximum, bool single = false)
 {
-    if (bytes.isEmpty() || bytes.size() > limit || signature.isEmpty() || signature.size() > 65536
+    if (bytes.isEmpty() || bytes.size() > maximum || signature.isEmpty() || signature.size() > 65536
         || keys.isEmpty() || keys.size() > 65536 || !matches("^[0-9A-F]{40}([0-9A-F]{24})?$", fingerprint)) return false;
     QTemporaryDir directory;
     if (!directory.isValid() || !save(directory.filePath("key.gpg"), keys)
@@ -537,10 +538,12 @@ bool verify(const QByteArray& bytes, const QByteArray& signature, const QByteArr
     if (!process.waitForFinished(10000)) { process.kill(); process.waitForFinished(1000); return false; }
     if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) return false;
     bool valid = false;
+    int signatures = 0;
     const auto output = process.readAllStandardOutput();
     if (output.size() > 65536) return false;
     for (const auto& line : output.split('\n')) {
         if (line.startsWith("[GNUPG:] VALIDSIG ")) {
+            if (++signatures > 1 && single) return false;
             const auto fields = line.simplified().split(' ');
             if (fields.size() < 11) return false;
             valid |= QString::fromLatin1(fields.size() >= 12 ? fields[11] : fields[2]) == fingerprint
@@ -549,6 +552,15 @@ bool verify(const QByteArray& bytes, const QByteArray& signature, const QByteArr
             || line.contains("REVKEYSIG") || line.contains("EXPSIG")) return false;
     }
     return valid;
+}
+bool verify(const QByteArray& bytes, const QByteArray& signature, const QByteArray& keys, const QString& fingerprint)
+{
+    return verifyBounded(bytes, signature, keys, fingerprint, limit);
+}
+bool verifyNativeArchive(const QByteArray& bytes, const QByteArray& signature,
+                         const QByteArray& keys, const QString& fingerprint)
+{
+    return verifyBounded(bytes, signature, keys, fingerprint, 32 * 1024 * 1024, true);
 }
 static QVariantList resolveCatalogEntries(bool widgetCatalog, bool development)
 {
