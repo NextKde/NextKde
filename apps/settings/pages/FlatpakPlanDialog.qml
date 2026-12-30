@@ -23,7 +23,10 @@ SettingsDialogBase {
     bottomPadding: 0
     spacing: 16
     closePolicy: Popup.CloseOnEscape
-    title: plan.operation === "update" ? I18n.tr("Confirm update") : I18n.tr("Confirm installation")
+    readonly property bool nativeApp: plan.format === "native-bundle"
+    readonly property bool removing: nativeApp && plan.operation === "uninstall"
+    title: removing ? I18n.tr("Uninstall %1?").arg(app.name || planAppId)
+        : plan.operation === "update" ? I18n.tr("Confirm update") : I18n.tr("Confirm installation")
 
     readonly property var app: {
         if (!page || !planDialog.planAppId) return ({});
@@ -87,7 +90,37 @@ SettingsDialogBase {
                 implicitHeight: 1
                 color: planDialog.dividerColor
             }
+            Text {
+                visible: planDialog.nativeApp && !planDialog.removing
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: I18n.tr("Prebuilt Linux app · %1 · glibc 2.34+ · Qt 6.8+").arg(planDialog.plan.architecture || "—")
+                    + "\n" + (planDialog.plan.repository || "")
+                color: planDialog.primaryTextColor
+                font.pixelSize: Foundation.AppTheme.px(12)
+                wrapMode: Text.Wrap
+            }
+            Text {
+                visible: planDialog.nativeApp
+                objectName: "nativePermissionNotice"
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: planDialog.removing ? I18n.tr("Only the native copy managed by Settings will be removed. Your data, Flatpaks and system packages will be kept.") : I18n.tr("This app runs outside the Flatpak sandbox with your user permissions. Missing libraries or Qt modules will stop installation. Settings will not install dependencies.")
+                color: planDialog.primaryTextColor
+                font.pixelSize: Foundation.AppTheme.px(13)
+                wrapMode: Text.Wrap
+            }
+            Text {
+                visible: planDialog.nativeApp && !planDialog.removing && !!planDialog.plan.otherDesktop
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: I18n.tr("Another version was detected. The market app uses a separate launcher. Both versions may share data.")
+                color: planDialog.secondaryTextColor
+                font.pixelSize: Foundation.AppTheme.px(12)
+                wrapMode: Text.Wrap
+            }
             ColumnLayout {
+                visible: !planDialog.removing
                 Layout.fillWidth: true
                 spacing: 12
                 Repeater {
@@ -120,6 +153,7 @@ SettingsDialogBase {
             }
             Rectangle {
                 Layout.fillWidth: true
+                visible: !planDialog.removing
                 implicitHeight: 48
                 radius: 10
                 color: Qt.rgba(planDialog.accentColor.r, planDialog.accentColor.g, planDialog.accentColor.b, 0.08)
@@ -155,6 +189,7 @@ SettingsDialogBase {
             Text {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
+                visible: !planDialog.nativeApp
                 text: I18n.tr("Installed components are reused. Only missing components are downloaded.")
                 color: planDialog.secondaryTextColor
                 font.pixelSize: Foundation.AppTheme.px(11)
@@ -178,7 +213,8 @@ SettingsDialogBase {
             }
             Controls.SettingsTextButton {
                 objectName: "flatpakPlanConfirm"
-                label: planDialog.plan.operation === "update" ? I18n.tr("Download and update") : I18n.tr("Download and install")
+                label: planDialog.removing ? I18n.tr("Uninstall")
+                    : planDialog.plan.operation === "update" ? I18n.tr("Download and update") : I18n.tr("Download and install")
                 colors: planDialog.colors
                 implicitHeight: 30
                 cornerRadius: 15

@@ -1,6 +1,8 @@
 # Application store
 
-**Installation boundary:** Native and Flatpak versions may coexist. Settings uses
+The signed catalog selects either a Flatpak or an approved [native bundle](../../../docs/app-store/SignedCatalog.md#native-app-bundles). Native bundles run with user permissions and require existing system libraries. Settings manages their own receipts and independent desktop entries.
+
+**Flatpak entries** can coexist with native versions. For these entries Settings uses
 only current Flatpak inventory for Install/Open/Uninstall; native executables,
 desktop entries and source ownership never block discovery, planning or deployment.
 Native cleanup is optional and independent, never a prerequisite for Flatpak.
@@ -12,7 +14,7 @@ Applications come from a signed, refreshable catalog maintained in
 [NextKde/appCatalog](https://github.com/NextKde/appCatalog). Settings and `kos-apps`
 share the user-Flatpak backend. Package SHA-256 is mandatory; developer signatures
 are optional unless the entry pins a publisher, in which case manifest and commit
-signatures are both mandatory. `gpgv` verifies the catalog using the trusted source
+signatures are both mandatory for Flatpak. Native bundles require the manifest and exact tar signatures under that same pin. `gpgv` verifies the catalog using the trusted source
 key. Entries cannot supply scripts or arbitrary installer URLs.
 
 The runtime policy approves only the reviewed Flathub runtime URL/key, not Flathub
@@ -27,7 +29,7 @@ runtime source can also remain after cancelling the plan. Read-only inventory an
 uninstall remain available and preserve data. Settings and CLI share the backend;
 Discover is not promised to discover GitHub bundle updates.
 
-Settings inventories, opens, installs, updates and removes these independent
+Settings inventories, opens, installs, updates and removes Flatpak
 applications only through their current Flatpak identities. Native executables,
 source ownership manifests and retired desktop entries do not count as installed
 applications. There is no source status scan or launch/lifecycle fallback.
@@ -63,7 +65,7 @@ excluded from additional-space estimates. Confirmation and deployment recheck
 scope, origin and commit. The deployment explicitly adds only planned missing
 components, rather than updating unrelated compatible runtimes.
 
-Inventory and each installation request first require an executable `flatpak`
+Flatpak inventory and each Flatpak installation request first require an executable `flatpak`
 command and a working companion backend. Missing commands and missing/unstartable
 backends have separate error codes and localized instructions. Environment errors
 expand card details instead of remaining on the checking placeholder; Check again

@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import qs.desktop.modules.common
 import "../../../shared/qml/i18n"
+import "PimEvents.mjs" as PimEvents
 
 QtObject {
     id: service
@@ -56,12 +57,7 @@ QtObject {
         return result === null || result === undefined ? fallback : result
     }
     function eventsForToday(limit) {
-        const result = []
-        for (let index = 0; index < events.length && result.length < limit; index++) {
-            if (String(value(events[index], "start", "")).slice(0, 10) === today)
-                result.push(events[index])
-        }
-        return result
+        return PimEvents.eventsOfDay(events, today, limit)
     }
     function pendingTodos(limit) {
         const result = []
