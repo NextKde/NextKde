@@ -1249,10 +1249,8 @@ Item {
                             if (!activeFocus && inlineRenameFrame.visible)
                                 inlineRenameFrame.commit()
                         }
-                        Keys.onReturnPressed: function(event) {
-                            inlineRenameFrame.commit()
-                            event.accepted = true
-                        }
+                        Keys.onReturnPressed: inlineRenameFrame.commit()
+                        Keys.onEnterPressed: inlineRenameFrame.commit()
                         Keys.onEscapePressed: function(event) {
                             root.renamingId = ""
                             event.accepted = true
