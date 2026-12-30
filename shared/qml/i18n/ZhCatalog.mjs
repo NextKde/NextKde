@@ -636,8 +636,7 @@ export const catalog = {
     "Switch the interface language; applies live.": "切换界面语言，立即生效。",
 
     // bar · 电池/日期/控制中心开关/网速/CPU 温度/托盘通知/托盘身份
-    "Charging · %1%": "充电中 · %1%",
-    "Battery · %1%": "电池 · %1%",
+    "%1 · %2%": "%1 · %2%",
     "dddd, MMMM d": "M月d日 dddd",
     "Control Center": "控制中心",
     "Down %1": "下行 %1",
