@@ -393,6 +393,24 @@ bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObj
             respond(socket, request, false, {}, QStringLiteral("invalid-device"), QStringLiteral("网络设备无效"), false);
             return true;
         }
+        if (payload.contains(QStringLiteral("wifiActiveConnection"))) {
+            const QString active = payload.value(QStringLiteral("wifiActiveConnection")).toString();
+            if (active.size() <= 1) {
+                respond(socket, request, false, {}, QStringLiteral("invalid-network"), QStringLiteral("无线连接无效"), false);
+                return true;
+            }
+            auto *watcher = new QFutureWatcher<bool>(this);
+            connect(watcher, &QFutureWatcher<bool>::finished, this,
+                    [this, watcher, client = QPointer<QLocalSocket>(socket), request] {
+                watcher->deleteLater();
+                invalidateReplies(QStringLiteral("network."));
+                if (client)
+                    respond(client.data(), request, watcher->result(), {},
+                            QStringLiteral("network-disconnect-failed"), QStringLiteral("无法断开无线连接"), true);
+            });
+            watcher->setFuture(QtConcurrent::run(&m_dbusPool, disconnectActiveWifi, device, active));
+            return true;
+        }
         runCommand(socket, request, QStringLiteral("nmcli"), {QStringLiteral("device"), QStringLiteral("disconnect"), device}, {}, 15000);
         return true;
     }

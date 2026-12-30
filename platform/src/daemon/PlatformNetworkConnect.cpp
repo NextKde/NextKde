@@ -193,6 +193,26 @@ NmSettings nmEnterpriseSettings(const QString &profile, const QString &ssid,
     return nmConnectionSettings(profile, QStringLiteral("802-11-wireless"), sections);
 }
 
+bool disconnectActiveWifi(const QString &device, const QString &activePath)
+{
+    const ScopedBusConnection guard(workerBusName(QStringLiteral("net")));
+    const auto bus = QDBusConnection::connectToBus(QDBusConnection::SystemBus, guard.name);
+    const QString path = nmDevicePathByInterface(bus, device);
+    if (path.isEmpty())
+        return false;
+    const QVariantMap props = nmGetAll(bus, path, QString::fromLatin1(kNmDeviceInterface));
+    if (props.value(QStringLiteral("DeviceType")).toUInt() != 2
+        || props.value(QStringLiteral("State")).toUInt() != 100
+        || dbusPathOf(props.value(QStringLiteral("ActiveConnection"))) != activePath)
+        return false;
+    // Target this activation, so a subsequent switch on the same device
+    // cannot cause the replacement connection to be disconnected.
+    return nmCallBounded(bus, QString::fromLatin1(kNmRootPath), QString::fromLatin1(kNmService),
+                         QStringLiteral("DeactivateConnection"),
+                         {QVariant::fromValue(QDBusObjectPath(activePath))}, 15000)
+        .type() == QDBusMessage::ReplyMessage;
+}
+
 // Runs the whole connect on m_dbusPool: resolve the device, optionally drop a
 // same-named stale profile, add the connection, activate it, and poll the
 // device to the settled state nmcli --wait used to report.
