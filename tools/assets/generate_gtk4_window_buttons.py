@@ -22,10 +22,18 @@ GLYPH_PATHS = {
 }
 
 
-def image(size, contents):
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}">{contents}</svg>'
+def svg_url(size: int, contents: str, scale: int) -> str:
+    pixels = size * scale
+    view_box = f' viewBox="0 0 {size} {size}"' if scale != 1 else ""
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{pixels}" height="{pixels}"{view_box}>{contents}</svg>'
     data = base64.b64encode(svg.encode("ascii")).decode("ascii")
     return f'url("data:image/svg+xml;base64,{data}")'
+
+
+def image(size: int, contents: str) -> str:
+    # GTK rasterizes SVG backgrounds at their intrinsic size. Keep both
+    # resolutions in one CSS layer so the glyph can still be hidden by index.
+    return f"-gtk-scaled({svg_url(size, contents, 1)}, {svg_url(size, contents, 2)})"
 
 
 def glyph(kind):

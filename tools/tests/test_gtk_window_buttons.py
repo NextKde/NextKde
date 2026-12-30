@@ -1,9 +1,12 @@
 """Run only in the validation VM: python3 -m unittest discover -s tools/tests -p test_gtk_window_buttons.py."""
+import base64
 import importlib.util
 import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import os
 import subprocess
 from unittest.mock import patch
@@ -35,6 +38,20 @@ class GtkButtonsTests(unittest.TestCase):
         source = generator.STYLESHEET.read_text(encoding='utf-8')
         self.assertEqual(generator.refresh_stylesheet(source), source,
                          'run python3 tools/assets/generate_gtk4_window_buttons.py')
+
+    def test_gtk4_layer_resolutions_share_logical_geometry(self) -> None:
+        url = r'url\("data:image/svg\+xml;base64,([^"]+)"\)'
+        for size in (14, 28):
+            with self.subTest(size=size):
+                layer = generator.image(size, '<circle r="5"/>')
+                pair = re.fullmatch(rf'-gtk-scaled\({url}, {url}\)', layer)
+                self.assertIsNotNone(pair)
+                normal, hidpi = (ET.fromstring(base64.b64decode(data)) for data in pair.groups())
+                for axis in ('width', 'height'):
+                    self.assertEqual(normal.get(axis), str(size))
+                    self.assertEqual(hidpi.get(axis), str(2 * size))
+                self.assertEqual(hidpi.get('viewBox'), f'0 0 {size} {size}')
+                self.assertEqual(ET.tostring(normal[0]), ET.tostring(hidpi[0]))
 
     def test_module_install_upgrade_and_restore(self):
         binary = self.config / 'libkos-gtk-window-controls.so'
