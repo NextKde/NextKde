@@ -1,13 +1,19 @@
 import QtQuick
+import QtQuick.Window
 import Qt5Compat.GraphicalEffects
 import Quickshell
 import Quickshell.Wayland
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
+import qs.desktop.modules.platform
 import "../../../Kos/Ui"
+import "../common/PanelPlacement.mjs" as PanelPlacement
 
 // Multi-window thumbnail preview popup with macOS-style window cards.
-PopupWindow {
+// Uses a Dock-typed LayerShell surface instead of an xdg_popup so hovering a
+// Dock icon while KWin's native Show Desktop is active shows the preview
+// without breaking showingDesktop.
+PanelWindow {
     id: preview
 
     property Item anchorItem: null
@@ -22,6 +28,56 @@ PopupWindow {
     property bool closing: false
     readonly property bool isWindowPreview: true
     property bool entrancePending: false
+
+    readonly property string dockEdge: anchorItem && anchorItem.dockEdge
+        ? anchorItem.dockEdge : "bottom"
+    readonly property bool verticalEdge: dockEdge === "left" || dockEdge === "right"
+    readonly property var targetScreen: (anchorItem && anchorItem.targetScreen)
+        ? anchorItem.targetScreen : ScreenLifecycle.activeScreen
+    readonly property int edgeMargin: 6
+    readonly property int anchorGap: 6
+    property real panelOffset: 72
+    property real panelCenter: 0
+
+    function _updatePlacement() {
+        const s = preview.targetScreen
+        const screenX = s ? Number(s.x || 0) : 0
+        const screenY = s ? Number(s.y || 0) : 0
+        const screenW = s ? Number(s.width || 1920) : 1920
+        const screenH = s ? Number(s.height || 1080) : 1080
+        const item = preview.anchorItem
+        const hostWin = item ? item.Window.window : null
+        const hostRoot = hostWin ? hostWin.contentItem : null
+        const originX = item && Number.isFinite(item.surfaceOriginX)
+            ? Number(item.surfaceOriginX) : screenX
+        const originY = item && Number.isFinite(item.surfaceOriginY)
+            ? Number(item.surfaceOriginY) : screenY
+        const pos = item && hostRoot ? item.mapToItem(hostRoot, 0, 0) : Qt.point(0, 0)
+        const screenName = s ? String(s.name || "") : ""
+        const rawDockRect = screenName && WorkspaceLayoutService.outputName === screenName
+            ? WorkspaceLayoutService.dockRect : null
+        const dockRect = rawDockRect && rawDockRect.width > 0 && rawDockRect.height > 0
+            ? { x: rawDockRect.x, y: rawDockRect.y,
+                width: rawDockRect.width, height: rawDockRect.height }
+            : null
+        const placed = PanelPlacement.panelPlacement({
+            edge: preview.dockEdge,
+            screenX: screenX,
+            screenY: screenY,
+            screenWidth: screenW,
+            screenHeight: screenH,
+            hostOrigin: { x: originX, y: originY },
+            hasAnchor: !!item && !!hostRoot,
+            anchorX: pos.x,
+            anchorY: pos.y,
+            anchorWidth: item ? item.width : 0,
+            anchorHeight: item ? item.height : 0,
+            dockRect: dockRect,
+            gap: preview.anchorGap,
+        })
+        preview.panelOffset = Math.max(0, Math.round(placed.offset))
+        preview.panelCenter = placed.center
+    }
 
     // Exposed to the owning DockIcon so it can bridge pointer movement across
     // the gap between two separate Wayland popup surfaces.
@@ -79,11 +135,61 @@ PopupWindow {
         return Math.max(300, screenW * 0.88)
     }
 
+    screen: preview.targetScreen
+    visible: false
+    exclusionMode: ExclusionMode.Ignore
+    exclusiveZone: 0
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "dock"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    mask: preview.closing ? emptyInputRegion : null
+    Region { id: emptyInputRegion }
+
     implicitWidth: Math.min(maxAllowedWidth, Math.max(cardWidth + rowPadding * 2, calculatedWidth))
     // The secondary action has its own toolbar row above the thumbnails.
     implicitHeight: cardHeight + 42 + AppearanceTokens.typography.extra(12)
     color: "transparent"
-    grabFocus: false
+
+    anchors: ({
+        top: preview.verticalEdge,
+        bottom: preview.dockEdge === "bottom",
+        left: preview.dockEdge === "left" || !preview.verticalEdge,
+        right: preview.dockEdge === "right"
+    })
+    margins {
+        top: preview.verticalEdge
+            ? PanelPlacement.clampedCenterOffset({
+                center: preview.panelCenter,
+                size: preview.implicitHeight,
+                screenSize: preview.targetScreen ? preview.targetScreen.height : 1080,
+                edgeMargin: preview.edgeMargin })
+            : 0
+        bottom: preview.dockEdge === "bottom" ? preview.panelOffset : 0
+        left: preview.dockEdge === "left"
+            ? preview.panelOffset
+            : (!preview.verticalEdge
+                ? PanelPlacement.clampedCenterOffset({
+                    center: preview.panelCenter,
+                    size: preview.implicitWidth,
+                    screenSize: preview.targetScreen ? preview.targetScreen.width : 1920,
+                    edgeMargin: preview.edgeMargin })
+                : 0)
+        right: preview.dockEdge === "right" ? preview.panelOffset : 0
+    }
+
+    onAnchorItemChanged: if (visible) _updatePlacement()
+    onDockEdgeChanged: if (visible) _updatePlacement()
+    onTargetScreenChanged: if (visible) _updatePlacement()
+    onImplicitWidthChanged: if (visible) _updatePlacement()
+    onImplicitHeightChanged: if (visible) _updatePlacement()
+
+    Connections {
+        target: ScreenLifecycle
+        function onOutputAvailableChanged() {
+            if (!ScreenLifecycle.outputAvailable && preview.visible)
+                preview.dismissDockPopupImmediately()
+        }
+    }
 
     function requestAllThumbnails() {
         const list = preview.effectiveWindows
@@ -115,6 +221,9 @@ PopupWindow {
 
     function setDockPopupVisible(shouldOpen) {
         if (shouldOpen) {
+            if (!ScreenLifecycle.outputAvailable || !preview.targetScreen)
+                return
+            preview._updatePlacement()
             // Returning from the preview to its Dock icon should not restart
             // the glass surface from zero. Keep the current reveal state and
             // recover it with a tiny hand-off animation instead.
@@ -197,14 +306,6 @@ PopupWindow {
         }
     }
 
-    PopupAnchorBinding { popupAnchor: preview.anchor; sourceItem: preview.anchorItem }
-
-    anchor {
-        edges: Edges.Top
-        gravity: Edges.Top
-        margins.top: -6
-    }
-
     LiquidGlassPanel {
         id: background
         anchors.fill: parent
@@ -214,9 +315,12 @@ PopupWindow {
         scale: DockAnimation.windowPreviewExitScale
             + (1.0 - DockAnimation.windowPreviewExitScale)
                 * preview.revealProgress
-        transformOrigin: Item.Bottom
+        transformOrigin: preview.dockEdge === "left" ? Item.Left
+            : (preview.dockEdge === "right" ? Item.Right : Item.Bottom)
         transform: Translate {
-            y: (1.0 - preview.revealProgress) * 7
+            x: preview.dockEdge === "left" ? -(1.0 - preview.revealProgress) * 7
+                : (preview.dockEdge === "right" ? (1.0 - preview.revealProgress) * 7 : 0)
+            y: preview.verticalEdge ? 0 : (1.0 - preview.revealProgress) * 7
         }
         radius: 14
         cornerExponent: AppearanceTokens.shape.cornerExponent

@@ -373,6 +373,8 @@ Item {
     onPointerOverCarouselChanged: {
         if (pointerOverCarousel) {
             popupCloseDelay.stop()
+            if (WindowService.xdgPopupBreaksShowingDesktop)
+                return
             const cid = carousel.popupTargetId()
             if (cid.length > 0 && carousel.hasPackagePopup(cid)) {
                 carousel.hoveredCardId = cid
@@ -391,6 +393,10 @@ Item {
 
     onPointerCardIdChanged: {
         const cid = carousel.pointerCardId
+        if (WindowService.xdgPopupBreaksShowingDesktop) {
+            popupOpenDelay.stop()
+            return
+        }
         if (cid.length === 0 || !carousel.hasPackagePopup(cid)) {
             popupOpenDelay.stop()
             if (carousel.pointerOverCarousel && widgetPopup.visible)
@@ -415,6 +421,8 @@ Item {
         interval: DockAnimation.infoPopupOpenDelay
         repeat: false
         onTriggered: {
+            if (WindowService.xdgPopupBreaksShowingDesktop)
+                return
             const cid = carousel.pointerCardId || carousel.activeCardId
             const shouldOpen = carousel.pointerOverCarousel && cid.length > 0
                 && carousel.hasPackagePopup(cid)
@@ -490,6 +498,7 @@ Item {
         target: WidgetHostService
         function onDockCalloutRequested(payload) {
             if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
+            if (WindowService.xdgPopupBreaksShowingDesktop) return
             if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
                 return
             if (widgetPopup.visible) {

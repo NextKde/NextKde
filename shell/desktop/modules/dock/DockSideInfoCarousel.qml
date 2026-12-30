@@ -234,6 +234,10 @@ Item {
     function handlePackageHover(hovered, anchorItem, pkg) {
         if (hovered) {
             carousel.slotHovered = true
+            if (WindowService.xdgPopupBreaksShowingDesktop) {
+                sidePopupOpenDelay.stop()
+                return
+            }
             if (pkg && pkg.hasPopup && String(pkg.popupEntry || "").length > 0) {
                 sidePopupCloseDelay.stop()
                 carousel.hoveredAnchorItem = anchorItem
@@ -263,7 +267,8 @@ Item {
         interval: DockAnimation.infoPopupOpenDelay
         repeat: false
         onTriggered: {
-            if (carousel.slotHovered && carousel.hoveredPackage && carousel.hoveredAnchorItem)
+            if (carousel.slotHovered && carousel.hoveredPackage && carousel.hoveredAnchorItem
+                    && !WindowService.xdgPopupBreaksShowingDesktop)
                 DockModelService.openDockPopup(sideWidgetPopup)
         }
     }
@@ -311,6 +316,7 @@ Item {
         target: WidgetHostService
         function onDockCalloutRequested(payload) {
             if (!carousel.visible || !carousel.allowCallouts || !carousel.dockRevealed) return
+            if (WindowService.xdgPopupBreaksShowingDesktop) return
             if (!payload || carousel.orderedCardIds.indexOf(String(payload.cardId ?? "")) < 0)
                 return
             if (sideWidgetPopup.visible) {
