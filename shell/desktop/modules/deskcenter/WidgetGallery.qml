@@ -522,7 +522,7 @@ Rectangle {
                         readonly property real previewWidth: cols * cellUnit + (cols - 1) * cellGap
                         readonly property real previewHeight: rows * cellUnit + (rows - 1) * cellGap
                         width: Math.max(previewWidth + 16, choice.modelData.showSubName ? 128 : 112)
-                        height: previewHeight + 16 + Math.max(44, 28 + descriptionText.implicitHeight + 6)
+                        height: Math.max(previewHeight + 60, descriptionText.y + descriptionText.implicitHeight + 8)
                         readonly property bool blocked: !root.placementEnabled || !!entry.present
                         readonly property string sizeValue: String(modelData.value ?? "")
                         readonly property bool isDefaultSize: {
@@ -748,6 +748,7 @@ Rectangle {
                         }
                         Text {
                             anchors { left: parent.left; right: parent.right; leftMargin: 4; rightMargin: 4; top: previewBox.bottom; topMargin: 10 }
+                            id: sizeLabel
                             text: choice.modelData.label
                             color: root.ink
                             horizontalAlignment: Text.AlignHCenter
@@ -756,7 +757,7 @@ Rectangle {
                         }
                         Text {
                             id: descriptionText
-                            anchors { left: parent.left; right: parent.right; top: previewBox.bottom; topMargin: 27; margins: 6 }
+                            anchors { left: parent.left; right: parent.right; top: sizeLabel.bottom; topMargin: 3; margins: 6 }
                             text: choice.entry.present ? I18n.tr("Already on Desktop") : root.localized(choice.entry, "description")
                             textFormat: Text.PlainText
                             color: root.ink
@@ -1260,8 +1261,9 @@ Rectangle {
         id: footer
         visible: !root.minimized
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 40
+        height: Math.max(40, footerHint.implicitHeight + 8, pluginStoreLink.height + 8)
         Text {
+            id: footerHint
             anchors {
                 left: parent.left
                 right: pluginStoreLink.left
@@ -1291,7 +1293,7 @@ Rectangle {
                 verticalCenter: parent.verticalCenter
                 rightMargin: 14
             }
-            height: 26
+            height: Math.max(26, pluginStoreRow.implicitHeight + 6)
             width: pluginStoreRow.implicitWidth + 16
             radius: height / 2
             color: pluginStoreArea.pressed
