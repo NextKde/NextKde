@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 2,
+  "appId": "org.nextkde.NkMonitor",
+  "version": "0.1.0",
+  "revision": "a6b9359d3f0bf1dacaf7daa2ea5247028ab9cc55",
+  "bundles": {
+    "x86_64": {
+      "ref": "app/org.nextkde.NkMonitor/x86_64/stable",
+      "asset": "org.nextkde.NkMonitor-0.1.0-x86_64.flatpak",
+      "commit": "172347324f277a381740155a5a3cf28b9b915fb41d7f8ce4d62a0e93f7ad598a",
+      "installedSize": 1589888,
+      "sha256": "f166db3873d45e1788da79a4df9c1b8151dc1367a6c4c0ceba5760e084ac8340",
+      "size": 663160,
+      "metadata": "W0FwcGxpY2F0aW9uXQpuYW1lPW9yZy5uZXh0a2RlLk5rTW9uaXRvcgpydW50aW1lPW9yZy5rZGUuUGxhdGZvcm0veDg2XzY0LzYuMTEKc2RrPW9yZy5rZGUuU2RrL3g4Nl82NC82LjExCmNvbW1hbmQ9bmttb25pdG9yCgpbQ29udGV4dF0Kc2hhcmVkPWlwYzsKc29ja2V0cz14MTE7d2F5bGFuZDtmYWxsYmFjay14MTE7CmRldmljZXM9ZHJpOwpmaWxlc3lzdGVtcz14ZGctY29uZmlnL2tkZWdsb2JhbHM6cm87CgpbU2Vzc2lvbiBCdXMgUG9saWN5XQpjb20uY2Fub25pY2FsLkFwcE1lbnUuUmVnaXN0cmFyPXRhbGsKb3JnLmtkZS5rY29uZmlnLm5vdGlmeT10YWxrCm9yZy5rZGUuS0dsb2JhbFNldHRpbmdzPXRhbGsKCltFbnZpcm9ubWVudF0KUVRfUVBBX1BMQVRGT1JNVEhFTUU9eGRnZGVza3RvcHBvcnRhbApRTUxfSU1QT1JUX1BBVEg9L2FwcC9saWIvcXQ2L3FtbAoKW0V4dGVuc2lvbiBvcmcubmV4dGtkZS5Oa01vbml0b3IuRGVidWddCmRpcmVjdG9yeT1saWIvZGVidWcKYXV0b2RlbGV0ZT10cnVlCm5vLWF1dG9kb3dubG9hZD10cnVlCgpbQnVpbGRdCmJ1aWx0LWV4dGVuc2lvbnM9b3JnLm5leHRrZGUuTmtNb25pdG9yLkRlYnVnO29yZy5uZXh0a2RlLk5rTW9uaXRvci5Tb3VyY2VzOwo=",
+      "metadataSha256": "07d8ddee5a84e1c2684a4f03d4011d31e5757fba79d4ecfaa1c7f15c16d058e7",
+      "runtime": {
+        "ref": "runtime/org.kde.Platform/x86_64/6.11"
+      },
+      "requiredExtensions": []
+    }
+  }
+}

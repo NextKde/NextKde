@@ -46,7 +46,10 @@ if(NOT KOS_FLATPAK_SUPPORT STREQUAL "OFF")
         message(STATUS "Optional Flatpak backend not built; Settings, platform and kos-apps remain available")
     endif()
 endif()
+include(NativeBundle.cmake)
+kos_add_native_bundle(kos-native-bundle kos-app-catalog)
 add_executable(kos-apps src/FlatpakAppsCli.cpp)
+target_link_libraries(kos-apps PRIVATE kos-native-bundle Qt6::Gui Qt6::Qml)
 if(TARGET kos-flatpak-apps)
     target_link_libraries(kos-apps PRIVATE kos-flatpak-apps kos-flatpak-client)
     target_compile_definitions(kos-apps PRIVATE KOS_FLATPAK_NATIVE_HELPERS)
@@ -56,7 +59,7 @@ endif()
 install(TARGETS kos-apps RUNTIME DESTINATION bin)
 add_executable(kos-app-update-agent src/AppUpdateAgentMain.cpp src/AppUpdateAgent.cpp src/AppUpdateAgent.h
     src/TaskNotifications.cpp src/TaskNotifications.h)
-target_link_libraries(kos-app-update-agent PRIVATE kos-flatpak-client Qt6::Concurrent Qt6::DBus Qt6::Network)
+target_link_libraries(kos-app-update-agent PRIVATE kos-native-bundle kos-flatpak-client Qt6::Concurrent Qt6::DBus Qt6::Network)
 install(TARGETS kos-app-update-agent RUNTIME DESTINATION bin)
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/../../packaging/desktop/kos-app-updates.desktop.in
     ${CMAKE_CURRENT_BINARY_DIR}/kos-app-updates.desktop @ONLY)
@@ -126,7 +129,7 @@ target_include_directories(kos-settings PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/src/daemon)
 
 add_dependencies(kos-settings kos-apps kos-app-update-agent)
-target_link_libraries(kos-settings PRIVATE
+target_link_libraries(kos-settings PRIVATE kos-native-bundle
     kos_demo_ui
     kos_demo_ui_plugin
     kos-flatpak-client
@@ -179,7 +182,7 @@ if(BUILD_TESTING)
     add_executable(kos-app-update-agent-test tests/store/update_agent.cpp
         src/AppUpdateAgent.cpp src/TaskNotifications.cpp)
     target_include_directories(kos-app-update-agent-test PRIVATE src)
-    target_link_libraries(kos-app-update-agent-test PRIVATE kos-flatpak-client Qt6::Test Qt6::Concurrent Qt6::DBus)
+    target_link_libraries(kos-app-update-agent-test PRIVATE kos-native-bundle kos-flatpak-client Qt6::Test Qt6::Concurrent Qt6::DBus)
     add_test(NAME kos-settings.app-updates
         COMMAND ${DBUS_RUN_SESSION_EXECUTABLE} -- $<TARGET_FILE:kos-app-update-agent-test>)
     set_tests_properties(kos-settings.app-updates PROPERTIES LABELS logic TIMEOUT 30)
@@ -266,7 +269,7 @@ if(BUILD_TESTING)
     target_include_directories(kos-independent-apps-test PRIVATE
         src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../platform/src/daemon)
-    target_link_libraries(kos-independent-apps-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network
+    target_link_libraries(kos-independent-apps-test PRIVATE kos-native-bundle Qt6::Core Qt6::Gui Qt6::Network
         Qt6::Test Qt6::Concurrent KF6::KIOGui KF6::Service kos-flatpak-client LibArchive::LibArchive)
     add_test(NAME kos-settings.independent-apps COMMAND kos-independent-apps-test)
     set_tests_properties(kos-settings.independent-apps PROPERTIES
