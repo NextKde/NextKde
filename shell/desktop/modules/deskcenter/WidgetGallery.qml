@@ -11,7 +11,8 @@ import "WidgetLocalization.mjs" as WidgetLocalization
 Rectangle {
     id: root
     property var catalog: null
-    property bool previewActive: visible
+    required property var previewSession
+    readonly property bool previewActive: !!root.previewSession
     property var invalidPackages: []
     property var trippedPackages: []
     property var missingInstances: []
@@ -556,7 +557,14 @@ Rectangle {
                         readonly property bool renderGranted: WidgetPreviewCache.isRenderGranted(choice.slotKey, choice.desiredFileName, choice._owner)
                         readonly property bool panelActive: root.previewActive
                         readonly property bool canSave: choice.panelActive && WidgetPreviewCache.dirReady
-                        onPanelActiveChanged: choice._syncRenderQueue()
+                        onPanelActiveChanged: {
+                            // Failed hosts have returned their slots, but still listen for re-enables.
+                            if (!choice.panelActive) choice._renderFailed = false
+                            choice._syncRenderQueue()
+                            // A disk read can fail during the fade, then the same panel can reopen.
+                            if (choice.panelActive && cachedPreviewImage.status === Image.Error)
+                                Qt.callLater(cachedPreviewImage.discardBrokenFile)
+                        }
                         onCanSaveChanged: if (choice.canSave && choice._handoffImage) choice._storeGrab()
                         function _storeGrab() {
                             const fileName = choice._handoffFile
@@ -578,8 +586,8 @@ Rectangle {
                             }
                         }
                         function _syncRenderQueue() {
-                            if (choice.needsRender && choice.panelActive)
-                                WidgetPreviewCache.requestRender(choice.slotKey, choice.desiredFileName, choice.isDefaultSize, choice._owner)
+                            if (choice.needsRender && root.previewSession)
+                                WidgetPreviewCache.requestRender(choice.slotKey, choice.desiredFileName, choice.isDefaultSize, choice._owner, root.previewSession)
                             // Keep an already visible preview through the fade, without
                             // issuing new requests or committing to the incoming screen.
                             else if (!choice.needsRender || !choice.renderGranted || !livePreviewLoader.item?.previewReady)
@@ -626,13 +634,17 @@ Rectangle {
                                 onStatusChanged: {
                                     if (status === Image.Ready && choice.hasExactCache) {
                                         choice._handoffImage = null
-                                        WidgetPreviewCache.touch(choice.slotKey)
-                                    } else if (status === Image.Error && source.toString().length > 0) {
-                                        const badFile = choice.hasExactCache
-                                            ? choice.cacheResolution.exactFileName
-                                            : choice.cacheResolution.fallbackFileName
-                                        if (badFile) WidgetPreviewCache.invalidateFile(choice.slotKey, badFile)
+                                        if (choice.panelActive) WidgetPreviewCache.touch(choice.slotKey)
+                                    } else if (status === Image.Error) {
+                                        Qt.callLater(cachedPreviewImage.discardBrokenFile)
                                     }
+                                }
+                                function discardBrokenFile() {
+                                    if (!choice.panelActive || status !== Image.Error || !source.toString()) return
+                                    const badFile = choice.hasExactCache
+                                        ? choice.cacheResolution.exactFileName
+                                        : choice.cacheResolution.fallbackFileName
+                                    if (badFile) WidgetPreviewCache.invalidateFile(choice.slotKey, badFile)
                                 }
                             }
                             // Reuse the frame we just saved until the asynchronous PNG
@@ -681,7 +693,7 @@ Rectangle {
                                     readonly property var previewHost: previewCard.loadedContent ?? null
                                     readonly property bool previewReady: Boolean(previewHost && previewHost.ready)
                                     readonly property bool previewFailed: Boolean(previewHost && previewHost.failed)
-                                    readonly property bool shouldCapture: previewReady
+                                    readonly property bool shouldCapture: choice.panelActive && previewReady
                                         && !choice.hasExactCache
                                         && !choice._renderFailed
                                     // A package can fail synchronously while the Loader is
@@ -734,6 +746,7 @@ Rectangle {
                                             : "roundedRect"
                                         contentComponent: Component {
                                             WidgetPreviewHost {
+                                                loadEnabled: root.previewActive
                                                 packageId: String(choice.entry.id ?? "")
                                                 widgetEntry: String(choice.entry.widgetEntry ?? "")
                                                 snapshotEntry: String(choice.entry.snapshotEntry ?? "")
@@ -749,7 +762,8 @@ Rectangle {
                                         repeat: false
                                         running: captureSurface.shouldCapture && !captureSurface.previewFailed
                                         onTriggered: {
-                                            if (!captureSurface.shouldCapture || captureSurface.previewFailed) return
+                                            const session = root.previewSession
+                                            if (!session || !captureSurface.shouldCapture || captureSurface.previewFailed) return
                                             const token = ++captureSurface._captureToken
                                             const fileName = captureSurface.targetFile
                                             const dpr = Math.max(1, Number(Screen.devicePixelRatio || 1))
@@ -759,7 +773,8 @@ Rectangle {
                                             )
                                             const ok = captureSurface.grabToImage(function(result) {
                                                 if (!captureSurface || token !== captureSurface._captureToken
-                                                        || !choice || !choice.renderGranted || livePreviewLoader.item !== captureSurface
+                                                        || !choice || session !== root.previewSession
+                                                        || !choice.renderGranted || livePreviewLoader.item !== captureSurface
                                                         || fileName !== choice.desiredFileName)
                                                     return
                                                 if (!result || !String(result.url ?? "")) {
@@ -1011,6 +1026,7 @@ Rectangle {
                                     && Boolean(dockCard.pkgEntry)
                                 sourceComponent: Component {
                                     WidgetPreviewHost {
+                                        loadEnabled: root.previewActive
                                         packageId: String(dockCard.pkgEntry?.id ?? "")
                                         widgetEntry: String(dockCard.pkgEntry?.widgetEntry ?? "")
                                         snapshotEntry: String(dockCard.pkgEntry?.snapshotEntry ?? "")

@@ -48,9 +48,20 @@ PanelWindow {
     // animation off on the first frame.
     property bool shouldShow: false
     property real openProgress: 0
-    visible: root.shouldShow || root.openProgress > 0.001
-
-    onShouldShowChanged: root.openProgress = root.shouldShow ? 1 : 0
+    property var _previewSession: null
+    // Even an immediate close (before the first animation frame) can unmap
+    // the window and release active delegates. Remove this opening's waiters
+    // first, so those releases can only promote work for another panel.
+    visible: !!root._previewSession || root.openProgress > 0.001
+    function _syncPreviewSession() {
+        if (root.shouldShow === !!root._previewSession) return
+        if (root._previewSession) WidgetPreviewCache.cancelPending(root._previewSession)
+        root._previewSession = root.shouldShow ? ({}) : null
+        root.openProgress = root.shouldShow ? 1 : 0
+    }
+    onShouldShowChanged: root._syncPreviewSession()
+    Component.onCompleted: root._syncPreviewSession()
+    Component.onDestruction: if (root._previewSession) WidgetPreviewCache.cancelPending(root._previewSession)
     Behavior on openProgress {
         NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
     }
@@ -82,7 +93,7 @@ PanelWindow {
         Behavior on width { enabled: root.visible && root.openProgress > 0.95; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         Behavior on height { enabled: root.visible && root.openProgress > 0.95; NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
         visible: root.visible
-        previewActive: root.shouldShow
+        previewSession: root._previewSession
         minimized: WidgetGalleryService.minimized
         placementEnabled: true
         catalog: WidgetGalleryService.catalog

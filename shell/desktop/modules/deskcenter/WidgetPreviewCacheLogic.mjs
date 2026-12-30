@@ -272,13 +272,15 @@ export function enqueueRender(state, req, maxConcurrent = DEFAULT_MAX_CONCURRENT
         fileName: fileName,
         isDefaultSize: !!(req && req.isDefaultSize),
         owner: req.owner,
+        session: req.session,
     };
 
     // A fading gallery and its replacement may need the same disk slot.
     // Count each live delegate separately and only replace its own request.
     const matches = entry => entry.slotKey === slotKey && entry.owner === item.owner;
     const current = cur.active.find(matches) || cur.pending.find(matches);
-    if (current && current.fileName === fileName && current.isDefaultSize === item.isDefaultSize)
+    if (current && current.session === item.session && current.fileName === fileName
+            && current.isDefaultSize === item.isDefaultSize)
         return cur;
     const active = cur.active.slice();
     const activeIdx = active.findIndex(matches);
@@ -290,6 +292,12 @@ export function enqueueRender(state, req, maxConcurrent = DEFAULT_MAX_CONCURRENT
     const pending = cur.pending.filter(p => !matches(p));
     pending.push(item);
     return promoteQueue(active, pending, maxConcurrent);
+}
+
+export function cancelPending(state, session) {
+    if (!session) return state;
+    const pending = state.pending.filter(item => item.session !== session);
+    return pending.length === state.pending.length ? state : { active: state.active, pending };
 }
 
 export function releaseRender(state, slotKey, maxConcurrent = DEFAULT_MAX_CONCURRENT, owner) {

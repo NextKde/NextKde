@@ -145,12 +145,13 @@ QtObject {
         }
     }
 
-    function requestRender(slotKey, desiredFileName, isDefaultSize, owner) {
+    function requestRender(slotKey, desiredFileName, isDefaultSize, owner, session) {
         const prev = cache._queue
         const next = Logic.enqueueRender(prev, {
             slotKey: slotKey,
             fileName: desiredFileName,
             owner: owner,
+            session: session,
             isDefaultSize: !!isDefaultSize
         }, Logic.DEFAULT_MAX_CONCURRENT)
         if (next === prev) return
@@ -161,6 +162,13 @@ QtObject {
     function isRenderGranted(slotKey, desiredFileName, owner) {
         const _q = cache.queueRevision
         return Logic.isRenderActive(cache._queue, slotKey, desiredFileName, owner)
+    }
+
+    function cancelPending(session) {
+        const next = Logic.cancelPending(cache._queue, session)
+        if (next === cache._queue) return
+        cache._queue = next
+        cache.queueRevision++
     }
 
     function releaseRender(slotKey, owner) {

@@ -9,6 +9,8 @@ import QtQuick
 Item {
     id: root
 
+    // A gallery may stay visible while fading out, even as its catalog changes.
+    property bool loadEnabled: true
     property string packageId: ""
     property string widgetEntry: ""
     property string snapshotEntry: ""
@@ -160,6 +162,7 @@ Item {
     }
 
     function _refreshSnapshot() {
+        if (!root.loadEnabled) return
         const snap = root._snapshotItem
         if (!snap || typeof snap.getSnapshot !== "function") {
             WidgetCrashGuard.clearPending(root.packageId)
@@ -186,7 +189,7 @@ Item {
     }
 
     function _finishSnapshot(component, token) {
-        if (token !== root._snapshotToken || !component) return
+        if (!root.loadEnabled || token !== root._snapshotToken || !component) return
         if (component.status === Component.Error) {
             WidgetCrashGuard.clearPending(root.packageId)
             root.errorMessage = String(component.errorString() ?? "").trim() || "Snapshot.qml compile error"
@@ -210,7 +213,7 @@ Item {
     }
 
     function _loadSnapshot() {
-        if (!root._completed) return
+        if (!root.loadEnabled || !root._completed) return
         const url = _toFileUrl(root.snapshotEntry, root.packageRevision)
         if (url.length === 0) {
             _destroySnapshot()
@@ -249,7 +252,7 @@ Item {
     }
 
     function _finishWidget(component, token) {
-        if (token !== root._widgetToken || !component) return
+        if (!root.loadEnabled || token !== root._widgetToken || !component) return
         if (component.status === Component.Error) {
             WidgetCrashGuard.clearPending(root.packageId)
             root.errorMessage = String(component.errorString() ?? "").trim() || "Widget.qml compile error"
@@ -311,7 +314,7 @@ Item {
     }
 
     function _loadWidget() {
-        if (!root._completed || root._snapshotData === null) return
+        if (!root.loadEnabled || !root._completed || root._snapshotData === null) return
         const url = _toFileUrl(root.widgetEntry, root.packageRevision)
         if (url.length === 0) {
             _destroyWidget()
@@ -345,6 +348,12 @@ Item {
         }
     }
 
+    onLoadEnabledChanged: {
+        if (root.loadEnabled && (!root.ready
+                || root._snapshotUrl !== _toFileUrl(root.snapshotEntry, root.packageRevision)
+                || root._widgetUrl !== _toFileUrl(root.widgetEntry, root.packageRevision)))
+            _loadSnapshot()
+    }
     onWidgetSizeChanged: {
         if (!root._completed) return
         if (root._snapshotItem) _refreshSnapshot()
@@ -368,7 +377,7 @@ Item {
     Connections {
         target: WidgetCrashGuard
         function onRevisionChanged() {
-            if (root.failed && !WidgetCrashGuard.isBlocked(root.packageId, root.packageRevision))
+            if (root.loadEnabled && root.failed && !WidgetCrashGuard.isBlocked(root.packageId, root.packageRevision))
                 root._loadSnapshot()
         }
     }

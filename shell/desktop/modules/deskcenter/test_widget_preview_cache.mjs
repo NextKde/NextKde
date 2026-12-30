@@ -3,6 +3,7 @@ import {
     buildCacheFileName,
     buildSlotKey,
     buildThemeKey,
+    cancelPending,
     commitEntry,
     createQueueState,
     enqueueRender,
@@ -174,6 +175,24 @@ q = enqueueRender(createQueueState(), { ...request, owner: retiring }, 1);
 q = enqueueRender(q, { ...request, owner: incoming }, 1);
 assert.equal(q.pending.length, 1);
 q = releaseRender(q, request.slotKey, 1, retiring);
+assert.ok(isRenderActive(q, request.slotKey, f1, incoming));
+assert.equal(q.pending.length, 0);
+
+// Closing one panel must not promote its own waiters on the next release,
+// nor cancel a replacement panel's request for the very same disk slot.
+const closing = {};
+const opening = {};
+const running = {};
+q = enqueueRender(createQueueState(), { ...request, owner: running, session: closing }, 1);
+q = enqueueRender(q, { ...request, owner: retiring, session: closing }, 1);
+q = enqueueRender(q, { ...request, owner: incoming, session: opening }, 1);
+assert.equal(q.pending.length, 2);
+q = cancelPending(q, closing);
+assert.equal(q.active[0].owner, running);
+assert.equal(q.pending.length, 1);
+assert.equal(q.pending[0].owner, incoming);
+assert.equal(cancelPending(q, closing), q);
+q = releaseRender(q, request.slotKey, 1, running);
 assert.ok(isRenderActive(q, request.slotKey, f1, incoming));
 assert.equal(q.pending.length, 0);
 

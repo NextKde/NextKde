@@ -5,13 +5,17 @@ import qs.desktop.modules.common
 import qs.desktop.modules.deskcenter
 import qs.desktop.modules.platform
 
-// Exercise real grabs after the live host exits, both while a successfully
-// saved PNG is still loading and when its cache directory disappears.
+// Exercise queued work at close, the live-to-PNG handoff, and failed writes.
 ShellRoot {
     id: test
     readonly property string gate: Quickshell.env("KOS_TEST_PREVIEW_GATE") || ""
+    readonly property string scenario: Quickshell.env("KOS_TEST_PREVIEW_CASE") || ""
+    readonly property bool closeQueued: scenario === "close" || scenario === "close-now"
+    readonly property bool closePaused: scenario === "close-paused"
+    readonly property bool closeDock: scenario === "close-dock"
     property bool started: false
     property bool granted: false
+    property bool queuedGranted: false
     property bool checked: false
     property bool populated: false
     property bool sawLive: false
@@ -34,7 +38,10 @@ ShellRoot {
     Connections {
         target: WidgetPreviewCache
         function onQueueRevisionChanged() {
-            if (WidgetPreviewCache._queue.active.length)
+            const active = WidgetPreviewCache._queue.active
+            if (test.closeQueued && active.some(entry => entry.slotKey === "org.example.queued@1x1"))
+                test.queuedGranted = true
+            if (active.length)
                 test.granted = true
         }
     }
@@ -51,23 +58,41 @@ ShellRoot {
         Qt.quit()
     }
     function openGallery(response) {
-        if (!test.gate && (!response.ok || !response.result.blocked))
+        if (test.scenario === "write-failure" && (!response.ok || !response.result.blocked))
             return test.fail("cache write failure was not set up")
         WidgetGalleryService.galleryWidth = 940
-        WidgetGalleryService.galleryHeight = 510
-        // For the slow read, observe the live preview on a fully open panel.
-        if (!test.gate) test.populate()
-        WidgetGalleryService.show()
+        WidgetGalleryService.galleryHeight = test.closeQueued ? 900 : 510
+        // Populate after opening unless the case exercises initial layout.
+        if (test.scenario === "close-now" || test.scenario === "write-failure") test.populate()
+        WidgetGalleryService.show(null, test.closeDock ? "dock" : "all")
+        if (test.scenario === "close-now") test.closeWithWork()
     }
     function populate() {
         test.populated = true
         const dir = Quickshell.env("KOS_TEST_PREVIEW")
-        WidgetGalleryService.catalog = [{
+        const entry = {
             id: "org.example.test", name: "Preview", style: WidgetRegistry.activePackageStyle,
-            category: "utility", containers: ["desktop"], available: true, revision: "1",
+            category: "utility", containers: [test.closeDock ? "dock" : "desktop"], available: true, revision: "1",
             sizes: [[1, 1]], defaultSize: [1, 1],
-            widgetEntry: dir + "/Widget.qml", snapshotEntry: dir + "/Snapshot.qml"
-        }]
+            widgetEntry: dir + "/Widget.qml",
+            snapshotEntry: dir + (test.closePaused || test.closeDock ? "/Queued.qml" : "/Snapshot.qml")
+        }
+        if (test.closeQueued) {
+            WidgetGalleryService.catalog = ["first", "second", "queued"].map((key, i) => Object.assign({}, entry, {
+                id: "org.example." + key, name: "Preview " + i,
+                snapshotEntry: dir + (key === "queued" ? "/Queued.qml" : "/Pending.qml")
+            }))
+        } else {
+            WidgetGalleryService.catalog = [entry]
+        }
+    }
+    function closeWithWork() {
+        const q = WidgetPreviewCache._queue
+        if (q.active.length !== 2 || q.pending.length !== 1 || q.pending[0].slotKey !== "org.example.queued@1x1")
+            return test.fail("expected two running previews and a third waiting")
+        console.log("GALLERY_CLOSE_REQUEST")
+        test.checked = true
+        WidgetGalleryService.hide()
     }
     function visiblePixels(card, stage) {
         const surface = window.contentItem
@@ -123,13 +148,14 @@ ShellRoot {
                 if (!PlatformClient.connected || !WidgetPreviewCache.dirReady || !AppearanceConfigService.textScaleReady)
                     return
                 test.started = true
-                if (test.gate) test.openGallery()
-                else PlatformClient.request("test.blockPreviewCache", {}, test.openGallery)
+                if (test.scenario === "write-failure") PlatformClient.request("test.blockPreviewCache", {}, test.openGallery)
+                else test.openGallery()
                 return
             }
             const queue = WidgetPreviewCache._queue
             if (test.checked) {
                 if (window.visible) return
+                if (test.queuedGranted) return test.fail("queued preview granted during close")
                 if (queue.active.length || queue.pending.length || test.find(window.contentItem, x => x instanceof WidgetPreviewHost))
                     return test.fail("preview resources still active after close")
                 console.log("GALLERY_PREVIEW_PASS")
@@ -138,6 +164,24 @@ ShellRoot {
             }
             if (window.openProgress !== 1) return
             if (!test.populated) return test.populate()
+            if (test.closeQueued) return test.closeWithWork()
+            if (test.closeDock) {
+                const dock = test.find(window.contentItem, x => x instanceof WidgetPreviewHost)
+                if (!dock?.ready) return
+                const revision = dock.packageRevision
+                WidgetGalleryService.hide()
+                if (revision === "1") {
+                    if (!window.visible || window.shouldShow) return test.fail("expected a fading panel")
+                    WidgetGalleryService.catalog = [Object.assign({}, WidgetGalleryService.catalog[0], { revision: "2" })]
+                    console.log("GALLERY_REOPEN")
+                    WidgetGalleryService.show(null, "dock")
+                } else if (revision === "2") {
+                    test.checked = true
+                } else {
+                    return test.fail("unexpected Dock package revision")
+                }
+                return
+            }
             const card = test.find(window.contentItem, x => x.slotKey === "org.example.test@1x1")
             if (!test.granted) return
             if (!card) return test.fail("missing preview card")
@@ -146,6 +190,15 @@ ShellRoot {
             if (test.gate && host && live && !test.sawLive)
                 test.sawLive = test.visiblePixels(card, "live")
             if (queue.active.length || queue.pending.length) return
+            if (test.closePaused) {
+                if (!host?.failed || !WidgetCrashGuard.isBlocked("org.example.test", "1"))
+                    return test.fail("expected a paused preview without a slot")
+                test.checked = true
+                WidgetGalleryService.hide()
+                if (!window.visible || window.shouldShow || !WidgetCrashGuard.reEnable("org.example.test"))
+                    return test.fail("could not re-enable during fade")
+                return
+            }
             if (host || live) return test.fail("live preview still present after release")
             if (test.gate) {
                 if (!test.checkSavedPreview(card)) return

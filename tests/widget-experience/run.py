@@ -257,7 +257,7 @@ Rectangle {
                 result = subprocess.run(["quickshell", "--path", str(root), "--no-color"],
                                         env=dict(env, HOME=str(home), XDG_CACHE_HOME=str(home / "cache"),
                                                  XDG_STATE_HOME=str(home / "state"), KOS_TEST_PREVIEW=str(preview),
-                                                 KOS_TEST_PREVIEW_GATE=gate_url),
+                                                 KOS_TEST_PREVIEW_GATE=gate_url, KOS_TEST_PREVIEW_CASE=name),
                                         capture_output=True, text=True, timeout=30)
                 output = result.stdout + result.stderr
                 if env.get("KOS_WIDGET_QA"):
@@ -265,6 +265,14 @@ Rectangle {
                     (qa / (name + ".log")).write_text(output)
                     for png in server.preview_dir.glob("*.png"):
                         shutil.copy(png, qa)
+                if name in ("close", "close-now"):
+                    assert "GALLERY_CLOSE_REQUEST" in output and output.count("PENDING_SNAPSHOT") == 2, output
+                if name == "close-dock":
+                    before, reopen, after = output.partition("GALLERY_REOPEN")
+                    assert reopen and reopen not in after, output
+                    assert before.count("QUEUED_SNAPSHOT") == after.count("QUEUED_SNAPSHOT") == 1, output
+                elif name.startswith("close"):
+                    assert "QUEUED_SNAPSHOT" not in output, output
                 assert result.returncode == 0 and "GALLERY_PREVIEW_PASS" in output, output
                 assert not re.search(r"GALLERY_PREVIEW_FAIL|ReferenceError|TypeError|Cannot assign|Unable to assign|Binding loop|is not a type", output), output
 
@@ -279,6 +287,32 @@ Rectangle {
             print("PASS: gallery keeps captured pixels while the saved PNG loads")
             check_preview("write-failure")
             print("PASS: gallery keeps captured pixels after a failed cache write")
+
+            (preview / "Queued.qml").write_text("""import QtQuick
+QtObject { function getSnapshot(size) { console.log("QUEUED_SNAPSHOT"); return {} } }
+""")
+            # Close with two stalled snapshots, then with two valid ones
+            # before the first animation frame can run.
+            for name, snapshot in (("close", "null"), ("close-now", "{}")):
+                (preview / "Pending.qml").write_text(
+                    'import QtQuick\nQtObject { function getSnapshot(size) { '
+                    'console.log("PENDING_SNAPSHOT"); return ' + snapshot + ' } }\n')
+                check_preview(name)
+            print("PASS: closing the gallery does not start queued previews")
+
+            check_preview("close-dock")
+            print("PASS: a late Dock catalog update starts a preview only on reopen")
+
+            # Give the last process an isolated, previously paused package.
+            state_dir = preview / "paused-state"
+            state_dir.mkdir()
+            tripped = json.dumps({"org.example.test": {"revision": "1"}}, separators=(",", ":"))
+            (state_dir / "widget-crash-guard.ini").write_text(
+                f"[CrashGuard]\ntrippedJson={json.dumps(tripped)}\n")
+            shell = root / "shell.qml"
+            shell.write_text(f"//@ pragma StateDir {state_dir}\n" + shell.read_text())
+            check_preview("close-paused")
+            print("PASS: re-enabling a package does not start a preview during close")
 
 
 def main():
