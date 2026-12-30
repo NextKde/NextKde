@@ -31,9 +31,10 @@ def svg_url(size: int, contents: str, scale: int) -> str:
 
 
 def image(size: int, contents: str) -> str:
-    # GTK rasterizes SVG backgrounds at their intrinsic size. Keep both
+    # GTK rasterizes SVG backgrounds at their intrinsic size. Keep the
     # resolutions in one CSS layer so the glyph can still be hidden by index.
-    return f"-gtk-scaled({svg_url(size, contents, 1)}, {svg_url(size, contents, 2)})"
+    variants = ", ".join(svg_url(size, contents, scale) for scale in range(1, 5))
+    return f"-gtk-scaled({variants})"
 
 
 def glyph(kind):

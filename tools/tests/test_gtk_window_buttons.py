@@ -44,14 +44,15 @@ class GtkButtonsTests(unittest.TestCase):
         for size in (14, 28):
             with self.subTest(size=size):
                 layer = generator.image(size, '<circle r="5"/>')
-                pair = re.fullmatch(rf'-gtk-scaled\({url}, {url}\)', layer)
-                self.assertIsNotNone(pair)
-                normal, hidpi = (ET.fromstring(base64.b64decode(data)) for data in pair.groups())
-                for axis in ('width', 'height'):
-                    self.assertEqual(normal.get(axis), str(size))
-                    self.assertEqual(hidpi.get(axis), str(2 * size))
-                self.assertEqual(hidpi.get('viewBox'), f'0 0 {size} {size}')
-                self.assertEqual(ET.tostring(normal[0]), ET.tostring(hidpi[0]))
+                variants = re.fullmatch(r'-gtk-scaled\(' + ', '.join([url] * 4) + r'\)', layer)
+                self.assertIsNotNone(variants)
+                for scale, data in enumerate(variants.groups(), start=1):
+                    svg = ET.fromstring(base64.b64decode(data))
+                    self.assertEqual(svg.get('width'), str(size * scale))
+                    self.assertEqual(svg.get('height'), str(size * scale))
+                    if scale > 1:
+                        self.assertEqual(svg.get('viewBox'), f'0 0 {size} {size}')
+                    self.assertEqual(svg[0].get('r'), '5')
 
     def test_module_install_upgrade_and_restore(self):
         binary = self.config / 'libkos-gtk-window-controls.so'
