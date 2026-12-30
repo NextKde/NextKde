@@ -77,13 +77,15 @@ QJsonObject parseNetworkScan(const QByteArray &output, int exitCode)
                              {QStringLiteral("active"), fields.value(0).trimmed() == QStringLiteral("*")}};
             const QJsonObject existing = bySsid.value(ssid);
             const int existingSignal = existing.value(QStringLiteral("signalStrength")).toInt();
+            const bool existingActive = existing.value(QStringLiteral("active")).toBool();
+            const bool itemActive = item.value(QStringLiteral("active")).toBool();
             const bool replace = !bySsid.contains(ssid)
-                || item.value(QStringLiteral("signalStrength")).toInt() > existingSignal
-                // Multiple APs may advertise one SSID at exactly the same
-                // strength. Preserve the associated BSSID in that tie so the
-                // Shell keeps its connected checkmark after de-duplication.
-                || (item.value(QStringLiteral("active")).toBool()
-                    && !existing.value(QStringLiteral("active")).toBool());
+                || (itemActive && !existingActive)
+                // Multiple APs may advertise one SSID at different strengths.
+                // Always preserve the associated BSSID so the Shell keeps its
+                // connected checkmark after de-duplication.
+                || (itemActive == existingActive
+                    && item.value(QStringLiteral("signalStrength")).toInt() > existingSignal);
             if (replace)
                 bySsid.insert(ssid, item);
         }
@@ -391,6 +393,24 @@ bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObj
         const QString device = payload.value(QStringLiteral("device")).toString().trimmed();
         if (!validNetworkDevice(device)) {
             respond(socket, request, false, {}, QStringLiteral("invalid-device"), QStringLiteral("网络设备无效"), false);
+            return true;
+        }
+        if (payload.contains(QStringLiteral("wifiActiveConnection"))) {
+            const QString active = payload.value(QStringLiteral("wifiActiveConnection")).toString();
+            if (active.size() <= 1) {
+                respond(socket, request, false, {}, QStringLiteral("invalid-network"), QStringLiteral("无线连接无效"), false);
+                return true;
+            }
+            auto *watcher = new QFutureWatcher<bool>(this);
+            connect(watcher, &QFutureWatcher<bool>::finished, this,
+                    [this, watcher, client = QPointer<QLocalSocket>(socket), request] {
+                watcher->deleteLater();
+                invalidateReplies(QStringLiteral("network."));
+                if (client)
+                    respond(client.data(), request, watcher->result(), {},
+                            QStringLiteral("network-disconnect-failed"), QStringLiteral("无法断开无线连接"), true);
+            });
+            watcher->setFuture(QtConcurrent::run(&m_dbusPool, disconnectActiveWifi, device, active));
             return true;
         }
         runCommand(socket, request, QStringLiteral("nmcli"), {QStringLiteral("device"), QStringLiteral("disconnect"), device}, {}, 15000);

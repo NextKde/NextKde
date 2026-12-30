@@ -230,6 +230,17 @@ Errors use stable machine-readable codes:
 - `network.refresh`, `network.scan`, `network.wifi-power`, `network.connect`,
   `network.connect-enterprise`, `network.disconnect`, `network.forget`,
   `network.details`, `network.applications` and `network.traffic`.
+  `network.refresh` prefers the active Ethernet or Wi-Fi device matching
+  `PrimaryConnection`, falling back to another active physical link. Its
+  `deviceName`, `connectionName`, `macAddress`, `ipv4`, `ssid` and `signalStrength`
+  describe that selection. Optional `wired` carries `deviceName`, `deviceState`
+  and, when connected, `connectionName` and `ipv4`. Independent radio fields
+  are `wifiDeviceName`, `wifiHardwareEnabled`, `wifiConnected`, `wifiSsid`,
+  `wifiSignalStrength` and `wifiActiveConnection` (opaque activation path).
+  Disconnected radios return empty strings for the name of the network and
+  activation path, and -1 for strength. Pass `device` and `wifiActiveConnection`
+  to `network.disconnect` to reject stale or non-wireless targets. Omitting
+  the path retains the legacy device-only operation.
 - `audio.get`, `audio.set-volume` and `audio.set-mute` control device audio.
   Use `audio.applications`,
   `audio.application.set-volume` and `audio.application.set-mute` for
