@@ -665,3 +665,163 @@ test("launcher presentation", async () => {
         "the launcher must follow the resting Dock length, not the hover spread");
     console.log("launcher presentation contracts: passed");
 });
+
+test("Show Desktop clears smart auto-hide conflicts and avoids breaking KWin showingDesktop", async () => {
+    const dockCtl = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockAutoHideController.qml", import.meta.url), "utf8");
+    const barCtl = readFileSync(
+        new URL("../../shell/desktop/modules/bar/BarAutoHideController.qml", import.meta.url), "utf8");
+    const DockMath = {
+        hasAutoHideApp,
+        visibleDockRect,
+        intentionalOverlapRect,
+        hasConflict,
+    };
+
+    // Execute DockAutoHideController._recomputeConflict against a maximized
+    // window that is NOT minimized (native KWin Show Desktop semantics).
+    const dockRecomputeSrc = dockCtl.slice(
+        dockCtl.indexOf("    function _recomputeConflict()"),
+        dockCtl.indexOf("    // ────────────────────────────────────────────────────────────\n    // Timers"));
+    const dockWindowService = { showingDesktop: false, currentDesktopId: "d1" };
+    const dockCtx = vm.createContext({
+        WindowService: dockWindowService,
+        DockMath,
+        ctl: {
+            windowDataReady: true,
+            position: "bottom",
+            dockWidth: 600,
+            dockHeight: 60,
+            edgeMargin: 5,
+            hasWindowConflict: false,
+            hasAutoHideApp: false,
+            _targetRect: () => ({ name: "eDP-1", x: 0, y: 0, width: 1920, height: 1080 }),
+            _windowCandidates: () => [{
+                autoHideApp: true,
+                geometry: { x: 0, y: 0, width: 1920, height: 1080 },
+                screenName: "eDP-1",
+                isMinimized: false,
+                isFullscreen: false,
+                isMaximized: true,
+                isVisible: true,
+                onAllDesktops: true,
+                desktopIds: ["d1"],
+            }],
+        },
+    });
+    vm.runInContext(dockRecomputeSrc, dockCtx);
+    assert.equal(dockCtx._recomputeConflict(), true);
+    assert.equal(dockCtx.ctl.hasWindowConflict, true);
+    assert.equal(dockCtx.ctl.hasAutoHideApp, true);
+
+    dockWindowService.showingDesktop = true;
+    assert.equal(dockCtx._recomputeConflict(), true);
+    assert.equal(dockCtx.ctl.hasWindowConflict, false,
+        "Show Desktop must clear Dock window conflicts even when KWin does not minimize windows");
+    assert.equal(dockCtx.ctl.hasAutoHideApp, false,
+        "Show Desktop must clear auto-hide app overrides while windows are hidden");
+
+    dockWindowService.showingDesktop = false;
+    assert.equal(dockCtx._recomputeConflict(), true);
+    assert.equal(dockCtx.ctl.hasWindowConflict, true,
+        "leaving Show Desktop must restore Dock window conflict detection");
+
+    assert.match(dockCtl, /function onShowingDesktopChanged\(\)/,
+        "DockAutoHideController must react to WindowService.showingDesktopChanged");
+
+    // Execute BarAutoHideController._recomputeConflict under the same transition.
+    const barRecomputeSrc = barCtl.slice(
+        barCtl.indexOf("    function _recomputeConflict()"),
+        barCtl.indexOf("    // ────────────────────────────────────────────────────────────\n    // Timers"));
+    const barWindowService = { showingDesktop: false, currentDesktopId: "d1" };
+    const barCtx = vm.createContext({
+        WindowService: barWindowService,
+        DockMath,
+        ctl: {
+            windowDataReady: true,
+            barHeight: 35,
+            edgeMargin: 15,
+            hasWindowConflict: false,
+            _targetRect: () => ({ name: "eDP-1", x: 0, y: 0, width: 1920, height: 1080 }),
+            _windowCandidates: () => [{
+                geometry: { x: 0, y: 0, width: 1920, height: 1080 },
+                screenName: "eDP-1",
+                isMinimized: false,
+                isFullscreen: false,
+                isMaximized: true,
+                isVisible: true,
+                onAllDesktops: true,
+                desktopIds: ["d1"],
+            }],
+        },
+    });
+    vm.runInContext(barRecomputeSrc, barCtx);
+    assert.equal(barCtx._recomputeConflict(), true);
+    assert.equal(barCtx.ctl.hasWindowConflict, true);
+
+    barWindowService.showingDesktop = true;
+    assert.equal(barCtx._recomputeConflict(), true);
+    assert.equal(barCtx.ctl.hasWindowConflict, false,
+        "Show Desktop must clear Bar window conflicts");
+
+    barWindowService.showingDesktop = false;
+    assert.equal(barCtx._recomputeConflict(), true);
+    assert.equal(barCtx.ctl.hasWindowConflict, true,
+        "leaving Show Desktop must restore Bar window conflict detection");
+
+    assert.match(barCtl, /function onShowingDesktopChanged\(\)/,
+        "BarAutoHideController must react to WindowService.showingDesktopChanged");
+
+    // DockWindowPreview must be a Dock-typed PanelWindow so hovering a Dock
+    // icon while showingDesktop is active never breaks KWin's Show Desktop.
+    const preview = readFileSync(
+        new URL("../../shell/desktop/modules/dock/DockWindowPreview.qml", import.meta.url), "utf8");
+    assert.match(preview, /^PanelWindow\s*\{/m);
+    assert.match(preview, /WlrLayershell\.namespace:\s*"dock"/);
+
+    // Top/Overlay shell panels and dismissal backdrops must declare the "dock"
+    // layer-shell scope so KWin's scopeToType() maps them to WindowType::Dock
+    // rather than WindowType::Normal (which gets hidden by or breaks Show Desktop).
+    const dockScopedPanels = [
+        "../../shell/desktop/modules/common/PersistentPanelWindow.qml",
+        "../../shell/desktop/modules/common/KosFloatPanel.qml",
+        "../../shell/desktop/modules/bar/ControlCenterPanel.qml",
+        "../../shell/desktop/modules/bar/BatteryPanel.qml",
+        "../../shell/desktop/modules/bar/NetworkPanel.qml",
+        "../../shell/desktop/modules/bar/NetworkTrafficPanel.qml",
+        "../../shell/desktop/modules/bar/NotificationHistoryPanel.qml",
+        "../../shell/desktop/modules/inputmethod/InputMethodStatus.qml",
+        "../../shell/desktop/modules/inputmethod/InputMethodPopup.qml",
+        "../../shell/desktop/modules/deskcenter/WidgetGalleryWindow.qml",
+        "../../shell/desktop/modules/wallpaper/ThemeForegroundWindow.qml",
+    ];
+    for (const rel of dockScopedPanels) {
+        const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+        assert.match(src, /WlrLayershell\.namespace:\s*"dock"/,
+            `${rel} must use the "dock" layer-shell scope`);
+    }
+
+    // Passive hover xdg_popups must stay suppressed while Show Desktop is active
+    // without a KOS Desktop surface, otherwise mapping one cancels showingDesktop.
+    const windowSvc = readFileSync(
+        new URL("../../shell/desktop/modules/dock/WindowService.qml", import.meta.url), "utf8");
+    const deskCenter = readFileSync(
+        new URL("../../shell/desktop/modules/deskcenter/DeskCenter.qml", import.meta.url), "utf8");
+    assert.match(windowSvc, /readonly property bool xdgPopupBreaksShowingDesktop:\s*showingDesktop && !shellOwnsDesktopSurface/);
+    assert.match(deskCenter, /WindowService\.shellOwnsDesktopSurface\s*=/);
+    for (const rel of [
+        "../../shell/desktop/modules/dock/DockAppNameTooltip.qml",
+        "../../shell/desktop/modules/bar/StatusTooltip.qml",
+        "../../shell/desktop/modules/bar/TemperatureSensorPopups.qml",
+        "../../shell/desktop/modules/dock/DockInfoCarousel.qml",
+        "../../shell/desktop/modules/dock/DockSideInfoCarousel.qml",
+    ]) {
+        const src = readFileSync(new URL(rel, import.meta.url), "utf8");
+        assert.match(src, /WindowService\.xdgPopupBreaksShowingDesktop/,
+            `${rel} must guard passive xdg_popup opens during Show Desktop`);
+    }
+
+    const themeFg = readFileSync(
+        new URL("../../shell/desktop/modules/wallpaper/ThemeForegroundWindow.qml", import.meta.url), "utf8");
+    assert.match(themeFg, /if\s*\(\s*WindowService\.showingDesktop\s*\)\s*return\s*\[\]/);
+});

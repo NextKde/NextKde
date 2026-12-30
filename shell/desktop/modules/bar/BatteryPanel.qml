@@ -100,7 +100,7 @@ AnimatedPopupWindow {
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "quickshell-batterypanel-backdrop"
+        WlrLayershell.namespace: "dock"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         anchors { top: true; bottom: true; left: true; right: true }
         MouseArea { anchors.fill: parent; onPressed: panel.close() }

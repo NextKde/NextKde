@@ -86,7 +86,7 @@ Item {
     }
 
     function _recomputeConflict() {
-        if (!ctl.windowDataReady || ctl.barHeight <= 0) {
+        if (!ctl.windowDataReady || ctl.barHeight <= 0 || WindowService.showingDesktop) {
             const changed = ctl.hasWindowConflict
             ctl.hasWindowConflict = false
             return changed
@@ -409,6 +409,12 @@ Item {
                 ctl._scheduleEvaluate()
         }
         function onCurrentDesktopIdChanged() {
+            if (ctl._recomputeConflict())
+                ctl._doEvaluate()
+            else if (ctl.mode !== "always")
+                ctl._scheduleEvaluate()
+        }
+        function onShowingDesktopChanged() {
             if (ctl._recomputeConflict())
                 ctl._doEvaluate()
             else if (ctl.mode !== "always")

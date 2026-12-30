@@ -90,7 +90,7 @@ Item {
                 color: "transparent"
                 exclusionMode: ExclusionMode.Ignore
                 WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.namespace: "quickshell-im-status-backdrop"
+                WlrLayershell.namespace: "dock"
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 anchors {
                     top: true
