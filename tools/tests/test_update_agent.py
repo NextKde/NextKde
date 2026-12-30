@@ -129,7 +129,8 @@ class UpdateAgentTests(unittest.TestCase):
 
     def env(self, **overrides):
         environment = {**os.environ}
-        for name in ("KOS_SUDO_ASKPASS", "KOS_UPDATE_AGENT_STATE_DIR", "KOS_PREFIX"):
+        for name in ("KOS_SUDO_ASKPASS", "KOS_UPDATE_AGENT_STATE_DIR", "KOS_PREFIX",
+                     "KOS_UPDATE_TERMINAL"):
             environment.pop(name, None)
         environment.update({
             "PATH": f"{self.bin}:{os.environ.get('PATH', '/usr/bin:/bin')}",
@@ -398,7 +399,8 @@ class UpdateAgentTests(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, str(AGENT), "--run"],
                 env=self.env(FAKE_RECORD=self.record, FAKE_VERSION="0.1.1",
-                             FAKE_SOURCE_ROOT=self.root, FAKE_STATUS=self.status_path()),
+                             FAKE_SOURCE_ROOT=self.root, FAKE_STATUS=self.status_path(),
+                             KOS_UPDATE_TERMINAL="1"),
                 stdin=slave, stdout=slave, stderr=slave, timeout=120,
             )
             self.assertEqual(result.returncode, 0)
@@ -421,6 +423,7 @@ class UpdateAgentTests(unittest.TestCase):
         output = b"".join(chunks).decode(errors="replace")
         self.assertIn("kosctl-output-marker", output)
         self.assertIn("state=updated", output)
+        self.assertEqual(self.kosctl_calls()["askpass"], "")
 
     def test_source_ahead_offers_reinstall(self):
         # A select that never got installed: the channel has nothing new, HEAD is
@@ -472,6 +475,7 @@ class UpdateAgentTests(unittest.TestCase):
         agent.kosctl = self.fake_kosctl
         agent.root = self.root
         agent.terminal = False
+        agent.interactive = False
         errors = []
         agent.set_state = lambda state, stage=None, error=None, **fields: errors.append(
             (state, stage, error)

@@ -260,7 +260,7 @@ journalctl --user -u kos-platform.service -u kos-data.service -u kos-shell.servi
 不含所有插件、依赖、应用数据，部署不是事务。[回退限制](Releasing.zh-CN.md#备份与回退)说明兼容旧 Tag 重装及停服务恢复配置。
 
 Settings → 关于 会原地更新源码 checkout：点击“立即更新”会打开终端显示更新代理和 `kosctl`
-的输出，进度同时写入 `status.json`，每次操作各写一份日志到
+的输出（包括管理员密码提示），关闭该终端会停止更新；进度同时写入 `status.json`，每次操作各写一份日志到
 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/update/`；在终端手动运行
 `./tools/kosctl install`（包括 `lockscreen` 和 `apps`）会在
 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/install/` 写入 `install-*.log`；AI 操作日志在

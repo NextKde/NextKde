@@ -160,8 +160,10 @@ void UpdateStatusTest::updateOpensTerminalWithAgentCommand()
     }).toJson()));
 
     const QString terminal = bin + QStringLiteral("/konsole");
-    const QByteArray script = "#!/bin/sh\nprintf '%s\\n' \"$@\" > "
-        + ('\'' + calls.toUtf8().replace('\'', "'\\''") + '\'') + "\nexit 0\n";
+    const QByteArray quotedCalls = '\'' + calls.toUtf8().replace('\'', "'\\''") + '\'';
+    const QByteArray script = "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + quotedCalls
+        + "\nprintf 'KOS_UPDATE_TERMINAL=%s\\n' \"${KOS_UPDATE_TERMINAL:-}\" >> "
+        + quotedCalls + "\nexit 0\n";
     QVERIFY(writeTestFile(terminal, script, true));
     QVERIFY(writeTestFile(config + QStringLiteral("/kdeglobals"),
                           "[General]\nTerminalApplication=konsole\n"));
@@ -193,6 +195,7 @@ void UpdateStatusTest::updateOpensTerminalWithAgentCommand()
     QVERIFY(args.contains(QStringLiteral("--run")));
     QVERIFY(args.contains(QStringLiteral("--channel")));
     QVERIFY(args.contains(QStringLiteral("main")));
+    QVERIFY(args.contains(QStringLiteral("KOS_UPDATE_TERMINAL=1")));
     QVERIFY(std::any_of(args.cbegin(), args.cend(), [](const QString &arg) {
         return arg.contains(QStringLiteral("Press Enter when done"));
     }));

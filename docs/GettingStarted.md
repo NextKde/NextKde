@@ -312,7 +312,8 @@ dependencies or application data. Deployment is not atomic. See [rollback constr
 for reinstalling a compatible old tag and restoring configuration with services stopped.
 
 Settings → About updates the source checkout in place: Update now opens a terminal showing the
-agent and `kosctl` output, and writes progress to `status.json` and one log per operation under
+agent and `kosctl` output, including the administrator password prompt; closing that terminal
+stops the update. Progress is written to `status.json` and one log per operation under
 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/update/`. A manual `./tools/kosctl install`
 (including `lockscreen` and `apps`) run from a terminal also writes an `install-*.log`
 under `${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/install/`; AI operations log under

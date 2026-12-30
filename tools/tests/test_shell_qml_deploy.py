@@ -345,6 +345,26 @@ authorize_kwin_sudo
             result.stderr,
             'Administrator authorization was cancelled or failed; KWin plugins were not changed.\n')
 
+    def test_kwin_authorization_uses_terminal_sudo_without_askpass(self):
+        calls = self.root / 'sudo-calls'
+        script = function('authorize_kwin_sudo') + '''
+kwin_plugins_enabled() { return 0; }
+sudo() {
+    printf '%s\\n' "$*" >> "$CALLS"
+    [[ "$1" == "-n" ]] && return 1
+    return 0
+}
+kos_sudo() { echo unexpected >&2; return 1; }
+authorize_kwin_sudo
+'''
+        result = subprocess.run(
+            ['bash', '-euo', 'pipefail', '-c', script],
+            env={**os.environ, 'KOS_SUDO_ASKPASS': '', 'CALLS': str(calls)},
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(calls.read_text().splitlines(), ['-n true', '-v'])
+
     def test_existing_spatial3d_plugin_is_preserved_across_qml_deploy(self):
         spatial_dir = self.output / 'Kos/Spatial3D'
         spatial_dir.mkdir(parents=True)

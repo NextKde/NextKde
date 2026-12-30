@@ -55,6 +55,10 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+def interactive_terminal():
+    return os.environ.get("KOS_UPDATE_TERMINAL") == "1" and sys.stdin.isatty()
+
+
 def state_dir():
     override = os.environ.get("KOS_UPDATE_AGENT_STATE_DIR")
     if override:
@@ -182,6 +186,7 @@ class Agent:
         self.logs_dir = logs_root() / "update"
         self.log_path = None
         self.terminal = sys.stdout.isatty()
+        self.interactive = interactive_terminal()
         self.lock_path = self.directory / "agent.lock"
         self.record_path = release_record()
         record = read_json(self.record_path)
@@ -456,11 +461,18 @@ class Agent:
         code = None
         process = None
         try:
+            env = {**os.environ}
+            if self.interactive:
+                # The terminal owns sudo's password prompt; askpass is only for
+                # the detached fallback when no terminal is available.
+                env.pop("KOS_SUDO_ASKPASS", None)
+            else:
+                env["KOS_SUDO_ASKPASS"] = "1"
             process = subprocess.Popen(
                 [str(self.kosctl), "install"],
                 cwd=str(self.root),
-                env={**os.environ, "KOS_SUDO_ASKPASS": "1"},
-                stdin=subprocess.DEVNULL,
+                env=env,
+                stdin=None if self.interactive else subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
             )
@@ -549,9 +561,10 @@ class Agent:
         if state != "available":
             self.log(f"not updating: {state}")
             return 1
-        # kosctl authorizes only when the system plugin copy is actually needed;
-        # exporting the helper here lets it prompt without a terminal.
-        self.askpass()
+        if not self.interactive:
+            # kosctl authorizes only when the system plugin copy is actually needed;
+            # exporting the helper here lets it prompt without a terminal.
+            self.askpass()
         self.set_state("updating", "merge")
         code = self.select()
         if code != 0:
@@ -592,10 +605,11 @@ def main(argv=None):
     parser.add_argument("--root", help="source checkout override")
     parser.add_argument("--channel", choices=("stable", "main"), help="release channel to follow")
     args = parser.parse_args(argv)
-    try:
-        os.setsid()  # keep running when the Settings window that started us closes
-    except OSError:
-        pass
+    if not interactive_terminal():
+        try:
+            os.setsid()  # keep running when the Settings window that started us closes
+        except OSError:
+            pass
     agent = Agent(args.root, args.channel)
     lock = os.open(str(agent.lock_path), os.O_RDWR | os.O_CREAT, 0o600)
     os.fchmod(lock, 0o600)

@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QStringList>
@@ -246,7 +247,7 @@ void UpdateController::readStatus()
         return value.state == QLatin1String("checking")
             || value.state == QLatin1String("updating");
     };
-    if (isRunning(status) && !m_active && !agentRunning(m_stateDir)) {
+    if (isRunning(status) && !agentRunning(m_stateDir)) {
         // The agent releases its lock only after writing a terminal state, so a
         // running status with an unlocked lock is stale. Re-read once in case
         // the agent finished between the read and the lock probe.
@@ -259,17 +260,21 @@ void UpdateController::readStatus()
     if (m_status.state != QLatin1String("updated")) m_restarted = false;
     const bool running = isRunning(m_status);
     if (running) {
-        if (!m_active) {
-            if (!agentRunning(m_stateDir)) {
-                // A killed agent can leave a running state behind; do not adopt
-                // it as an update that is still in progress.
-                m_status.state = QStringLiteral("failed");
-                m_status.stage = QStringLiteral("done");
+        if (!agentRunning(m_stateDir)) {
+            if (m_active) {
+                if (m_sawBusy) {
+                    fail(QStringLiteral("The update agent stopped before it finished. "
+                                        "Check the log and try again."));
+                }
                 return;
             }
-            // Adopt a run started by another Settings window or by the previous one.
-            adopt(m_status);
+            // A killed agent can leave a running state behind; do not adopt
+            // it as an update that is still in progress.
+            m_status.state = QStringLiteral("failed");
+            m_status.stage = QStringLiteral("done");
+            return;
         }
+        if (!m_active) adopt(m_status);
         m_sawBusy = true;
         return;
     }
@@ -343,6 +348,9 @@ void UpdateController::launch(const QString &mode, int limitSeconds, bool termin
         const QString command = updateTerminalCommand(python, agent, m_channel);
         const QString root = m_sourceRoot;
         auto *job = new KTerminalLauncherJob(command, this);
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(QStringLiteral("KOS_UPDATE_TERMINAL"), QStringLiteral("1"));
+        job->setProcessEnvironment(environment);
         connect(job, &KJob::result, this, [this, job, python, args, root] {
             if (job->error() == KJob::NoError) return;
             // No terminal available: the update still works from Settings.

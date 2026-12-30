@@ -288,12 +288,15 @@ kwin_plugins_enabled() {
 # needs no prompt at all, so probe with a no-op command first.
 authorize_kwin_sudo() {
     kwin_plugins_enabled || return 0
-    [[ ${KOS_SUDO_ASKPASS:-0} == 1 ]] || return 0
-    kos_sudo -n true 2>/dev/null && return 0
-    if ! kos_sudo -v 2>/dev/null; then
-        printf 'Administrator authorization was cancelled or failed; KWin plugins were not changed.\n' >&2
-        return 1
+    if [[ ${KOS_SUDO_ASKPASS:-0} == 1 ]]; then
+        kos_sudo -n true 2>/dev/null && return 0
+        kos_sudo -v 2>/dev/null && return 0
+    else
+        sudo -n true 2>/dev/null && return 0
+        sudo -v 2>/dev/null && return 0
     fi
+    printf 'Administrator authorization was cancelled or failed; KWin plugins were not changed.\n' >&2
+    return 1
 }
 
 detect_kwin_header_version() {
