@@ -658,13 +658,12 @@ export const catalog = {
     "Switch the interface language; applies live.": "切换界面语言，立即生效。",
 
     // bar · 电池/日期/控制中心开关/网速/CPU 温度/托盘通知/托盘身份
-    "Charging · %1%": "充电中 · %1%",
-    "Battery · %1%": "电池 · %1%",
+    "%1 · %2%": "%1 · %2%",
     "dddd, MMMM d": "M月d日 dddd",
     "Control Center": "控制中心",
     "Down %1": "下行 %1",
     "Up %1": "上行 %1",
-    "Avg temperature %1°": "平均温度 %1°",
+    "CPU temperature %1°": "当前温度 %1°",
     "Max temperature %1°": "最高温度 %1°",
     "System notification": "系统通知",
     "New message": "新消息",
@@ -696,10 +695,10 @@ export const catalog = {
     "Pinned": "固定",
 
     // bar · 温度传感器面板
-    "CPU avg %1°C · 5 min max %2°C": "CPU 平均 %1°C · 5 分钟最高 %2°C",
+    "CPU %1°C · 5 min max %2°C": "CPU %1°C · 5 分钟最高 %2°C",
     "Temperature Sensors": "温度传感器",
     "Updates every 10 s · %1 readings": "每 10 秒更新 · %1 个读数",
-    "Avg CPU": "平均 CPU",
+    "CPU now": "CPU 当前",
     "5 min max": "5 分钟最高",
     "60 s max": "60 秒最高",
     "Down": "下行",
