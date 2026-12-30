@@ -68,7 +68,7 @@ class ShellDeployment(unittest.TestCase):
                 self.assertFalse((base / name).is_symlink())
                 self.assertEqual((base / name / 'qmldir').read_bytes(),
                                  (self.shared / name / 'qmldir').read_bytes())
-        for name in ('I18n.qml', 'ZhCatalog.mjs', 'PtBrCatalog.mjs', 'SystemLanguage.mjs'):
+        for name in ('I18n.qml', 'ZhCatalog.mjs', 'PtBrCatalog.mjs', 'RuCatalog.mjs', 'SystemLanguage.mjs'):
             self.assertEqual((self.output / 'shared/qml/i18n' / name).read_bytes(),
                              (self.shared / 'i18n' / name).read_bytes())
         splash_policy = self.output / 'splash/SplashBackgroundPolicy.mjs'

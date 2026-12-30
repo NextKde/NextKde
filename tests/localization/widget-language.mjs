@@ -3,7 +3,14 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {isChinese, isPortuguese, systemLanguage} from '../../shared/qml/i18n/SystemLanguage.mjs';
 import {catalog} from '../../shared/qml/i18n/ZhCatalog.mjs';
 import {catalog as portugueseCatalog} from '../../shared/qml/i18n/PtBrCatalog.mjs';
+import {catalog as russianCatalog} from '../../shared/qml/i18n/RuCatalog.mjs';
 
+for (const value of ['ru', 'ru-RU', 'RU_ru', 'ru-KZ']) {
+    assert.equal(systemLanguage([value, 'en-US']), 'ru-RU', value);
+}
+for (const value of ['en-US', 'rus', 'C', '']) {
+    assert.equal(systemLanguage([value, 'ru-RU']), 'en', value);
+}
 for (const value of ['zh', 'zh-CN', 'zh_TW', 'zh-Hant-HK', 'ZH-SG']) {
     assert.equal(isChinese([value, 'en-US']), true, value);
     assert.equal(systemLanguage([value, 'en-US']), 'zh-CN', value);
@@ -33,6 +40,13 @@ for (const [key, value] of Object.entries(portugueseCatalog)) {
     assert.equal(typeof value, 'string', key);
     assert.ok(value.length > 0, key);
     assert.deepEqual(placeholders(value), placeholders(key), `PtBrCatalog: ${key}`);
+}
+
+for (const [key, value] of Object.entries(russianCatalog)) {
+    assert.ok(Object.hasOwn(catalog, key), `RuCatalog: stale key ${key}`);
+    assert.equal(typeof value, 'string', key);
+    assert.ok(value.trim().length > 0, key);
+    assert.deepEqual(placeholders(value), placeholders(key), `RuCatalog: ${key}`);
 }
 
 function* qmlFiles(directory) {
