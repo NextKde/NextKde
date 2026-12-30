@@ -45,6 +45,17 @@ protocol document, without adding business logic to the transport dispatcher.
 The startup test pipelines requests through different adapters; media, file,
 keep-awake and protocol tests exercise the built daemon on isolated buses.
 
+### Quick Search
+
+`FileSearch` owns in-memory metadata matching and incremental directory watches
+on a worker thread. `FileSearchSettings` validates and atomically persists folder
+choices. The platform owns both APIs; Shell combines their results with its
+application catalogue and live windows. Settings reaches the same platform socket
+for folder choices and status, without importing Shell modules.
+
+See [Quick Search](QuickSearch.md) for scope, limits, privacy and validation, and
+the [platform contract](../shared/contracts/platform.v1.md) for wire semantics.
+
 ## Runtime boundaries
 
 ```text

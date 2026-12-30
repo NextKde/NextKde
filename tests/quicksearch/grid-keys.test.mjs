@@ -3,14 +3,18 @@ import { navigation, keys } from "./window-source.mjs";
 import { test } from "node:test";
 import vm from "node:vm";
 import * as GridSelection from "../../shell/desktop/modules/quicksearch/GridSelection.mjs";
+import * as Ranking from "../../shell/desktop/modules/quicksearch/SearchRanking.mjs";
 
 const script = new vm.Script(`${navigation}\n(${keys.slice(keys.indexOf(":") + 1)})`);
 const Qt = { Key_Left: 1, Key_Right: 2, Key_Up: 3, Key_Down: 4, Key_A: 5, Key_N: 6, Key_P: 7,
+    Key_0: 48, Key_1: 49, Key_2: 50, Key_3: 51, Key_Escape: 16777216,
     ShiftModifier: 1, ControlModifier: 2, AltModifier: 4, MetaModifier: 8, KeypadModifier: 16 };
 
 function grid(resultCount, selectedIndex, overrides = {}) {
     const view = { positionViewAtIndex(index) { context.shown = index; } };
-    const context = vm.createContext({ Qt, GridSelection, resultCount, selectedIndex,
+    const results = Array.from({ length: resultCount }, (_, index) => ({ kind: "file", path: "/item-" + index }));
+    const context = vm.createContext({ Qt, GridSelection, Ranking, resultCount, selectedIndex,
+        results, selectedKey: "", mode: "file", modeRequested(name) { context.mode = name; },
         viewMode: "grid", gridColumnCount: 5, gridView: view, resultView: view,
         GridView: {}, ListView: {}, searchInput: { inputMethodComposing: false }, ...overrides });
     context.root = context;
@@ -26,6 +30,7 @@ const after = (count, from, key) => {
     const context = grid(count, from);
     assert.equal(press(context, key), true);
     assert.equal(context.shown, context.selectedIndex);
+    assert.equal(context.selectedKey, "file:/item-" + context.selectedIndex);
     return context.selectedIndex;
 };
 
@@ -34,11 +39,42 @@ test("up and down keep the column", () => {
     assert.equal(after(12, 6, Qt.Key_Up), 1);
 });
 
+test("mode shortcuts work in both views and leave composition alone", () => {
+    for (const viewMode of ["grid", "list"]) {
+        const context = grid(12, 1, { viewMode });
+        for (const [key, mode] of [[Qt.Key_0, "all"], [Qt.Key_1, "app"],
+                                  [Qt.Key_2, "file"], [Qt.Key_3, "window"]]) {
+            assert.equal(press(context, key, Qt.ControlModifier), true);
+            assert.equal(context.mode, mode);
+        }
+        context.searchInput.inputMethodComposing = true;
+        assert.equal(press(context, Qt.Key_2, Qt.ControlModifier), false);
+        assert.equal(context.mode, "window");
+    }
+});
+
 test("left and right step through the results", () => {
     assert.equal(after(12, 4, Qt.Key_Right), 5);
     assert.equal(after(12, 5, Qt.Key_Left), 4);
     assert.equal(after(12, 11, Qt.Key_Right), 0);
     assert.equal(after(12, 0, Qt.Key_Left), 11);
+});
+
+test("a committed candidate releases search keys even when Qt still reports composition", () => {
+    let closes = 0;
+    const searchInput = { inputMethodComposing: true, preeditText: "nihao" };
+    const context = grid(12, 1, { searchInput, inputPanelIdle: true, closeRequested() { closes++; } });
+    assert.equal(press(context, Qt.Key_Escape), false);
+    assert.equal(press(context, Qt.Key_Down), false);
+    searchInput.preeditText = "";
+    context.inputPanelIdle = false;
+    assert.equal(press(context, Qt.Key_Escape), false);
+    assert.equal(closes, 0);
+    context.inputPanelIdle = true;
+    assert.equal(press(context, Qt.Key_Down), true);
+    assert.equal(context.selectedIndex, 6);
+    assert.equal(press(context, Qt.Key_Escape), true);
+    assert.equal(closes, 1);
 });
 
 test("a short last row takes the selection on its last result", () => {

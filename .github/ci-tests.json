@@ -15,6 +15,9 @@
     "kos-platform.startup",
     "kos-platform.media-feedback",
     "kos-platform.file-copy",
+    "kos-platform.file-properties",
+    "kos-platform.file-search",
+    "kos-platform.file-search-protocol",
     "kos-platform.clipboard-keeper",
     "kos-platform.trash-watcher",
     "kos-platform.desktop-shortcut",
@@ -46,7 +49,9 @@
     "kos-deskcenter.widget-layout",
     "kos-deskcenter.widget-preview-cache",
     "kos-deskcenter.desktop-outputs",
+    "kos-deskcenter.file-properties",
     "kos-deskcenter.desktop-stack",
+    "kos-shell.search-ranking",
     "kos-shell.quicksearch-grid-keys",
     "kos-shell.date-buckets",
     "kos-shell.date-projection",
@@ -104,6 +109,7 @@
   ],
   "widgets": [
     "kos-ui.desktop-overview",
+    "kos-ui.quicksearch",
     "kos-ui.widget-experience",
     "kos-ui.widget-resize"
   ],

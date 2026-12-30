@@ -10,6 +10,7 @@ import qs.desktop.modules.dock
 // 显隐由 StageModeService.enabled 驱动（台前调度总开关，控制中心/Meta+Y 可切）。
 Scope {
     id: root
+    property alias quickSearchActive: stageWindow.quickSearchActive
 
     function toggleDesktopShortcut() {
         stageWindow.toggleDeskReveal(true)

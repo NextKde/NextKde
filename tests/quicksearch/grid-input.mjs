@@ -8,15 +8,21 @@ import { block, directory, keys, navigation } from './window-source.mjs';
 const fixture = `import QtQuick
 import QtTest
 import "GridSelection.mjs" as GridSelection
+import "SearchRanking.mjs" as Ranking
 
 Item {
     id: root
     width: 500
     height: 220
     property int selectedIndex: 0
+    property string selectedKey: ""
+    property string mode: "file"
     property int resultCount: 20
+    readonly property var results: Array.from({ length: resultCount },
+        (_, index) => ({ kind: "file", path: "/item-" + index }))
     property int gridColumnCount: 5
     property string viewMode: "grid"
+    property bool inputPanelIdle: true
     ${navigation}
     TextInput {
         id: searchInput
@@ -80,6 +86,7 @@ Item {
         function test_stationaryPointer() {
             mouseMove(gridView, 150, 30)
             tryCompare(root, "selectedIndex", 1)
+            compare(root.selectedKey, "file:/item-1")
             for (let i = 0; i < 3; ++i)
                 keyClick(Qt.Key_Down)
             tryCompare(gridView, "contentY", 60)
@@ -87,8 +94,10 @@ Item {
             compare(root.selectedIndex, 16)
             gridView.hoverResult(6, gridView.mapToItem(null, 150, 30))
             compare(root.selectedIndex, 16)
+            compare(root.selectedKey, "file:/item-16")
             mouseMove(gridView, 155, 30)
             tryCompare(root, "selectedIndex", 6)
+            compare(root.selectedKey, "file:/item-6")
         }
     }
 }`;
@@ -96,6 +105,7 @@ Item {
 const dir = mkdtempSync(join(tmpdir(), 'kos-grid-input-'));
 try {
     copyFileSync(new URL('GridSelection.mjs', directory), join(dir, 'GridSelection.mjs'));
+    copyFileSync(new URL('SearchRanking.mjs', directory), join(dir, 'SearchRanking.mjs'));
     writeFileSync(join(dir, 'tst_grid.qml'), fixture);
     const output = execFileSync(process.argv[2], ['-input', dir], {
         encoding: 'utf8', timeout: 15000,

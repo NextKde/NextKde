@@ -6,8 +6,8 @@ import qs.desktop.modules.dock
 import qs.desktop.modules.platform
 import "ClipboardPlacement.mjs" as ClipboardPlacement
 
-// Global controller for search and clipboard history. Clipboard placement uses
-// a pre-focus snapshot on its containing output; other modes use the main one.
+// Capture the foreground output before the overlay takes keyboard focus.
+// Clipboard history uses the output containing its caret or pointer instead.
 //
 // It also owns the clipboard "click to paste" lifecycle. Ctrl+V is delivered by
 // the compositor to whichever window holds keyboard focus, and that focus only
@@ -19,15 +19,22 @@ Scope {
     id: root
 
     property bool open: false
-    property string mode: "window"
+    // Keep Stage guarded through the closing animation and surface unmap.
+    readonly property bool overlayActive: open || !!panel.item?.visible
+    property string mode: "all"
     property string viewMode: "list"
     property var clipboardAnchor: null
     property bool _opening: false
     property bool _anchorResolved: false
     property int _openSerial: 0
-    readonly property var targetScreen: mode === "clipboard"
-        ? ClipboardPlacement.screenForAnchor(ScreenLifecycle.usableScreens, clipboardAnchor,
-            ScreenLifecycle.activeScreen) : ScreenLifecycle.activeScreen
+    property string _foregroundOutput: ""
+    readonly property var targetScreen: {
+        const screens = ScreenLifecycle.usableScreens
+        if (mode === "clipboard")
+            return ClipboardPlacement.screenForAnchor(screens, clipboardAnchor, ScreenLifecycle.activeScreen)
+        return (_foregroundOutput && screens.find(s => s.name === _foregroundOutput))
+            || ScreenLifecycle.activeScreen
+    }
 
     // Window that was active before the panel took keyboard focus. Empty means
     // there was nothing to paste into (for example the desktop itself).
@@ -39,7 +46,7 @@ Scope {
     property string _pasteHandleId: ""
 
     function normalizeMode(value) {
-        return value === "app" || value === "clipboard" ? value : "window"
+        return ["app", "file", "window", "clipboard"].includes(value) ? value : "all"
     }
 
     // Both open paths must sample the focus target before the surface becomes
@@ -50,6 +57,7 @@ Scope {
         clipboardAnchor = null
         _anchorResolved = false
         _focusReturnId = WindowService.activeWindowId
+        _foregroundOutput = WindowService.windowById(_focusReturnId)?.screenName || ""
     }
 
     function show(modeName) {
@@ -98,13 +106,14 @@ Scope {
     }
     function toggle(modeName) {
         const nextMode = normalizeMode(modeName)
-        if ((open || _opening) && mode === nextMode)
+        // The global search shortcut still dismisses after Ctrl+1/2/3.
+        if ((open || _opening) && (mode === nextMode || (nextMode === "all" && mode !== "clipboard")))
             hide()
         else
             show(nextMode)
     }
     function cycleMode() {
-        const modes = ["window", "app", "clipboard"]
+        const modes = ["all", "app", "file", "window", "clipboard"]
         show(modes[(modes.indexOf(mode) + 1) % modes.length])
     }
     function toggleViewMode() {
@@ -222,6 +231,7 @@ Scope {
     onOpenChanged: if (open || _opening) _windowRequested = true
 
     Loader {
+        id: panel
         active: root._windowRequested
         sourceComponent: Component {
             QuickSearchWindow {
@@ -233,6 +243,7 @@ Scope {
                 clipboardAnchor: root.clipboardAnchor
                 onCloseRequested: root.hide()
                 onModeCycleRequested: root.cycleMode()
+                onModeRequested: modeName => root.show(modeName)
                 onViewModeToggleRequested: root.toggleViewMode()
                 onPasteRequested: function (item, copyOnly) {
                     root.beginPaste(item, copyOnly)

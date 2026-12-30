@@ -147,6 +147,7 @@ export const icons = Object.freeze({
     "desktop.menu.arrangeModifiedOld": "",
     "desktop.menu.color": "",
     "desktop.menu.copy": "edit-copy",
+    "desktop.menu.properties": "info",
     "desktop.menu.cut": "edit-cut",
     "desktop.menu.editWidgets": "",
     "desktop.menu.emoji.frequent": "",

@@ -902,7 +902,10 @@ Item {
     }
     AppLauncher {}
     Overview {}
-    StageSidebar { id: stageSidebar }
+    StageSidebar {
+        id: stageSidebar
+        quickSearchActive: quickSearch.overlayActive
+    }
 
     // The shortcut and desktop IPC share one policy. Finish an existing KWin
     // peek first, even if Stage was enabled while the desktop was exposed.
