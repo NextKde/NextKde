@@ -1,10 +1,10 @@
 # System UI language
 
 The Shell and Settings follow the primary system UI language
-(`Qt.locale().uiLanguages`) unless Settings → Theme pins `zh-CN`, `pt-BR` or `en`.
+(`Qt.locale().uiLanguages`) unless Settings → Theme pins `zh-CN`, `pt-BR`, `ru-RU` or `en`.
 On Linux, Qt derives the system value from `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`
 and `LANG`. A primary `zh` language selects Chinese, `pt` selects Brazilian
-Portuguese, and other primary languages select English. Secondary fallbacks do
+Portuguese, `ru` selects Russian, and other primary languages select English. Secondary fallbacks do
 not override the primary language. User content and provider identifiers retain
 their original language; dates use the selected UI locale.
 
@@ -19,6 +19,9 @@ capture commands for the removed monorepo binaries or the retired Todo app.
 | Shell and Settings (`I18n.tr`) | `shared/qml/i18n/ZhCatalog.mjs` | `shared/qml/i18n/PtBrCatalog.mjs` |
 | Independent apps | Catalogs owned by [their repositories](../../apps/README.md) | Catalogs owned by their repositories |
 | KWin glass effect | `kwin/glass/po/zh_CN/` | `kwin/glass/po/pt_BR/` |
+
+The Russian Shell and Settings catalog is `shared/qml/i18n/RuCatalog.mjs`.
+Its entries must match current source strings and preserve placeholders.
 
 The Chinese catalogs must cover every source string. The Portuguese catalogs may
 lag behind: a missing entry falls back to English, but every entry present must
