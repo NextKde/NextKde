@@ -208,9 +208,41 @@ function parseNumericTemp(weather) {
     return m ? Number(m[0]) : null;
 }
 
+// Detection returns individual occurrences. The Dock has one callout and one
+// short text slot, so group calendar reminders only when choosing what to show.
+export function selectAlerts(events, isZh) {
+    const reminders = events.filter(ev => ev.id === "pim-upcoming");
+    let calendar = reminders[0];
+    if (reminders.length > 1) {
+        reminders.sort((a, b) => a.startMs - b.startMs);
+        const count = reminders.length;
+        const title = isZh ? `${count} 项日程即将开始` : `${count} upcoming events`;
+        // Leave room for the count and calendar action even with long titles.
+        const lines = reminders.slice(0, 3).map(ev => {
+            const name = Array.from(ev.eventTitle.replace(/\s+/g, " ").trim());
+            return ev.badge + " · " + (name.length > 24 ? name.slice(0, 23).join("") + "…" : name.join(""));
+        });
+        if (count > lines.length)
+            lines.push(isZh ? `另有 ${count - lines.length} 项` : `+${count - lines.length} more`);
+        calendar = Object.assign({}, reminders[0], {
+            title, badge: "", message: lines.join("\n"),
+            slotText: isZh ? `${count} 项日程` : `${count} events`,
+        });
+    }
+    // Events arrive in priority order. If a thermal warning wins the callout,
+    // keep the calendar count visible in the slot.
+    const first = events.find(ev => ev.layer === 2);
+    return { callout: first?.id === "pim-upcoming" ? calendar : first, slot: calendar || events[0] };
+}
+
 export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
     const t = Object.assign({}, tracker || createTracker());
-    t.seenPimKeys = Object.assign({}, t.seenPimKeys || {});
+    // Expire at the occurrence start, even while the snapshot is unavailable.
+    const seen = t.seenPimKeys || {};
+    t.seenPimKeys = {};
+    for (const key of Object.keys(seen)) {
+        if (seen[key] > nowMs) t.seenPimKeys[key] = seen[key];
+    }
     t.skipTimestamps = Array.isArray(t.skipTimestamps) ? t.skipTimestamps.slice() : [];
 
     const cfg = normalizeLinkConfig(rawLinkConfig);
@@ -309,18 +341,19 @@ export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
             for (let i = 0; i < pim.todayEvents.length; ++i) {
                 const ev = pim.todayEvents[i];
                 if (!ev || typeof ev !== "object") continue;
-                const evKey = String(ev.id ?? ev.uid ?? ((ev.title ?? ev.summary ?? "") + "@" + (ev.start ?? ev.time ?? ev.startMs ?? ev.startTime ?? "")));
-                if (evKey.length === 0 || t.seenPimKeys[evKey]) continue;
-
                 const startMs = parseEventStartMs(ev, nowMs);
-                if (!Number.isFinite(startMs)) continue;
                 const diff = startMs - nowMs;
                 if (diff > 0 && diff <= leadMs) {
-                    t.seenPimKeys[evKey] = true;
-                    const minsLeft = Math.max(1, Math.ceil(diff / 60000));
-                    const evTitle = String(ev.title ?? ev.summary ?? (isZh ? "日程提醒" : "Upcoming event"));
+                    // A recurring series shares its ID across dates and reschedules.
+                    const evKey = String(ev.id ?? ev.uid ?? ev.title ?? ev.summary ?? "") + "@" + startMs;
+                    if (t.seenPimKeys[evKey]) continue;
+                    t.seenPimKeys[evKey] = startMs;
+                    const minsLeft = Math.ceil(diff / 60000);
+                    const evTitle = String(ev.title || ev.summary || (isZh ? "日程提醒" : "Upcoming event"));
                     events.push({
                         id: "pim-upcoming",
+                        eventTitle: evTitle,
+                        startMs,
                         source: "clock",
                         priority: 80,
                         layer: 2,
