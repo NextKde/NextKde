@@ -626,6 +626,8 @@ QtObject {
                 audioOutputs = []
                 _audioOutputReadError = I18n.tr("Audio service disconnected")
                 audioApplicationsRefreshInProgress = false
+                audioApplicationsAvailable = false
+                audioApplications = []
                 volumeChangeInProgress = false
                 _queuedVolume = -1
                 brightnessChangeInProgress = false

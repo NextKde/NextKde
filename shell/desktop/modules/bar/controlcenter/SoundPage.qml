@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Controls
+import Quickshell.Services.Pipewire
+import "../../common/AudioOutputNames.mjs" as AudioOutputNames
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
@@ -14,6 +16,23 @@ Item {
     signal settingsRequested(string module)
     signal volumePreviewRequested(real value)
     signal draggingVolumeRequested(bool value)
+
+    // Only missing names have a binding hint. Stream properties arrive after
+    // binding, so resolve the text in the delegate without replacing its model.
+    PwObjectTracker {
+        id: applicationStreams
+        objects: {
+            if (!soundSubmenuView.visible || !soundSubmenuView.Window.window?.visible)
+                return []
+            const ids = new Set()
+            for (const app of soundSubmenuView.service.audioApplications) {
+                if (app.pipewireNodeId !== undefined)
+                    ids.add(app.pipewireNodeId)
+            }
+            return ids.size ? Pipewire.nodes.values.filter(node => node.isStream && ids.has(node.id)) : []
+        }
+    }
+
     Item {
         id: soundVolumeSection
         anchors {
@@ -280,7 +299,8 @@ Item {
                         top: parent.top
                         topMargin: 5
                     }
-                    text: appVolumeRow.modelData.name || I18n.tr("Audio application")
+                    text: AudioOutputNames.resolveAudioApplicationName(
+                        applicationStreams.objects, appVolumeRow.modelData, I18n.tr("Audio application"))
                     elide: Text.ElideRight
                     color: ThemeService.foregroundColor
                     font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }

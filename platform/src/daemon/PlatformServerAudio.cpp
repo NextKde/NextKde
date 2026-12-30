@@ -31,6 +31,15 @@ QJsonObject parseAudio(const QByteArray &output, int exitCode)
                        {QStringLiteral("muted"), text.contains(QStringLiteral("[MUTED]"))}};
 }
 
+QString audioName(const QJsonValue &value)
+{
+    const QString name = value.toString().trimmed();
+    if (name.compare(QStringLiteral("(null)"), Qt::CaseInsensitive) == 0
+        || name.compare(QStringLiteral("null"), Qt::CaseInsensitive) == 0)
+        return {};
+    return name;
+}
+
 QJsonObject parseAudioApplications(const QByteArray &output, int exitCode)
 {
     if (exitCode != 0)
@@ -45,11 +54,10 @@ QJsonObject parseAudioApplications(const QByteArray &output, int exitCode)
     for (const QJsonValue &value : document.array()) {
         const QJsonObject stream = value.toObject();
         const QJsonObject properties = stream.value(QStringLiteral("properties")).toObject();
-        QString name = properties.value(QStringLiteral("application.name")).toString().trimmed();
+        QString name = audioName(properties.value(QStringLiteral("application.name")));
         if (name.isEmpty())
-            name = properties.value(QStringLiteral("media.name")).toString().trimmed();
-        if (name.isEmpty())
-            name = QStringLiteral("音频应用");
+            name = audioName(properties.value(QStringLiteral("media.name")));
+        // An empty name stays empty: the shell owns the translated label.
 
         const QJsonObject volume = stream.value(QStringLiteral("volume")).toObject();
         double volumePercent = 0.0;
@@ -62,13 +70,23 @@ QJsonObject parseAudioApplications(const QByteArray &output, int exitCode)
             }
         }
 
-        applications.append(QJsonObject{
-            {QStringLiteral("id"), stream.value(QStringLiteral("index")).toInt()},
+        const int id = stream.value(QStringLiteral("index")).toInt();
+        QJsonObject application{
+            {QStringLiteral("id"), id},
             {QStringLiteral("name"), name},
             {QStringLiteral("percent"), qBound(0, qRound(volumePercent), 150)},
             {QStringLiteral("muted"), stream.value(QStringLiteral("mute")).toBool()},
             {QStringLiteral("icon"), properties.value(QStringLiteral("application.icon-name")).toString()}
-        });
+        };
+        // Only expose a binding hint when the Pulse index is the node serial.
+        if (name.isEmpty()
+            && properties.value(QStringLiteral("object.serial")).toVariant().toString() == QString::number(id)) {
+            bool ok = false;
+            const uint nodeId = properties.value(QStringLiteral("object.id")).toVariant().toUInt(&ok);
+            if (ok)
+                application.insert(QStringLiteral("pipewireNodeId"), static_cast<qint64>(nodeId));
+        }
+        applications.append(application);
     }
     return QJsonObject{{QStringLiteral("available"), true},
                        {QStringLiteral("applications"), applications}};
