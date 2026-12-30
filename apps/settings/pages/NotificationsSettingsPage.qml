@@ -12,7 +12,8 @@ ColumnLayout {
     property var bridge: null
     property var state: ({})
     property bool pending: false
-    property string errorText: ""
+    property string errorSource: ""
+    readonly property string errorText: I18n.tr(errorSource)
     property string appFilter: ""
     readonly property bool ready: state.ready === true && bridge !== null
     readonly property var applications: (state.sources || []).filter(source => source.appName.toLowerCase().indexOf(appFilter.toLowerCase()) >= 0)
@@ -36,7 +37,7 @@ ColumnLayout {
             page.pending = false;
             if (snapshot.ready !== undefined)
                 page.state = snapshot;
-            page.errorText = page.bridge.lastError || snapshot.saveError || "";
+            page.errorSource = page.bridge.lastError || snapshot.saveError || "";
         }
     }
     Component.onCompleted: refresh()
