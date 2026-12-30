@@ -352,6 +352,14 @@ configuration and runtime state; rollback failure is reported explicitly.
   description, isDefault}]}`. The daemon reads PulseAudio-compatible `pactl`
   JSON (including PipeWire-Pulse); names are stable sink names, not PipeWire
   numeric node IDs. Missing tools/server or malformed replies return an error.
+- Older `pactl` versions can print `(null)` for non-ASCII text. For each
+  `audio.applications` entry the daemon tries `application.name`, then
+  `media.name`, skipping blanks and the placeholders `null` and `(null)`.
+  An unnamed entry has an empty `name`. When its PipeWire `object.serial`
+  matches the sink-input `id`, the daemon can also supply `pipewireNodeId`
+  from `object.id` for a targeted lookup. The client checks the live serial
+  before displaying a node name and falls back to a translated label.
+  Volume and mute actions always use the sink-input `id`.
 - `audio.output.set-default` takes `{name}` and sets the default sink through
   `pactl set-default-sink`. An unavailable/removed sink returns an error; the
   client re-reads the outputs and default volume after completion. Routing of
