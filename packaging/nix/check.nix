@@ -48,6 +48,8 @@ assert builtins.any (input: input.nextkdeHostPackage or false)
   kos.passthru.kwin-dock-window-animation.buildInputs;
 host.pkgs.runCommand "nextkde-nixos-packaging-check" {} ''
   test -x ${kos}/bin/kos-settings
+  test -x ${kos}/bin/kos-apps
+  ${kos}/bin/kos-apps --help | grep -q -- '--backend'
   test -f ${kos}/lib/gtk-3.0/modules/libkos-gtk-window-controls.so
   test -f ${kos}/lib/libkos-gtk4-window-controls.so
   test -x ${kos}/libexec/kos-platform

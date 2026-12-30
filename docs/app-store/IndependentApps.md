@@ -5,7 +5,9 @@
 The [signed catalog](SignedCatalog.md) authorizes app versions. Open **Settings → Applications and services → Apps** to see compatible releases.
 Choose **Install** or **Update** for one app, review the plan, then choose **Download and install** or **Download and update**.
 
-**Installation boundary:** Native and Flatpak versions may coexist. Settings uses
+The signed catalog selects either a Flatpak or an approved [native bundle](SignedCatalog.md#native-app-bundles). Native bundles run with user permissions and require existing system libraries. Settings manages their own receipts and independent desktop entries.
+
+**Flatpak entries** can coexist with native versions. For these entries Settings uses
 only current Flatpak inventory for Install/Open/Uninstall; native executables,
 desktop entries and source ownership never block discovery, planning or deployment.
 Native cleanup is optional and independent, never a prerequisite for Flatpak.

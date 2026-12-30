@@ -960,9 +960,9 @@ deploy_artifacts() {
     local required
     local -a required_files
     if [[ "$nix_artifact" == true ]]; then
-        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
+        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
     else
-        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
+        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
     fi
     for required in "${required_files[@]}"; do
         [[ -x "$artifact_root/$required" ]] || {
@@ -1027,12 +1027,14 @@ deploy_artifacts() {
         ln -s "$artifact_root/libexec/kos-platform"    "$prefix/libexec/kos-platform"
         ln -s "$artifact_root/libexec/kos-data-service" "$prefix/libexec/kos-data-service"
         ln -s "$artifact_root/bin/kos-settings"          "$prefix/bin/kos-settings"
+        ln -s "$artifact_root/bin/kos-apps"               "$prefix/bin/kos-apps"
         ln -s "$artifact_root/bin/kos-flatpak-worker"     "$prefix/bin/kos-flatpak-worker"
         ln -s "$artifact_root/bin/kos-app-update-agent"   "$prefix/bin/kos-app-update-agent"
     else
         install -m 0755 "$artifact_root/platform/kos-platform"    "$prefix/libexec/kos-platform"
         install -m 0755 "$artifact_root/bin/kos-data-service"     "$prefix/libexec/kos-data-service"
         install -m 0755 "$artifact_root/apps/settings/kos-settings" "$prefix/bin/kos-settings"
+        install -m 0755 "$artifact_root/apps/settings/kos-apps"     "$prefix/bin/kos-apps"
         install -m 0755 "$artifact_root/apps/settings/kos-flatpak-worker" "$prefix/bin/kos-flatpak-worker"
         install -m 0755 "$artifact_root/apps/settings/kos-app-update-agent" "$prefix/bin/kos-app-update-agent"
         if command -v patchelf >/dev/null 2>&1; then
@@ -2210,7 +2212,7 @@ uninstall() {
     rm -f "$prefix/lib/fcitx5/libnextkde-inputpanel.so" \
         "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon/nextkde-inputpanel.conf"
     rm -f "$prefix/share/kos/release.json"
-    # Also remove the retired kos-apps executable from older installations.
+    # Remove the native launcher with the core, leaving application data alone.
     rm -f "$prefix/libexec/kos-platform" "$prefix/libexec/kos-ai-worker" \
         "$prefix/libexec/kos-data-service" "$prefix/bin/kos-settings" "$prefix/bin/kos-apps" "$prefix/bin/kos-flatpak-worker" "$prefix/bin/kos-app-update-agent"
     rm -f "$prefix/lib/libonnxruntime.so" "$prefix/lib/libonnxruntime.so.1" \

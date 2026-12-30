@@ -208,7 +208,7 @@ wait "$child"
         shutil.copy2(ROOT / 'tools/deploy/deploy-shell-qml.py', tools)
         build = self.root / 'build'
         for name in ('platform/kos-platform', 'bin/kos-data-service', 'apps/settings/kos-settings',
-                     'apps/settings/kos-flatpak-worker',
+                     'apps/settings/kos-apps', 'apps/settings/kos-flatpak-worker',
                      'apps/settings/kos-app-update-agent',
                      'apps/settings/gtk-module/libkos-gtk-window-controls.so',
                      'apps/settings/gtk4-observer/libkos-gtk4-window-controls.so',

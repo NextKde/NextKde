@@ -99,6 +99,7 @@ hdr 'Binaries and release identity'
 ck 'kos-platform executable' test -x "$prefix/libexec/kos-platform"
 ck 'kos-data-service executable' test -x "$prefix/libexec/kos-data-service"
 ck 'kos-settings executable' test -x "$prefix/bin/kos-settings"
+ck 'native bundle launcher' test -x "$prefix/bin/kos-apps"
 ck 'kos-platform shared libraries' linked "$prefix/libexec/kos-platform"
 ck 'release record' nonempty "$prefix/share/kos/release.json"
 

@@ -24,6 +24,7 @@ KDE Plasma 6 **Wayland**, Quickshell 0.3.x. Start with this file, then
   are removed; deprecated ON build switches fail explicitly.
 - Core installation owns the complete Settings/runtime QML trees. Users manage independent
   Flatpaks in Settings → Applications and services → Apps. Signed catalogs supply app identities.
+  Native bundles have separate receipts and launchers. They require an existing compatible host runtime.
   Settings checks package SHA-256 and requires developer signatures when the entry pins a publisher. See
   [catalog architecture](docs/app-store/SignedCatalog.md). No compatible Release/runtime policy means unavailable.
   Each app has its own download plan and requires confirmation.

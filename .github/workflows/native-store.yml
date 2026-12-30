@@ -1,0 +1,66 @@
+name: Native store
+on:
+  pull_request:
+    paths:
+      - 'apps/settings/**'
+      - 'platform/app-catalog/**'
+      - 'platform/flatpak-client/**'
+      - '.github/workflows/native-store.yml'
+  push:
+    branches: [main, 'feat/native-bundle-*', 'release/0.3']
+    paths:
+      - 'apps/settings/**'
+      - 'platform/app-catalog/**'
+      - 'platform/flatpak-client/**'
+      - '.github/workflows/native-store.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    name: Signed catalog and native transactions / ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: current
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: NextKde/NextKde
+          ref: 6064e0a1d65ef9393ff6ede4678003edc91076fd
+          path: legacy
+          persist-credentials: false
+          sparse-checkout: |
+            platform/app-catalog
+            apps/settings/src
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: NextKde/NextKde
+          ref: 29337f5f0bc98798977761f78b7b2add7d416e9f
+          path: baseline
+          persist-credentials: false
+          sparse-checkout: |
+            platform/app-catalog
+            apps/settings/src
+      - name: Exercise the CLI, Settings page, agent and released parser on Debian 13
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          docker run --rm --security-opt no-new-privileges \
+            --tmpfs /native-noexec:rw,noexec,nosuid,nodev,mode=1777,size=32m \
+            -v "$PWD/current:/src:ro" -v "$PWD/legacy:/legacy:ro" -v "$PWD/baseline:/baseline:ro" \
+            debian:trixie@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c \
+            bash /src/apps/settings/tests/store/native/container.sh "$ARCH"
