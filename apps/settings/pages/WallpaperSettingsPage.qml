@@ -1030,7 +1030,7 @@ ColumnLayout {
             }
             Text {
                 Layout.fillWidth: true
-                text: page.errorText || page.spatialError || page.takeoverError
+                text: page.errorText || page.spatialError || I18n.tr(page.takeoverError)
                 color: "#b42318"
                 font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
