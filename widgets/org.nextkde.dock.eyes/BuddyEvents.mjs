@@ -478,13 +478,17 @@ export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
         t.lastWeatherCode = weatherCode;
 
         const tempNum = parseNumericTemp(wea);
+        // The limits are in Celsius. Tell the reading in the user's unit.
+        const fahrenheit = wea.units === "imperial";
+        const tempC = fahrenheit && tempNum !== null ? (tempNum - 32) * 5 / 9 : tempNum;
         if (cfg.weather.tempExtremeAlert && tempNum !== null && isoDate.length > 0) {
             if (t.lastExtremeDate !== isoDate) {
                 t.lastExtremeDate = isoDate;
                 t.extremeCountToday = 0;
             }
-            const isHot = tempNum >= cfg.weather.highTempC;
-            const isCold = tempNum <= cfg.weather.lowTempC;
+            const isHot = tempC >= cfg.weather.highTempC;
+            const isCold = tempC <= cfg.weather.lowTempC;
+            const reading = Math.round(tempNum) + (fahrenheit ? "°F" : "°C");
             if ((isHot || isCold) && t.extremeCountToday === 0) {
                 t.extremeCountToday = 1;
                 events.push({
@@ -496,8 +500,8 @@ export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
                     badge: String(wea.temperatureText || (Math.round(tempNum) + "°")),
                     title: isZh ? (isHot ? "户外高温提醒" : "户外低温提醒") : (isHot ? "High Heat Alert" : "Cold Weather Alert"),
                     message: isZh
-                        ? (isHot ? ("室外已达 " + Math.round(tempNum) + "°C，外出注意防晒补水。") : ("室外仅 " + Math.round(tempNum) + "°C，注意添衣防寒。"))
-                        : (isHot ? ("Outside temperature is " + Math.round(tempNum) + "°C—stay cool and hydrated.") : ("Outside temperature is " + Math.round(tempNum) + "°C—dress warmly.")),
+                        ? (isHot ? ("室外已达 " + reading + "，外出注意防晒补水。") : ("室外仅 " + reading + "，注意添衣防寒。"))
+                        : (isHot ? ("Outside temperature is " + reading + "—stay cool and hydrated.") : ("Outside temperature is " + reading + "—dress warmly.")),
                     slotText: isZh ? (isHot ? "外面好热" : "注意保暖") : (isHot ? "Hot outside" : "Chilly outside"),
                     actions: [{ id: "open-weather", label: isZh ? "查看天气" : "Weather", tone: "accent" }],
                 });

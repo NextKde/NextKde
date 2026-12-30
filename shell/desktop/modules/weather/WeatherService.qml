@@ -204,6 +204,7 @@ QtObject {
             return
         const nextUnits = weather.units === "imperial" ? "imperial" : "metric"
         const nextStatus = String(weather.status ?? "idle")
+        errorMessage = I18n.tr(String(weather.error ?? ""))
         // A backend may publish an empty reading while it reloads. Retain
         // data only for the same city and units; an explicit empty/idle
         // selection or a changed configuration must still replace it.
@@ -212,7 +213,6 @@ QtObject {
                 && String(weather.location?.id ?? "") !== ""
                 && weather.location.id === location.id && nextUnits === units) {
             status = nextStatus
-            errorMessage = String(weather.error ?? "")
             nextRefreshAt = Number(weather.nextRefreshAt ?? 0)
             return
         }
@@ -230,7 +230,6 @@ QtObject {
         airQuality = weather.airQuality ?? null
         units = nextUnits
         status = nextStatus
-        errorMessage = String(weather.error ?? "")
         fetchedAt = new Date(Number(weather.fetchedAt ?? 0))
         staleAt = Number(weather.staleAt ?? 0)
         nextRefreshAt = Number(weather.nextRefreshAt ?? 0)
