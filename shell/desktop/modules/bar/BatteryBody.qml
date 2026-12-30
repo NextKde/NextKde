@@ -18,7 +18,8 @@ Item {
     property color mutedInk: Qt.rgba(1, 1, 1, 0.7)
     property bool dark: true
     readonly property bool hasBattery: !!battery && battery.ready && battery.isPresent && battery.isLaptopBattery
-    readonly property bool charging: hasBattery && battery.state === UPowerDeviceState.Charging
+    readonly property var charge: BatteryData.chargeStatus(hasBattery ? battery.state : UPowerDeviceState.Unknown, UPowerDeviceState)
+    readonly property bool charging: charge.charging
     readonly property bool pluggedIn: hasBattery && !batteryPowered
     readonly property real level: hasBattery ? Math.max(0, Math.min(1, battery.percentage)) : 0
     readonly property var detail: BatteryData.summary(hardware.batteries, hardware.complete !== false)
@@ -31,14 +32,11 @@ Item {
     readonly property color fillColor: level <= 0.15 && batteryPowered ? "#ff453a"
         : level <= 0.2 && batteryPowered ? "#ffcc00" : "#30c85a"
     readonly property string statusText: !hasBattery ? I18n.tr("No battery detected")
-        : charging ? I18n.tr("Charging")
-        : battery.state === UPowerDeviceState.FullyCharged ? I18n.tr("Fully charged")
-        : battery.state === UPowerDeviceState.PendingCharge ? I18n.tr("On hold")
+        : charge.label ? I18n.tr(charge.label)
         : battery.state === UPowerDeviceState.Unknown ? I18n.tr("Unknown")
         : batteryPowered ? I18n.tr("On battery") : I18n.tr("Plugged in")
     readonly property string timeText: !hasBattery ? "—"
-        : battery.state === UPowerDeviceState.FullyCharged ? I18n.tr("Fully charged")
-        : battery.state === UPowerDeviceState.PendingCharge ? I18n.tr("On hold")
+        : charge.label && !charging ? statusText
         : batteryPowered ? runtimeText
         : charging ? duration(battery.timeToFull) : "—"
     readonly property var runtimeSeconds: hasBattery && batteryPowered

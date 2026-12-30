@@ -6,8 +6,8 @@
 #include <QProcess>
 #include <QLockFile>
 
-// All catalogue entries use the same Flatpak lifecycle. Native installations
-// may coexist; they neither block Flatpak operations nor act as launch fallbacks.
+// Each catalog format owns its installation lifecycle. External packages are
+// never adopted or used as launch fallbacks for market-managed applications.
 AppStore::AppStore(QObject* parent)
     : QObject(parent), m_independent(this), m_development(this, true), m_widgets(this)
 {
