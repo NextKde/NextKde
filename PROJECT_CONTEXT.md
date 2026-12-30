@@ -24,7 +24,9 @@ KDE Plasma 6 **Wayland**, Quickshell 0.3.x. Start with this file, then
   are removed; deprecated ON build switches fail explicitly.
 - Core installation owns the complete Settings/runtime QML trees. The compatibility
   apps dispatcher defaults to GitHub Release Flatpak bundles; source is explicit
-  --backend=source. Signed catalogs supply app identities; package SHA-256 is mandatory,
+  --backend=source. Settings and kos-apps also support signed native-bundle entries
+  using precompiled host binaries, separate receipts and no build or dependency installation.
+  Signed catalogs supply app identities; package SHA-256 is mandatory,
   developer signatures are optional unless pinned by the entry. See
   [catalog architecture](docs/app-store/SignedCatalog.md). No compatible Release/runtime policy means unavailable.
   Default selection is Calendar (including tasks), Calculator and Weather; ListenFree is explicit.

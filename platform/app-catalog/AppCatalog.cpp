@@ -128,6 +128,9 @@ QString validateCatalog(const QVariantMap& catalog, const QString& source, bool 
         const auto format = app.value("format").toString();
         const auto status = app.value("status", "active").toString();
         const auto publisher = app.value("publisher").toMap();
+        if (format == "native-bundle" && (QJsonValue::fromVariant(catalog.value("schemaVersion")) != 2
+                || app.value("manifest") != "native-release.json"))
+            return "Native bundles require an explicit schema-2 release selection";
         if (!appIdentifier(id) || !identifier(key) || ids.contains(id) || keys.contains(key)
             || !AppCatalog::githubRepository(app.value("repository").toString())
             || !matches("^[A-Za-z0-9][A-Za-z0-9._-]{0,180}\\.json$", app.value("manifest").toString())
@@ -590,6 +593,10 @@ static QVariantList resolveCatalogEntries(bool widgetCatalog, bool development)
             entry.remove("releaseTag"); entry.remove("releaseSelection");
             entry["active"] = fresh && entry.value("status", "active").toString() == "active";
             if (!fresh) entry["error"] = "Catalog expired";
+            if (seed && entry.value("format") == "native-bundle") {
+                entry["active"] = false;
+                entry["error"] = "A verified remote catalog is required for native bundles";
+            }
             if (entries.contains(entryId)) {
                 entry["active"] = false; entry["conflict"] = true;
                 entry["error"] = "Conflicting application ID in multiple sources";

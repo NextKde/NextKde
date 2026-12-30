@@ -133,6 +133,8 @@ QVariantMap inventory(const QVariantMap &entry)
         state["installed"] = state["managed"] = installed;
         state["version"] = prior.value("version").toString();
         state["receipt"] = prior;
+        state["qtVersion"] = hostQtVersion();
+        if (installed) checkHostAbi();
         state["otherDesktop"] = app.otherDesktop();
         state["canOpen"] = installed && prior.value("arch") == architecture()
             && entry.value("status") != "revoked" && !entry.value("conflict").toBool();

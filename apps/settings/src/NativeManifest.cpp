@@ -19,6 +19,33 @@ QString architecture()
 {
     return QSysInfo::currentCpuArchitecture() == "arm64" ? QStringLiteral("aarch64") : QSysInfo::currentCpuArchitecture();
 }
+QString hostQtVersion()
+{
+    const auto version = QString::fromLatin1(qVersion());
+#ifdef KOS_NATIVE_TEST_FIXTURES
+    // Only the separate, non-installed test program can model an older host.
+    // It can make the check stricter, never approve a newer version.
+    const auto older = qEnvironmentVariable("KOS_NATIVE_TEST_OLDER_QT");
+    if (versionValid(older) && QVersionNumber::fromString(older) < QVersionNumber::fromString(version))
+        return older;
+#endif
+    return version;
+}
+
+void checkHostAbi()
+{
+#if defined(Q_OS_LINUX) && defined(__GLIBC__)
+    require(QVersionNumber::fromString(QLatin1String(gnu_get_libc_version())) >= QVersionNumber(2, 34),
+            "NATIVE_ABI", "This app requires glibc 2.34 or later.");
+    const auto qt = hostQtVersion();
+    const auto version = QVersionNumber::fromString(qt);
+    require(version.majorVersion() == 6 && version >= QVersionNumber(6, 8),
+            "NATIVE_QT_VERSION", QStringLiteral("Detected Qt %1. This app requires Qt 6.8 or later in the Qt 6 series. No dependencies were installed.").arg(qt));
+#else
+    throw Failure{"NATIVE_ABI", "This native release requires Linux and glibc."};
+#endif
+}
+
 static void expect(bool ok)
 {
     require(ok, "NATIVE_MANIFEST", "Invalid native bundle manifest or unsupported layout.");
@@ -44,6 +71,7 @@ Selection selection(const QVariantMap &entry)
     expect(idValid(p.id) && matches("[a-z][a-z0-9-]{0,63}", p.source)
         && AppCatalog::githubRepository(p.repository) && entry.value("manifest") == "native-release.json");
     const auto rel = entry.value("release").toMap();
+    expect(rel.size() == 4 && rel.contains("signature") && rel.value("signature").typeId() == QMetaType::QString);
     p.version = rel.value("version").toString();
     expect(versionValid(p.version) && rel.value("tag") == "v" + p.version);
     p.manifest = decode(rel.value("manifest").toString(), 256 * 1024);
@@ -56,6 +84,7 @@ Selection selection(const QVariantMap &entry)
         && doc.value("version") == p.version && matches("[0-9a-f]{40}", p.revision));
     if (entry.contains("publisher")) {
         const auto publisher = entry.value("publisher").toMap();
+        expect(publisher.size() == 2);
         p.signer = publisher.value("fingerprint").toString();
         expect(matches("[0-9A-F]{40}([0-9A-F]{24})?", p.signer));
         p.key = decode(publisher.value("publicKey").toString(), 65536);
@@ -92,13 +121,7 @@ Selection selection(const QVariantMap &entry)
         }
     }
     require(!p.asset.isEmpty(), "NATIVE_ARCH", "No native release for this processor.");
-#if defined(Q_OS_LINUX) && defined(__GLIBC__)
-    require(QVersionNumber::fromString(QLatin1String(gnu_get_libc_version())) >= QVersionNumber(2, 34)
-            && QVersionNumber::fromString(QLatin1String(qVersion())) >= QVersionNumber(6, 8),
-            "NATIVE_ABI", "This app requires glibc 2.34+ and Qt 6.8+.");
-#else
-    throw Failure{"NATIVE_ABI", "This native release requires Linux and glibc."};
-#endif
+    checkHostAbi();
     return p;
 }
 

@@ -6,7 +6,10 @@
 #include "IndependentAppRegistry.h"
 #include "NativeBundle.h"
 
+#include <QDir>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QPluginLoader>
 #include <QImageReader>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -31,6 +34,25 @@ void printState(const QString& appId, const QString& action, const QVariantMap& 
         {"code", code}, {"message", message}, {"success", code.isEmpty()}, {"testMode", AppCatalog::testMode()},
         {"state", QJsonObject::fromVariantMap(state)}};
     std::puts(QJsonDocument(result).toJson(QJsonDocument::Compact).constData());
+}
+// Check the host's actual desktop plugin without connecting the isolated
+// probe to the user's display. The caller passes only a fixed session kind.
+bool desktopPlugin()
+{
+    const auto session = qgetenv("KOS_NATIVE_SESSION");
+    for (const auto &path : QCoreApplication::libraryPaths()) {
+        if (path == QCoreApplication::applicationDirPath()) continue;
+        const QDir dir(path + "/platforms");
+        for (const auto &name : dir.entryList({"libqxcb.so", "libqwayland*.so"}, QDir::Files)) {
+            QPluginLoader loader(dir.absoluteFilePath(name));
+            loader.setLoadHints(QLibrary::ResolveAllSymbolsHint | QLibrary::PreventUnloadHint);
+            const auto keys = loader.metaData().value("MetaData").toObject().value("Keys").toArray();
+            const bool match = (session != "wayland" && keys.contains(QStringLiteral("xcb")))
+                || (session != "x11" && keys.contains(QStringLiteral("wayland")));
+            if (match && loader.load()) return true;
+        }
+    }
+    return false;
 }
 // This probe is part of the trusted Settings distribution. Its source and
 // imports are fixed here, never taken from the catalog or the application.
@@ -63,7 +85,15 @@ int probeQt(int argc, char **argv)
     }
     const QScopedPointer<QObject> object(probe.create());
     const auto images = QImageReader::supportedImageFormats();
-    if (!object || !images.contains("svg") || !images.contains("png")) return 2;
+    if (!object) return 2;
+    if (!images.contains("svg") || !images.contains("png")) {
+        std::fputs("Missing Qt SVG or PNG image handler.\n", stderr);
+        return 2;
+    }
+    if (!desktopPlugin()) {
+        std::fputs("Missing Qt desktop platform plugin.\n", stderr);
+        return 2;
+    }
     std::puts("nextkde-native-qt-ok");
     return 0;
 }

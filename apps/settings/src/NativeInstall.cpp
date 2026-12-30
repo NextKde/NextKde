@@ -110,7 +110,33 @@ QStringList list(const QString &dir)
     directory(dir);
     return QDir(dir).entryList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
 }
-QString marker(const QString &id) { return "NextKde native-bundle v1\n" + id + '\n'; }
+QByteArray marker(const QString &id, const QString &link, const QString &expected)
+{
+    owned(target(link) == expected);
+    struct stat st{};
+    owned(!::lstat(QFile::encodeName(link), &st));
+    return ("NextKde native-bundle v1\n" + id + '\n' + QString::number(st.st_dev) + ':'
+        + QString::number(st.st_ino) + '\n').toUtf8();
+}
+
+bool interruptedLink(const QString &parent, const QByteArray &proof)
+{
+    // Before exposing an inert desktop link we record its actual device and
+    // inode inside a private transaction directory. A matching target alone
+    // is never sufficient evidence of ownership.
+    const QDir base(parent);
+    const auto folders = base.entryList({".staging-*", ".removal-*"},
+        QDir::Dirs | QDir::Hidden | QDir::NoSymLinks | QDir::NoDotAndDotDot);
+    for (const auto &folder : folders) {
+        const auto dir = base.filePath(folder);
+        try {
+            directory(dir);
+            directory(dir + "/app");
+            if (readFile(dir + "/app/.native-v1", 512) == proof) return true;
+        } catch (const Failure &) { /* Unrelated or incomplete transaction. */ }
+    }
+    return false;
+}
 }
 
 Installation::Installation(const QString &appId)
@@ -194,12 +220,11 @@ QVariantMap Installation::inspect(bool integrity) const
     underHome(parent);
     underHome(QFileInfo(desktop).absolutePath());
     if (!exists(root)) {
-        // A crash before the initial rename leaves only our inert, exact link.
-        if (exists(desktop)) owned(target(desktop) == desktopTarget);
+        if (exists(desktop)) owned(interruptedLink(parent, marker(id, desktop, desktopTarget)));
         return {};
     }
     directory(root);
-    owned(readFile(root + "/.native-v1", 512) == marker(id).toUtf8() && target(desktop) == desktopTarget);
+    owned(readFile(root + "/.native-v1", 512) == marker(id, desktop, desktopTarget));
     directory(root + "/versions");
     const auto link = target(current);
     owned(matches("versions/[0-9a-f]{64}", link));
@@ -246,7 +271,6 @@ void Installation::activate(const QVariantMap &entry, const Selection &pkg, cons
         {"abi", "glibc-2.34-qt-6.8"}, {"label", label}, {"files", hashes}};
     writeFile(candidate + "/launch.desktop", launcher(label));
     writeFile(candidate + "/receipt.json", canonical(receipt));
-    writeFile(staged + "/.native-v1", marker(id).toUtf8());
     newLink(link, staged + "/current");
     for (const auto &part : {"bin", "licenses", "share"}) syncDir(candidate + '/' + part);
     for (const auto &path : {candidate, staged + "/versions", staged}) syncDir(path);
@@ -264,19 +288,29 @@ void Installation::activate(const QVariantMap &entry, const Selection &pkg, cons
         // This distinct launcher stays inert until the single directory rename.
         // Never replace another desktop file, even a dangling symlink.
         const bool pending = exists(desktop);
-        if (pending) owned(target(desktop) == desktopTarget);
-        else newLink(desktopTarget, desktop);
-        auto rollback = qScopeGuard([&] { if (!pending) ::unlink(QFile::encodeName(desktop)); });
+        QTemporaryDir linkStage(applications + "/.native-XXXXXX");
+        io(linkStage.isValid());
+        const auto next = linkStage.path() + "/launcher";
+        if (!pending) newLink(desktopTarget, next);
+        const auto proof = marker(id, pending ? desktop : next, desktopTarget);
+        writeFile(staged + "/.native-v1", proof);
+        syncDir(staged);
+        syncDir(stage.path());
+        syncDir(parent);
+        if (!pending) move(next, desktop);
+        auto rollback = qScopeGuard([&] {
+            if (pending) return;
+            try {
+                if (marker(id, desktop, desktopTarget) == proof) ::unlink(QFile::encodeName(desktop));
+            } catch (const Failure &) { /* Never remove a conflicting link. */ }
+        });
         syncDir(applications);
         checkpoint(cancelled);
+        owned(marker(id, desktop, desktopTarget) == proof);
         move(staged, root);
-        rollback.dismiss();
         try { syncDir(parent); }
-        catch (...) {
-            move(root, staged);
-            if (!pending) ::unlink(QFile::encodeName(desktop));
-            throw;
-        }
+        catch (...) { move(root, staged); throw; }
+        rollback.dismiss();
     } else {
         const auto destination = versionPath(pkg.digest);
         if (exists(destination)) {
@@ -319,7 +353,7 @@ void Installation::remove(const QVariantMap &prior, const AppCatalog::Cancelled 
     checkpoint(cancelled);
     move(root, tomb);
     try {
-        owned(target(desktop) == desktopTarget);
+        owned(readFile(tomb + "/.native-v1", 512) == marker(id, desktop, desktopTarget));
         io(!::unlink(QFile::encodeName(desktop)));
     } catch (...) { move(tomb, root); throw; }
     syncDir(parent);

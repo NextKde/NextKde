@@ -39,6 +39,8 @@ inline QByteArray canonical(const QVariantMap &fields)
 }
 QString sha256(const QByteArray &data);
 QString architecture();
+QString hostQtVersion();
+void checkHostAbi();
 struct Selection {
     QString id, version, revision, repository, source, arch, asset, digest, signer;
     QByteArray key, archiveSignature, manifest, manifestSignature;

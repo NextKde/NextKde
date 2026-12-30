@@ -203,6 +203,9 @@ export function appStatusText(i18n, app, testMode) {
 
 export function appFailureText(i18n, app) {
     if (!app) return "";
+    if (app.format === "native-bundle" && app.code === "NATIVE_QT_VERSION"
+            && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(String(app.qtVersion || "")))
+        return i18n.tr("Detected Qt %1. This app requires Qt 6.8 or later in the Qt 6 series. No dependencies were installed.").arg(app.qtVersion);
     if (app.format === "native-bundle" && (app.code === "PLAN_CHANGED" || app.code === "PLAN_REQUIRED"))
         return i18n.tr("Review the current native app plan before continuing.");
     if (app.code === "CATALOG_BUSY" || app.code === "FLATPAK_UNAVAILABLE") {
@@ -241,9 +244,11 @@ export function appError(i18n, code) {
     case "OPEN_FAILED": return i18n.tr("The app could not be opened. Check the installation and try again.");
     case "BUNDLE_KEY_MISSING": return i18n.tr("The application is unavailable in the current trusted catalog. Select Check all updates to refresh the catalog.");
     case "NATIVE_ARCH": return i18n.tr("No prebuilt native package is available for this processor.");
+    case "NATIVE_QT_VERSION":
     case "NATIVE_ABI": return i18n.tr("This native app needs Linux with glibc 2.34 or later and Qt 6.8 or later.");
+    case "NATIVE_NOEXEC": return i18n.tr("The user application directory does not permit running programs.");
     case "NATIVE_RUNTIME": return i18n.tr("A required shared library is missing or incompatible. No dependencies were installed.");
-    case "NATIVE_QML": return i18n.tr("Required Qt Quick modules or image plugins are missing. No dependencies were installed.");
+    case "NATIVE_QML": return i18n.tr("Required Qt Quick modules, desktop or image plugins are missing. No dependencies were installed.");
     case "NATIVE_MANIFEST": case "NATIVE_SIGNATURE": case "NATIVE_HASH": case "NATIVE_ARCHIVE": case "NATIVE_ELF": return i18n.tr("The native release or archive failed verification.");
     case "NATIVE_CONFLICT": return i18n.tr("The native installation has changed or conflicts with an existing file. Check its contents before retrying.");
     case "NATIVE_ORIGIN": case "NATIVE_DOWNGRADE": case "NATIVE_REPLACEMENT": return i18n.tr("The source, publisher or release no longer matches the installed version. Settings will not replace it.");
