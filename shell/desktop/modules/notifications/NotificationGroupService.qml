@@ -78,14 +78,7 @@ QtObject {
         delegate: QtObject {
             id: srcDelegate
             readonly property var notification: modelData
-            // Trigger a rebuild when a source notification enters or leaves
-            // the bridge. This is ESSENTIAL for replaces_id: when an app
-            // replaces a notification, Quickshell destroys the old object and
-            // creates a new one (count stays 1->1, no property Changed signals
-            // fire on the dead object). Without these hooks, the sidecar would
-            // forever hold the destroyed reference and the card would freeze
-            // (no auto-expire, stale display). The count poll can't catch this
-            // because the count doesn't change.
+            // A replacement can swap the object without changing the count.
             Component.onCompleted: svc._scheduleUpdate()
             Component.onDestruction: svc._scheduleUpdate()
             // Watch the properties that affect grouping/preview. Any change
@@ -105,21 +98,6 @@ QtObject {
             }
         }
     }
-
-    // A count poll as a safety net: some providers don't emit per-item
-    // signals reliably. Mirrors WindowService._countPoll.
-    property Timer _countPoll: Timer {
-        interval: 500
-        repeat: true
-        running: true
-        onTriggered: {
-            if (svc._lastCount !== svc._sourceBridge.count) {
-                svc._lastCount = svc._sourceBridge.count
-                svc._scheduleUpdate()
-            }
-        }
-    }
-    property int _lastCount: -1
 
     property Timer _updateTimer: Timer {
         interval: 10
@@ -143,21 +121,14 @@ QtObject {
         return result
     }
 
-    // Re-collect the live notification objects for a key RIGHT NOW. Used by
-    // dismiss/expire instead of the sidecar, because replaces_id destroys the
-    // old object within ~2ms of the new one arriving -- the sidecar (refreshed
-    // on a 10ms debounce) can still hold a reference to the destroyed object,
-    // and calling dismiss()/expire() on it silently does nothing. Collecting
-    // fresh from the Instantiator guarantees we only ever touch live objects.
-    function _liveNotificationsForKey(key) {
-        const all = svc._collectNotifications()
-        const out = []
-        for (let i = 0; i < all.length; i++) {
-            const n = all[i]
-            if (svc._groupKey(n) === key)
-                out.push(n)
-        }
-        return out
+    // Policy may finish after the source model has already added the object.
+    property Connections _bannerChanges: Connections {
+        target: NotificationHistoryService
+        function onBannersChanged() { svc._scheduleUpdate() }
+    }
+
+    function _banners() {
+        return svc._collectNotifications().filter(n => NotificationHistoryService.isBanner(n))
     }
 
     function _groupKey(n) {
@@ -374,14 +345,7 @@ QtObject {
     }
 
     function _rebuild() {
-        // Retired objects stay in trackedNotifications (alive with the
-        // server) but must never come back to the banner: filter them out
-        // before grouping, so a sidecar refresh after retirement cannot
-        // resurrect the card.
-        const notifications = svc._collectNotifications()
-            .filter(n => !NotificationHistoryService.isRetired(n.id))
-        const nextGroups = svc._buildGroups(notifications)
-        svc._applyGroups(nextGroups)
+        svc._applyGroups(svc._buildGroups(svc._banners()))
     }
 
     // ---- sidecar accessors for the UI -------------------------------------
@@ -397,8 +361,7 @@ QtObject {
 
     // Live Notification objects for a group key (oldest first), or [].
     // Filters out any destroyed objects the sidecar may still hold (replaces_id
-    // race). If the sidecar is stale, callers that need guaranteed-live objects
-    // use _liveNotificationsForKey instead.
+    // race). Closing a group reads the current banner set directly.
     function notificationsForKey(key) {
         const g = svc._groupsByKey[key]
         if (!g)
@@ -428,88 +391,35 @@ QtObject {
             g.collapsed = !collapsed
     }
 
-    // Dismiss every notification in a group (by key). History was recorded
-    // on arrival and must not be re-added after a user deletes it. Keyed by
-    // groupKey (stable across rebuilds) rather than index (which can drift).
-    // Re-collects LIVE objects instead of trusting the sidecar: replaces_id
-    // destroys the old object within ~2ms, and the sidecar (debounce-refreshed)
-    // can still hold a dead reference whose dismiss() is a no-op.
-    function dismissGroupByKey(key) {
-        const arr = svc._liveNotificationsForKey(key)
-            .filter(n => n && typeof n.dismiss === "function")
-        AppNotificationService.clearGroup(key)
-        for (let j = arr.length - 1; j >= 0; j--)
-            arr[j].dismiss()
-
-        // Synchronous cleanup fallback: remove the group from groupsModel immediately
-        // so the card exit animation is never stalled by delayed D-Bus/Repeater signals.
-        for (let idx = groupsModel.count - 1; idx >= 0; idx--) {
-            if (groupsModel.get(idx).groupKey === key)
-                groupsModel.remove(idx)
+    // Collect the same objects that participate in grouping. The source
+    // model also contains history-only and not-yet-processed notifications.
+    function _closeGroup(key, expired) {
+        const group = svc._banners().filter(n => svc._groupKey(n) === key)
+        for (let j = group.length - 1; j >= 0; --j) {
+            if (expired) NotificationHistoryService.retire(group[j])
+            else group[j].dismiss()
         }
+        if (groupsModel.count && groupsModel.get(0).groupKey === key)
+            groupsModel.remove(0)
         delete svc._groupsByKey[key]
         svc.sidecarRevision++
-    }
-
-    // Retire every notification in a group (by key). Used by the auto-expire
-    // timer so a stacked group leaves the banner list all at once. Expiry is
-    // no longer a close: the banner goes away, but each live object stays
-    // with the server -- marked retired, filtered out of every banner
-    // collect -- so its actions keep working from the history list
-    // (macOS/Plasma semantics). The object must stay tracked: Quickshell
-    // closes a notification the moment it is untracked (verified on the VM:
-    // reason-2 close fires at the retire instant, even with a 60s app
-    // timeout). A real close remains the user's: dismissGroupByKey, or
-    // deleting/clearing from the history view.
-    // Re-collects LIVE objects (see dismissGroupByKey for why).
-    function expireGroupByKey(key) {
-        const arr = svc._liveNotificationsForKey(key)
-            .filter(n => n)
-        for (let j = arr.length - 1; j >= 0; j--) {
-            NotificationHistoryService.registerLive(arr[j])
-            NotificationHistoryService.retire(arr[j].id)
-        }
-
-        // Synchronous cleanup fallback: remove the group from groupsModel immediately.
-        for (let idx = groupsModel.count - 1; idx >= 0; idx--) {
-            if (groupsModel.get(idx).groupKey === key)
-                groupsModel.remove(idx)
-        }
-        delete svc._groupsByKey[key]
-        svc.sidecarRevision++
-        // The slot just freed: schedule a rebuild so the oldest waiter is
-        // promoted. The retire markers only take effect on the next collect,
-        // and the objects stay alive (no destruction signal will trigger
-        // it), so without this the queue would stall until the next arrival.
+        // Retained objects don't leave the source model. Promote the next waiter.
         svc._scheduleUpdate()
     }
 
-    // Retire every non-retired tracked notification -- DND turning on, the
-    // master banner switch turning off, or a history surface coming on
-    // screen: all of them quiet the flying card and the entire wait queue by
-    // hiding, not closing, so the objects stay alive with their actions
-    // invokable from history (same rule as banner expiry).
+    function dismissGroupByKey(key) {
+        AppNotificationService.clearGroup(key)
+        svc._closeGroup(key, false)
+    }
+
+    function expireGroupByKey(key) {
+        svc._closeGroup(key, true)
+    }
+
     function retireAllBanners() {
-        for (const notification of svc._collectNotifications()) {
-            if (!NotificationHistoryService.isRetired(notification.id))
-                NotificationHistoryService.retire(notification.id)
-        }
+        for (const notification of svc._banners())
+            NotificationHistoryService.retire(notification)
         svc._rebuild()
-    }
-
-    // Dismiss every notification in a group (by index).
-    function dismissGroup(index) {
-        if (index < 0 || index >= groupsModel.count)
-            return
-        svc.dismissGroupByKey(groupsModel.get(index).groupKey)
-    }
-
-    // Expire every notification in a group (by index). Used by the auto-expire
-    // timer so a stacked group disappears all at once instead of one-by-one.
-    function expireGroup(index) {
-        if (index < 0 || index >= groupsModel.count)
-            return
-        svc.expireGroupByKey(groupsModel.get(index).groupKey)
     }
 
     // Dismiss a single notification (by object reference). The UI calls this
@@ -523,17 +433,8 @@ QtObject {
 
     // ---- history -----------------------------------------------------------
 
-    // Snapshot on arrival, before tracking or DND presentation is decided.
+    // Keep QObjects out of ListModel. Actions resolve the live object by id.
     function pushHistory(notification) {
-        _pushHistory(notification)
-    }
-
-    // Copy primitive fields into session history. The live object outlives
-    // the banner now (retirement keeps it with the server), but the row
-    // still carries only serialized primitives -- ListModel object roles
-    // corrupt -- so actions travel as JSON and invoke through the live
-    // registry (NotificationHistoryService.liveById) by notifId.
-    function _pushHistory(notification) {
         if (!notification)
             return
         const actions = []
@@ -558,10 +459,6 @@ QtObject {
             timestamp: Date.now()
         }
         NotificationHistoryService.push(snapshot)
-    }
-
-    function clearHistory() {
-        NotificationHistoryService.clear()
     }
 
     // Build on first load.

@@ -33,6 +33,7 @@ QtObject {
         function onHintsChanged() { observer.schedule() }
         function onClosed() {
             updateTimer.stop()
+            NotificationHistoryService.unregisterLive(observer.notification)
             observer.destroy()
         }
     }
