@@ -223,7 +223,7 @@ ColumnLayout {
         item.title = custom ? I18n.tr("Custom") : I18n.tr("Current color");
         const path = bridge.wallpaperColorImage(item.start, item.end, item.angle, item.colors || []);
         if (!path) {
-            customDialog.errorMessage = bridge.lastError || I18n.tr("Could not generate a color");
+            customDialog.errorMessage = bridge.lastError || "Could not generate a color";
             return;
         }
         selectedBaseColor = value;
@@ -500,8 +500,10 @@ ColumnLayout {
         ignoreUnknownSignals: true
         function onWallpaperSnapshotChanged(state) {
             page.applyState(state);
-            if (page.bridge.lastError)
-                page.errorText = page.bridge.lastError;
+            // Capture this reply. The shared bridge may handle another request later.
+            const error = page.bridge.lastError;
+            if (error)
+                page.errorText = Qt.binding(() => I18n.tr(error));
         }
         function onWallpaperModelsChecked(depthReady, foregroundReady) {
             page.modelsChecking = false;
@@ -1028,7 +1030,7 @@ ColumnLayout {
             }
             Text {
                 Layout.fillWidth: true
-                text: page.errorText || page.spatialError || page.takeoverError
+                text: page.errorText || page.spatialError || I18n.tr(page.takeoverError)
                 color: "#b42318"
                 font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
