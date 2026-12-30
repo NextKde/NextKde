@@ -11,6 +11,7 @@ import "../../../Kos/Ui"
 Item {
     id: row
 
+    required property var metrics
     property string label: ""
     property string icon: ""
     property bool reserveIconSpace: false
@@ -95,20 +96,20 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: 10
         anchors.verticalCenter: parent.verticalCenter
-        spacing: row._reserveIconSlot ? 9 : 0
+        spacing: row._reserveIconSlot ? row.metrics.iconGap : 0
         visible: !row.separator
 
         // Keep text aligned when only a few actions have leading icons.
         Item {
             visible: row._reserveIconSlot
-            width: 18
-            height: 18
+            width: row.metrics.iconSize
+            height: width
             anchors.verticalCenter: parent.verticalCenter
             opacity: row.itemEnabled ? 0.9 : 0.5
             BundledIcon {
                 anchors.fill: parent
                 visible: BundledIcons.has(row.icon)
-                size: 18
+                size: row.metrics.iconSize
                 name: row.icon
                 color: row.foregroundColor
             }
@@ -124,13 +125,12 @@ Item {
         ShellText {
             text: row.label
             elide: Text.ElideRight
-            font.family: AppearanceTokens.typography.displayChain
-            font.pixelSize: AppearanceTokens.typography.px(13)
-            font.weight: Font.DemiBold
+            font: row.metrics.font
             color: row.foregroundColor
             opacity: row.itemEnabled ? 1.0 : 0.6
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(0, Math.min(implicitWidth, (row.width - 24) - (row._reserveIconSlot ? 27 : 0) - ((row.checked || row.hasSubmenu) ? 24 : 0)))
+            width: Math.max(0, Math.min(implicitWidth, row.width
+                - row.metrics.labelPadding(row._reserveIconSlot, row.checked || row.hasSubmenu)))
         }
     }
 
