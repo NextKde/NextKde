@@ -32,6 +32,7 @@ Item {
     activeFocusOnTab: !painted.expanded && painted.count > 1
     Accessible.name: I18n.tr("%1, %2 notifications").arg(painted.appName).arg(painted.count)
     Keys.onReturnPressed: toggleRequested(painted.sourceKey, !painted.expanded)
+    Keys.onEnterPressed: toggleRequested(painted.sourceKey, !painted.expanded)
     Keys.onSpacePressed: toggleRequested(painted.sourceKey, !painted.expanded)
     signal toggleRequested(string source, bool expanded)
     signal removeRequested(int key)

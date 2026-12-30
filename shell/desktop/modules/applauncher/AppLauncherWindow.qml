@@ -3245,6 +3245,7 @@ PanelWindow {
                                         text: root.editorName
                                         onTextEdited: root.editorName = text
                                         Keys.onReturnPressed: root.saveApplicationEditor()
+                                        Keys.onEnterPressed: root.saveApplicationEditor()
 
                                         HoverHandler {
                                             cursorShape: Qt.IBeamCursor

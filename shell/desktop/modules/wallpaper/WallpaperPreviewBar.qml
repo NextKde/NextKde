@@ -550,4 +550,5 @@ PanelWindow {
     contentItem.Keys.enabled: !stage.spatialPromptActive
     contentItem.Keys.onEscapePressed: WallpaperPreviewService.finish(false)
     contentItem.Keys.onReturnPressed: WallpaperPreviewService.finish(true)
+    contentItem.Keys.onEnterPressed: WallpaperPreviewService.finish(true)
 }
