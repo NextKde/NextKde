@@ -29,7 +29,9 @@ Rectangle {
     readonly property string previewThemeKey: WidgetPreviewCache.themeKeyFor(
         WidgetHostService.widgetAppearance,
         AppearanceTokens.surface.paintInQml,
-        String(AppearanceTokens.colors.layer1),
+        AppearanceTokens.surface.paintInQml
+            ? String(AppearanceTokens.surface.widgetFill) + "@" + AppearanceTokens.surface.widgetOpacity
+            : String(AppearanceTokens.colors.layer1),
         Screen.devicePixelRatio || 1
     )
     function _syncPreviewCache() {
@@ -645,9 +647,6 @@ Rectangle {
                                         gradientOrientation: _bgSpec?.orientation === "horizontal"
                                             ? Gradient.Horizontal : Gradient.Vertical
                                         showSurface: Boolean(_bgSpec)
-                                        materialSurfaceColor: AppearanceTokens.isDarkTheme
-                                            ? AppearanceTokens.colors.layer2
-                                            : AppearanceTokens.colors.surfaceContainerLow
                                         materialSurfaceShape: choice.entry.style === "material" && previewCard.loadedContent
                                             ? String(previewCard.loadedContent.surfaceShape || "roundedRect")
                                             : "roundedRect"

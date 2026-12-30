@@ -2,20 +2,9 @@ import QtQuick
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
 
-// The widget's card surface. A card never simulates glass in QML: whichever
-// backend it gets publishes a compositor blur region, and DeskCenterWindow
-// aggregates every card's region into one window BackgroundEffect, so KWin blurs
-// behind the cards (wallpaper AND windows) and leaves the grid gaps crisp and
-// see-through -- hollow, frosted, one region per card.
-//
-// Exactly one backend exists at a time, chosen by the active form's policy in
-// AppearanceTokens.surface. The card itself never branches on the shell style:
-//   * tonal (Material): MaterialCardSurface paints the card and publishes the
-//     outline it draws -- no LiquidGlassPanel, no SurfaceShape declaration, so
-//     the compositor gives it plain frost instead of its liquid finish.
-//   * glass (macos / windows12): ControlCenterCard hands the whole finish to KWin
-//     through a LiquidGlassPanel SurfaceShape declaration; the card paints
-//     nothing of its own.
+// Both backends declare their own SurfaceShapes. DeskCenterWindow aggregates
+// blur regions only for older compositors. MaterialCardSurface paints one tonal
+// plate over plain frost. ControlCenterCard leaves the glass finish to KWin.
 // A colour-artwork card in the glass form owns no compositor surface at all and
 // draws its own gradient below. In the tonal form every card is a tonal plate,
 // colour artwork included.
@@ -97,14 +86,9 @@ Item {
             id: tonalSurfaceComponent
 
             MaterialCardSurface {
-                // The surface fills this card at local (0,0); both regions read the
-                // anchor's x/y verbatim as surface coordinates, so point them at THIS
-                // wrapper (whose x/y carry the grid offset the delegate assigned)
-                // instead of the surface, or the region lands at the window origin.
                 blurAnchor: root
                 radius: root.radius
                 fillColor: root.materialSurfaceColor
-                fillOpacity: AppearanceTokens.surface.widgetOpacity
                 shapeType: root.effectiveMaterialShape
             }
         }
@@ -142,7 +126,7 @@ Item {
             shapeType: root.effectiveMaterialShape
             radius: root.radius
             fillColor: root.materialSurfaceColor
-            fillOpacity: 1.0
+            fillOpacity: AppearanceTokens.surface.widgetOpacity
             strokeColor: Qt.rgba(AppearanceTokens.colors.outline.r,
                 AppearanceTokens.colors.outline.g,
                 AppearanceTokens.colors.outline.b, 0.32)

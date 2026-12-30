@@ -897,7 +897,6 @@ PanelWindow {
             gradientOrientation: _bgSpec?.orientation === "horizontal"
                 ? Gradient.Horizontal : Gradient.Vertical
             showSurface: _bgSpec ? true : (modelData.surface ?? false)
-            materialSurfaceColor: AppearanceTokens.colors.layer1
             materialSurfaceShape: modelData.style === "material" && card.loadedContent
                 ? String(card.loadedContent.surfaceShape || "roundedRect")
                 : "roundedRect"

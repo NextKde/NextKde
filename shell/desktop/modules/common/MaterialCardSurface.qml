@@ -1,72 +1,86 @@
-import Quickshell
+pragma ComponentBehavior: Bound
+
 import QtQuick
+import Kos.SurfaceShape 1.0
 import "MaterialShapeGeometry.mjs" as ShapeGeom
 
-// The Material form's card surface.
-//
-// Every desktop card gets its whole surface from here: the paint it draws and the
-// region the compositor frosts behind it. The only thing a widget may vary is
-// the outline shapeType (roundedRect, pill, circle, flower, cookie, clover,
-// slantedOval, arch). Colour, opacity and the frost itself are host-owned and
-// shared across every card.
+// Material widgets share the Dock's tonal plate and compositor frost. Only the
+// silhouette varies between widgets. Gallery thumbnails never load this surface.
 Item {
     id: root
 
-    // The positioned wrapper whose x/y are the card's surface coordinates; all
-    // blur regions read them verbatim, exactly like RoundedBlurRegion.
     required property Item blurAnchor
     property real radius: 16
-    // The card's paint. One value for every card, in whichever shape the outline
-    // takes.
-    property color fillColor: "transparent"
-    property real fillOpacity: 1.0
-    // Unified Material expressive shape name (normalized via MaterialShapeGeometry).
+    property color fillColor: AppearanceTokens.surface.widgetFill
+    property real fillOpacity: AppearanceTokens.surface.widgetOpacity
     property string shapeType: "roundedRect"
 
     readonly property string effectiveShape: ShapeGeom.normalizeShape(root.shapeType)
     readonly property bool isPolygon: ShapeGeom.isPolygonShape(root.effectiveShape)
+    readonly property bool isCircle: root.effectiveShape === "circle"
 
-    // The outline the compositor frosts. Every card publishes one: the form is one
-    // effect across all of them, and shape is the only difference between cards.
-    readonly property var blurRegion: root.isPolygon
-        ? polygonRegion
-        : (root.effectiveShape === "circle" ? circleRegion : rectRegion)
+    // Only pre-v8 compositors need the window's BackgroundEffect region.
+    readonly property var blurRegion: !root.isPolygon ? panel.blurRegion
+        : (polygonRegion.active ? polygonRegion : null)
 
-    // The paint, in the outline's shape.
+    LiquidGlassPanel {
+        id: panel
+        // A polygon still uses the panel's protocol and blur settings, but
+        // must never publish a visible rectangular backing or paint a second fill.
+        visible: !root.isPolygon
+        anchors.centerIn: parent
+        width: root.isCircle ? Math.max(0, Math.min(root.width, root.height) - 2) : root.width
+        height: root.isCircle ? width : root.height
+        radius: root.isCircle || root.effectiveShape === "pill"
+            ? Math.min(width, height) / 2 : root.radius
+        tonalColorOverride: root.fillColor
+        tonalOpacity: root.fillOpacity
+        materialOpacity: root.blurAnchor.opacity
+    }
+
     MaterialShapeVisual {
         anchors.fill: parent
-        shapeType: root.effectiveShape
-        radius: root.radius
+        visible: root.isPolygon
+        shapeType: root.isPolygon ? root.effectiveShape : "roundedRect"
         fillColor: root.fillColor
         fillOpacity: root.fillOpacity
-        inset: 1
-    }
-
-    RoundedBlurRegion {
-        id: rectRegion
-        item: root.blurAnchor
-        radius: root.effectiveShape === "pill"
-            ? Math.min(root.width, root.height) / 2
-            : root.radius
-    }
-
-    Region {
-        id: circleRegion
-        property SceneBounds bounds: SceneBounds { item: root.blurAnchor }
-        readonly property rect r: bounds.rect
-        readonly property int d: Math.max(0, Math.round(Math.min(r.width, r.height) - 2))
-        x: Math.round(r.x + (r.width - d) / 2)
-        y: Math.round(r.y + (r.height - d) / 2)
-        width: d
-        height: d
-        shape: RegionShape.Ellipse
     }
 
     ShapeBlurRegion {
         id: polygonRegion
         item: root.blurAnchor
         shapeType: root.effectiveShape
-        active: root.isPolygon
-        inset: 2
+        active: root.isPolygon && panel.compositorGlassActive && !panel.continuousBlurSupported
+    }
+
+    // SurfaceShape v8 accepts rounded rectangles. Reuse the legacy scanlines
+    // in local coordinates so the native bridge applies drag and scale once.
+    // Keep the delegates stable when the card moves or changes size.
+    Repeater {
+        id: strips
+        readonly property var bands: {
+            if (!root.isPolygon || !panel.compositorGlassActive || !panel.continuousBlurSupported)
+                return []
+            const points = ShapeGeom.outlinePoints(root.effectiveShape, 0, 0,
+                root.width, root.height, polygonRegion.inset)
+            return ShapeGeom.scanlineBands(points, polygonRegion.rows).filter(band => band !== null)
+        }
+        model: bands.length
+        delegate: Item {
+            id: strip
+            required property int index
+            readonly property var band: strips.bands[index]
+            x: band?.x ?? 0
+            y: band?.y ?? 0
+            width: band?.width ?? 0
+            height: band?.height ?? 0
+
+            SurfaceShape {
+                target: strip
+                effectType: SurfaceShape.Frosted
+                blurSigma: panel.effectiveBlurSigma
+                materialOpacity: panel.materialOpacity
+            }
+        }
     }
 }
