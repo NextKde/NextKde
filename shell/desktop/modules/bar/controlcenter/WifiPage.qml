@@ -59,7 +59,7 @@ Item {
 
             GlassText {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                visible: wifiSubmenuView.network.wifiScanInProgress
+                visible: wifiSubmenuView.network.wifiScanning
                 text: I18n.tr("Scanning…")
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
@@ -181,7 +181,8 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: wifiSubmenuView.network.disconnectActiveWifi()
+                            enabled: wifiSubmenuView.network.canDisconnect(modelData)
+                            onClicked: wifiSubmenuView.network.disconnectActiveWifi(modelData)
                         }
                     }
                 }
@@ -220,8 +221,8 @@ Item {
 
             GlassText {
                 anchors.centerIn: parent
-                visible: submenuWifiList.count === 0 && !wifiSubmenuView.network.wifiScanInProgress
-                text: I18n.tr("No Wi‑Fi networks detected")
+                visible: submenuWifiList.count === 0 && !wifiSubmenuView.network.wifiScanning
+                text: wifiSubmenuView.network.wifiNotice
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }

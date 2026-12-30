@@ -16,11 +16,24 @@ QtObject {
     property string deviceState: "unknown"
     property string connectivity: "unknown"
     property string deviceName: ""
-    // The wireless interface's ifname, reported by network.refresh
-    // independently of which device currently carries connectivity. The
-    // ethernet device wins `deviceName` whenever Wi-Fi is idle, so scans
-    // must target this name or they never run while a cable is plugged in.
+    property var wired: null
     property string wifiDeviceName: ""
+    property bool wifiHardwareEnabled: true
+    property bool wifiConnected: false
+    property string wifiActiveConnection: ""
+    property string wifiSsid: ""
+    property int wifiSignalStrength: -1
+    readonly property bool wifiAvailable: available && networkingEnabled && wifiHardwareEnabled && !!wifiDeviceName
+    readonly property bool canToggleWifi: wifiAvailable && !wifiToggleInProgress
+    readonly property bool wifiScanning: wifiScanInProgress || wifiEnableScanTimer.running || _scanPendingDevice
+    property bool wifiScanFailed: false
+    readonly property string wifiNotice: !available ? I18n.tr("Network service unavailable")
+        : !networkingEnabled ? I18n.tr("Networking is disabled")
+        : !wifiDeviceName ? I18n.tr("No Wi‑Fi adapter found")
+        : !wifiHardwareEnabled ? I18n.tr("Wi‑Fi is blocked by hardware")
+        : !wifiEnabled ? I18n.tr("Wi‑Fi is off")
+        : wifiScanning ? I18n.tr("Scanning…")
+        : wifiScanFailed ? I18n.tr("Wi‑Fi scan failed") : I18n.tr("No Wi‑Fi networks found")
     property string connectionName: ""
     property string ssid: ""
     property int signalStrength: -1
@@ -40,7 +53,7 @@ QtObject {
     property string wifiToggleError: ""
     signal wifiConnectionFinished(string ssid, bool success)
     signal wifiForgetFinished(string ssid, bool success)
-    property bool _scanAfterWifiEnable: false
+    property int _refreshId: 0
     // Set by refreshWifiNetworks() when no wifi ifname is known yet (the
     // first refresh is still in flight); _applySnapshot drains it once the
     // daemon reports wifiDeviceName.
@@ -61,6 +74,11 @@ QtObject {
     property bool _trafficSamplePending: false
 
     function _applySnapshot(result) {
+        const previousDevice = deviceName
+        const previousWifi = wifiDeviceName
+        const previousActive = wifiActiveConnection
+        const previousSsid = wifiSsid
+        const wasEnabled = wifiEnabled
         available = !!result.available
         networkingEnabled = result.networkingEnabled !== false
         // A radio power change is not instant: NetworkManager can still
@@ -75,50 +93,50 @@ QtObject {
         deviceState = result.deviceState || "unknown"
         connectivity = result.connectivity || "unknown"
         deviceName = result.deviceName || ""
-        if (result.wifiDeviceName !== undefined)
-            wifiDeviceName = String(result.wifiDeviceName)
+        wired = result.wired || null
         connectionName = result.connectionName || ""
         ssid = result.ssid || ""
-        // network.refresh never carries real ipv4/signalStrength (nmcli's
-        // device table has neither); network.details fills them in a moment
-        // later via _refreshDetails(). Leaving them alone here avoids
-        // clobbering the last known-good value to a placeholder every
-        // refreshTimer tick, which made the tooltip/icon flicker empty and
-        // resize every few seconds.
-        if (deviceState === "connected") {
-            if (connectionType !== "wifi")
-                signalStrength = -1
-            _refreshDetails()
-        } else {
-            ipv4 = ""
-            macAddress = ""
-            signalStrength = -1
+        const primaryWifi = connectionType === "wifi" && deviceState === "connected"
+        wifiDeviceName = String(result.wifiDeviceName ?? (primaryWifi ? deviceName : ""))
+        wifiHardwareEnabled = result.wifiHardwareEnabled !== false
+        const usable = wifiAvailable && wifiEnabled
+        wifiConnected = usable && (result.wifiConnected ?? primaryWifi)
+        wifiActiveConnection = wifiConnected ? String(result.wifiActiveConnection || "") : ""
+        wifiSsid = wifiConnected ? String(result.wifiSsid ?? ssid) : ""
+        wifiSignalStrength = wifiConnected ? Number(result.wifiSignalStrength ?? result.signalStrength ?? -1) : -1
+        if (wifiEnabled !== wasEnabled)
+            wifiToggleError = ""
+        if (previousDevice !== deviceName || deviceState !== "connected")
             resetTraffic("")
+        ipv4 = String(result.ipv4 || "").replace(/\/\d+$/, "")
+        macAddress = deviceState === "connected" ? String(result.macAddress || "") : ""
+        signalStrength = primaryWifi ? wifiSignalStrength : -1
+        if (deviceState === "connected" && deviceName && result.macAddress === undefined)
+            _refreshDetails(_refreshId) // Older platform snapshots lack full details.
+
+        if (!usable) {
+            _invalidateScan(false)
+            wifiEnableScanTimer.stop()
+            wifiPostDisconnectScanTimer.stop()
+        } else if (previousWifi !== wifiDeviceName || previousActive !== wifiActiveConnection
+                || previousSsid !== wifiSsid || !wasEnabled) {
+            _invalidateScan(_scanPendingDevice || _panelOpen || wifiScanInProgress || nearbyWifi.length > 0)
         }
-        // A scan requested before the first refresh knew the wifi ifname
-        // drains here once the snapshot supplies it.
-        if (_scanPendingDevice && wifiDeviceName) {
-            _scanPendingDevice = false
+        if (_scanPendingDevice && !wifiEnableScanTimer.running && !wifiPostDisconnectScanTimer.running)
             refreshWifiNetworks()
-        }
     }
 
-    function _refreshDetails() {
-        const requestedDevice = deviceName
-        if (!requestedDevice)
-            return
-        PlatformClient.request("network.details", { device: requestedDevice }, function(response) {
-            if (!response?.ok || deviceName !== requestedDevice || deviceState !== "connected")
+    function _refreshDetails(id) {
+        PlatformClient.request("network.details", { device: deviceName }, function(response) {
+            if (!response?.ok || id !== _refreshId)
                 return
             const result = response.result || ({})
-            if (result.connectionName)
-                connectionName = String(result.connectionName)
             ipv4 = String(result.ipv4 || "").replace(/\/\d+$/, "")
             macAddress = String(result.macAddress || "")
-            if (connectionType === "wifi" && result.ssid)
-                ssid = String(result.ssid)
-            if (connectionType === "wifi" && result.signalStrength !== undefined)
-                signalStrength = Number(result.signalStrength)
+            if (connectionType === "wifi") {
+                ssid = wifiSsid = String(result.ssid || ssid)
+                signalStrength = wifiSignalStrength = Number(result.signalStrength ?? -1)
+            }
         })
     }
 
@@ -183,40 +201,53 @@ QtObject {
     }
 
     function refresh() {
+        const id = ++_refreshId
         PlatformClient.request("network.refresh", {}, function(response) {
-            if (response?.ok)
-                _applySnapshot(response.result || ({}))
-            else {
-                available = false
-                connectionType = "none"
-                deviceState = "unknown"
-            }
+            if (id === _refreshId)
+                _applySnapshot(response?.ok ? response.result || ({}) : {available: false})
         })
     }
 
+    function _invalidateScan(rescan) {
+        ++wifiScanRevision
+        nearbyWifi = []
+        wifiScanFailed = false
+        _scanPendingDevice = rescan
+    }
+
     function refreshWifiNetworks() {
-        // Scan the wifi interface itself, not whichever device currently
-        // carries connectivity: with ethernet plugged in `connectionType`
-        // is "ethernet" and `deviceName` the NIC, which is exactly the
-        // state where the list must still show nearby APs. If the first
-        // refresh has not delivered wifiDeviceName yet, queue the scan.
-        const device = wifiDeviceName
-        if (!device) {
-            _scanPendingDevice = wifiEnabled && !wifiScanInProgress
+        if (!available || !wifiDeviceName) {
+            _scanPendingDevice = true
             return
         }
-        _scanPendingDevice = false
-        if (wifiScanInProgress || !wifiEnabled)
+        if (!wifiEnabled || !networkingEnabled || !wifiHardwareEnabled || wifiScanInProgress)
             return
+        _scanPendingDevice = false
         wifiScanInProgress = true
+        wifiScanFailed = false
+        const revision = wifiScanRevision
+        const device = wifiDeviceName
         PlatformClient.request("network.scan", { device: device }, function(response) {
             wifiScanInProgress = false
-            if (!response?.ok)
-                return
-            nearbyWifi = Array.isArray(response.result?.networks)
-                ? response.result.networks : []
-            wifiScanRevision++
+            if (revision === wifiScanRevision && wifiEnabled && device === wifiDeviceName) {
+                wifiScanFailed = !response?.ok
+                nearbyWifi = Array.isArray(response?.result?.networks)
+                    ? response.result.networks.map(row => Object.assign({scanRevision: revision}, row)) : []
+            }
+            if (_scanPendingDevice && !wifiEnableScanTimer.running && !wifiPostDisconnectScanTimer.running)
+                refreshWifiNetworks()
         })
+    }
+
+    function _connectionFinished(target, response, errorSource) {
+        const success = !!response?.ok
+        wifiConnectInProgress = false
+        wifiConnectError = success ? "" : I18n.tr(errorSource)
+        if (success) {
+            _invalidateScan(true)
+            refresh()
+        }
+        wifiConnectionFinished(target, success)
     }
 
     function connectWifi(ssid, password, savedProfileUuid) {
@@ -232,13 +263,7 @@ QtObject {
         wifiConnectError = ""
         PlatformClient.request("network.connect", { ssid: target, password: String(password || ""),
             savedProfileUuid: String(savedProfileUuid || ""), device: wifiDeviceName }, function(response) {
-            const success = !!response?.ok
-            wifiConnectInProgress = false
-            wifiConnectError = success ? ""
-                : I18n.tr("Could not connect. Check the password or network status")
-            if (success)
-                refresh()
-            wifiConnectionFinished(target, success)
+            _connectionFinished(target, response, "Could not connect. Check the password or network status")
         })
         return true
     }
@@ -256,26 +281,29 @@ QtObject {
         PlatformClient.request("network.connect-enterprise", { ssid: target, device: wifiDeviceName,
             identity: String(identity), password: String(password), eapMethod: method,
             anonymousIdentity: String(anonymousIdentity || "") }, function(response) {
-            const success = !!response?.ok
-            wifiConnectInProgress = false
-            wifiConnectError = success ? ""
-                : I18n.tr("802.1X authentication failed. Check the identity, password and EAP method")
-            if (success)
-                refresh()
-            wifiConnectionFinished(target, success)
+            _connectionFinished(target, response, "802.1X authentication failed. Check the identity, password and EAP method")
         })
         return true
     }
 
-    function disconnectActiveWifi() {
-        if (wifiDisconnectInProgress || connectionType !== "wifi" || !deviceName)
+    function canDisconnect(row) {
+        return !!row?.active && wifiConnected && row.ssid === wifiSsid && !wifiConnectInProgress
+            && !wifiDisconnectInProgress && !wifiToggleInProgress && row.scanRevision === wifiScanRevision
+            && (wifiActiveConnection.length > 1 || (connectionType === "wifi" && deviceName === wifiDeviceName))
+    }
+
+    function disconnectActiveWifi(row) {
+        if (!canDisconnect(row))
             return false
         wifiDisconnectInProgress = true
         wifiDisconnectError = ""
-        PlatformClient.request("network.disconnect", { device: deviceName }, function(response) {
+        const payload = { device: wifiDeviceName }
+        if (wifiActiveConnection)
+            payload.wifiActiveConnection = wifiActiveConnection
+        PlatformClient.request("network.disconnect", payload, function(response) {
             wifiDisconnectInProgress = false
             if (response?.ok) {
-                refresh()
+                _invalidateScan(false)
                 // The radio only learns the full AP set after the link is
                 // down; rescan shortly after disconnect so the list is not
                 // stuck at the one previously-connected SSID.
@@ -283,6 +311,7 @@ QtObject {
             }
             else
                 wifiDisconnectError = I18n.tr("Could not disconnect from this Wi‑Fi")
+            refresh()
         })
         return true
     }
@@ -297,8 +326,10 @@ QtObject {
         PlatformClient.request("network.forget", { uuid: uuid }, function(response) {
             wifiForgetInProgress = false
             const success = !!response?.ok
-            if (success)
+            if (success) {
+                _invalidateScan(true)
                 refreshWifiNetworks()
+            }
             else
                 wifiForgetError = I18n.tr("Could not forget this network")
             wifiForgetFinished(target, success)
@@ -308,7 +339,7 @@ QtObject {
 
     function setWifiEnabled(enabled) {
         const desired = !!enabled
-        if (wifiToggleInProgress || desired === wifiEnabled)
+        if (!canToggleWifi || desired === wifiEnabled)
             return false
         wifiToggleInProgress = true
         wifiToggleError = ""
@@ -316,10 +347,13 @@ QtObject {
             wifiToggleInProgress = false
             if (response?.ok) {
                 wifiEnabled = desired
-                nearbyWifi = desired ? nearbyWifi : []
-                refresh()
+                _invalidateScan(desired)
+                wifiPostDisconnectScanTimer.stop()
                 if (desired)
                     wifiEnableScanTimer.restart()
+                else
+                    wifiEnableScanTimer.stop()
+                refresh()
             } else {
                 wifiToggleError = I18n.tr("Could not toggle Wi‑Fi. Check NetworkManager")
             }
@@ -357,12 +391,15 @@ QtObject {
     property Timer wifiEnableScanTimer: Timer {
         interval: 900
         repeat: false
-        onTriggered: { service.refresh(); service.refreshWifiNetworks() }
+        onTriggered: service.refresh()
     }
     property Timer wifiPostDisconnectScanTimer: Timer {
         interval: 400
         repeat: false
-        onTriggered: service.refreshWifiNetworks()
+        onTriggered: {
+            service._scanPendingDevice = true
+            service.refresh()
+        }
     }
     property Connections platformTransport: Connections {
         target: PlatformClient
@@ -373,6 +410,8 @@ QtObject {
                 // The client fails every outstanding callback on disconnect,
                 // which already clears these; reset defensively so a Wi-Fi
                 // control can never stay wedged by a lost response.
+                ++_refreshId
+                _applySnapshot({available: false})
                 wifiScanInProgress = false
                 wifiConnectInProgress = false
                 wifiDisconnectInProgress = false

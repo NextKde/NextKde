@@ -77,13 +77,15 @@ QJsonObject parseNetworkScan(const QByteArray &output, int exitCode)
                              {QStringLiteral("active"), fields.value(0).trimmed() == QStringLiteral("*")}};
             const QJsonObject existing = bySsid.value(ssid);
             const int existingSignal = existing.value(QStringLiteral("signalStrength")).toInt();
+            const bool existingActive = existing.value(QStringLiteral("active")).toBool();
+            const bool itemActive = item.value(QStringLiteral("active")).toBool();
             const bool replace = !bySsid.contains(ssid)
-                || item.value(QStringLiteral("signalStrength")).toInt() > existingSignal
-                // Multiple APs may advertise one SSID at exactly the same
-                // strength. Preserve the associated BSSID in that tie so the
-                // Shell keeps its connected checkmark after de-duplication.
-                || (item.value(QStringLiteral("active")).toBool()
-                    && !existing.value(QStringLiteral("active")).toBool());
+                || (itemActive && !existingActive)
+                // Multiple APs may advertise one SSID at different strengths.
+                // Always preserve the associated BSSID so the Shell keeps its
+                // connected checkmark after de-duplication.
+                || (itemActive == existingActive
+                    && item.value(QStringLiteral("signalStrength")).toInt() > existingSignal);
             if (replace)
                 bySsid.insert(ssid, item);
         }
