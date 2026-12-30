@@ -12,6 +12,9 @@
 #include <QStringList>
 #include <QUrl>
 #include <KTerminalLauncherJob>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 
 namespace {
 constexpr int checkLimitSeconds = 5 * 60;
@@ -58,6 +61,16 @@ QString stateDirectory()
     QString home = qEnvironmentVariable("XDG_STATE_HOME");
     if (home.isEmpty()) home = QDir::homePath() + QStringLiteral("/.local/state");
     return home + QStringLiteral("/kos/update");
+}
+
+bool agentRunning(const QString &stateDir)
+{
+    const QByteArray path = QFile::encodeName(stateDir + QStringLiteral("/agent.lock"));
+    const int fd = ::open(path.constData(), O_RDWR | O_CLOEXEC);
+    if (fd < 0) return false;
+    const bool running = ::flock(fd, LOCK_EX | LOCK_NB) != 0;
+    ::close(fd);
+    return running;
 }
 
 QString channelFilePath()
@@ -223,20 +236,41 @@ void UpdateController::readStatus()
 {
     QFile file(m_statusPath);
     if (!file.open(QIODevice::ReadOnly) || file.size() > statusBytes) return;
-    const Status status = statusFromJson(file.readAll());
+    Status status = statusFromJson(file.readAll());
     if (!status.valid) return;
     // A result for another channel does not describe this one: stay idle until
     // the agent writes for the selected channel. Old files without the key load.
     if (!status.channel.isEmpty() && !m_channel.isEmpty() && status.channel != m_channel)
         return;
+    const auto isRunning = [](const Status &value) {
+        return value.state == QLatin1String("checking")
+            || value.state == QLatin1String("updating");
+    };
+    if (isRunning(status) && !m_active && !agentRunning(m_stateDir)) {
+        // The agent releases its lock only after writing a terminal state, so a
+        // running status with an unlocked lock is stale. Re-read once in case
+        // the agent finished between the read and the lock probe.
+        if (file.seek(0)) {
+            const Status latest = statusFromJson(file.readAll());
+            if (latest.valid) status = latest;
+        }
+    }
     m_status = status;
     if (m_status.state != QLatin1String("updated")) m_restarted = false;
-    const bool running = m_status.state == QLatin1String("checking")
-        || m_status.state == QLatin1String("updating");
+    const bool running = isRunning(m_status);
     if (running) {
-        // Adopt a run started by another Settings window or by the previous one.
+        if (!m_active) {
+            if (!agentRunning(m_stateDir)) {
+                // A killed agent can leave a running state behind; do not adopt
+                // it as an update that is still in progress.
+                m_status.state = QStringLiteral("failed");
+                m_status.stage = QStringLiteral("done");
+                return;
+            }
+            // Adopt a run started by another Settings window or by the previous one.
+            adopt(m_status);
+        }
         m_sawBusy = true;
-        if (!m_active) adopt(m_status);
         return;
     }
     // Before the agent's first write the file still holds the previous result.

@@ -283,6 +283,19 @@ kwin_plugins_enabled() {
     esac
 }
 
+# Ask once up front: the rm/cp/chmod calls are separate sudo invocations and a
+# non-TTY caller cannot answer a second prompt mid-install. A NOPASSWD install
+# needs no prompt at all, so probe with a no-op command first.
+authorize_kwin_sudo() {
+    kwin_plugins_enabled || return 0
+    [[ ${KOS_SUDO_ASKPASS:-0} == 1 ]] || return 0
+    kos_sudo -n true 2>/dev/null && return 0
+    if ! kos_sudo -v 2>/dev/null; then
+        printf 'Administrator authorization was cancelled or failed; KWin plugins were not changed.\n' >&2
+        return 1
+    fi
+}
+
 detect_kwin_header_version() {
     local config_header="${KOS_KWIN_CONFIG_HEADER:-/usr/include/kwin/config-kwin.h}"
     [[ -r "$config_header" ]] || return 0
@@ -1664,16 +1677,7 @@ install_kwin_plugins() {
             *) ;;  # A path outside the system prefix was never installed.
         esac
     done < <(comm -23 "$previous_manifest" "$kwin_manifest")
-    # Ask once, up front: the rm/cp/chmod below are separate sudo calls and a
-    # non-TTY caller cannot answer a second prompt mid-install. A NOPASSWD
-    # install needs no prompt at all, and `sudo -v` would still ask, so probe
-    # with a no-op command first.
-    if [[ ${KOS_SUDO_ASKPASS:-0} == 1 ]] && ! kos_sudo -n true; then
-        if ! kos_sudo -v; then
-            printf 'sudo authorization failed; KWin plugins were not changed.\n' >&2
-            return 1
-        fi
-    fi
+    authorize_kwin_sudo
     if (( ${#system_entries[@]} > 0 || ${#stale_entries[@]} > 0 )); then
         kos_sudo rm -f -- "${system_entries[@]}" "${stale_entries[@]}"
     fi
@@ -2061,6 +2065,9 @@ install_all() {
     fi
     ensure_build_dependencies
     build
+    # Ask before deploy deletes release.json or overwrites user files, so a
+    # cancelled password prompt leaves the previous install retryable.
+    authorize_kwin_sudo
     # Keep this a simple command: an || guard would disable errexit inside
     # the entire deployment function, allowing failed copies to be ignored.
     deploy_artifacts "$build_dir"

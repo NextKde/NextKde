@@ -290,6 +290,7 @@ prune_install_logs "$1" "$2"
 is_nixos() { return 1; }
 ensure_build_dependencies() { :; }
 build() { :; }
+authorize_kwin_sudo() { :; }
 deploy_artifacts() { return 1; }
 install_kwin_plugins() { echo unexpected; }
 take_over_plasma_desktop() { echo unexpected; }
@@ -302,6 +303,47 @@ echo unexpected
         result = subprocess.run(['bash', '-euc', script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, '')
+
+    def test_authorization_failure_stops_before_deploy(self):
+        script = function('install_all') + '''
+is_nixos() { return 1; }
+ensure_build_dependencies() { :; }
+build() { :; }
+authorize_kwin_sudo() { return 1; }
+deploy_artifacts() { echo unexpected; }
+install_kwin_plugins() { echo unexpected; }
+take_over_plasma_desktop() { echo unexpected; }
+warn_notification_claimers() { echo unexpected; }
+print_install_summary() { echo unexpected; }
+build_dir=fixture
+install_all
+echo unexpected
+'''
+        result = subprocess.run(['bash', '-euc', script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, '')
+
+    def test_kwin_authorization_cancel_is_quiet(self):
+        script = function('authorize_kwin_sudo') + '''
+kwin_plugins_enabled() { return 0; }
+kos_sudo() {
+    if [[ "$1" == "-n" ]]; then
+        printf 'sudo: a password is required\\n' >&2
+        return 1
+    fi
+    printf 'sudo: no password was provided\\nsudo: a password is required\\n' >&2
+    return 1
+}
+authorize_kwin_sudo
+'''
+        result = subprocess.run(
+            ['bash', '-euo', 'pipefail', '-c', script],
+            env={**os.environ, 'KOS_SUDO_ASKPASS': '1'},
+            capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            result.stderr,
+            'Administrator authorization was cancelled or failed; KWin plugins were not changed.\n')
 
     def test_existing_spatial3d_plugin_is_preserved_across_qml_deploy(self):
         spatial_dir = self.output / 'Kos/Spatial3D'
