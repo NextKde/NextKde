@@ -21,11 +21,12 @@ QtObject {
     property bool wifiHardwareEnabled: true
     property bool wifiConnected: false
     property string wifiActiveConnection: ""
+    property bool _legacyDisconnect: false
     property string wifiSsid: ""
     property int wifiSignalStrength: -1
     readonly property bool wifiAvailable: available && networkingEnabled && wifiHardwareEnabled && !!wifiDeviceName
     readonly property bool canToggleWifi: wifiAvailable && !wifiToggleInProgress
-    readonly property bool wifiScanning: wifiScanInProgress || wifiEnableScanTimer.running || _scanPendingDevice
+    readonly property bool wifiScanning: wifiScanInProgress || wifiEnableScanTimer.running || _scanPending
     property bool wifiScanFailed: false
     readonly property string wifiNotice: !available ? I18n.tr("Network service unavailable")
         : !networkingEnabled ? I18n.tr("Networking is disabled")
@@ -54,10 +55,8 @@ QtObject {
     signal wifiConnectionFinished(string ssid, bool success)
     signal wifiForgetFinished(string ssid, bool success)
     property int _refreshId: 0
-    // Set by refreshWifiNetworks() when no wifi ifname is known yet (the
-    // first refresh is still in flight); _applySnapshot drains it once the
-    // daemon reports wifiDeviceName.
-    property bool _scanPendingDevice: false
+    // Coalesce requests while waiting for a device, radio transition or old scan.
+    property bool _scanPending: false
 
     // Live transfer-rate snapshot of the active device, sampled once a second
     // while a device is connected. The tray readout and the Wi-Fi tooltip both
@@ -101,10 +100,11 @@ QtObject {
         wifiHardwareEnabled = result.wifiHardwareEnabled !== false
         const usable = wifiAvailable && wifiEnabled
         wifiConnected = usable && (result.wifiConnected ?? primaryWifi)
+        _legacyDisconnect = primaryWifi && result.wifiActiveConnection === undefined
         wifiActiveConnection = wifiConnected ? String(result.wifiActiveConnection || "") : ""
         wifiSsid = wifiConnected ? String(result.wifiSsid ?? ssid) : ""
         wifiSignalStrength = wifiConnected ? Number(result.wifiSignalStrength ?? result.signalStrength ?? -1) : -1
-        if (wifiEnabled !== wasEnabled)
+        if (!wifiAvailable || wifiEnabled !== wasEnabled || previousWifi !== wifiDeviceName)
             wifiToggleError = ""
         if (previousDevice !== deviceName || deviceState !== "connected")
             resetTraffic("")
@@ -115,15 +115,15 @@ QtObject {
             _refreshDetails(_refreshId) // Older platform snapshots lack full details.
 
         if (!usable) {
-            _invalidateScan(false)
+            if (_scanPending || wifiScanInProgress || nearbyWifi.length || wifiScanFailed)
+                _invalidateScan(false)
             wifiEnableScanTimer.stop()
             wifiPostDisconnectScanTimer.stop()
         } else if (previousWifi !== wifiDeviceName || previousActive !== wifiActiveConnection
                 || previousSsid !== wifiSsid || !wasEnabled) {
-            _invalidateScan(_scanPendingDevice || _panelOpen || wifiScanInProgress || nearbyWifi.length > 0)
+            _invalidateScan(_scanPending || _panelOpen || wifiScanInProgress || nearbyWifi.length > 0)
         }
-        if (_scanPendingDevice && !wifiEnableScanTimer.running && !wifiPostDisconnectScanTimer.running)
-            refreshWifiNetworks()
+        _drainScan()
     }
 
     function _refreshDetails(id) {
@@ -212,17 +212,22 @@ QtObject {
         ++wifiScanRevision
         nearbyWifi = []
         wifiScanFailed = false
-        _scanPendingDevice = rescan
+        _scanPending = rescan
+    }
+
+    function _drainScan() {
+        if (_scanPending && !wifiEnableScanTimer.running && !wifiPostDisconnectScanTimer.running)
+            refreshWifiNetworks()
     }
 
     function refreshWifiNetworks() {
         if (!available || !wifiDeviceName) {
-            _scanPendingDevice = true
+            _scanPending = true
             return
         }
-        if (!wifiEnabled || !networkingEnabled || !wifiHardwareEnabled || wifiScanInProgress)
+        if (!wifiEnabled || !wifiAvailable || wifiScanInProgress || wifiEnableScanTimer.running || wifiPostDisconnectScanTimer.running)
             return
-        _scanPendingDevice = false
+        _scanPending = false
         wifiScanInProgress = true
         wifiScanFailed = false
         const revision = wifiScanRevision
@@ -234,8 +239,7 @@ QtObject {
                 nearbyWifi = Array.isArray(response?.result?.networks)
                     ? response.result.networks.map(row => Object.assign({scanRevision: revision}, row)) : []
             }
-            if (_scanPendingDevice && !wifiEnableScanTimer.running && !wifiPostDisconnectScanTimer.running)
-                refreshWifiNetworks()
+            _drainScan()
         })
     }
 
@@ -256,7 +260,7 @@ QtObject {
         // device currently carries connectivity: with ethernet plugged in
         // `deviceName` is the NIC and ActivateConnection would resolve the
         // wired path, and NM rejects activating a wifi profile on it.
-        if (wifiConnectInProgress || !target || !wifiDeviceName)
+        if (!wifiAvailable || !wifiEnabled || wifiDisconnectInProgress || wifiConnectInProgress || !target)
             return false
         wifiConnectInProgress = true
         wifiConnectSsid = target
@@ -272,7 +276,7 @@ QtObject {
         const target = String(ssid || "").trim()
         const method = String(eapMethod || "").toLowerCase()
         // Same as connectWifi: the wireless interface, not `deviceName`.
-        if (wifiConnectInProgress || !target || !identity || !password || !wifiDeviceName
+        if (!wifiAvailable || !wifiEnabled || wifiDisconnectInProgress || wifiConnectInProgress || !target || !identity || !password
                 || ["peap", "ttls"].indexOf(method) < 0)
             return false
         wifiConnectInProgress = true
@@ -289,7 +293,7 @@ QtObject {
     function canDisconnect(row) {
         return !!row?.active && wifiConnected && row.ssid === wifiSsid && !wifiConnectInProgress
             && !wifiDisconnectInProgress && !wifiToggleInProgress && row.scanRevision === wifiScanRevision
-            && (wifiActiveConnection.length > 1 || (connectionType === "wifi" && deviceName === wifiDeviceName))
+            && (wifiActiveConnection.length > 1 || (_legacyDisconnect && deviceName === wifiDeviceName))
     }
 
     function disconnectActiveWifi(row) {
@@ -303,7 +307,7 @@ QtObject {
         PlatformClient.request("network.disconnect", payload, function(response) {
             wifiDisconnectInProgress = false
             if (response?.ok) {
-                _invalidateScan(false)
+                _invalidateScan(true)
                 // The radio only learns the full AP set after the link is
                 // down; rescan shortly after disconnect so the list is not
                 // stuck at the one previously-connected SSID.
@@ -396,10 +400,7 @@ QtObject {
     property Timer wifiPostDisconnectScanTimer: Timer {
         interval: 400
         repeat: false
-        onTriggered: {
-            service._scanPendingDevice = true
-            service.refresh()
-        }
+        onTriggered: service.refresh()
     }
     property Connections platformTransport: Connections {
         target: PlatformClient

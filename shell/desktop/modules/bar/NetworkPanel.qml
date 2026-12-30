@@ -35,6 +35,7 @@ AnimatedPopupWindow {
     property bool awaitingForget: false
     readonly property bool canConfirm: networkDialogOverlay.requestedOpen && !!selectedNetwork
         && !confirmForgetNetwork && !NetworkService.wifiForgetInProgress && !NetworkService.wifiConnectInProgress
+        && NetworkService.wifiAvailable && NetworkService.wifiEnabled && !NetworkService.wifiDisconnectInProgress
     implicitWidth: 310 + 15 * AppearanceTokens.typography.extra(12)
     implicitHeight: 365
     color: "transparent"
@@ -289,7 +290,7 @@ AnimatedPopupWindow {
             visible: wiredRow.connection !== null
             height: Math.max(46, wiredText.implicitHeight + 10)
             Accessible.role: Accessible.StaticText
-            Accessible.name: name.text + ", " + (wiredRow.connected ? I18n.tr("Connected") + ", " : "") + details.text
+            Accessible.name: wiredName.text + ", " + (wiredRow.connected ? I18n.tr("Connected") + ", " : "") + wiredDetails.text
 
             BundledIcon {
                 objectName: "wired-connected"
@@ -315,7 +316,7 @@ AnimatedPopupWindow {
                 spacing: 1
 
                 GlassText {
-                    id: name
+                    id: wiredName
                     objectName: "wired-name"
                     width: parent.width
                     text: wiredRow.connection?.connectionName || I18n.tr("Wired network")
@@ -325,7 +326,7 @@ AnimatedPopupWindow {
                     font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                 }
                 GlassText {
-                    id: details
+                    id: wiredDetails
                     objectName: "wired-details"
                     width: parent.width
                     text: [wiredRow.connected ? "" : wiredRow.connection?.deviceState === "connecting"
