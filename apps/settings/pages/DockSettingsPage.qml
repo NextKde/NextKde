@@ -1,4 +1,3 @@
-import Kos.Demo as Demo
 import QtQuick
 import Kos.Icons as Symbols
 import QtQuick.Controls
@@ -621,13 +620,9 @@ ColumnLayout {
         }
 
         Controls.SettingsItem {
-            Demo.LiquidTextField {
+            Controls.SettingsItem.HintField {
                 id: manualAutoHideInput
                 objectName: "dockAutoHideAppInput"
-                implicitWidth: 180
-                implicitHeight: 24
-                Layout.minimumWidth: 80
-                Layout.preferredWidth: 180
                 placeholderText: I18n.tr("Application class, e.g. md.obsidian.Obsidian")
                 onAccepted: dockPage.setAutoHideApp(text, true, true)
             }

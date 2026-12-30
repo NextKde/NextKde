@@ -1,5 +1,4 @@
 import "../components" as SettingsControls
-import Kos.Demo as Demo
 import QtQuick
 import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
@@ -112,9 +111,7 @@ ColumnLayout {
         backgroundColor: page.theme.card
         SettingsControls.SettingsItem {
             title: I18n.tr("Search")
-            Demo.LiquidTextField {
-                Layout.preferredWidth: 240
-                implicitHeight: 24
+            SettingsControls.SettingsItem.HintField {
                 materialForm: true
                 placeholderText: I18n.tr("Search apps that sent notifications")
                 onTextChanged: page.appFilter = text
