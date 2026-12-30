@@ -1,9 +1,24 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
+
+func TestSubtractIntervalsClipsSleepToBoot(t *testing.T) {
+	boot := timeInterval{100, 200}
+	sleeps := []timeInterval{
+		{230, 240}, // After the cutoff used to rebuild the current boot.
+		{140, 160},
+		{90, 110},
+		{150, 170},
+	}
+	want := []timeInterval{{110, 140}, {170, 200}}
+	if got := subtractIntervals(boot, sleeps); !slices.Equal(got, want) {
+		t.Fatalf("awake intervals = %v, want %v", got, want)
+	}
+}
 
 func TestUptimeAcrossMidnightTransitions(t *testing.T) {
 	loc, err := time.LoadLocation("America/Santiago")
