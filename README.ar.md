@@ -28,9 +28,9 @@
 
 <p align="center" dir="ltr"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![سطح مكتب NextKDE مع الشريط العلوي وشريط الإرساء العائم وأدوات استخدام التطبيقات والتذكيرات والطقس والتقويم](docs/images/desktop.webp)
+![سطح مكتب NextKDE مع أدوات Liquid Glass وشريط إرساء عائم على اليسار، وأدوات Material Design وشريط إرساء بعرض الشاشة على اليمين](docs/images/desktop.webp)
 
-<p align="center"><sub>سطح مكتب NextKDE · أدوات سطح المكتب · شريط الإرساء العائم</sub></p>
+<p align="center"><sub>على اليسار Liquid Glass · على اليمين Material Design</sub></p>
 
 تمتد تجربة سطح المكتب في NextKDE إلى مجموعة متنامية من التطبيقات المرافقة:
 فالتقويم (بما فيه المهام) والطقس والآلة الحاسبة متاحة كتطبيقات اختيارية، بينما

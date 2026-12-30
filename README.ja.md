@@ -26,9 +26,9 @@
 
 <p align="center"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![トップバー、フローティングドック、アプリの使用状況、リマインダー、天気、カレンダーのウィジェットを表示した NextKDE のデスクトップ](docs/images/desktop.webp)
+![NextKDE デスクトップの比較。左は Liquid Glass のウィジェットとフローティング Dock、右は Material Design のウィジェットと画面幅いっぱいの Dock](docs/images/desktop.webp)
 
-<p align="center"><sub>NextKDE のデスクトップ · デスクトップウィジェット · フローティングドック</sub></p>
+<p align="center"><sub>Liquid Glass（左）· Material Design（右）</sub></p>
 
 NextKDE のデスクトップ体験は、充実しつつあるコンパニオンアプリにも広がっています。
 カレンダー（タスク機能を含む）、天気、電卓はオプションアプリとして利用でき、

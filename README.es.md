@@ -26,9 +26,9 @@ Vidrio líquido, un dock flotante y un espacio de trabajo a tu medida.</p>
 
 <p align="center"><code>Plasma 6 / Wayland</code> &nbsp; <code>Quickshell 0.3.x</code> &nbsp; <code>Qt 6</code></p>
 
-![Escritorio de NextKDE con la barra superior, el dock flotante y widgets de uso de aplicaciones, recordatorios, clima y calendario](docs/images/desktop.webp)
+![Escritorio de NextKDE con widgets de Liquid Glass y un dock flotante a la izquierda, y widgets de Material Design y un dock de ancho completo a la derecha](docs/images/desktop.webp)
 
-<p align="center"><sub>El escritorio de NextKDE · widgets de escritorio · dock flotante</sub></p>
+<p align="center"><sub>Liquid Glass (izquierda) · Material Design (derecha)</sub></p>
 
 La experiencia de escritorio de NextKDE se extiende a una familia creciente de
 aplicaciones complementarias: Calendario (con tareas), Clima y Calculadora están
