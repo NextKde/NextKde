@@ -11,6 +11,10 @@
 Liquid glass, a floating dock, and a workspace you can make your own.</p>
 
 <p align="center">
+  <a href="https://nextkde.github.io/.github/"><img src="docs/images/website-en.svg" width="216" height="46" alt="Official website"></a>
+</p>
+
+<p align="center">
   <a href="#get-started">Get started</a> ·
   <a href="#features">Explore</a> ·
   <a href="docs/Development.md">Develop</a>

@@ -11,6 +11,10 @@
 Vidrio líquido, un dock flotante y un espacio de trabajo a tu medida.</p>
 
 <p align="center">
+  <a href="https://nextkde.github.io/.github/"><img src="docs/images/website-es.svg" width="218" height="46" alt="Sitio web oficial"></a>
+</p>
+
+<p align="center">
   <a href="#primeros-pasos">Primeros pasos</a> ·
   <a href="#funciones">Explorar</a> ·
   <a href="docs/Development.md">Desarrollo</a>
