@@ -6,7 +6,7 @@ This is a declarative packaging recipe, not a claim of complete NixOS runtime ac
 See the exact tested environments in the [release notes](releases/v0.1.1.md).
 Pin a published tag and retain `flake.lock`; only the latest official release is maintained.
 The example uses the existing historical v0.1.0 tag; select the newer published tag from
-[Releases](https://github.com/SuceV587/NextKde/releases/latest) when upgrading.
+[Releases](https://github.com/NextKde/NextKde/releases/latest) when upgrading.
 
 ## Module setup
 
@@ -14,7 +14,7 @@ Add to system `flake.nix` inputs:
 
 ```nix
 nextkde = {
-  url = "git+https://github.com/SuceV587/NextKde.git?ref=v0.1.0";
+  url = "git+https://github.com/NextKde/NextKde.git?ref=v0.1.0";
   inputs.nixpkgs.follows = "nixpkgs";
 };
 ```

@@ -1,14 +1,16 @@
 # 第三方 Dock 组件开发指南
 
+[从时钟示例入门](GettingStarted.zh-CN.md) · [English quick start](GettingStarted.md)
+
 **状态：原型 SDK（`sdkVersion: 1`）。** Dock 组件与桌面组件共用同一个扫描目录（`$XDG_DATA_HOME/kos/widgets/<组件 ID>/`）、同一套信任模型与同一套 `host` / `appearance` / `Snapshot.qml` 契约，只是容器形态为 Dock 信息槽（并支持可选的悬停详细弹框 `Popup.qml`）。
 
-与桌面组件的通用部分（多语言 `i18n`、R1 数据快照、R11 反向动作、可选 `Settings.qml` 配置及发布到 `NextKde/appCatalog`）见[桌面组件开发指南](WidgetSDK.zh-CN.md)。
+与桌面组件的通用部分（多语言 `i18n`、R1 数据快照、R11 反向动作、可选 `Settings.qml` 配置及发行包与目录协议）见[桌面组件开发指南](WidgetSDK.zh-CN.md)。
 
 ---
 
 ## 1. 组件包目录结构
 
-与桌面组件完全一致：**一个组件一个目录**，目录名与 `metadata.json` 中的 `id` 相同：
+与桌面组件完全一致：**一个包一个目录**，目录名与 `metadata.json` 中的 `id` 相同：
 
 ```text
 com.example.mydockwidget/
@@ -124,7 +126,8 @@ Dock 支持底部横向与左/右侧边竖向停靠，组件通过 `host` 区分
 - 弹窗和设置页可从 `appearance.textScale` 读取文字比例，旧宿主回退到 1。按原始字号取整一次，检查换行和内容高度，保留 Dock 图标的几何尺寸。
 - `required property var appearance`：`isDark`、`foreground`、`transparent`、`style`、`locale`、`palette`。
 - `property var host: null`：
-  - R1 数据快照（`host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim`）；
+  - `host.pointer` 提供全局指针位置 `{ available, x, y }`，预览时为 `null`。读取坐标前检查 `host?.pointer?.available`。
+  - 数据快照（`host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim`）；
   - `host.active`：弹框真正可见时为 `true`，收起时为 `false`（建议把弹框内的动画/定时器绑定到 `host?.active` 省电）；
   - `host.settings` & `host.patchSettings(partial)`：与同一包的 Dock `Widget.qml` 共享实例键 `"dock:<dockCardId>"`（兼容迁移旧版按子组件 ID 存储的配置），在弹框或设置窗里调整设置会实时持久化并同步到 Dock 槽位视图；
   - `host.openSettings()`：打开可聚焦的模态设置窗（`Settings.qml`），支持文本框与快捷键输入；

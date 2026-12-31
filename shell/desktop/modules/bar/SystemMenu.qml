@@ -102,7 +102,7 @@ Item {
     ContextMenu {
         id: menu
         anchorItem: root
-        implicitWidth: 300
+        menuMinWidth: 300
         position: "bottom"
         centerBelowAnchor: false
         centerBelowOffset: root.height

@@ -195,6 +195,27 @@ class GtkButtonsTests(unittest.TestCase):
         self.assertIn('gtk-decoration-layout=:close', ini.read_text())
         self.assertIn('Sans 15', ini.read_text())
 
+    def test_edits_between_two_installs_survive_the_restore(self):
+        binary = self.config / 'libkos-gtk-window-controls.so'
+        binary.touch()
+        ini, css = self.config / 'gtk-3.0/settings.ini', self.config / 'gtk-3.0/gtk.css'
+        new_css = self.config / 'gtk-4.0/gtk.css'
+        ini.parent.mkdir()
+        ini.write_text('[Settings]\ngtk-theme-name=Breeze\ngtk-decoration-layout=:close\n')
+        css.write_text('/* mine */\n')
+        module.install(self.config, gtk3_module=str(binary))
+        # Plasma writes another theme, the user more CSS, then the next install.
+        ini.write_text(ini.read_text().replace('Breeze', 'Adwaita') + 'gtk-font-name=Inter 11\n')
+        css.write_text(css.read_text() + 'label { color: red; }\n')
+        new_css.write_text('/* a new file */\n' + new_css.read_text())
+        module.install(self.config, 'hover', gtk3_module=str(binary))
+        module.restore_styles(self.config)
+        self.assertEqual(ini.read_text(), '[Settings]\ngtk-theme-name=Adwaita\n'
+                         'gtk-decoration-layout=:close\ngtk-font-name=Inter 11\n')
+        self.assertEqual(css.read_text(), '/* mine */\nlabel { color: red; }\n')
+        self.assertEqual(new_css.read_text(), '/* a new file */\n')
+        self.assertFalse((self.config / 'gtk-4.0/settings.ini').exists())
+
     def test_unknown_apps_keep_overlay_and_rules_survive(self):
         path = self.config / 'kos/window-buttons.json'
         manual = {'match': {'class': 'other'}, 'showButtons': False}

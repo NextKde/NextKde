@@ -657,10 +657,8 @@ Item {
                             if (!activeFocus && renameFrame.visible)
                                 renameFrame.commit()
                         }
-                        Keys.onReturnPressed: function(event) {
-                            renameFrame.commit()
-                            event.accepted = true
-                        }
+                        Keys.onReturnPressed: renameFrame.commit()
+                        Keys.onEnterPressed: renameFrame.commit()
                         Keys.onEscapePressed: function(event) {
                             root.renamingPath = ""
                             event.accepted = true

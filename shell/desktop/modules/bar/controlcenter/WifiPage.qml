@@ -37,19 +37,20 @@ Item {
     // Wi-Fi Off state
     Item {
         anchors.fill: parent
-        visible: !wifiSubmenuView.network.wifiEnabled
+        visible: !wifiSubmenuView.network.wifiAvailable || !wifiSubmenuView.network.wifiEnabled
 
         Column {
             anchors.centerIn: parent
             spacing: 8
             GlassText {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: I18n.tr("Wi‑Fi is off")
+                text: wifiSubmenuView.network.wifiNotice
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: AppearanceTokens.typography.px(14); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
             }
             GlassText {
                 anchors.horizontalCenter: parent.horizontalCenter
+                visible: wifiSubmenuView.network.wifiAvailable
                 text: I18n.tr("Turn on the switch above to see nearby networks")
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
@@ -60,7 +61,7 @@ Item {
     // Wi-Fi On state
     Item {
         anchors.fill: parent
-        visible: wifiSubmenuView.network.wifiEnabled
+        visible: wifiSubmenuView.network.wifiAvailable && wifiSubmenuView.network.wifiEnabled
 
         Item {
             id: wifiSectionHeader
@@ -85,7 +86,7 @@ Item {
                 objectName: "wifiActivity"
                 visible: text.length > 0
                 text: wifiSubmenuView.network.wifiConnectInProgress ? I18n.tr("Connecting to network…")
-                    : wifiSubmenuView.network.wifiScanInProgress ? I18n.tr("Scanning…") : ""
+                    : wifiSubmenuView.network.wifiScanning ? I18n.tr("Scanning…") : ""
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }
@@ -204,6 +205,7 @@ Item {
 
                     Rectangle {
                         visible: !!modelData.active
+                        opacity: disconnectMouse.enabled ? 1 : 0.5
                         width: Math.max(38, disconnectLabel.implicitWidth + 14)
                         height: 20
                         radius: 10
@@ -225,7 +227,8 @@ Item {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: wifiSubmenuView.network.disconnectActiveWifi()
+                            enabled: wifiSubmenuView.network.canDisconnect(modelData)
+                            onClicked: wifiSubmenuView.network.disconnectActiveWifi(modelData)
                         }
                     }
                 }
@@ -268,8 +271,8 @@ Item {
 
             GlassText {
                 anchors.centerIn: parent
-                visible: submenuWifiList.count === 0 && !wifiSubmenuView.network.wifiScanInProgress
-                text: I18n.tr("No Wi‑Fi networks detected")
+                visible: submenuWifiList.count === 0 && !wifiSubmenuView.network.wifiScanning
+                text: wifiSubmenuView.network.wifiNotice
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }

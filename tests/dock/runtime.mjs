@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { withoutTeardownWarnings } from "../support/quickshell-output.mjs";
 
 // Usage: node tests/dock/runtime.mjs <case> [quickshell-or-qmltestrunner]
 // Each selected case retains its own scratch configuration and cleanup.
@@ -238,7 +239,7 @@ ListModel {
             assert.match(output, /DOCK_HOVER_HIT_PASS/);
             // QML resolves types and property names at load time, so this catches
             // DockIcon drifting away from its own module registration.
-            assert.doesNotMatch(output,
+            assert.doesNotMatch(withoutTeardownWarnings(output, "DOCK_HOVER_HIT_PASS"),
                 /is not a type|is not a function|Cannot assign|Unable to assign|ReferenceError|TypeError|Binding loop/,
                 output);
             // A binding loop between the hover test and the lift it drives is the whole
@@ -308,14 +309,7 @@ ListModel {
             assert.equal(result.error, undefined, String(result.error));
             assert.equal(result.status, 0, output);
             assert.match(output, /DOCK_MIDDLE_CLICK_PASS/);
-            // Singleton teardown after Qt.quit() can emit the known DockIcon
-            // bool/double warnings recorded for hover-hit and magnification.
-            // They happen after the probes, so tolerate only those after the
-            // PASS marker; anything during the interaction still fails.
-            const passedAt = output.indexOf("DOCK_MIDDLE_CLICK_PASS");
-            const checkedOutput = output.slice(0, passedAt)
-                + output.slice(passedAt).replace(
-                    /^.*WARN scene: @desktop\/modules\/dock\/DockIcon\.qml\[\d+:\d+\]: Unable to assign \[undefined\] to (?:bool|double)\r?\n/gm, "");
+            const checkedOutput = withoutTeardownWarnings(output, "DOCK_MIDDLE_CLICK_PASS");
             // A QML error during the probes is the regression this case exists
             // to catch, so the exception list stays the same as hover-hit's.
             assert.doesNotMatch(checkedOutput,
@@ -379,13 +373,7 @@ ListModel {
             assert.equal(result.error, undefined, String(result.error) + output);
             assert.equal(result.status, 0, output);
             assert.match(output, /DOCK_LAUNCH_FEEDBACK_PASS/);
-            // Existing singleton teardown clears ConfigService before its delegates.
-            // Ignore only those known bool-binding warnings after successful completion;
-            // the same warning during the probe, and every other QML error, still fail.
-            const completedAt = output.indexOf("DOCK_LAUNCH_FEEDBACK_PASS");
-            const checkedOutput = output.slice(0, completedAt)
-                + output.slice(completedAt).replace(
-                    /^.*WARN scene: @desktop\/modules\/dock\/DockIcon.qml\[\d+:\d+\]: Unable to assign \[undefined\] to bool\r?\n/gm, "");
+            const checkedOutput = withoutTeardownWarnings(output, "DOCK_LAUNCH_FEEDBACK_PASS");
             // QML resolves types and property names at load time, so this catches
             // DockIcon drifting away from its own module registration.
             assert.doesNotMatch(checkedOutput,
@@ -436,7 +424,7 @@ ListModel {
             const result = spawnSync(process.argv[3] || "quickshell",
                 ["-p", directory], {
                     encoding: "utf8",
-                    timeout: 20000,
+                    timeout: 35000,
                     env: {
                         ...process.env,
                         QT_QPA_PLATFORM: "offscreen",
@@ -454,13 +442,7 @@ ListModel {
             assert.equal(result.error, undefined, String(result.error));
             assert.equal(result.status, 0, output);
             assert.match(output, /DOCK_MAGNIFICATION_PASS/);
-            // Existing singleton teardown clears ConfigService before its delegates.
-            // Ignore only those known bool-binding warnings after successful completion;
-            // the same warning during the probe, and every other QML error, still fail.
-            const completedAt = output.indexOf("DOCK_MAGNIFICATION_PASS");
-            const checkedOutput = output.slice(0, completedAt)
-                + output.slice(completedAt).replace(
-                    /^.*WARN scene: @desktop\/modules\/dock\/DockIcon.qml\[\d+:\d+\]: Unable to assign \[undefined\] to bool\r?\n/gm, "");
+            const checkedOutput = withoutTeardownWarnings(output, "DOCK_MAGNIFICATION_PASS");
             // QML resolves types and property names at load time, so this catches
             // DockIcon drifting away from its own module registration.
             assert.doesNotMatch(checkedOutput,

@@ -1,3 +1,18 @@
+// The bar keeps the bolt while charging is on hold. Only active charging
+// should enable a time-to-full estimate or the panel's charging badge.
+export function chargeStatus(state, states) {
+    switch (state) {
+    case states.Charging:
+        return {label: "Charging", charging: true, showBolt: true};
+    case states.PendingCharge:
+        return {label: "On hold", charging: false, showBolt: true};
+    case states.FullyCharged:
+        return {label: "Fully charged", charging: false, showBolt: false};
+    default:
+        return {label: "", charging: false, showBolt: false};
+    }
+}
+
 // Aggregate only comparable quantities. A pack voltage/current/cycle count is
 // meaningful for one battery, not for a mixture of independent battery packs.
 export function sum(rows, key) {

@@ -380,6 +380,18 @@ TestCase {
         importer.close()
     }
 
+    function test_native_qt_version_explains_incompatibility() {
+        const page = createTemporaryObject(factory, this, {store: fakeStore})
+        verify(page)
+        const state = {format: "native-bundle", code: "NATIVE_QT_VERSION", qtVersion: "6.4.2"}
+        for (const language of ["en", "zh-CN", "pt-BR"]) {
+            I18n.language = language
+            const text = page.appFailureText(state)
+            verify(text.includes("6.4.2") && text.includes("6.8"))
+            if (language === "zh-CN") verify(text.includes("没有自动安装"))
+        }
+    }
+
     function test_catalog_translation_fallback() {
         const page = createTemporaryObject(factory, this, {store: fakeStore})
         verify(page)

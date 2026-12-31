@@ -1,17 +1,19 @@
 # 第三方 QML 组件开发指南
 
-**状态：原型 SDK（`sdkVersion: 1`）。** 平台服务扫描统一组件目录（`$XDG_DATA_HOME/kos/widgets/<组件 ID>/`）并提供只读包索引。组件采用**进程内运行、安全由使用者自行审计**的信任模型，**不再设硬编码包白名单**：任何通过校验且 `style` 匹配当前桌面风格（`material` / `macos`）的已安装包，都会由宿主动态加载磁盘上的 QML 入口：
+[从时钟示例入门](GettingStarted.zh-CN.md) · [English quick start](GettingStarted.md)
+
+**原型 SDK（`sdkVersion: 1`）**。图库预览与正式实例都会在 Shell 进程内执行组件 QML。平台服务校验元数据和入口路径，无法隔离组件对用户文件或网络的访问。安装前请审查来源和代码。预览中的只读 `host` 仅约束宿主提供的接口。
 
 - **图库预览（`WidgetPreviewHost.qml`）**：动态加载包内的 `Snapshot.qml` 调用 `getSnapshot(size)`，将样例数据通过 `snapshot` 传给同一包的 `Widget.qml` 直接绘制预览，并注入只读预览桩 `host`（`isPreview: true`，快照为 `null`，反向动作禁用）。
-- **桌面落位（`WidgetPackageHost.qml`）**：动态加载包内的 `Widget.qml` 与可选 `Settings.qml`，在 `Component.onCompleted` 之前注入只读 `host` 对象，直调式提供响应式 R1 数据快照（`clock` / `media` / `weather` / `system` / `activity` / `pim`）、按实例持久化的 `settings` / `saveSettings()` / `patchSettings()`、能力探测 `hasAction()` / `apiRevision`、可见性 `active` 以及 R11 反向动作通道 `invokeAction()`——**新增组件包不需要修改 Shell 源码或手写 `*WidgetDataService.qml`**。
+- **桌面落位（`WidgetPackageHost.qml`）**：动态加载包内的 `Widget.qml` 与可选 `Settings.qml`，在 `Component.onCompleted` 之前注入只读 `host` 对象，直调式提供响应式 数据快照（`clock` / `media` / `weather` / `system` / `activity` / `pim` / `pointer`）、按实例持久化的 `settings` / `saveSettings()` / `patchSettings()`、能力探测 `hasAction()` / `apiRevision`、可见性 `active` 以及 反向动作通道 `invokeAction()`——**新增组件包不需要修改 Shell 源码或手写 `*WidgetDataService.qml`**。
 - **文字缩放** 可从 `appearance.textScale` 读取。正文按设计字号乘比例取整一次，如 `Math.round(12 * (appearance?.textScale ?? 1))`。预览与实装共用比例。保留固定钟面、图标和网格尺寸，紧凑标签应检查长文本。
 - **外观与外罩**：`appearance` 提供 `isDark`、`foreground`、`transparent`、`style` 与完整的 Material 动态色板 `palette`；macOS 组件通过 `backgroundSpec` 声明面板底色，Material 组件的卡片背景色、透明度与合成器模糊均由宿主统一提供，组件可通过 `surfaceShape` 选择内置异形外罩轮廓。
 
-更多架构演进与 Review 记录见[图库预览计划](WidgetGalleryPreviewPlan.zh-CN.md)；若开发支持停靠栏槽位与悬停详细弹框的 Dock 组件，请一并阅读[第三方 Dock 组件开发指南](DockWidgetSDK.zh-CN.md)。
+停靠栏槽位与悬停详情弹框的接口见[第三方 Dock 组件开发指南](DockWidgetSDK.zh-CN.md)。
 
 ## 1. 建立组件包
 
-一个组件一个目录，目录名与组件 ID 相同。示例包有四个文件：
+每个包使用一个与包 ID 同名的目录。单组件示例包含以下文件。
 
 ```text
 org.nextkde.example.clock/
@@ -21,13 +23,17 @@ org.nextkde.example.clock/
 └── Settings.qml   # 可选：组件自带的设置界面，见第 6 节
 ```
 
-包内可以附带其他 QML 和资源，用相对路径引用。复制示例开发自己的组件时，改用自己控制的反向域名 ID，并同步修改目录名和元数据。官方与第三方包约定使用同一个安装根：`$XDG_DATA_HOME/kos/widgets/<组件 ID>/`，未设置 `XDG_DATA_HOME` 时以 `$HOME/.local/share` 为准。只要目录结构与 `metadata.json` 通过平台服务校验（包含合法非符号链接、且不逃逸出包根目录的 `Widget.qml` 和 `Snapshot.qml`），且 `style` 匹配当前桌面风格，图库就会自动发现、预览并允许将其添加到桌面，无需在 Shell 里登记白名单。
+包内可以附带其他 QML 和资源，用相对路径引用。复制示例时，改用自己控制的反向域名 ID，并同步修改目录名和元数据。
+
+- 用户安装或定制的包放在 `$XDG_DATA_HOME/kos/widgets/<包 ID>/`，未设置 `XDG_DATA_HOME` 时默认使用 `$HOME/.local/share`。
+- `kosctl` 将随附组件部署到 `$prefix/share/kos/default-widgets/`。更新会替换这个目录，请将定制版本放入用户目录。平台服务先索引用户包，同 ID 的默认组件不会覆盖用户版本。
+- 宿主按桌面风格筛选可用组件。包暂时缺失或不可执行时，仍保留按输出保存的实例记录，包恢复后可以重新显示。
 
 **本地开发软链与校验诊断：**
 - **允许包根目录使用符号链接**：本地开发时可直接 `ln -s ~/dev/my-widget ~/.local/share/kos/widgets/com.example.mywidget`，平台守护进程会解析规范路径（`canonicalFilePath`）并加载；但包内部文件（`metadata.json`、`Widget.qml`、`Snapshot.qml`、`Settings.qml`）仍禁止为符号链接或指向包根目录之外。
 - **校验失败不再静默吞掉**：若目录名、JSON 语法、`style`、`defaultSize`、版本要求或入口文件校验失败，平台守护进程会输出 `qWarning` 日志，并在 `widget-package.snapshot` 响应的 `invalidPackages: [{ id, path, code, reason }]` 中返回错误码（如 `sdk-too-old`、`sdk-too-new`、`api-too-old`、`invalid-metadata`、`missing-entry` 等）与具体拒因（`WidgetPackageService.invalidPackages` 同步暴露并打印控制台告警），方便排查“为什么图库里没出现”。
 
-## 1.1 一个包可以包含多个组件（R8）
+## 1.1 一个包可以包含多个组件
 
 同一个组件包可以通过在 `metadata.json` 中声明 `widgets` 数组来导出多个子组件（例如同一个天气包同时提供 macOS 风格与 Material 风格两套入口，或同一主题包包含多个小组件）；**传统的单组件包格式保持 100% 兼容，无需任何改动**。
 
@@ -74,7 +80,7 @@ com.example.weatherpack/
 - 切换桌面风格时，另一风格已放置到桌面的实例不会丢失，而是保留在磁盘配置中；切回对应桌面风格后自动恢复。
 - **如果开发者希望同时适配两种桌面风格**：可在同一个包内通过 `widgets` 数组分别声明 `"style": "material"` 与 `"style": "macos"` 两份入口（见第 1.1 节），或分别发布两个独立 ID 的包。
 
-时钟声明 `style: "macos"`、`sizes: [[1, 1], [2, 1]]`、默认 `[1, 1]`。只为声明过的档位设计布局，不使用 `small`、`medium` 或 `large`。档位不是像素尺寸：`Widget.qml` 可结合 `widgetSize` 选择布局，再按宿主实际给出的 `width`、`height` 排版。宿主网格上限与屏幕放不下时的处理仍在规划中。
+[时钟示例](../../examples/widgets/org.nextkde.example.clock/metadata.json)声明 `style: "macos"`、`sizes: [[1, 1]]`、默认 `[1, 1]`。只为声明过的档位设计布局，不使用 `small`、`medium` 或 `large`。档位不是像素尺寸：`Widget.qml` 可结合 `widgetSize` 选择布局，再按宿主实际给出的 `width`、`height` 排版。宿主网格上限与屏幕放不下时的处理仍在规划中。
 
 ## 3. 写一份视图，接两种数据
 
@@ -98,6 +104,7 @@ Item {
 - **生命周期保证（`host` 早于 `Component.onCompleted`）**：`WidgetPackageHost` 与 `WidgetPreviewHost` 在实例化 `Widget.qml` 时直接传入 `host`、`snapshot`、`widgetSize` 与 `appearance`，因此组件在 `Component.onCompleted` 内即可直接读取 `host.isPreview`、`host.settings`、`host.clock` 或 `host.apiRevision`，不会拿到 `null`（仅脱离 Shell 的独立预览器中 `host` 保持默认 `null`）。
 - **图库预览与独立预览器**：在图库预览中，`WidgetPreviewHost` 会调用 `Snapshot.qml.getSnapshot(size)` 并把返回值传进 `snapshot`，同时传入 `host.isPreview === true`（各数据快照字段为 `null`）；在仓库里的独立预览器（`qml examples/widgets/ClockPreview.qml` 等）中，`host` 保持默认 `null`。因此组件用 `readonly property bool liveMode: Boolean(host && !host.isPreview)` 即可自然区分真实桌面与预览，同一份 `Widget.qml` 既能脱离 Shell 单独预览，也能落到桌面直接绑定实时数据。
 - **图库与桌面同壳同视图（仅数据不同）**：图库预览与桌面落位不仅加载同一份 `Widget.qml`，外层卡片也共用同一份 `DeskWidgetCard.qml`（图库侧启用 `preview: true`，按桌面逻辑网格尺寸——2× 缩略图尺寸，例如 2×1 为 `316×152` px——渲染后再等比 `scale: 0.5` 缩放进缩略图框），确保超椭圆圆角、渐变与 Material/玻璃外罩规则完全一致。开发者只需按正常桌面尺寸与像素字号编写一份 `Widget.qml`，无需为图库缩略图单独适配一套外观或迷你字号。
+- **预览缓存**。缓存键包含组件 ID、内容修订号、尺寸和主题信息（含文字比例、屏幕缩放）。修改共享外壳的预览绘制逻辑时，同步递增 `WidgetPreviewCacheLogic.mjs` 的 `CACHE_FORMAT_VERSION`，让旧缩略图失效。
 - **热刷新与错误提示**：每次进入编辑模式 / 打开图库都会立即刷新包索引，平台索引会为每个包计算内容修订号 `revision` 并附带在 QML URL 查询参数（`?rev=...`）上绕过 `QQmlEngine` 编译缓存，改完 `Widget.qml` / `Snapshot.qml` / `Settings.qml` 保存后重新打开图库即可看到最新结果。若 QML 存在编译或运行期错误，桌面卡片与图库预览都会直接展示具体错误原因与行列号，不再静默空白。
 - **校验失败的原因**：在 **设置 → 应用与服务** 中导入 TGZ 被拒绝，或已安装的插件未通过校验时，页面会直接显示具体原因，例如 `metadata.json` 中哪个字段有误。
 - **桌面正式实例**：`WidgetPackageHost` 会把同一个只读 `host` 对象注入 `Widget.qml`，组件直接绑定 `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` 与 `host.settings` 即可，不需要再写一份 per-package 的 `*WidgetDataService.qml`。
@@ -105,7 +112,7 @@ Item {
 
 `Snapshot.qml` 的根对象公开同步函数 `getSnapshot(size)`，参数是 `[列, 行]`，返回可 JSON 序列化的普通对象。预览使用固定样例；不读真实时间、用户文件、网络或 Shell IPC，确保图库只靠样例即可稳定绘制。
 
-以数字时钟示例（`examples/widgets/org.nextkde.example.clock/`）为例：预览样例返回 `{ timeText: "09:41", dateText: "2026-11-24" }`；桌面正式运行时 `Widget.qml` 直接读 `host.clock.time24h` / `host.clock.time12h`、`host.clock.isoDate` 和 `host.settings.format24h`。`1×1` 只显示时间，`2×1` 增加日期。
+以数字时钟示例（`examples/widgets/org.nextkde.example.clock/`）为例：预览样例包含 `time24h: "09:41"`、`time12h: "9:41 AM"` 和回退值 `timeText: "09:41"`；桌面正式运行时 `Widget.qml` 直接读 `host.clock.time24h` / `host.clock.time12h`、`host.clock.isoDate` 和 `host.settings.format24h`。`1×1` 只显示时间，`2×1` 增加日期。
 
 ## 4. 组件内容、面板底色、自定义形状、输入与主题
 
@@ -221,7 +228,7 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 示例时钟（`examples/widgets/org.nextkde.example.clock/Settings.qml`）只有一个布尔字段 `format24h`（默认 `true`，用 `root.settings?.format24h !== false` 兜底）：用户切换开关后发出 `apply(Object.assign({}, root.settings, { format24h: checked }))`，`WidgetPackageHost.applySettings()` 落盘并更新 `host.settings`，桌面同一张时钟卡立刻切换 24/12 小时制；同一包放置多份实例时，每份实例独立保存各自配置。
 
-## 7. 直调式只读宿主 `host`（R1 快照 + R11 反向动作）
+## 7. 直调式只读宿主 `host`
 
 组件采用**进程内运行、安全由使用者自行审计**的信任模型，不引入跨进程沙箱或运行时细粒度权限门控。为了既免去每加一个包就写一份 `*WidgetDataService.qml` 的样板代码，又避免组件直接耦合 Shell 内部私有单例，宿主在加载 `Widget.qml` 时直接注入只读代理对象 `host`（在 `Widget.qml` 根对象声明 `property var host: null`，不要加 `required` 以兼容独立预览器）。
 
@@ -229,37 +236,40 @@ readonly property string surfaceShape: widgetSize[0] === 1 && widgetSize[1] === 
 
 | 属性 / 方法 | 桌面正式实例（`WidgetPackageHost`） | 图库预览（`WidgetPreviewHost`） |
 | --- | --- | --- |
-| `host.sdkVersion` / `host.apiRevision` | 主版本 `1` / 小版本修订号（当前 `2`） | 同右 |
-| `host.locale` | 当前生效的界面语言标签（如 `"zh-CN"`、`"en"`），可响应切换 | 同右 |
-| `host.container` / `host.orientation` | 宿主容器类型（`"desktop"` \| `"dock"`）与方向（`"horizontal"` \| `"vertical"`） | `"desktop"` / `"horizontal"` |
-| `host.availableSources` | 当前版本支持的数据源列表（如 `["clock", "media", ...]`） | 同右 |
-| `host.hasAction(name)` | 探测指定反向动作是否在当前宿主受支持（返回 `bool`） | 同右 |
+| `host.sdkVersion` / `host.apiRevision` | 主版本 `1` / 小版本修订号（当前 `2`） | 同左 |
+| `host.locale` | 当前生效的界面语言标签（如 `"zh-CN"`、`"en"`），可响应切换 | 同左 |
+| `host.container` / `host.orientation` | 宿主容器类型（`"desktop"` \| `"dock"`）与方向（`"horizontal"` \| `"vertical"`） | 由预览容器指定，默认 `"desktop"` / `"horizontal"` |
+| `host.availableSources` | 当前版本支持的数据源列表（如 `["clock", "media", ...]`） | 同左 |
+| `host.hasAction(name)` | 探测指定反向动作是否在当前宿主受支持（返回 `bool`） | 同左 |
 | `host.isPreview` | `false` | `true` |
-| `host.active` / `host.visible` | 桌面可见且未锁屏时为 `true`，锁屏或不可见时为 `false` | `active` 为 `false` / `visible` 随预览可见性 |
+| `host.active` / `host.visible` | 宿主可见且 `hostActive` 为 `true` 时两者才为 `true` | `active` 为 `false` / `visible` 随预览可见性 |
 | `host.packageId` / `host.instanceId` | 当前包 ID / 实例 ID | 包 ID / `""` |
-| `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` | 响应式只读 R1 数据快照对象 | `null`（预览请渲染 `snapshot`） |
+| `host.clock` / `host.media` / `host.weather` / `host.system` / `host.activity` / `host.pim` | 响应式只读数据快照对象 | `null`（预览请渲染 `snapshot`） |
+| `host.pointer` | 全局指针坐标 `{ available, x, y }`，仅在 `available` 为真时使用 | `null` |
 | `host.settings` | 当前实例已持久化的 JSON 配置对象（初始 `{}`） | `{}` |
 | `host.saveSettings(next)` | 持久化完整配置对象并同步更新 `host.settings`，返回 `bool` | 返回 `false`（无副作用） |
 | `host.patchSettings(partial)` | 增量合并 `partial` 到 `host.settings` 并持久化，返回 `bool` | 返回 `false`（无副作用） |
-| `host.invokeAction(action, payload)` | 执行 R11 反向动作，同步返回 `{ ok, code, message }` | 返回 `{ ok: false, code: "unavailable", ... }` |
+| `host.invokeAction(action, payload)` | 执行 反向动作，同步返回 `{ ok, code, message }` | 返回 `{ ok: false, code: "unavailable", ... }` |
 | `host.lastActionResult` | 最近一次动作返回结果 | `null` |
 
-### 7.2 R1：只读数据快照结构
+### 7.2 只读数据快照结构
 
-每份快照都是普通可序列化对象，并带显式 `status` 字段（`"ready"` \| `"idle"` \| `"loading"` \| `"unavailable"`）：
+以下六类快照带有 `status` 字段。`host.pointer` 单独用 `available` 表示坐标是否可用。
 
 - **`host.clock`**：`{ status, timestampMs, isoDate, time24h, time12h, hours, minutes, seconds, weekday }`（每秒更新）。
 - **`host.media`**：`{ status, hasPlayer, playing, loading, title, artist, album, artworkUrl, artworkColors: { ready, primary, secondary }, positionSeconds, lengthSeconds, canPrevious, canTogglePlayPause, canNext, canSeek, canRaise, lyric }`。其中 `artworkColors` 由宿主复用 `ArtworkColorSource` 异步提取，可直接绑定到 `backgroundSpec` 驱动封面动态渐变。
 - **`host.weather`**：`{ status, available, loading, locationId, locationName, temperature, temperatureText, weatherCode, isDay, conditionSymbol, conditionText, humidity, windSpeed, units, apparentTemperature, sunriseTime, sunsetTime, errorMessage, sourceMessage, daily, forecastDays: [{ date, label, code, symbol, high, low }] }`。
 - **`host.system`**：`{ status, cpuUsage, cpuFrequencyMhz, memoryUsedBytes, memoryTotalBytes, diskUsedBytes, diskTotalBytes, temperatureMilliC, temperatureMaxMilliC, cpuHistory, memoryHistory, frequencyHistory }`。
 - **`host.activity`**：`{ status, todayKey, todayUptimeSeconds, recentUptimeDays, todayApps: [{ id, name, icon, seconds }] }`。`todayApps` 只包含当前仍能解析到桌面条目的应用（数据服务的当天账本会保留已卸载应用）。普通图标主题名仅在系统 provider 能解析时转换为 `image://icon` 地址，判断覆盖当前主题、继承主题和 Qt 回退。自定义绝对路径探测成功后保留 provider 包装地址，探测失败时裸路径转为 `file://`，包装地址则变为空字符串。带 `fallback` 的 provider 地址仅在主名称或有效 fallback 可解析时保留。`path`、`size`、未知或重复参数及非法百分号编码不被接受。调用方应在 `icon` 为空时回退到自绘占位图标。
-- **`host.pim`**：`{ status, available, ready, cached, today, errorMessage, todayEvents, pendingTodos }`。
+- **`host.pim`**：`{ status, available, ready, cached, today, errorMessage, todayEvents, pendingTodos }`。`todayEvents` 先按本地日期筛选，再按开始时间排序后截取。同一时刻按 `id`、`title` 依次排序。定时日程转换到本地时区，全天日程保留原日历日期。跨日事件包含开始日和中间日，不包含结束日。每项的 `time` 为本地开始时间 `HH:mm`，全天或此前开始的日程为空字符串。
 
 歌名、歌词、日程标题、应用名等文字来自组件之外。用 `Text` 显示时请设置 `textFormat: Text.PlainText`，否则其中的 HTML 标记会被解析，例如 `<img>` 会让 Shell 去加载对应的网络图片。
 
-### 7.3 R11：反向动作通道（Widget → Host）
+### 7.3 反向动作通道（Widget → Host）
 
-组件可直接调用 `host.invokeAction(action, payload)`，同步拿到 `{ ok, code, message }`；为了兼容独立预览器（如 `MusicPreview.qml`），也可同时保留可选 `signal actionRequested(string action, var payload)` 与 `property var lastActionResult: null`（`WidgetPackageHost` 会自动连接该信号并写回结果）：
+正式宿主创建组件时也传入顶层 `lastActionResult`。未声明该属性的组件可能出现初始化告警。可以声明 `property var lastActionResult: null` 接收回写，或通过 `host.lastActionResult` 读取动作结果。
+
+组件可直接调用 `host.invokeAction(action, payload)`，同步拿到 `{ ok, code, message }`；为了兼容独立预览器（如 `MusicPreview.qml`），也可同时保留可选 `signal actionRequested(string action, var payload)`（`WidgetPackageHost` 会自动连接该信号并写回结果）：
 
 ```qml
 function triggerAction(action, payload) {
@@ -295,7 +305,7 @@ function triggerAction(action, payload) {
   - `pim.toggle-todo` 等待办/日程写操作动作；
   - `host.weather` 按实例/城市查询的扩展接口（目前仅暴露系统当前选定城市）。
 
-### 7.5 人工查看音乐示例（R1 + R11）
+### 7.5 人工查看音乐示例
 
 仓库提供了第二个示例包 `examples/widgets/org.nextkde.example.music/` 及其独立预览器：
 
@@ -307,7 +317,9 @@ qml examples/widgets/MusicPreview.qml
 - 切换「样例」与「实时」，确认样例模式点击控制按钮不会执行真实动作；在「实时」模式点上一首/下一首，确认背景渐变随每首模拟曲目的 `artworkColors` 平滑过渡。
 - 勾选「透明模式」，确认背景隐藏且文字出现描边。
 
-## 8. 发布到插件市场（`NextKde/appCatalog`）
+## 8. 分享插件与签名目录协议
+
+本地导入支持 `.tgz` 和 `.tar.gz`。按[入门指南](GettingStarted.zh-CN.md#分享插件)向 [appCatalog](https://github.com/NextKde/appCatalog) 提交插件条目和清单，维护者审核后统一发布签名目录。下文为客户端协议。
 
 桌面组件插件复用设置中心「应用与服务 → 插件」标签页，以及与桌面应用相同的 GitHub Release + `NextKde/appCatalog` 签名索引流程，但索引文件独立为 **`widgets.json`**（配合 **`widgets.json.sig`**）。
 
@@ -330,7 +342,7 @@ qml examples/widgets/MusicPreview.qml
 
 ### 8.2 `NextKde/appCatalog` 中的 `widgets.json` 条目格式
 
-将插件的 GitHub 仓库与审核版本登记到目录仓库的 `widgets.json`：
+以下是供目录维护者参考的索引结构示例。作者无需自行签发 `widgets.json`。
 
 ```json
 {

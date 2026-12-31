@@ -21,6 +21,29 @@ using namespace Detail;
 
 namespace {
 
+// "__" stands for an underscore and "_" marks the access key. Qt programs do not
+// double the underscores of a file name, so only the first mark is taken out.
+QString withoutAccessKey(const QString &label)
+{
+    if (!label.contains(QLatin1Char('_')))
+        return label;
+    QString text;
+    text.reserve(label.size());
+    bool marked = false;
+    for (qsizetype i = 0; i < label.size(); ++i) {
+        if (label.at(i) == QLatin1Char('_') && i + 1 < label.size()) {
+            if (label.at(i + 1) == QLatin1Char('_')) {
+                ++i;
+            } else if (!marked) {
+                marked = true;
+                continue;
+            }
+        }
+        text += label.at(i);
+    }
+    return text;
+}
+
 QJsonObject menuItemFromArgument(const QDBusArgument &argument)
 {
     qint32 id = 0;
@@ -52,7 +75,7 @@ QJsonObject menuItemFromArgument(const QDBusArgument &argument)
     const bool checkable = toggleType.isValid() && !toggleType.toString().isEmpty();
     const bool checked = toggleState.isValid() && toggleState.toInt() == 1;
     return QJsonObject{{QStringLiteral("id"), id},
-                       {QStringLiteral("label"), label.toString().remove(QLatin1Char('_'))},
+                       {QStringLiteral("label"), withoutAccessKey(label.toString())},
                        {QStringLiteral("icon"), QString()},
                        {QStringLiteral("separator"), type.toString() == QStringLiteral("separator")},
                        {QStringLiteral("visible"), !visible.isValid() || visible.toBool()},

@@ -231,6 +231,20 @@ def picture_keeps_its_bytes(session):
     assert session.paste("image/png") == picture, session.types()
 
 
+def a_link_is_pasted_as_a_link(session):
+    """Not as the file or folder behind it, which a move would take away."""
+    folder = session.root / "folder"
+    folder.mkdir()
+    for name, target in (("link", folder), ("dangling", session.root / "gone")):
+        link = session.root / name
+        link.symlink_to(target)
+        application = session.copy(**{"text/uri-list": link.as_uri().encode() + b"\r\n",
+                                      "application/x-kde-cutselection": b"1"})
+        assert session.request("clipboard.read")["paths"] == [str(link)], ("open", name)
+        session.close(application)
+        assert session.request("clipboard.read")["paths"] == [str(link)], ("closed", name)
+
+
 def file_list_stays_and_private_types_go(session):
     files = b"file:///tmp/a%20b.txt\r\nfile:///tmp/c.txt\r\n"
     session.close(session.copy(**{"text/uri-list": files,
@@ -310,7 +324,7 @@ def main():
             for test in (copy_after_a_desktop_file_copy_is_kept, immediate_exit, late_transfer,
                          aggregate_limit, clear_during_transfer, replace_during_transfer,
                          text_keeps_every_type, picture_keeps_its_bytes, file_operations, clear_restored_copy,
-                         file_list_stays_and_private_types_go,
+                         a_link_is_pasted_as_a_link, file_list_stays_and_private_types_go,
                          secret_goes_with_its_application,
                          old_copy_never_replaces_a_new_one,
                          clearing_the_history_forgets_the_copy):

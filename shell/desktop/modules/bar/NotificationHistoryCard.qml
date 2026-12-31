@@ -87,6 +87,7 @@ Item {
     Accessible.name: appName + (showPreview ? I18n.tr(", %1").arg(summary) : I18n.tr(", notification received"))
     Accessible.description: canExpand ? (detailsExpanded ? I18n.tr("collapse details") : I18n.tr("expand details")) : ""
     Keys.onReturnPressed: if (canExpand) detailsRequested(!detailsExpanded)
+    Keys.onEnterPressed: if (canExpand) detailsRequested(!detailsExpanded)
     Keys.onSpacePressed: if (canExpand) detailsRequested(!detailsExpanded)
     signal removeRequested(int key)
     signal detailsRequested(bool expanded)

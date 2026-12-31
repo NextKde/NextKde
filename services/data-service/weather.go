@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,6 +29,7 @@ const (
 	weatherStaleInterval   = 2 * time.Hour
 	weatherRequestTimeout  = 20 * time.Second
 	weatherMaximumBodySize = 2 << 20
+	maxWeatherLocations    = 20
 	// Failure backoff doubles per consecutive fetch failure starting at one
 	// minute and caps at half an hour, so an offline machine retries every
 	// 30min instead of spawning an HTTP request on every 10s tick.
@@ -34,6 +37,11 @@ const (
 	weatherBackoffMax  = 30 * time.Minute
 	// maxCachedWeather bounds the per-location snapshot cache held in memory.
 	maxCachedWeather = 20
+	// What the desktop shows when a request fails. The Shell translates these
+	// by their text, so each one needs an entry in the i18n catalogs.
+	weatherErrorUnreachable = "Could not reach the weather service"
+	weatherErrorTimeout     = "The weather service took too long to respond"
+	weatherErrorResponse    = "The weather service returned an error"
 )
 
 type WeatherLocation struct {
@@ -162,6 +170,7 @@ type WeatherForecast struct {
 	Daily      []WeatherDay
 }
 
+// Provider errors reach clients and persisted state. Keep them free of request data.
 type WeatherProvider interface {
 	Forecast(context.Context, WeatherLocation, string) (WeatherForecast, error)
 	Search(context.Context, string, string, int) ([]WeatherLocation, error)
@@ -243,6 +252,13 @@ func normalizeWeatherState(state *WeatherState) {
 	if state.Daily == nil {
 		state.Daily = []WeatherDay{}
 	}
+	// Older snapshots can contain a full request URL. A retry may still be
+	// minutes away, so normalize the message before publishing any snapshot.
+	switch state.Error {
+	case "", weatherErrorUnreachable, weatherErrorTimeout, weatherErrorResponse:
+	default:
+		state.Error = "Weather refresh failed"
+	}
 	// A persisted loading marker means the process stopped mid-request.
 	if state.Status == weatherStatusLoading {
 		state.Status = weatherStatusIdle
@@ -286,25 +302,37 @@ func newOpenMeteoProvider() *OpenMeteoProvider {
 	}
 }
 
+// Transport and decoder errors may include URLs, coordinates or search terms.
+// Only log a fixed category, even for wrapped errors and failed redirects.
+func weatherRequestFailure(message string, cause error) error {
+	var failure net.Error
+	if errors.As(cause, &failure) && failure.Timeout() {
+		message = weatherErrorTimeout
+	}
+	fmt.Fprintln(os.Stderr, "weather request:", message)
+	return errors.New(message)
+}
+
 func (provider *OpenMeteoProvider) getJSON(ctx context.Context, endpoint string, target any) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return err
+		return weatherRequestFailure(weatherErrorUnreachable, err)
 	}
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("User-Agent", "NextKde/0.1 (+https://github.com/SuceV587/NextKde)")
 	response, err := provider.client.Do(request)
 	if err != nil {
-		return err
+		return weatherRequestFailure(weatherErrorUnreachable, err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4096))
-		return fmt.Errorf("weather provider returned HTTP %d", response.StatusCode)
+		fmt.Fprintln(os.Stderr, "weather request: HTTP", response.StatusCode)
+		return errors.New(weatherErrorResponse)
 	}
 	decoder := json.NewDecoder(io.LimitReader(response.Body, weatherMaximumBodySize))
 	if err := decoder.Decode(target); err != nil {
-		return fmt.Errorf("decode weather response: %w", err)
+		return weatherRequestFailure(weatherErrorResponse, err)
 	}
 	return nil
 }
@@ -387,7 +415,7 @@ func (provider *OpenMeteoProvider) Forecast(ctx context.Context, location Weathe
 		return WeatherForecast{}, err
 	}
 	if payload.Current.Time == "" {
-		return WeatherForecast{}, errors.New("weather response has no current conditions")
+		return WeatherForecast{}, weatherRequestFailure(weatherErrorResponse, nil)
 	}
 
 	phase, illumination := moonPhaseAt(time.Now().UTC())
@@ -494,8 +522,8 @@ type openMeteoSummaryPayload struct {
 // matched by request order, and any element whose echoed coordinates do not
 // line up with the requested location is skipped rather than trusted.
 func (provider *OpenMeteoProvider) Summaries(ctx context.Context, locations []WeatherLocation, units string) (map[string]WeatherLocationSummary, error) {
-	if len(locations) > 20 {
-		locations = locations[:20]
+	if len(locations) > maxWeatherLocations {
+		locations = locations[:maxWeatherLocations]
 	}
 	if len(locations) == 0 {
 		return map[string]WeatherLocationSummary{}, nil
@@ -528,7 +556,7 @@ func (provider *OpenMeteoProvider) Summaries(ctx context.Context, locations []We
 	if err := json.Unmarshal(payload, &payloads); err != nil {
 		var single openMeteoSummaryPayload
 		if err := json.Unmarshal(payload, &single); err != nil {
-			return nil, fmt.Errorf("decode weather summary response: %w", err)
+			return nil, weatherRequestFailure(weatherErrorResponse, err)
 		}
 		payloads = []openMeteoSummaryPayload{single}
 	}
@@ -538,7 +566,7 @@ func (provider *OpenMeteoProvider) Summaries(ctx context.Context, locations []We
 			break
 		}
 		location := locations[index]
-		if math.Abs(item.Latitude-location.Latitude) > 0.1 ||
+		if item.Current.Time == "" || math.Abs(item.Latitude-location.Latitude) > 0.1 ||
 			math.Abs(item.Longitude-location.Longitude) > 0.1 {
 			continue
 		}
@@ -705,6 +733,11 @@ func weatherCacheKey(locationID, units string) string {
 	return locationID + "|" + units
 }
 
+func (s *Service) forgetWeatherLocked(id string) {
+	delete(s.weatherCache, weatherCacheKey(id, weatherUnitsMetric))
+	delete(s.weatherCache, weatherCacheKey(id, weatherUnitsImperial))
+}
+
 // rememberWeatherLocked stores the current weather snapshot for the active
 // location. Caller holds s.mu.
 func (s *Service) rememberWeatherLocked(locationID, units string) {
@@ -766,20 +799,32 @@ func (s *Service) setWeatherLocation(location WeatherLocation) error {
 	s.mu.Lock()
 	s.weatherRequestSerial++
 	s.weatherFailStreak = 0
-	s.state.Weather.Location = normalized
+	// A client can select a city from a snapshot taken before a unit change.
+	// Only the service's saved readings belong to the current configuration.
+	normalized.Summary = nil
 	found := false
-	for index := range s.state.Weather.Locations {
-		if s.state.Weather.Locations[index].ID == normalized.ID {
-			s.state.Weather.Locations[index] = normalized
-			found = true
-			break
+	for index, saved := range s.state.Weather.Locations {
+		if saved.ID != normalized.ID {
+			continue
 		}
+		if saved.Latitude == normalized.Latitude && saved.Longitude == normalized.Longitude {
+			normalized.Summary = saved.Summary
+		} else {
+			s.forgetWeatherLocked(saved.ID)
+		}
+		s.state.Weather.Locations[index] = normalized
+		found = true
+		break
 	}
+	s.state.Weather.Location = normalized
 	if !found {
 		s.state.Weather.Locations = append(s.state.Weather.Locations, normalized)
 	}
-	if len(s.state.Weather.Locations) > 20 {
-		s.state.Weather.Locations = s.state.Weather.Locations[len(s.state.Weather.Locations)-20:]
+	if excess := len(s.state.Weather.Locations) - maxWeatherLocations; excess > 0 {
+		for _, removed := range s.state.Weather.Locations[:excess] {
+			s.forgetWeatherLocked(removed.ID)
+		}
+		s.state.Weather.Locations = s.state.Weather.Locations[excess:]
 	}
 	s.state.Weather.NextRefreshAt = 0
 	s.state.Weather.Error = ""
@@ -828,8 +873,7 @@ func (s *Service) removeWeatherLocation(id string) error {
 	remaining = append(remaining, weather.Locations[:index]...)
 	remaining = append(remaining, weather.Locations[index+1:]...)
 	weather.Locations = remaining
-	delete(s.weatherCache, weatherCacheKey(id, weatherUnitsMetric))
-	delete(s.weatherCache, weatherCacheKey(id, weatherUnitsImperial))
+	s.forgetWeatherLocked(id)
 	selected := weather.Location.ID == id
 	if selected {
 		s.weatherRequestSerial++
@@ -867,6 +911,12 @@ func (s *Service) setWeatherUnits(units string) error {
 	s.weatherRequestSerial++
 	s.weatherFailStreak = 0
 	s.state.Weather.Units = units
+	// Summaries use the state's units. A partial batch refresh can leave a
+	// saved city untouched, so discard the old values before publishing.
+	s.state.Weather.Location.Summary = nil
+	for i := range s.state.Weather.Locations {
+		s.state.Weather.Locations[i].Summary = nil
+	}
 	s.state.Weather.Status = weatherStatusIdle
 	s.state.Weather.Error = ""
 	s.state.Weather.Current = nil
@@ -1023,6 +1073,9 @@ func (s *Service) fetchWeather(serial uint64, provider WeatherProvider, location
 		for index := range weather.Locations {
 			if summary, ok := summaries[weather.Locations[index].ID]; ok {
 				weather.Locations[index].Summary = &summary
+				if weather.Locations[index].ID == weather.Location.ID {
+					weather.Location.Summary = &summary
+				}
 			}
 		}
 	}

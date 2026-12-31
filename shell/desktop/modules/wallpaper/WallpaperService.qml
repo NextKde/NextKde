@@ -3,7 +3,6 @@ pragma Singleton
 import QtQuick
 import QtCore
 import Quickshell
-import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import "../../../Kos/Ui"
@@ -185,8 +184,8 @@ QtObject {
             return false
         if (!takeoverAvailable) {
             errorMessage = PlatformClient.capabilityProbeComplete
-                ? I18n.tr("The current platform service version does not support wallpaper takeover")
-                : I18n.tr("The platform service is not ready yet")
+                ? "The current platform service version does not support wallpaper takeover"
+                : "The platform service is not ready yet"
             return false
         }
         if (enabled) {
@@ -222,8 +221,8 @@ QtObject {
                 service.appliedProxyKey = ""
                 service.errorMessage = ""
             } else {
-                service.errorMessage = response?.error?.message
-                    || I18n.tr("Failed to restore the Plasma wallpaper")
+                console.warn("[Wallpaper] plasma.restore", response?.error?.code || "platform-unavailable")
+                service.errorMessage = "Failed to restore the Plasma wallpaper"
             }
         })
     }
@@ -290,8 +289,8 @@ QtObject {
                 service.proxyRetryCount = 0
                 service.errorMessage = ""
             } else {
-                service.errorMessage = response?.error?.message
-                    || I18n.tr("Failed to set the Plasma solid-color placeholder")
+                console.warn("[Wallpaper] plasma.proxy", response?.error?.code || "platform-unavailable")
+                service.errorMessage = "Failed to set the Plasma solid-color placeholder"
                 if (service.proxyRetryCount++ < 3)
                     retryProxy.restart()
             }

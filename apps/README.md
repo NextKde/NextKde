@@ -66,7 +66,7 @@ The explicit source backend downloads stable **source** Releases from the fixed
 NextKde repositories and builds locally. Its private ownership records are not
 Discover packages. Neither backend falls back to this checkout or a development
 branch. A batch stops at the first failure, retaining completed operations.
-For submissions, third-party sources, updates and Qt runtime packaging, see the
+For submissions, third-party applications, updates and Qt runtime packaging, see the
 [signed catalog guide](../docs/app-store/SignedCatalog.md).
 See the [lifecycle and trust contract](../docs/app-store/IndependentApps.md).
 

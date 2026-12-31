@@ -63,16 +63,28 @@ TestCase {
         MediaService._playerRefs = [otherPlayer, player]
         MediaService._updateActivePlayer()
         compare(MediaService.activePlayer, otherPlayer)
+        // Pausing it must not hand the controls to one paused earlier.
         otherPlayer.isPlaying = false
         otherPlayer.playbackState = 2
         MediaService._updateActivePlayer()
-        compare(MediaService.activePlayer, player)
-        player.playbackState = 0
-        MediaService._updateActivePlayer()
         compare(MediaService.activePlayer, otherPlayer)
+        // A paused player still comes before a stopped one.
         otherPlayer.playbackState = 0
         MediaService._updateActivePlayer()
         compare(MediaService.activePlayer, player)
+        player.playbackState = 0
+        otherPlayer.playbackState = 0
+        MediaService._updateActivePlayer()
+        compare(MediaService.activePlayer, player)
+        otherPlayer.playbackState = 2
+        MediaService._updateActivePlayer()
+        compare(MediaService.activePlayer, otherPlayer)
+        // The one that starts to play takes over.
+        player.isPlaying = true
+        player.playbackState = 1
+        MediaService._updateActivePlayer()
+        compare(MediaService.activePlayer, player)
+        player.isPlaying = false
         MediaService._playerRefs = []
         MediaService._updateActivePlayer()
     }

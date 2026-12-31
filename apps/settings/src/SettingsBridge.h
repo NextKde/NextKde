@@ -136,7 +136,7 @@ public:
     Q_INVOKABLE void updateWidgetStyle(const QString& style);
     Q_INVOKABLE void updateGlassPresetParameter(const QString& name, double value);
     Q_INVOKABLE void resetGlassPreset(const QString& style);
-    Q_INVOKABLE void fgSchedRunningApps();
+    Q_INVOKABLE void fgSchedRunningApps(bool schedulingPage = false);
     Q_INVOKABLE QString applicationIcon(const QString& appId) const;
     Q_INVOKABLE void fgSchedSnapshot();
     Q_INVOKABLE void fgSchedSetFreeze(bool on);
@@ -233,6 +233,8 @@ signals:
     void wallpaperThumbnailChanged();
     void galleryImportProgress(int imported);
     void galleryImportFinished(int imported);
+    // An empty error clears only the matching operation, including individual preset keys.
+    void schedulingResult(const QString& operation, const QString& error);
     void fgSchedSnapshotChanged(const QVariantMap& snapshot);
     void fgSchedRunningAppsChanged(const QVariantList& apps);
     void fgSchedMemStatusChanged(const QVariantMap& status);
@@ -255,7 +257,7 @@ private:
         GlassDebug,
         ApplySystemAppearance,
         FgSchedApps,
-        StageConfig,
+        SchedulingPageApps,
         StageSidebar,
         I18nSnapshot,
         OpenApp,
@@ -269,9 +271,9 @@ private:
 
     static QString fgSchedConfigPath();
     static QString fgSchedKnownAppsPath();
-    static bool writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate);
+    void writeFgSchedConfig(const std::function<void(QJsonObject&)>& mutate);
     void callStage(const QStringList& arguments);
-    QVariantMap stageConfigFromReply(const QString& payload);
+    QString applyStageReply(const QString& payload);
     QVariantMap notificationSnapshotFromReply(const QString& payload);
     QVariantMap snapshotFromReply(const QString& payload);
     QVariantMap wallpaperSnapshotFromReply(const QString& payload);
