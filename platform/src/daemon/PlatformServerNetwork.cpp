@@ -65,15 +65,27 @@ QJsonObject parseNetworkScan(const QByteArray &output, int exitCode)
             const QStringList fields = splitNmcli(line);
             if (fields.size() < 4)
                 continue;
-            const QString ssid = fields.value(1).trimmed();
+            const QString ssid = fields.value(1);
             if (ssid.isEmpty())
                 continue;
             const int signal = qBound(0, fields.value(2).toInt(), 100);
+            const QString security = fields.mid(3).join(QStringLiteral(":")).trimmed();
+            const QStringList modes = security.toUpper().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            const bool enterprise = modes.contains(QStringLiteral("802.1X"));
+            const bool psk = modes.contains(QStringLiteral("WPA1")) || modes.contains(QStringLiteral("WPA2"));
+            const bool sae = modes.contains(QStringLiteral("WPA3"));
+            const bool owe = modes.contains(QStringLiteral("OWE")) || modes.contains(QStringLiteral("OWE-TM"));
+            const QString key = enterprise ? QStringLiteral("wpa-eap")
+                : sae && psk ? QStringLiteral("personal")
+                : sae ? QStringLiteral("sae") : psk ? QStringLiteral("wpa-psk")
+                : owe ? QStringLiteral("owe") : modes.isEmpty() ? QStringLiteral("open")
+                : QStringLiteral("unsupported");
             QJsonObject item{{QStringLiteral("ssid"), ssid},
                              {QStringLiteral("signalStrength"), signal},
-                             {QStringLiteral("security"), fields.mid(3).join(QStringLiteral(":"))},
-                             {QStringLiteral("secured"), !fields.mid(3).join(QStringLiteral(":")).trimmed().isEmpty()},
-                             {QStringLiteral("enterprise"), fields.mid(3).join(QStringLiteral(":")).contains(QStringLiteral("802.1x"), Qt::CaseInsensitive)},
+                             {QStringLiteral("security"), security},
+                             {QStringLiteral("keyManagement"), key},
+                             {QStringLiteral("secured"), !security.isEmpty()},
+                             {QStringLiteral("enterprise"), enterprise},
                              {QStringLiteral("active"), fields.value(0).trimmed() == QStringLiteral("*")}};
             const QJsonObject existing = bySsid.value(ssid);
             const int existingSignal = existing.value(QStringLiteral("signalStrength")).toInt();
@@ -111,23 +123,6 @@ QJsonObject parseNetworkScan(const QByteArray &output, int exitCode)
     }
     return QJsonObject{{QStringLiteral("available"), exitCode == 0},
                        {QStringLiteral("networks"), networks}};
-}
-
-QHash<QString, QString> parseSavedWifiProfiles(const QByteArray &output, int exitCode)
-{
-    QHash<QString, QString> profiles;
-    if (exitCode != 0)
-        return profiles;
-    for (const QString &line : QString::fromUtf8(output).split(QChar('\n'), Qt::SkipEmptyParts)) {
-        const QStringList fields = splitNmcli(line);
-        if (fields.size() < 3 || fields.value(1) != QStringLiteral("802-11-wireless"))
-            continue;
-        const QString uuid = fields.value(0).trimmed();
-        const QString ssid = fields.mid(2).join(QStringLiteral(":"));
-        if (!uuid.isEmpty() && !ssid.isEmpty() && !profiles.contains(ssid))
-            profiles.insert(ssid, uuid);
-    }
-    return profiles;
 }
 
 } // namespace
@@ -218,11 +213,7 @@ void PlatformServer::runNetworkConnect(QLocalSocket *socket,
         completeInFlight(key, out.ok, out.result, out.code, out.message,
                          out.retryable, kNetworkConnectTtlMs);
     });
-    watcher->setFuture(QtConcurrent::run(&m_dbusPool, networkConnectWorker,
-                                         connectRequest.device,
-                                         connectRequest.savedProfileUuid,
-                                         connectRequest.settings,
-                                         connectRequest.replaceProfileId));
+    watcher->setFuture(QtConcurrent::run(&m_dbusPool, networkConnectWorker, connectRequest));
 }
 
 bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObject &request)
@@ -257,79 +248,43 @@ bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObj
         const QString scanKey = QStringLiteral("network.scan:") + device;
         if (queueIfInFlight(scanKey, socket, request))
             return true;
-        // Resolve saved profiles before the RF scan so matching rows can carry
-        // their immutable UUID. `connection show` accepts only summary fields;
-        // NetworkManager uses NAME as the Wi-Fi profile identifier by default.
-        // This metadata is optional: failure must not hide otherwise valid APs.
-        auto *profiles = new QProcess(this);
-        profiles->setProgram(QStringLiteral("nmcli"));
-        profiles->setArguments({QStringLiteral("-t"), QStringLiteral("-f"),
-                                QStringLiteral("UUID,TYPE,NAME"),
-                                QStringLiteral("connection"), QStringLiteral("show")});
-        armProcessWatchdog(profiles, 10000);
-        const QPointer<QProcess> profilesGuard(profiles);
-        auto startScan = [this, scanKey, device](const QHash<QString, QString> &savedProfiles) {
-            auto *scan = new QProcess(this);
-            scan->setProgram(QStringLiteral("nmcli"));
-            scan->setArguments({QStringLiteral("-t"), QStringLiteral("-f"),
-                                QStringLiteral("IN-USE,SSID,SIGNAL,SECURITY"),
-                                QStringLiteral("device"), QStringLiteral("wifi"),
-                                QStringLiteral("list"), QStringLiteral("ifname"), device,
-                                QStringLiteral("--rescan"), QStringLiteral("yes")});
-            // A rescan can legitimately take several seconds on a busy radio.
-            armProcessWatchdog(scan, 25000);
-            connect(scan, &QProcess::errorOccurred, this,
-                    [this, scanKey, scan](QProcess::ProcessError) {
-                QObject::disconnect(scan, &QProcess::finished, this, nullptr);
+        auto *scan = new QProcess(this);
+        scan->setProgram(QStringLiteral("nmcli"));
+        scan->setArguments({QStringLiteral("-t"), QStringLiteral("-f"),
+                            QStringLiteral("IN-USE,SSID,SIGNAL,SECURITY"),
+                            QStringLiteral("device"), QStringLiteral("wifi"),
+                            QStringLiteral("list"), QStringLiteral("ifname"), device,
+                            QStringLiteral("--rescan"), QStringLiteral("yes")});
+        // A rescan can legitimately take several seconds on a busy radio.
+        armProcessWatchdog(scan, 25000);
+        connect(scan, &QProcess::errorOccurred, this,
+                [this, scanKey, scan](QProcess::ProcessError) {
+            QObject::disconnect(scan, &QProcess::finished, this, nullptr);
+            completeInFlight(scanKey, false, {}, QStringLiteral("network-scan-failed"),
+                             QStringLiteral("Wi‑Fi 扫描失败"), true, 0);
+            scan->deleteLater();
+        });
+        connect(scan, &QProcess::finished, this,
+                [this, scanKey, device, scan](int scanExit, QProcess::ExitStatus) {
+            const QJsonObject result = parseNetworkScan(
+                scan->readAllStandardOutput(), scanExit);
+            scan->deleteLater();
+            if (scanExit != 0) {
                 completeInFlight(scanKey, false, {}, QStringLiteral("network-scan-failed"),
                                  QStringLiteral("Wi‑Fi 扫描失败"), true, 0);
-                scan->deleteLater();
-            });
-            connect(scan, &QProcess::finished, this,
-                    [this, scanKey, savedProfiles, scan](int scanExit,
-                                                         QProcess::ExitStatus) {
-                const QJsonObject result = parseNetworkScan(
-                    scan->readAllStandardOutput(), scanExit);
-                scan->deleteLater();
-                if (scanExit != 0) {
-                    completeInFlight(scanKey, false, {}, QStringLiteral("network-scan-failed"),
-                                     QStringLiteral("Wi‑Fi 扫描失败"), true, 0);
-                    return;
-                }
-                QJsonArray networks = result.value(QStringLiteral("networks")).toArray();
-                for (int index = 0; index < networks.size(); ++index) {
-                    QJsonObject network = networks.at(index).toObject();
-                    network.insert(QStringLiteral("savedProfileUuid"),
-                                   savedProfiles.value(network.value(QStringLiteral("ssid"))
-                                                           .toString()));
-                    networks[index] = network;
-                }
-                QJsonObject normalized{{QStringLiteral("available"), true},
-                                       {QStringLiteral("networks"), networks}};
-                completeInFlight(scanKey, true, normalized, {}, {}, true, 0);
-            });
-            scan->start();
-        };
-        connect(profiles, &QProcess::errorOccurred, this,
-                [profilesGuard, profiles, startScan](QProcess::ProcessError) {
-            // A crash also emits finished(); drop that connection so the
-            // chain neither advances nor answers the same request twice.
-            // Profile metadata is optional: continue the RF scan with no
-            // saved profiles rather than failing the whole request.
-            QObject::disconnect(profiles, &QProcess::finished, nullptr, nullptr);
-            if (profilesGuard)
+                return;
+            }
+            // A profile name can differ from the SSID. Match actual settings off the socket thread.
+            auto *profiles = new QFutureWatcher<QJsonArray>(this);
+            connect(profiles, &QFutureWatcher<QJsonArray>::finished, this, [this, scanKey, profiles] {
                 profiles->deleteLater();
-            startScan({});
+                completeInFlight(scanKey, true, {{QStringLiteral("available"), true},
+                    {QStringLiteral("networks"), profiles->result()}}, {}, {}, true, 0);
+            });
+            profiles->setFuture(QtConcurrent::run(&m_dbusPool, matchWifiProfiles, device,
+                result.value(QStringLiteral("networks")).toArray()));
         });
-        connect(profiles, &QProcess::finished, this,
-                [startScan, profiles](int profileExit,
-                                      QProcess::ExitStatus) {
-            const QHash<QString, QString> savedProfiles = parseSavedWifiProfiles(
-                profiles->readAllStandardOutput(), profileExit);
-            profiles->deleteLater();
-            startScan(savedProfiles);
-        });
-        profiles->start();
+        scan->start();
         return true;
     }
     if (op == QStringLiteral("network.wifi-power")) {
@@ -345,7 +300,14 @@ bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObj
         const QString device = payload.value(QStringLiteral("device")).toString();
         const QString password = payload.value(QStringLiteral("password")).toString();
         const QString uuid = payload.value(QStringLiteral("savedProfileUuid")).toString();
-        if (ssid.isEmpty() || !validNetworkDevice(device)) {
+        const QString key = payload.value(QStringLiteral("keyManagement")).toString();
+        const bool personal = key == QStringLiteral("wpa-psk") || key == QStringLiteral("sae")
+            || key == QStringLiteral("personal");
+        const bool passwordless = key == QStringLiteral("open") || key == QStringLiteral("owe");
+        const bool reuseEnterprise = key == QStringLiteral("wpa-eap") && !uuid.isEmpty() && password.isEmpty();
+        if (ssid.isEmpty() || !validNetworkDevice(device)
+            || (!key.isEmpty() && !personal && !passwordless && !reuseEnterprise)
+            || (personal && uuid.isEmpty() && password.isEmpty()) || (passwordless && !password.isEmpty())) {
             respond(socket, request, false, {}, QStringLiteral("invalid-network"),
                     QStringLiteral("网络参数无效"), false);
             return true;
@@ -353,9 +315,8 @@ bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObj
         NmConnectRequest connect;
         connect.device = device;
         connect.savedProfileUuid = uuid;
-        // The saved-profile path reuses an existing connection so it needs no
-        // password at all; open networks simply omit wireless-security.
-        connect.settings = nmWifiSettings(ssid, password);
+        connect.keyManagement = key;
+        connect.settings = nmWifiSettings(ssid, password, key);
         runNetworkConnect(socket, request, connect);
         return true;
     }
@@ -375,13 +336,11 @@ bool PlatformServer::handleNetworkOperation(QLocalSocket *socket, const QJsonObj
                     QStringLiteral("802.1X 参数无效"), false);
             return true;
         }
-        // The four nmcli steps (delete/add/modify/up) collapsed into a single
-        // D-Bus round: a fresh AddConnection replaces any stale profile, and
-        // ActivateConnection on the resolved device replaces `connection up`.
         const QString profile = QStringLiteral("quickshell-8021x-") + ssid;
         NmConnectRequest connect;
         connect.device = device;
-        connect.replaceProfileId = profile;
+        connect.keyManagement = QStringLiteral("wpa-eap");
+        connect.savedProfileUuid = payload.value(QStringLiteral("savedProfileUuid")).toString();
         connect.settings = nmEnterpriseSettings(profile, ssid, identity,
                                                 password, method, phase2,
                                                 anonymous);

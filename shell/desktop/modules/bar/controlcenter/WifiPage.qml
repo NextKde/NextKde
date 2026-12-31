@@ -11,6 +11,50 @@ Item {
     required property var network
     signal settingsRequested(string module)
     signal wifiNetworkSelected(var network)
+    property bool pageActive: visible
+    readonly property bool acceptingResults: pageActive && network.wifiAvailable && network.wifiEnabled
+    property int operationId: 0
+    property string errorSource: ""
+    property var retryRow: null
+    property bool connecting: false
+    readonly property string adapter: network.wifiDeviceName ?? ""
+    onAcceptingResultsChanged: resetFeedback()
+    onAdapterChanged: resetFeedback()
+
+    function resetFeedback() {
+        ++operationId
+        errorSource = ""
+        retryRow = null
+        connecting = false
+    }
+
+    function selectNetwork(item, disconnect) {
+        if (!acceptingResults || network.wifiConnectInProgress || network.wifiDisconnectInProgress)
+            return
+        const row = Object.assign({}, item)
+        const retry = retryRow && retryRow.scanRevision === row.scanRevision
+            && retryRow.ssid === row.ssid && retryRow.device === row.device
+            && retryRow.savedProfileUuid === row.savedProfileUuid && retryRow.keyManagement === row.keyManagement
+        resetFeedback()
+        const id = operationId
+        const finish = function(error, canEdit) {
+            if (id !== operationId || !acceptingResults)
+                return
+            connecting = false
+            errorSource = error
+            retryRow = canEdit ? row : null
+        }
+        if (disconnect) {
+            network.disconnectActiveWifi(row, finish)
+        } else if (retry || (!row.savedProfileUuid && (row.needsPassword ?? (row.security && row.security !== "none")))) {
+            wifiNetworkSelected(row)
+        } else {
+            connecting = true
+            if (network.connectWifi(row.ssid, "", row.savedProfileUuid || "", row, finish) === false)
+                finish("Network changed. Select it again")
+        }
+    }
+
     // Wi-Fi Off state
     Item {
         anchors.fill: parent
@@ -52,7 +96,8 @@ Item {
             height: 22
 
             GlassText {
-                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; right: activity.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                elide: Text.ElideRight
                 text: I18n.tr("Nearby Networks")
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
@@ -60,11 +105,25 @@ Item {
 
             GlassText {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                visible: wifiSubmenuView.network.wifiScanning
-                text: I18n.tr("Scanning…")
+                id: activity
+                width: Math.min(implicitWidth, parent.width * 0.6)
+                elide: Text.ElideRight
+                text: wifiSubmenuView.connecting ? I18n.tr("Connecting to network…")
+                    : wifiSubmenuView.network.wifiScanning ? I18n.tr("Scanning…") : ""
                 color: AppearanceTokens.content.glassInk()
                 font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }
+        }
+
+        GlassText {
+            id: failure
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom
+                leftMargin: 14; rightMargin: 14; bottomMargin: 46 }
+            text: I18n.tr(wifiSubmenuView.errorSource)
+            visible: text.length > 0
+            wrapMode: Text.Wrap
+            color: "#ff6b61"
+            font.pixelSize: AppearanceTokens.typography.px(11)
         }
 
         ListView {
@@ -81,7 +140,7 @@ Item {
                 bottom: parent.bottom
                 leftMargin: 8
                 rightMargin: 8
-                bottomMargin: 46
+                bottomMargin: 46 + (failure.visible ? failure.height + 4 : 0)
             }
             clip: true
             spacing: 2
@@ -184,7 +243,7 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             enabled: wifiSubmenuView.network.canDisconnect(modelData)
-                            onClicked: wifiSubmenuView.network.disconnectActiveWifi(modelData)
+                            onClicked: wifiSubmenuView.selectNetwork(modelData, true)
                         }
                     }
                 }
@@ -201,22 +260,8 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        if (modelData.active) return
-                        if (modelData.savedProfileUuid) {
-                            wifiSubmenuView.network.connectWifi(modelData.ssid, "", modelData.savedProfileUuid)
-                        } else if (!modelData.security || modelData.security === "none") {
-                            wifiSubmenuView.network.connectWifi(modelData.ssid, "", "")
-                        } else {
-                            // Copy the delegate value before closing;
-                            // the ListView may destroy this delegate as
-                            // soon as the control center is unloaded.
-                            const network = Object.assign({}, modelData, {
-                                secured: Boolean(modelData.secured
-                                    || (modelData.security
-                                        && modelData.security !== "none"))
-                            })
-                            wifiSubmenuView.wifiNetworkSelected(network)
-                        }
+                        if (!modelData.active)
+                            wifiSubmenuView.selectNetwork(modelData, false)
                     }
                 }
             }

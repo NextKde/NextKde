@@ -7,6 +7,7 @@ import "../../../../shared/qml/i18n"
 ControlCenterCard {
     id: submenuCard
     required property string page
+    property bool wifiPageActive: page === "wifi"
     required property var network
     required property var service
     signal backRequested()
@@ -158,6 +159,7 @@ ControlCenterCard {
     // ── View A: Wi-Fi ──
     WifiPage {
         id: wifiSubmenuView
+        pageActive: submenuCard.wifiPageActive
         visible: submenuCard.page === "wifi"
         anchors {
             top: submenuDivider.bottom
