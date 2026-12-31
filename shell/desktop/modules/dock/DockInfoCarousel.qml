@@ -100,6 +100,7 @@ Item {
     property bool autoRotate: true
     property bool dockRevealed: true
     property bool allowCallouts: true
+    property alias popupsBlocked: widgetPopup.blocked
 
     function localizedNameOf(pkg) {
         if (!pkg) return ""
@@ -370,21 +371,22 @@ Item {
             ? carousel.pointerCardId : carousel.activeCardId
     }
 
+    function hoverPopupCard(cid) {
+        carousel.hoveredCardId = cid
+        if (widgetPopup.requestedOpen && widgetPopup.visible)
+            widgetPopup.requestOpen()
+        else if (carousel.pointerOverCarousel)
+            widgetPopup.scheduleOpen(carousel.popupOpenDelayForId(cid))
+    }
+
     onPointerOverCarouselChanged: {
         if (pointerOverCarousel) {
             popupCloseDelay.stop()
             const cid = carousel.popupTargetId()
-            if (cid.length > 0 && carousel.hasPackagePopup(cid)) {
-                carousel.hoveredCardId = cid
-                if (widgetPopup.requestedOpen && widgetPopup.visible)
-                    DockModelService.openDockPopup(widgetPopup)
-                else if (!popupOpenDelay.running) {
-                    popupOpenDelay.interval = carousel.popupOpenDelayForId(cid)
-                    popupOpenDelay.start()
-                }
-            }
+            if (cid.length > 0 && carousel.hasPackagePopup(cid))
+                carousel.hoverPopupCard(cid)
         } else if (!widgetPopup.pointerInside) {
-            popupOpenDelay.stop()
+            widgetPopup.cancelPendingOpen()
             popupCloseDelay.restart()
         }
     }
@@ -392,37 +394,16 @@ Item {
     onPointerCardIdChanged: {
         const cid = carousel.pointerCardId
         if (cid.length === 0 || !carousel.hasPackagePopup(cid)) {
-            popupOpenDelay.stop()
+            widgetPopup.cancelPendingOpen()
             if (carousel.pointerOverCarousel && widgetPopup.visible)
                 widgetPopup.requestClose()
             return
         }
-        carousel.hoveredCardId = cid
-        if (widgetPopup.requestedOpen && widgetPopup.visible)
-            DockModelService.openDockPopup(widgetPopup)
-        else if (carousel.pointerOverCarousel && !popupOpenDelay.running) {
-            popupOpenDelay.interval = carousel.popupOpenDelayForId(cid)
-            popupOpenDelay.start()
-        }
+        carousel.hoverPopupCard(cid)
     }
 
     HoverHandler {
         id: infoHover
-    }
-
-    Timer {
-        id: popupOpenDelay
-        interval: DockAnimation.infoPopupOpenDelay
-        repeat: false
-        onTriggered: {
-            const cid = carousel.pointerCardId || carousel.activeCardId
-            const shouldOpen = carousel.pointerOverCarousel && cid.length > 0
-                && carousel.hasPackagePopup(cid)
-            if (shouldOpen) {
-                carousel.hoveredCardId = cid
-                DockModelService.openDockPopup(widgetPopup)
-            }
-        }
     }
 
     Timer {
@@ -437,6 +418,15 @@ Item {
 
     DockWidgetPopup {
         id: widgetPopup
+        onDwellElapsed: {
+            const cid = carousel.pointerCardId || carousel.activeCardId
+            const shouldOpen = carousel.pointerOverCarousel && cid.length > 0
+                && carousel.hasPackagePopup(cid)
+            if (shouldOpen) {
+                carousel.hoveredCardId = cid
+                widgetPopup.requestOpen()
+            }
+        }
         anchorItem: infoAnchor
         dockEdge: "bottom"
         packageEntry: {
@@ -455,7 +445,7 @@ Item {
             if (pointerInside) {
                 popupCloseDelay.stop()
                 if (!widgetPopup.requestedOpen && widgetPopup.packageEntry)
-                    DockModelService.openDockPopup(widgetPopup)
+                    widgetPopup.requestOpen()
             } else if (!carousel.pointerOverCarousel) {
                 popupCloseDelay.restart()
             }
@@ -495,7 +485,7 @@ Item {
             if (widgetPopup.visible) {
                 if (!payload.forceShow && !payload.sticky)
                     return
-                popupOpenDelay.stop()
+                widgetPopup.cancelPendingOpen()
                 widgetPopup.requestClose()
             }
             widgetCallout.showPayload(payload)

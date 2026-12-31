@@ -85,6 +85,7 @@ Item {
     property bool autoRotate: true
     property bool dockRevealed: true
     property bool allowCallouts: true
+    property alias popupsBlocked: sideWidgetPopup.blocked
 
     function localizedNameOf(pkg) {
         if (!pkg) return ""
@@ -239,32 +240,20 @@ Item {
                 carousel.hoveredAnchorItem = anchorItem
                 carousel.hoveredPackage = pkg
                 if (sideWidgetPopup.visible)
-                    DockModelService.openDockPopup(sideWidgetPopup)
-                else if (!sidePopupOpenDelay.running) {
-                    sidePopupOpenDelay.interval = carousel.popupOpenDelayForId(carousel.cardIdOf(pkg))
-                    sidePopupOpenDelay.start()
-                }
+                    sideWidgetPopup.requestOpen()
+                else
+                    sideWidgetPopup.scheduleOpen(carousel.popupOpenDelayForId(carousel.cardIdOf(pkg)))
             } else {
-                sidePopupOpenDelay.stop()
+                sideWidgetPopup.cancelPendingOpen()
                 if (sideWidgetPopup.visible)
                     sideWidgetPopup.requestClose()
             }
         } else if (carousel.hoveredAnchorItem === anchorItem || !anchorItem) {
             carousel.slotHovered = false
             if (!sideWidgetPopup.pointerInside) {
-                sidePopupOpenDelay.stop()
+                sideWidgetPopup.cancelPendingOpen()
                 sidePopupCloseDelay.restart()
             }
-        }
-    }
-
-    Timer {
-        id: sidePopupOpenDelay
-        interval: DockAnimation.infoPopupOpenDelay
-        repeat: false
-        onTriggered: {
-            if (carousel.slotHovered && carousel.hoveredPackage && carousel.hoveredAnchorItem)
-                DockModelService.openDockPopup(sideWidgetPopup)
         }
     }
 
@@ -280,6 +269,10 @@ Item {
 
     DockWidgetPopup {
         id: sideWidgetPopup
+        onDwellElapsed: {
+            if (carousel.slotHovered && carousel.hoveredPackage && carousel.hoveredAnchorItem)
+                sideWidgetPopup.requestOpen()
+        }
         anchorItem: carousel.hoveredAnchorItem
         dockEdge: carousel.dockEdge
         packageEntry: carousel.hoveredPackage
@@ -287,7 +280,7 @@ Item {
             if (pointerInside) {
                 sidePopupCloseDelay.stop()
                 if (!sideWidgetPopup.requestedOpen && sideWidgetPopup.packageEntry)
-                    DockModelService.openDockPopup(sideWidgetPopup)
+                    sideWidgetPopup.requestOpen()
             } else if (!carousel.slotHovered) {
                 sidePopupCloseDelay.restart()
             }
@@ -316,7 +309,7 @@ Item {
             if (sideWidgetPopup.visible) {
                 if (!payload.forceShow && !payload.sticky)
                     return
-                sidePopupOpenDelay.stop()
+                sideWidgetPopup.cancelPendingOpen()
                 sideWidgetPopup.requestClose()
             }
             sideWidgetCallout.showPayload(payload)
