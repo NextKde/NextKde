@@ -19,6 +19,11 @@ ShellRoot {
 
     readonly property var steps: {
         const steps = [
+            { input: "move 160 30 click left", until: () => focused(dashboard) },
+            { input: "move 160 160 click left", until: () => dashboard.visible && dashboard.requestedOpen },
+            { input: "move 1500 900 click left", until: () => !dashboard.visible && !dashboard.requestedOpen },
+            { input: "move 160 30 click left", until: () => focused(dashboard) },
+            { input: "move 400 30 click left", until: () => !dashboard.visible && !dashboard.requestedOpen },
             { input: "move 60 30 click right", until: () => focused(menu) },
             { input: "move 100 30 click left", until: () => !menu.visible && actions.join() === "one" },
             { input: "move 60 30 click right", until: () => focused(menu) },
@@ -38,6 +43,8 @@ ShellRoot {
         return steps
     }
 
+    readonly property var dashboard: Array.from(temperature.data).find(item => item.objectName === "temperature-dashboard")
+
     // Never takes the keyboard itself, like the Bar and the Dock.
     PanelWindow {
         anchors { top: true; left: true }
@@ -50,6 +57,7 @@ ShellRoot {
             onClicked: menu.show()
         }
         Item { id: menuAnchor; x: 40; y: 10; width: 40; height: 40 }
+        TemperatureSensorPopups { id: temperature; x: 140; y: 10; width: 40; height: 40 }
         Repeater {
             model: test.panels
             MouseArea {
