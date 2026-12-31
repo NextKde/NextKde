@@ -14,7 +14,7 @@ Item {
     // Width follows the content: left pad + label + gap + glyph + right pad.
     // The floor keeps a placeholder-only field from collapsing.
     implicitWidth: Math.max(72, 13 + label.implicitWidth + 9 + chevron.implicitWidth + 12)
-    implicitHeight: 34
+    implicitHeight: 34 + Foundation.AppTheme.extra(13)
 
     property var model: []
     property string textRole: ""
@@ -148,7 +148,7 @@ Item {
             GradientStop {
                 position: 0
                 color: root.materialForm
-                    ? (root.menu.opened ? root.accentColor : root._fieldBorder)
+                    ? (menu.opened ? root.accentColor : root._fieldBorder)
                     : (root.darkAppearance
                        ? Qt.rgba(1, 1, 1, root._hovered || menu.opened ? 0.75 : 0.65)
                        : Qt.rgba(1, 1, 1, 1.0))
@@ -156,7 +156,7 @@ Item {
             GradientStop {
                 position: 1
                 color: root.materialForm
-                    ? (root.menu.opened ? root.accentColor : root._fieldBorder)
+                    ? (menu.opened ? root.accentColor : root._fieldBorder)
                     : (root.darkAppearance ? Qt.rgba(0, 0, 0, 0.35) : Qt.rgba(0, 0, 0, 0.18))
             }
         }
@@ -198,12 +198,15 @@ Item {
 
         Text {
             id: label
+            objectName: "select-label"
             x: 13
+            width: Math.max(0, chevron.x - x - 9)
+            elide: Text.ElideRight
             anchors.verticalCenter: parent.verticalCenter
             text: root.labelAt(root._visualIndex) || root.placeholder
             color: root.labelAt(root._visualIndex).length > 0
                 ? root.textColor : root.mutedTextColor
-            font.pixelSize: 13
+            font.pixelSize: Foundation.AppTheme.px(13)
             font.weight: Font.Medium
         }
 
@@ -246,6 +249,7 @@ Item {
 
     Popup {
         id: menu
+        objectName: "select-menu"
         width: Math.max(188, root.width + 34)
         implicitHeight: Math.min(360, choices.implicitHeight + 12)
         padding: 6
@@ -295,7 +299,7 @@ Item {
                         required property var modelData
                         required property int index
                         width: menu.width - 12
-                        height: 28
+                        height: 28 + Foundation.AppTheme.extra(13)
                         enabled: root.enabled
                         activeFocusOnTab: false
 
@@ -356,10 +360,11 @@ Item {
                             anchors.left: parent.left
                             anchors.leftMargin: 14
                             anchors.verticalCenter: parent.verticalCenter
-                            text: root.labelAt(parent.index)
+                            objectName: "select-option-" + choiceDelegate.index
+                            text: root.labelAt(choiceDelegate.index)
                             color: choiceDelegate.index === root._visualIndex
                                 ? root.accentColor : root.textColor
-                            font.pixelSize: 13
+                            font.pixelSize: Foundation.AppTheme.px(13)
                             font.weight: choiceDelegate.index === root._visualIndex
                                 ? Font.DemiBold : Font.Normal
                         }

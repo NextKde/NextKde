@@ -9,6 +9,8 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
     property var host: null
 
     readonly property bool liveMode: Boolean(host && !host.isPreview)
@@ -128,7 +130,10 @@ Item {
                     text: String(root.mediaData?.title || (root.isZh ? "未播放曲目" : root.isPt ? "Nenhuma faixa tocando" : "No track playing"))
                     color: root.ink
                     elide: Text.ElideRight
-                    font { pixelSize: 16; weight: Font.Bold }
+                    // Only the placeholder: a long title is shortened instead.
+                    fontSizeMode: root.mediaData?.title ? Text.FixedSize : Text.HorizontalFit
+                    minimumPixelSize: 10
+                    font { pixelSize: Math.round(16 * root.textScale); weight: Font.Bold }
                     textFormat: Text.PlainText
                 }
                 Text {
@@ -137,7 +142,7 @@ Item {
                     color: root.ink
                     opacity: 0.72
                     elide: Text.ElideRight
-                    font.pixelSize: 12
+                    font.pixelSize: Math.round(12 * root.textScale)
                     textFormat: Text.PlainText
                 }
                 Text {
@@ -146,7 +151,7 @@ Item {
                     color: root.ink
                     opacity: 0.62
                     elide: Text.ElideRight
-                    font.pixelSize: 11
+                    font.pixelSize: Math.round(11 * root.textScale)
                     textFormat: Text.PlainText
                 }
             }
@@ -155,7 +160,7 @@ Item {
         Item {
             id: progressArea
             width: parent.width
-            height: 20
+            height: root.textScale > 1 ? Math.ceil(track.y + track.height + elapsed.implicitHeight) : 20
 
             Rectangle {
                 id: track
@@ -186,18 +191,19 @@ Item {
             }
 
             Text {
+                id: elapsed
                 anchors { left: parent.left; bottom: parent.bottom }
                 text: root.fmt(root.mediaData?.positionSeconds)
                 color: root.ink
                 opacity: 0.6
-                font.pixelSize: 10
+                font.pixelSize: Math.round(10 * root.textScale)
             }
             Text {
                 anchors { right: parent.right; bottom: parent.bottom }
                 text: root.fmt(root.lengthSeconds)
                 color: root.ink
                 opacity: 0.6
-                font.pixelSize: 10
+                font.pixelSize: Math.round(10 * root.textScale)
             }
         }
 
@@ -240,7 +246,7 @@ Item {
             maximumLineCount: 2
             elide: Text.ElideRight
             horizontalAlignment: Text.AlignHCenter
-            font.pixelSize: 12
+            font.pixelSize: Math.round(12 * root.textScale)
             textFormat: Text.PlainText
         }
     }

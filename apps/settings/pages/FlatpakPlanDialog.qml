@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -22,7 +23,10 @@ SettingsDialogBase {
     bottomPadding: 0
     spacing: 16
     closePolicy: Popup.CloseOnEscape
-    title: plan.operation === "update" ? I18n.tr("Confirm update") : I18n.tr("Confirm installation")
+    readonly property bool nativeApp: plan.format === "native-bundle"
+    readonly property bool removing: nativeApp && plan.operation === "uninstall"
+    title: removing ? I18n.tr("Uninstall %1?").arg(app.name || planAppId)
+        : plan.operation === "update" ? I18n.tr("Confirm update") : I18n.tr("Confirm installation")
 
     readonly property var app: {
         if (!page || !planDialog.planAppId) return ({});
@@ -67,7 +71,7 @@ SettingsDialogBase {
                         Layout.fillWidth: true
                         text: I18n.tr(planDialog.app.name || planDialog.planAppId)
                         color: planDialog.primaryTextColor
-                        font.pixelSize: 17
+                        font.pixelSize: Foundation.AppTheme.px(17)
                         font.weight: Font.DemiBold
                         wrapMode: Text.Wrap
                     }
@@ -76,7 +80,7 @@ SettingsDialogBase {
                         Layout.fillWidth: true
                         text: I18n.tr("Version %1").arg(planDialog.plan.version || I18n.tr("Unknown version"))
                         color: planDialog.secondaryTextColor
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                         wrapMode: Text.Wrap
                     }
                 }
@@ -86,7 +90,37 @@ SettingsDialogBase {
                 implicitHeight: 1
                 color: planDialog.dividerColor
             }
+            Text {
+                visible: planDialog.nativeApp && !planDialog.removing
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: I18n.tr("Prebuilt Linux app · %1 · glibc 2.34+ · Qt 6.8+").arg(planDialog.plan.architecture || "—")
+                    + "\n" + (planDialog.plan.repository || "")
+                color: planDialog.primaryTextColor
+                font.pixelSize: Foundation.AppTheme.px(12)
+                wrapMode: Text.Wrap
+            }
+            Text {
+                visible: planDialog.nativeApp
+                objectName: "nativePermissionNotice"
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: planDialog.removing ? I18n.tr("Only the native copy managed by Settings will be removed. Your data, Flatpaks and system packages will be kept.") : I18n.tr("This app runs outside the Flatpak sandbox with your user permissions. Missing libraries or Qt modules will stop installation. Settings will not install dependencies.")
+                color: planDialog.primaryTextColor
+                font.pixelSize: Foundation.AppTheme.px(13)
+                wrapMode: Text.Wrap
+            }
+            Text {
+                visible: planDialog.nativeApp && !planDialog.removing && !!planDialog.plan.otherDesktop
+                Layout.fillWidth: true
+                textFormat: Text.PlainText
+                text: I18n.tr("Another version was detected. The market app uses a separate launcher. Both versions may share data.")
+                color: planDialog.secondaryTextColor
+                font.pixelSize: Foundation.AppTheme.px(12)
+                wrapMode: Text.Wrap
+            }
             ColumnLayout {
+                visible: !planDialog.removing
                 Layout.fillWidth: true
                 spacing: 12
                 Repeater {
@@ -101,7 +135,7 @@ SettingsDialogBase {
                             text: modelData.role === "application" ? I18n.tr("App download")
                                 : modelData.role === "runtime" ? I18n.tr("Shared app components") : I18n.tr("Additional app components")
                             color: planDialog.secondaryTextColor
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             wrapMode: Text.Wrap
                         }
                         Text {
@@ -110,7 +144,7 @@ SettingsDialogBase {
                             text: modelData.action === "reuse" ? I18n.tr("Already installed")
                                 : modelData.sizeKnown === false ? I18n.tr("Unknown") : (page ? page.formatBytes(modelData.downloadBytes) : "")
                             color: planDialog.primaryTextColor
-                            font.pixelSize: 12
+                            font.pixelSize: Foundation.AppTheme.px(12)
                             horizontalAlignment: Text.AlignRight
                             wrapMode: Text.Wrap
                         }
@@ -119,6 +153,7 @@ SettingsDialogBase {
             }
             Rectangle {
                 Layout.fillWidth: true
+                visible: !planDialog.removing
                 implicitHeight: 48
                 radius: 10
                 color: Qt.rgba(planDialog.accentColor.r, planDialog.accentColor.g, planDialog.accentColor.b, 0.08)
@@ -131,13 +166,13 @@ SettingsDialogBase {
                         Layout.fillWidth: true
                         text: I18n.tr("Total download")
                         color: planDialog.primaryTextColor
-                        font.pixelSize: 12
+                        font.pixelSize: Foundation.AppTheme.px(12)
                     }
                     Text {
                         textFormat: Text.PlainText
                         text: page ? page.formatBytes(page.planDownloadBytes(planDialog.plan)) : ""
                         color: planDialog.primaryTextColor
-                        font.pixelSize: 15
+                        font.pixelSize: Foundation.AppTheme.px(15)
                         font.weight: Font.DemiBold
                     }
                 }
@@ -154,9 +189,10 @@ SettingsDialogBase {
             Text {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
+                visible: !planDialog.nativeApp
                 text: I18n.tr("Installed components are reused. Only missing components are downloaded.")
                 color: planDialog.secondaryTextColor
-                font.pixelSize: 11
+                font.pixelSize: Foundation.AppTheme.px(11)
                 wrapMode: Text.Wrap
             }
         }
@@ -177,7 +213,8 @@ SettingsDialogBase {
             }
             Controls.SettingsTextButton {
                 objectName: "flatpakPlanConfirm"
-                label: planDialog.plan.operation === "update" ? I18n.tr("Download and update") : I18n.tr("Download and install")
+                label: planDialog.removing ? I18n.tr("Uninstall")
+                    : planDialog.plan.operation === "update" ? I18n.tr("Download and update") : I18n.tr("Download and install")
                 colors: planDialog.colors
                 implicitHeight: 30
                 cornerRadius: 15

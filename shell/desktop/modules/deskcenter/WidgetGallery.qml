@@ -218,7 +218,7 @@ Rectangle {
             height: 32
             placeholderText: I18n.tr("Search Widgets")
             selectByMouse: true
-            font.pixelSize: 12
+            font.pixelSize: AppearanceTokens.typography.px(12)
             color: root.ink
             onTextChanged: root.query = text
             background: Rectangle {
@@ -270,7 +270,7 @@ Rectangle {
                         verticalAlignment: Text.AlignVCenter
                         text: modelData.name
                         textFormat: Text.PlainText
-                        font.pixelSize: 12
+                        font.pixelSize: AppearanceTokens.typography.px(12)
                         color: root.ink
                         elide: Text.ElideRight
                     }
@@ -318,7 +318,7 @@ Rectangle {
             text: root.currentCategoryTitle
             textFormat: Text.PlainText
             color: root.ink
-            font { pixelSize: 14; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(14); weight: Font.DemiBold }
             elide: Text.ElideRight
         }
 
@@ -457,7 +457,7 @@ Rectangle {
                         : (root.minimized ? I18n.tr("Restore") : I18n.tr("Minimize"))
                     textFormat: Text.PlainText
                     color: AppearanceTokens.isDarkTheme ? "white" : "#1c1c1e"
-                    font { pixelSize: 11; weight: Font.Medium }
+                    font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Medium }
                 }
             }
         }
@@ -492,7 +492,7 @@ Rectangle {
                 text: String(group.modelData.title ?? "")
                 textFormat: Text.PlainText
                 color: root.ink
-                font { pixelSize: 13; weight: Font.DemiBold }
+                font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
             }
             Flow {
                 width: parent.width
@@ -522,7 +522,7 @@ Rectangle {
                         readonly property real previewWidth: cols * cellUnit + (cols - 1) * cellGap
                         readonly property real previewHeight: rows * cellUnit + (rows - 1) * cellGap
                         width: Math.max(previewWidth + 16, choice.modelData.showSubName ? 128 : 112)
-                        height: previewHeight + 16 + Math.max(44, 28 + descriptionText.implicitHeight + 6)
+                        height: Math.max(previewHeight + 60, descriptionText.y + descriptionText.implicitHeight + 8)
                         readonly property bool blocked: !root.placementEnabled || !!entry.present
                         readonly property string sizeValue: String(modelData.value ?? "")
                         readonly property bool isDefaultSize: {
@@ -748,15 +748,16 @@ Rectangle {
                         }
                         Text {
                             anchors { left: parent.left; right: parent.right; leftMargin: 4; rightMargin: 4; top: previewBox.bottom; topMargin: 10 }
+                            id: sizeLabel
                             text: choice.modelData.label
                             color: root.ink
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                         }
                         Text {
                             id: descriptionText
-                            anchors { left: parent.left; right: parent.right; top: previewBox.bottom; topMargin: 27; margins: 6 }
+                            anchors { left: parent.left; right: parent.right; top: sizeLabel.bottom; topMargin: 3; margins: 6 }
                             text: choice.entry.present ? I18n.tr("Already on Desktop") : root.localized(choice.entry, "description")
                             textFormat: Text.PlainText
                             color: root.ink
@@ -765,12 +766,13 @@ Rectangle {
                             wrapMode: Text.WordWrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
-                            font.pixelSize: 10
+                            font.pixelSize: AppearanceTokens.typography.px(10)
                         }
                         activeFocusOnTab: !blocked
                         Accessible.role: blocked ? Accessible.StaticText : Accessible.Button
                         Accessible.name: root.localized(entry, "name") + ", " + modelData.label
                         Keys.onReturnPressed: if (!blocked) root.addRequested(entry, modelData.value)
+                        Keys.onEnterPressed: if (!blocked) root.addRequested(entry, modelData.value)
                         Keys.onSpacePressed: if (!blocked) root.addRequested(entry, modelData.value)
                         MouseArea {
                             id: pointer
@@ -797,7 +799,7 @@ Rectangle {
             opacity: 0.65
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
         }
     }
     // "Dock Widgets" category — every Dock card is an installed package that
@@ -853,7 +855,7 @@ Rectangle {
                 text: I18n.tr("Tap to add or remove, drag to reorder.")
                 color: root.ink
                 opacity: 0.65
-                font.pixelSize: 11
+                font.pixelSize: AppearanceTokens.typography.px(11)
                 wrapMode: Text.WordWrap
             }
 
@@ -969,7 +971,7 @@ Rectangle {
                                 ? (root.localized(dockCard.pkgEntry, "name") || dockCard.modelData)
                                 : dockCard.modelData
                             color: root.ink
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                         }
 
                         Rectangle {
@@ -1029,7 +1031,7 @@ Rectangle {
                         width: parent.width
                         text: I18n.tr("Auto rotate")
                         color: root.ink
-                        font { pixelSize: 13; weight: Font.DemiBold }
+                        font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                     }
                     Text {
                         width: parent.width
@@ -1037,7 +1039,7 @@ Rectangle {
                         color: root.ink
                         opacity: 0.58
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 10
+                        font.pixelSize: AppearanceTokens.typography.px(10)
                     }
                 }
                 LiquidControls.LiquidGlassSwitch {
@@ -1078,7 +1080,7 @@ Rectangle {
                 Text {
                     text: I18n.tr("Paused After Crash")
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
                 Repeater {
                     model: root._trippedList
@@ -1100,7 +1102,7 @@ Rectangle {
                                 text: String(modelData.id ?? "")
                                 textFormat: Text.PlainText
                                 color: root.ink
-                                font { pixelSize: 12; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                                 elide: Text.ElideRight
                             }
                             Text {
@@ -1109,7 +1111,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.7
-                                font.pixelSize: 11
+                                font.pixelSize: AppearanceTokens.typography.px(11)
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -1120,7 +1122,7 @@ Rectangle {
                             contentItem: Text {
                                 text: I18n.tr("Re-enable")
                                 color: "white"
-                                font { pixelSize: 11; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -1141,7 +1143,7 @@ Rectangle {
                 Text {
                     text: I18n.tr("Incompatible or Invalid Packages")
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
                 Repeater {
                     model: root._invalidList
@@ -1163,7 +1165,7 @@ Rectangle {
                                 text: String(modelData.id ?? "") + (modelData.code ? ("  [" + modelData.code + "]") : "")
                                 textFormat: Text.PlainText
                                 color: root.ink
-                                font { pixelSize: 12; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                                 elide: Text.ElideRight
                             }
                             Text {
@@ -1172,7 +1174,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.85
-                                font.pixelSize: 11
+                                font.pixelSize: AppearanceTokens.typography.px(11)
                                 wrapMode: Text.WordWrap
                             }
                             Text {
@@ -1182,7 +1184,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.55
-                                font.pixelSize: 10
+                                font.pixelSize: AppearanceTokens.typography.px(10)
                                 wrapMode: Text.WrapAnywhere
                             }
                         }
@@ -1197,7 +1199,7 @@ Rectangle {
                 Text {
                     text: I18n.tr("Unavailable Desktop Widgets")
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
                 Repeater {
                     model: root._missingList
@@ -1219,7 +1221,7 @@ Rectangle {
                                 text: String(modelData.packageId ?? modelData.id ?? "") + "  (" + String(modelData.id ?? "") + ")"
                                 textFormat: Text.PlainText
                                 color: root.ink
-                                font { pixelSize: 12; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                                 elide: Text.ElideRight
                             }
                             Text {
@@ -1228,7 +1230,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.7
-                                font.pixelSize: 11
+                                font.pixelSize: AppearanceTokens.typography.px(11)
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -1239,7 +1241,7 @@ Rectangle {
                             contentItem: Text {
                                 text: I18n.tr("Remove")
                                 color: "white"
-                                font { pixelSize: 11; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -1259,8 +1261,9 @@ Rectangle {
         id: footer
         visible: !root.minimized
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 40
+        height: Math.max(40, footerHint.implicitHeight + 8, pluginStoreLink.height + 8)
         Text {
+            id: footerHint
             anchors {
                 left: parent.left
                 right: pluginStoreLink.left
@@ -1277,7 +1280,7 @@ Rectangle {
                         : I18n.tr("Adding widgets to the desktop is not available yet.")) : "")
             textFormat: Text.PlainText
             color: root.ink
-            font { pixelSize: 11; weight: root.feedback ? Font.Normal : Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(11); weight: root.feedback ? Font.Normal : Font.DemiBold }
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight
@@ -1290,7 +1293,7 @@ Rectangle {
                 verticalCenter: parent.verticalCenter
                 rightMargin: 14
             }
-            height: 26
+            height: Math.max(26, pluginStoreRow.implicitHeight + 6)
             width: pluginStoreRow.implicitWidth + 16
             radius: height / 2
             color: pluginStoreArea.pressed
@@ -1306,7 +1309,7 @@ Rectangle {
                     text: I18n.tr("Get more plugins in Settings")
                     textFormat: Text.PlainText
                     color: "#007aff"
-                    font { pixelSize: 11; weight: Font.Medium }
+                    font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Medium }
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 BundledIcon {

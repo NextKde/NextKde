@@ -241,7 +241,15 @@ jobs:
     container: opensuse/tumbleweed:latest
     steps:
       - name: Install package query tools
-        run: zypper --non-interactive install git python3
+        run: |
+          # The image uses HTTP, which can redirect to a CDN that denies metadata requests.
+          sed -i 's|http://download\.opensuse\.org/|https://download.opensuse.org/|g' /etc/zypp/repos.d/*.repo
+          # Refresh OSS explicitly so an unavailable index cannot look like missing packages.
+          zypper --non-interactive refresh repo-oss || {
+            sleep 5
+            zypper --non-interactive refresh repo-oss
+          }
+          zypper --non-interactive install git python3
       - name: Add the Quickshell package repository
         run: |
           zypper --non-interactive addrepo --refresh --priority 120 \

@@ -101,6 +101,18 @@ QtObject {
         assert.equal(stats().rows.length, 1);
         assert.equal(stats().rows[0].key, key);
         assert.equal(stats().soundPlays, 0);
+        // Closing a banner must not close what the same app sent earlier.
+        ipc("banner", "expire");
+        await waitFor(() => stats().banners === 0);
+        const laterId = notify("Same Name", 0, "later", "closed by the user", "org.test.one");
+        await waitFor(() => stats().banners === 1);
+        ipc("banner", "dismiss");
+        await waitFor(() => closed().includes(laterId));
+        assert.deepEqual(closed(), [laterId], "the expired notification stays open for its history row");
+        ipc("clear");
+        await waitFor(() => stats().rows.length === 0 && closed().includes(id));
+        notify("Same Name", 0, "first again", "new", "org.test.one");
+        await waitFor(() => stats().rows.length === 1 && stats().banners === 1);
         ipc("dnd", true);
         const silentId = notify("DND", 0, "silent", "history", "org.test.dnd");
         await waitFor(() => stats().rows.length === 2 && stats().banners === 0);
@@ -140,8 +152,29 @@ QtObject {
         await waitFor(() => stats().rows.length === quietCount + 1 && stats().banners === 0);
         ipc("preference", "historyEnabled", false);
         const historyCount = stats().rows.length;
-        notify("Quiet", 0, "no history", "not stored", "org.test.quiet");
+        const closedBefore = closed();
+        const unlistedId = notify("Quiet", 0, "no history", "not stored", "org.test.quiet");
         await sleep(150);
+        assert.equal(stats().rows.length, historyCount);
+        assert.deepEqual(closed(), [...closedBefore, unlistedId], "a notification shown nowhere is closed");
+        // So are several that arrive while the shell is busy.
+        shell.kill("SIGSTOP");
+        for (const summary of ["one", "two", "three"])
+            spawn("gdbus", ["call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", "--", "Quiet", "0", "", summary, "", "[]", "{}", "-1"], {stdio: "ignore"});
+        await sleep(400);
+        shell.kill("SIGCONT");
+        await waitFor(() => closed().length === closedBefore.length + 4);
+        // Without a history row, a banner that expires is the end of it.
+        ipc("preference", "bannersEnabled", true);
+        for (const end of [() => ipc("banner", "expire"), () => ipc("dnd", true)]) {
+            const shownId = notify("Quiet", 0, "banner only", "not stored", "org.test.quiet");
+            await waitFor(() => stats().banners === 1);
+            assert(!closed().includes(shownId));
+            end();
+            await waitFor(() => stats().banners === 0 && closed().includes(shownId));
+        }
+        ipc("dnd", false);
+        ipc("preference", "bannersEnabled", false);
         assert.equal(stats().rows.length, historyCount);
         ipc("preference", "showPreview", false);
         ipc("preference", "doNotDisturbEnabled", true);

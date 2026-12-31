@@ -48,7 +48,7 @@ QStringList localUriListPaths(const QByteArray &output)
         const QUrl url = QUrl::fromEncoded(line);
         if (!url.isLocalFile())
             continue;
-        const QString path = cleanPath(url.toLocalFile());
+        const QString path = cleanEntryPath(url.toLocalFile());
         if (!path.isEmpty() && !seen.contains(path)) {
             seen.insert(path);
             paths.append(path);

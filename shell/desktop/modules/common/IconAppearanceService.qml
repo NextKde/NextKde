@@ -91,16 +91,20 @@ QtObject {
     // primary file wins even when it turns out empty or unparseable (the old
     // `test -f` gate); only its absence falls through to the legacy file.
     function load() {
-        JsonConfigStore.readPath(configPath, function(data, exists) {
+        JsonConfigStore.readPath(configPath, function(data, exists, ok) {
             if (exists)
                 applyText(data)
+            else if (ok === false)
+                ready = true
             else
+                // This is a read-only fallback. It must never replace the
+                // Dock's own pending retry or lift the Dock's write guard.
                 JsonConfigStore.readPath(legacyConfigPath, function(legacyData, legacyExists) {
                     if (legacyExists && legacyData)
                         applyText(legacyData)
                     else
                         ready = true
-                })
+                }, { retry: false })
         })
     }
     function applyText(text) {

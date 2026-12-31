@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Controls
+import Quickshell.Services.Pipewire
+import "../../common/AudioOutputNames.mjs" as AudioOutputNames
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
@@ -14,6 +16,23 @@ Item {
     signal settingsRequested(string module)
     signal volumePreviewRequested(real value)
     signal draggingVolumeRequested(bool value)
+
+    // Only missing names have a binding hint. Stream properties arrive after
+    // binding, so resolve the text in the delegate without replacing its model.
+    PwObjectTracker {
+        id: applicationStreams
+        objects: {
+            if (!soundSubmenuView.visible || !soundSubmenuView.Window.window?.visible)
+                return []
+            const ids = new Set()
+            for (const app of soundSubmenuView.service.audioApplications) {
+                if (app.pipewireNodeId !== undefined)
+                    ids.add(app.pipewireNodeId)
+            }
+            return ids.size ? Pipewire.nodes.values.filter(node => node.isStream && ids.has(node.id)) : []
+        }
+    }
+
     Item {
         id: soundVolumeSection
         anchors {
@@ -29,7 +48,7 @@ Item {
             anchors { left: parent.left; top: parent.top; topMargin: 2 }
             text: I18n.tr("Master Volume")
             color: ThemeService.foregroundColor
-            font { pixelSize: 11; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
         }
 
         GlassText {
@@ -37,7 +56,7 @@ Item {
             text: Math.round(soundSubmenuView.volumePreview) + "%"
             color: ThemeService.foregroundColor
             opacity: 0.65
-            font { pixelSize: 10; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(10); family: AppearanceTokens.typography.textFamily }
         }
 
         ShellVolumeIcon {
@@ -97,7 +116,7 @@ Item {
             text: I18n.tr("Output devices")
             color: ThemeService.foregroundColor
             opacity: 0.60
-            font.pixelSize: 10
+            font.pixelSize: AppearanceTokens.typography.px(10)
         }
         ListView {
             id: audioOutputList
@@ -136,7 +155,7 @@ Item {
                     text: modelData.description
                     elide: Text.ElideRight
                     color: ThemeService.foregroundColor
-                    font.pixelSize: 11
+                    font.pixelSize: AppearanceTokens.typography.px(11)
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -158,7 +177,7 @@ Item {
                         ? I18n.tr("Reading…") : I18n.tr("No available output devices"))
             color: ThemeService.foregroundColor
             elide: Text.ElideRight
-            font.pixelSize: 10
+            font.pixelSize: AppearanceTokens.typography.px(10)
             MouseArea {
                 anchors.fill: parent
                 enabled: soundSubmenuView.service.audioOutputError.length > 0
@@ -187,7 +206,7 @@ Item {
             text: I18n.tr("Application Volume")
             color: ThemeService.foregroundColor
             opacity: 0.60
-            font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
         }
 
         GlassText {
@@ -198,7 +217,7 @@ Item {
                 ? I18n.tr("Reading…") : I18n.tr("No active audio applications")
             color: ThemeService.foregroundColor
             opacity: 0.45
-            font { pixelSize: 10; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(10); family: AppearanceTokens.typography.textFamily }
         }
 
         ListView {
@@ -280,10 +299,11 @@ Item {
                         top: parent.top
                         topMargin: 5
                     }
-                    text: appVolumeRow.modelData.name || I18n.tr("Audio application")
+                    text: AudioOutputNames.resolveAudioApplicationName(
+                        applicationStreams.objects, appVolumeRow.modelData, I18n.tr("Audio application"))
                     elide: Text.ElideRight
                     color: ThemeService.foregroundColor
-                    font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+                    font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
                 }
 
                 GlassText {
@@ -292,7 +312,7 @@ Item {
                     text: Math.round(appVolumeRow.volumePreview) + "%"
                     color: ThemeService.foregroundColor
                     opacity: 0.55
-                    font { pixelSize: 9; family: AppearanceTokens.typography.textFamily }
+                    font { pixelSize: AppearanceTokens.typography.px(9); family: AppearanceTokens.typography.textFamily }
                 }
 
                 ControlCenterSlider {

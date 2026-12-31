@@ -389,6 +389,7 @@ Item {
             Accessible.onPressAction: root.toggleCollection()
             Keys.onSpacePressed: root.toggleCollection()
             Keys.onReturnPressed: root.toggleCollection()
+            Keys.onEnterPressed: root.toggleCollection()
             // The host is the first child of BarStatusArea, before CPU and
             // both tray rows. It is never part of the reorderable key list.
             parent: root.collectionToggleHost
@@ -677,7 +678,7 @@ Item {
                                 ? " · " + I18n.tr("Alt-drag to the bar to keep visible") : "")
                                 + (trayItem.tooltipDetail ? "\n" + trayItem.tooltipDetail : "")
                             color: trayTooltipSurface.foregroundColor
-                            font.pixelSize: 12
+                            font.pixelSize: AppearanceTokens.typography.px(12)
                             textFormat: Text.PlainText
                         }
                     }

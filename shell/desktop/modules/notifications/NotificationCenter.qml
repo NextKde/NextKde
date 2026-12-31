@@ -21,29 +21,13 @@ Scope {
             notification.tracked = false
             return
         }
-        // Everything arrives tracked: an untracked object is closed by the
-        // server, and the banner pipeline hides rather than closes (P2), so
-        // objects keep their actions invokable from history until the user
-        // deletes them. Whether a notification may BANNER is decided by the
-        // retire marker instead: a quiet arrival (DND, master banner switch
-        // off, or a history surface already on screen -- the list is showing
-        // it in realtime, so flying a banner too would present it twice) is
-        // retired on the spot. Critical alerts punch through DND and
-        // open-list suppression, but not the master switch.
+        // Critical alerts bypass DND and the open list, but not the master switch.
         const isCritical = notification.urgency === NotificationUrgency.Critical
         const mayBanner = NotificationPolicyService.bannersEnabled
             && (isCritical || !ControlCenterService.doNotDisturbEnabled)
             && (isCritical || !NotificationHistoryService.listOpen)
         notification.tracked = true
-        // Every live object registers by server id at arrival, so history
-        // rows can invoke its actions for as long as the object lives.
-        // Banners retire into the same registry instead of closing when
-        // they expire.
-        NotificationHistoryService.registerLive(notification)
-        if (!mayBanner)
-            NotificationHistoryService.retire(notification.id)
-        else if (!firstArrival)
-            NotificationHistoryService.renew(notification)
+        NotificationHistoryService.track(notification, mayBanner)
         // Metadata/replacement updates still refresh history, but do not chime.
         if (firstArrival && soundService) soundService.play(notification)
         AppNotificationService.recordNotification({
@@ -53,7 +37,10 @@ Scope {
             body: notification.body || "",
             hints: notification.hints || ({})
         })
-        if (NotificationPolicyService.historyEnabled) notifGroupService.pushHistory(notification)
+        if (NotificationPolicyService.historyEnabled)
+            notifGroupService.pushHistory(notification)
+        else if (!mayBanner)
+            NotificationHistoryService.expireIfUnowned(notification.id)
     }
     Component {
         id: historyObserver
@@ -72,8 +59,7 @@ Scope {
 
         onNotification: notification => {
             // Quickshell updates a replacement in place without another
-            // server.notification signal. Watch the live object, including
-            // objects that DND leaves untracked, until its own destruction.
+            // server.notification signal. Observe it until the server closes it.
             historyObserver.createObject(notification, {
                 notification: notification, record: root.recordNotification,
                 ready: Qt.binding(function() { return NotificationPolicyService.ready })
@@ -87,9 +73,6 @@ Scope {
 
     Connections {
         target: NotificationPolicyService
-        // The master banner switch turned off: quiet the flying card and the
-        // whole wait queue by retiring (objects stay alive in history), not
-        // by closing -- same rule as banner expiry.
         function onBannersEnabledChanged() {
             if (!NotificationPolicyService.bannersEnabled)
                 notifGroupService.retireAllBanners()
@@ -98,15 +81,13 @@ Scope {
             // Blocking a source stays a real close: the user explicitly
             // does not want that app's notifications kept anywhere.
             for (const notification of notifGroupService._collectNotifications())
-                if (NotificationPolicyService.isBlocked(notification)
-                    && !NotificationHistoryService.isRetired(notification.id))
+                if (NotificationHistoryService.isBanner(notification)
+                    && NotificationPolicyService.isBlocked(notification))
                     notification.tracked = false
         }
     }
     Connections {
         target: ControlCenterService
-        // DND turning on quiets banners by retiring them into history;
-        // future arrivals are retired at the gate in recordNotification.
         function onDoNotDisturbEnabledChanged() {
             if (ControlCenterService.doNotDisturbEnabled)
                 notifGroupService.retireAllBanners()

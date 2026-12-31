@@ -1,6 +1,6 @@
-# KMusic App Store 安装协议 v1
+# KMusic 旧版源码安装协议 v1
 
-本文说明 kos-settings 应用商店接入 KMusic 独立源码安装器时使用的协议。商店端的目录固定、下载校验和进程控制见[应用商店实现说明](../../apps/settings/app-store/README.md)。
+当前设置程序通过[官方签名目录](SignedCatalog.zh-CN.md)管理 `org.nextkde.KMusic` 的用户级 Flatpak，详见[商店实现](../../apps/settings/app-store/README.md#kmusic)。以下仅供维护旧版源码安装工具时参考。设置程序不再读取旧源码目录，也不会在 Flatpak 安装失败后调用此脚本。
 
 安装入口在 **KMusic 仓库**根目录 `install.sh`，实现：`packaging/installer.py`。商店必须一起分发这两个文件并保持目录结构，不能只下载一个入口文件。脚本不调用 sudo、apt、pacman，不安装依赖、不启动 KMusic、不操作桌面 Shell。
 
@@ -84,7 +84,7 @@ Python >=3.9；CMake >=3.21；Node >=22.19；Git、pkg-config、Make、C++20 编
 
 遇到已有的非本安装器桌面入口/图标时拒绝覆盖。卸载仅删除本安装器的应用目录及其链接，不删除 Music 的配置、缓存、曲库、音频文件或系统凭据库。旧版手动安装在 ~/.local/bin 或系统目录的文件不会被卸载；可能仍有另一个系统级桌面入口。
 
-## kos-settings 接入建议
+## 旧版客户端处理流程
 
 1. 从可信应用目录获取 appId、完整 SHA、安装器文件及其校验值。
 2. 用当前用户运行 check；失败时显示依赖列表和日志入口。
@@ -93,27 +93,3 @@ Python >=3.9；CMake >=3.21；Node >=22.19；Git、pkg-config、Make、C++20 编
 5. 同一应用操作串行执行；INSTALL_BUSY 提示已有操作。卸载成功后重新调用 status。
 
 没有自动安装依赖选项；也不提供隐藏的忽略依赖参数。
-
-## 验证与证据
-
-仅在虚拟机或托管 CI 中运行测试。安装器契约测试位于本仓库 `tests/app-store/`；
-它需要独立的 KMusic 源码，不自动下载，也不等同于商店的下载/安装端到端验收。
-在 NextKDE 源码根目录运行：
-
-```sh
-KMUSIC_SOURCE_DIR=/path/to/KMusic python3 -m unittest discover -s tests/app-store -p test_kmusic_installer.py
-```
-
-默认查找与 NextKDE 仓库并列的 KMusic 文件夹；也可显式指定实际路径。
-`run_kmusic_installation.py` 驱动安装生命周期和故障场景，`run-kmusic-container.sh`
-负责容器内执行。`provision-kmusic-ci.sh` 仅为临时 CI 环境安装依赖，不属于分发给用户的安装器。
-
-KMusic 的 `installer-matrix.yml` 工作流在托管 VM 内运行发行版容器，并固定测试套件提交。
-检查实际工作流、镜像 digest 和上传的 JSONL/日志制品；不要把旧记录或启动工作流当成当前提交验收。
-历史记录可查 [2026-10-22 工作流](https://github.com/NextKde/KMusic/actions/runs/39783294345)
-及其[固定提交中的结果记录](https://github.com/NextKde/NextKde/blob/45d45dc63684125b84a773acb81ba982a75f65c3/docs/app-store/KMusicInstallerTestResults.json)。
-机器生成的测试结果和本机交接信息不再复制到当前源码文档中。
-
-容器中的安装成功或 offscreen 启动不能证明真实音频、凭据库、桌面交互或 GPU 视觉表现。
-ARM64 实机、断电/SIGKILL 恢复、商店端完整安装/卸载流程需要各自的实际验收；
-协议测试和历史工作流不能替代这些验证。

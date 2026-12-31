@@ -44,21 +44,23 @@ bool matches(const QString& pattern, const QString& value)
 }
 bool versionParts(const QString& version, QList<qulonglong>& parts)
 {
-    if (version.size() > 100 || !matches("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$", version)) return false;
-    for (const auto& part : version.section('-', 0, 0).split('.')) {
+    if (version.size() > 100 || !matches("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?(\\+[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$", version)) return false;
+    const auto withoutBuild = version.section('+', 0, 0);
+    for (const auto& part : withoutBuild.section('-', 0, 0).split('.')) {
         bool ok = false; const auto number = part.toULongLong(&ok);
         if (!ok) return false;
         parts.append(number);
     }
-    const auto separator = version.indexOf('-');
-    if (separator >= 0) for (const auto& part : version.mid(separator + 1).split('.'))
+    const auto separator = withoutBuild.indexOf('-');
+    if (separator >= 0) for (const auto& part : withoutBuild.mid(separator + 1).split('.'))
         if (matches("^[0-9]+$", part) && part.size() > 1 && part.startsWith('0')) return false;
     return true;
 }
 QStringList prereleaseParts(const QString& version)
 {
-    const auto separator = version.indexOf('-');
-    return separator < 0 ? QStringList{} : version.mid(separator + 1).split('.');
+    const auto withoutBuild = version.section('+', 0, 0);
+    const auto separator = withoutBuild.indexOf('-');
+    return separator < 0 ? QStringList{} : withoutBuild.mid(separator + 1).split('.');
 }
 
 bool validUrl(const QUrl& url, const QString& repo, bool redirected)

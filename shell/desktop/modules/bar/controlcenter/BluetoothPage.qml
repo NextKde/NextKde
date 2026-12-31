@@ -21,13 +21,13 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.tr("Bluetooth is off")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 13; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
             }
             GlassText {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: I18n.tr("Turn on the switch above to connect devices")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 11; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(11); family: AppearanceTokens.typography.textFamily }
             }
         }
     }
@@ -51,7 +51,7 @@ Item {
                 anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 text: I18n.tr("Devices")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 10; weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold; family: AppearanceTokens.typography.textFamily }
             }
 
             GlassText {
@@ -59,7 +59,7 @@ Item {
                 visible: bluetoothSubmenuView.service.bluetoothDevicesRefreshInProgress
                 text: I18n.tr("Refreshing…")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 9; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(9); family: AppearanceTokens.typography.textFamily }
             }
         }
 
@@ -125,7 +125,7 @@ Item {
                         text: modelData.name || I18n.tr("Unknown device")
                         elide: Text.ElideRight
                         color: AppearanceTokens.content.glassInk()
-                        font { pixelSize: 11; weight: modelData.connected ? Font.DemiBold : Font.Normal; family: AppearanceTokens.typography.textFamily }
+                        font { pixelSize: AppearanceTokens.typography.px(11); weight: modelData.connected ? Font.DemiBold : Font.Normal; family: AppearanceTokens.typography.textFamily }
                     }
 
                     GlassText {
@@ -135,7 +135,7 @@ Item {
                         elide: Text.ElideRight
                         color: bluetoothSubmenuView.service.bluetoothDeviceFailed(modelData)
                             ? "#ff6b61" : AppearanceTokens.content.glassInk()
-                        font { pixelSize: 9; family: AppearanceTokens.typography.textFamily }
+                        font { pixelSize: AppearanceTokens.typography.px(9); family: AppearanceTokens.typography.textFamily }
                     }
                 }
 
@@ -167,7 +167,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: btBatteryArea.percent + "%"
                             color: btBatteryArea.percent <= 20 ? "#ff453a" : AppearanceTokens.content.glassInk()
-                            font { pixelSize: 10; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+                            font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                         }
                     }
                 }
@@ -192,7 +192,7 @@ Item {
                 visible: submenuBtList.count === 0 && !bluetoothSubmenuView.service.bluetoothDevicesRefreshInProgress
                 text: I18n.tr("No paired devices found")
                 color: AppearanceTokens.content.glassInk()
-                font { pixelSize: 11; family: AppearanceTokens.typography.textFamily }
+                font { pixelSize: AppearanceTokens.typography.px(11); family: AppearanceTokens.typography.textFamily }
             }
 
             KosKineticScroll { flickable: submenuBtList }

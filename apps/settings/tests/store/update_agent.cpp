@@ -29,6 +29,8 @@ class AppUpdateAgentTest final : public QObject {
     UpdateNotifications notifications;
     const QString id = "org.nextks.calendar";
     void candidate(AppUpdateAgent& agent) {
+        // The worker reports the whole snapshot as known, as well as this row.
+        agent.m_client.m_inventoryKnown = true;
         const QVariantMap installation{{"scope", "user"}, {"commit", QString(64, 'a')}};
         agent.m_client.m_states[id] = QVariantMap{{"known", true}, {"canDiscover", true},
             {"installations", QVariantList{installation}}, {"update", QVariantMap{
@@ -76,6 +78,26 @@ private slots:
         AppUpdateAgent restarted;
         candidate(restarted);
         restarted.notifyUpdates();
+        QTest::qWait(100);
+        QCOMPARE(notifications.requests, 1);
+    }
+    void unknownFlatpakInventoryDoesNotHideNativeUpdates() {
+        AppUpdateAgent agent;
+        candidate(agent);
+        agent.m_client.m_inventoryKnown = false;
+        agent.notifyUpdates();
+        QVERIFY(agent.m_notificationCandidates.isEmpty());
+        QCOMPARE(notifications.requests, 0);
+
+        const QString nativeId = "native:org.example.Meter";
+        const QString release = "1.1.0:" + QString(64, 'c');
+        agent.m_nativeUpdates[nativeId] = release;
+        agent.notifyUpdates();
+        QTRY_COMPARE(notifications.requests, 1);
+        QTRY_COMPARE(AppCatalog::readState("notified").value(nativeId).toString(), release);
+        QVERIFY(!AppCatalog::readState("notified").contains(id));
+
+        agent.notifyUpdates();
         QTest::qWait(100);
         QCOMPARE(notifications.requests, 1);
     }

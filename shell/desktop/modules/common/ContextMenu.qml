@@ -338,8 +338,53 @@ PopupWindow {
     readonly property real menuSurfaceHeight: Math.min(root.menuContentHeight,
         root.menuMaxHeight)
 
-    implicitWidth: 240
-    implicitHeight: root.menuSurfaceHeight + 12
+    property real menuMinWidth: 240
+    readonly property int menuInset: 6
+    readonly property real menuMaxWidth: {
+        const screenWidth = root.menuScreen?.width || 1000
+        const cap = Math.min(480, Math.round(screenWidth * 0.4))
+        return Math.min(screenWidth, Math.max(root.menuMinWidth, cap))
+    }
+
+    // Use the same font and space budget for measurement and elision.
+    FontMetrics {
+        id: menuMetrics
+        font {
+            family: AppearanceTokens.typography.displayChain
+            pixelSize: AppearanceTokens.typography.px(13)
+            weight: Font.DemiBold
+        }
+        readonly property int iconSize: 18
+        readonly property int iconGap: 9
+        function labelPadding(icon, trailing) {
+            return 24 + (icon ? iconSize + iconGap : 0) + (trailing ? 24 : 0)
+        }
+        function rowWidth(label, icon, trailing) {
+            void font // Track font changes even when only advanceWidth() is used.
+            return Math.ceil(advanceWidth(label)) + labelPadding(icon, trailing)
+        }
+    }
+
+    readonly property real menuContentWidth: {
+        const items = root.displayedPage.items || []
+        let widest = root.displayedPage.parents.length > 0
+            ? menuMetrics.rowWidth(I18n.tr("Back"), true, false) : 0
+        for (const item of items) {
+            const entry = item?.entry
+            const label = entry ? entry.text : item?.label
+            if (!label || (entry ? entry.isSeparator : item?.separator))
+                continue
+            const icon = root.reserveIconSpace || BundledIcons.has(item.icon || "")
+                || String((entry ? entry.icon : item.iconSource) || "").length > 0
+            const trailing = item.children?.length > 0
+                || (entry ? entry.checkState !== Qt.Unchecked : !!item.checked)
+            widest = Math.max(widest, menuMetrics.rowWidth(label, icon, trailing))
+        }
+        return widest + 2 * root.menuInset
+    }
+
+    implicitWidth: Math.min(root.menuMaxWidth, Math.max(root.menuMinWidth, root.menuContentWidth))
+    implicitHeight: root.menuSurfaceHeight + 2 * root.menuInset
     color: "transparent"
     // Not tied to the opening motion: Quickshell reads this once, while it creates
     // the window.
@@ -523,9 +568,9 @@ PopupWindow {
             // click-through behaviour for short menus untouched.
             Flickable {
                 id: view
-                x: 6
-                y: 6
-                width: parent.width - 12
+                x: root.menuInset
+                y: root.menuInset
+                width: Math.max(0, parent.width - 2 * root.menuInset)
                 height: root.menuSurfaceHeight
                 contentWidth: width
                 // Same hand-computed source as the surface height above, for the
@@ -561,6 +606,7 @@ PopupWindow {
                     spacing: 2
 
                     MenuItemRow {
+                        metrics: menuMetrics
                         width: parent.width
                         visible: root.displayedPage.parents.length > 0
                         icon: "menu.back"
@@ -576,6 +622,7 @@ PopupWindow {
                         id: menuRepeater
                         model: root.displayedPage.items
                         delegate: MenuItemRow {
+                            metrics: menuMetrics
                             required property int index
                             required property var modelData
                             // Items may carry a live QsMenuEntry (DBusMenu tray
@@ -624,8 +671,8 @@ PopupWindow {
                 readonly property real trackHeight: Math.max(0, view.height - 24)
                 readonly property real thumbHeight: Math.max(24,
                     trackHeight * (view.height / Math.max(1, view.contentHeight)))
-                x: 6 + view.width - 10
-                y: 6 + trackTop + (trackHeight - thumbHeight)
+                x: view.x + view.width - 10
+                y: view.y + trackTop + (trackHeight - thumbHeight)
                     * (view.contentY / Math.max(1, view.contentHeight - view.height))
                 width: 4
                 height: thumbHeight

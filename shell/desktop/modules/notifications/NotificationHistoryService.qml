@@ -16,23 +16,12 @@ QtObject {
     readonly property int count: history.count
     signal historyUpdated()
 
-    // ---- live-object registry ----------------------------------------------
-    //
-    // Banners retire instead of closing: expireGroupByKey marks the object
-    // retired (see retiredIds) and registers it here, so a history row can
-    // still invoke its actions long after the banner is gone -- macOS/Plasma
-    // semantics. The object stays tracked with the server; untracking would
-    // close it (Quickshell releases untracked notifications). Arrival
-    // registers every live object (NotificationCenter.recordNotification);
-    // user dismissals unregister, and dead refs (replaces_id destroys the
-    // old object within ~2ms) are pruned lazily by liveNotification's
-    // liveness probe.
+    // Only notifications processed by policy have an entry. A tracked
+    // startup notification is not yet owned by a banner or a history row.
     property var liveById: ({})
-    // Retired server ids: tracked with the server (actions stay invokable)
-    // but hidden from the banner list. GroupService filters its collects by
-    // this set; deleting/clearing history removes the marker together with
-    // the real dismiss.
-    property var retiredIds: ({})
+    signal bannersChanged()
+    // The sender updated a notification that may show a banner.
+    signal renewed(var notification)
 
     // ---- open-list suppression -----------------------------------------------
     //
@@ -46,47 +35,55 @@ QtObject {
     property bool controlCenterHistoryOpen: false
     readonly property bool listOpen: historyPanelOpen || controlCenterHistoryOpen
 
-    function registerLive(notification) {
-        if (!notification || notification.id === undefined)
-            return
-        liveById[notification.id] = notification
+    function track(notification, mayBanner) {
+        const id = notification.id
+        const entry = liveById[id]
+        if (entry?.notification !== notification) {
+            liveById[id] = {notification: notification, banner: mayBanner, inHistory: false}
+            if (mayBanner) bannersChanged()
+        } else if (mayBanner) {
+            // Its banner can be long gone, and the update is news: bring it
+            // back, with a full slot.
+            entry.banner = true
+            renewed(notification)
+        } else if (entry.banner) {
+            entry.banner = false
+            bannersChanged()
+        }
     }
 
-    function retire(notifId) {
-        retiredIds[notifId] = true
+    function isBanner(notification) {
+        const entry = liveById[notification.id]
+        return entry?.notification === notification && entry.banner
     }
 
-    function isRetired(notifId) {
-        return retiredIds[notifId] === true
+    function retire(notification) {
+        const entry = liveById[notification.id]
+        if (entry?.notification !== notification) return
+        entry.banner = false
+        if (!entry.inHistory) notification.expire()
     }
 
-    function unregisterLive(notifId) {
-        delete liveById[notifId]
-        delete retiredIds[notifId]
+    // Notify must return its id before NotificationClosed. Each callback
+    // captures its own entry so callLater cannot coalesce a burst of arrivals.
+    function expireIfUnowned(id) {
+        const entry = liveById[id]
+        if (!entry || entry.banner || entry.inHistory) return
+        Qt.callLater(() => {
+            if (liveById[id] === entry && !entry.inHistory && !entry.banner)
+                entry.notification.expire()
+        })
     }
 
-    // The sender updated a notification that may show a banner. Its banner can
-    // be long gone, and the update is news: bring it back, with a full slot.
-    signal renewed(var notification)
-    function renew(notification) {
-        delete retiredIds[notification.id]
-        renewed(notification)
-    }
-
-    // Cheap liveness probe: a destroyed object's dismiss is no longer a
-    // function and appName reads undefined (same pattern as
-    // NotificationGroupService._isAlive).
-    function _liveAlive(n) {
-        return n && typeof n.dismiss === "function" && n.appName !== undefined
+    function unregisterLive(notification) {
+        const entry = liveById[notification.id]
+        if (entry?.notification !== notification) return
+        delete liveById[notification.id]
+        if (entry.banner) bannersChanged()
     }
 
     function liveNotification(notifId) {
-        const n = liveById[notifId]
-        if (!_liveAlive(n)) {
-            delete liveById[notifId]
-            return null
-        }
-        return n
+        return liveById[notifId]?.notification ?? null
     }
 
     // Invoke a stored action on the live object. Returns false when the
@@ -107,8 +104,10 @@ QtObject {
     }
 
     function push(snapshot) {
+        const entry = liveById[snapshot.notifId]
+        if (entry) entry.inHistory = true
         snapshot.sourceKey = NotificationIdentity.sourceKey(snapshot)
-        // Action rows are serialized JSON on every snapshot _pushHistory
+        // Action rows are serialized JSON on every snapshot pushHistory
         // builds; older/foreign pushers (test fixtures, previews) may not
         // carry the field, so default it rather than bind delegates to a
         // missing role.
@@ -134,10 +133,7 @@ QtObject {
             // more live objects than the history window shows.
             const evicted = history.get(history.count - 1)
             const live = liveNotification(evicted.notifId)
-            if (live) {
-                unregisterLive(evicted.notifId)
-                live.dismiss()
-            }
+            if (live) live.dismiss()
             history.remove(history.count - 1)
         }
         rebuildRows()
@@ -170,10 +166,7 @@ QtObject {
             // not just the snapshot row.
             const row = history.get(i)
             const live = liveNotification(row.notifId)
-            if (live) {
-                unregisterLive(row.notifId)
-                live.dismiss()
-            }
+            if (live) live.dismiss()
             history.remove(i)
         }
         rebuildRows()

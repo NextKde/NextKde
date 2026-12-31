@@ -800,6 +800,41 @@ func (fixedWeatherProvider) Summaries(context.Context, []WeatherLocation, string
 	return map[string]WeatherLocationSummary{}, nil
 }
 
+func TestWeatherUnitChangeClearsOldCitySummaries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		state := defaultWeatherState()
+		state.Location.Summary = &WeatherLocationSummary{Temperature: 20}
+		state.Locations = []WeatherLocation{
+			state.Location,
+			{ID: "city-b", Name: "B", Summary: &WeatherLocationSummary{Temperature: 25}},
+		}
+		service := &Service{
+			state:           State{Weather: state},
+			statePath:       filepath.Join(dir, "state.json"),
+			snapshotPath:    filepath.Join(dir, "snapshot.json"),
+			weatherProvider: fixedWeatherProvider{temperature: 68},
+			last:            time.Now(),
+		}
+
+		// The selected forecast succeeds, but the batch has no result for B.
+		if err := service.setWeatherUnits(weatherUnitsImperial); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		weather := service.state.Weather
+		if got := weather.Locations[0].Summary; got == nil || got.Temperature != 68 {
+			t.Fatalf("selected city should have the new Fahrenheit forecast, got %+v", got)
+		}
+		if got := weather.Locations[1].Summary; got != nil {
+			t.Errorf("unrefreshed city kept its Celsius summary: %+v", got)
+		}
+		if got := weather.Location.Summary; got != nil && got.Temperature != 68 {
+			t.Errorf("selected location kept its Celsius summary: %+v", got)
+		}
+	})
+}
+
 func TestRemoveWeatherLocationPersistsEmptyAndRejectsLateForecast(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		directory := t.TempDir()
@@ -857,4 +892,46 @@ func TestRemoveWeatherLocationPersistsEmptyAndRejectsLateForecast(t *testing.T) 
 			t.Fatal("cannot add a city after deleting the last one")
 		}
 	})
+}
+
+// The message reaches the desktop widget, so it must be one the Shell can
+// translate and must not contain the request URL.
+func TestWeatherRequestFailuresAreReadable(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case "/status":
+			writer.WriteHeader(http.StatusServiceUnavailable)
+		case "/garbage":
+			_, _ = writer.Write([]byte("<html>sign in to this network</html>"))
+		case "/slow":
+			<-release
+		case "/slow-body":
+			_, _ = writer.Write([]byte(`{"timezone":`))
+			writer.(http.Flusher).Flush()
+			<-release
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	closed := httptest.NewServer(http.NotFoundHandler())
+	closed.Close()
+
+	location := defaultWeatherState().Location
+	for _, test := range []struct{ endpoint, want string }{
+		{closed.URL, weatherErrorUnreachable},
+		{server.URL + "/slow", weatherErrorTimeout},
+		{server.URL + "/slow-body", weatherErrorTimeout},
+		{server.URL + "/status", weatherErrorResponse},
+		{server.URL + "/garbage", weatherErrorResponse},
+	} {
+		provider := &OpenMeteoProvider{client: &http.Client{Timeout: 100 * time.Millisecond},
+			forecastURL: test.endpoint, geocodingURL: test.endpoint}
+		if _, err := provider.Forecast(t.Context(), location, weatherUnitsMetric); weatherErrorMessage(err) != test.want {
+			t.Errorf("%s: forecast error %q, want %q", test.endpoint, weatherErrorMessage(err), test.want)
+		}
+		if _, err := provider.Search(t.Context(), "Changsha", "en", 8); weatherErrorMessage(err) != test.want {
+			t.Errorf("%s: search error %q, want %q", test.endpoint, weatherErrorMessage(err), test.want)
+		}
+	}
 }

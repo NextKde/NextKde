@@ -1,4 +1,5 @@
 #include "AppUpdateAgent.h"
+#include "NativeBundle.h"
 
 #include <QDateTime>
 #include <QDebug>
@@ -127,6 +128,7 @@ void AppUpdateAgent::inventoryFinished()
         }
         for (const auto& error : snapshot.value("scanErrors").toStringList())
             qWarning().noquote() << "App version check:" << error;
+        publishNativeInventory();
         publishInventory(m_client, false);
         if (AppCatalog::developmentEnabled() && !AppCatalog::apps(true).isEmpty()) {
             m_developmentContext = AppCatalog::contextToken(true);
@@ -142,6 +144,26 @@ void AppUpdateAgent::inventoryFinished()
         if (m_developmentContext == AppCatalog::contextToken(true)) publishInventory(m_development, true);
         finish();
     }
+}
+
+void AppUpdateAgent::publishNativeInventory()
+{
+    QVariantMap apps;
+    m_nativeUpdates.clear();
+    for (const auto &value : NativeBundle::entries()) {
+        const auto entry = value.toMap();
+        const auto id = entry.value("appId").toString();
+        const auto state = NativeBundle::inventory(entry);
+        if (!state.value("installed").toBool()) continue;
+        apps[id] = QVariantMap{{"version", state.value("version")}, {"code", state.value("code")},
+            {"latestVersion", state.value("latestVersion")}, {"updateAvailable", state.value("updateAvailable")},
+            {"canOpen", state.value("canOpen")}, {"sha256", state.value("sha256")}};
+        if (state.value("updateAvailable").toBool())
+            m_nativeUpdates["native:" + id] = state.value("latestVersion").toString() + ':' + state.value("sha256").toString();
+    }
+    // The snapshot is informational only. The installer never accepts it as authority.
+    if (!AppCatalog::writeState("native-inventory", {{"apps", apps}, {"checkedAt", nowString()}}))
+        qWarning() << "Could not save native application inventory";
 }
 
 void AppUpdateAgent::publishInventory(FlatpakAppsClient& client, bool development)
@@ -187,7 +209,7 @@ void AppUpdateAgent::finish()
             m_status["finishedAt"] = nowString();
             m_nextCheck = QDateTime::currentSecsSinceEpoch() + (result.appError.isEmpty() ? 6 * 3600 : 3600)
                 + QRandomGenerator::global()->bounded(300);
-            if (m_client.inventorySnapshot().value("known").toBool()) notifyUpdates();
+            notifyUpdates();
             m_status["completedCheck"] = requestTime("check-request");
         }
         m_status["running"] = false;
@@ -207,8 +229,12 @@ void AppUpdateAgent::finish()
 void AppUpdateAgent::notifyUpdates()
 {
     m_notificationCandidates.clear();
+    for (auto it = m_nativeUpdates.cbegin(); it != m_nativeUpdates.cend(); ++it)
+        if (m_notified.value(it.key()) != it.value()) m_notificationCandidates.insert(it.key(), it.value());
+    const bool flatpakKnown = m_client.inventorySnapshot().value("known").toBool();
     for (const auto& item : AppCatalog::apps()) {
         const auto app = item.toMap();
+        if (!flatpakKnown || app.value("format") != "flatpak") continue;
         const auto id = app.value("appId").toString();
         const auto update = m_client.state(id).value("update").toMap();
         if (!app.value("active").toBool() || !update.value("available").toBool()) continue;
