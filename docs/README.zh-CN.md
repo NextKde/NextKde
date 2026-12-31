@@ -2,19 +2,24 @@
 
 [English](README.md)
 
-英文为默认；双语指南顶部提供中文对照。项目介绍提供 [English](../README.md)、[简体中文](../README.zh-CN.md)、[日本語](../README.ja.md)和 [Español](../README.es.md)版本；详细操作由以下指南负责。
+英文为默认；双语指南顶部提供中文对照。项目介绍提供 [English](../README.md)、[简体中文](../README.zh-CN.md)、[日本語](../README.ja.md)、 [Español](../README.es.md)、[العربية](../README.ar.md)版本；详细操作由以下指南负责。
 
 ## 用户与发布
 
 | 主题 | 权威入口 |
 | --- | --- |
-| 签名目录、第三方源、更新提示与应用上架 | [应用与服务](app-store/SignedCatalog.zh-CN.md)、[appCatalog / Qt runtime](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md) |
+| 签名目录、第三方应用、更新提示与应用上架 | [应用与服务](app-store/SignedCatalog.zh-CN.md)、[appCatalog / Qt runtime](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md) |
 | 依赖、安装、更新、卸载 | [开始使用](GettingStarted.zh-CN.md) |
 | NixOS 声明式安装 | [NixOS](nixos-quickstart.zh-CN.md) |
 | 窗口动画选择、原生神灯及回退 | [窗口动画](WindowAnimations.zh-CN.md) |
 | 维护、验收、发布 | [发布流程](Releasing.zh-CN.md) |
+| 正式版本 | [v0.2.0](https://github.com/NextKde/NextKde/releases/tag/v0.2.0) |
 | 各版改动与实际证据 | [v0.1.1](releases/v0.1.1.zh-CN.md)、[v0.1.0](releases/v0.1.0.zh-CN.md) |
 | 发布说明格式 | [模板](releases/TEMPLATE.zh-CN.md) |
+
+## 第三方开发者
+
+[开发第一个桌面或 Dock 组件](plugins/GettingStarted.zh-CN.md) · [示例源码](../examples/widgets/) · [提交 Flatpak 应用](https://github.com/NextKde/appCatalog/blob/main/README.zh-CN.md#开发者如何上架)
 
 ## AI 贡献者参考
 
@@ -36,7 +41,7 @@
 | Dock 输入、生命周期、动画与内容几何 | [Dock](DockArchitecture.md)、[内容边距](DockContentInsets.md)、[macOS 图标几何](MacDockIconGeometry.zh-CN.md) |
 | 壁纸所有权及主题格式 | [壁纸](WallpaperArchitecture.zh-CN.md)、[主题包](ThemePackFormat.zh-CN.md)、[深度引擎](DepthEngine.md) |
 | 网络、PIM、天气 | [网络](NetworkArchitecture.md)、[PIM](PimArchitecture.md)、[天气](WeatherArchitecture.md) |
-| 独立应用与生命周期 | [应用](../apps/README.zh-CN.md)、[ListenFree](https://github.com/NextKde/ListenFree) |
+| 独立应用与生命周期 | [应用](../apps/README.zh-CN.md)、[安装与数据归属](app-store/IndependentApps.zh-CN.md)、[ListenFree](https://github.com/NextKde/ListenFree) |
 | 第三方桌面与 Dock 组件开发 SDK | [桌面组件开发指南](plugins/WidgetSDK.zh-CN.md)、[Dock 组件开发指南](plugins/DockWidgetSDK.zh-CN.md) |
 | 输入法集成与应用兼容性 | [输入法集成](InputMethodIntegration.zh-CN.md) |
 | 可复用 QML 组件、Gallery 与侧栏 Demo | [nextkdeAppDemo](https://github.com/NextKde/nextkdeAppDemo) |

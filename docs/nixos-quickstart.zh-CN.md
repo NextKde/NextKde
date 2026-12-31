@@ -4,7 +4,7 @@
 
 这是声明式打包指南，不代表 NixOS 整机运行验收完成；实测环境见[发布说明](releases/v0.1.1.zh-CN.md)。
 固定已发布 Tag 并保留 `flake.lock`；只维护最新正式版。示例使用已存在历史 `v0.1.0`，
-升级时从[最新 Release](https://github.com/SuceV587/NextKde/releases/latest)选择新 Tag。
+升级时从[最新 Release](https://github.com/NextKde/NextKde/releases/latest)选择新 Tag。
 
 ## 模块配置
 
@@ -12,7 +12,7 @@
 
 ```nix
 nextkde = {
-  url = "git+https://github.com/SuceV587/NextKde.git?ref=v0.1.0";
+  url = "git+https://github.com/NextKde/NextKde.git?ref=v0.1.0";
   inputs.nixpkgs.follows = "nixpkgs";
 };
 ```

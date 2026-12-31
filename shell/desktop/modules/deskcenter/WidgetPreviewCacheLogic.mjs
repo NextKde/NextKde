@@ -1,3 +1,5 @@
+import { normalize as normalizeTextScale } from "../../../shared/qml/foundation/TextScalePolicy.mjs";
+
 export const CACHE_FORMAT_VERSION = 9;
 export const DEFAULT_MAX_ENTRIES = 200;
 export const DEFAULT_MAX_CONCURRENT = 2;
@@ -24,6 +26,8 @@ export function buildThemeKey(appearance, paintInQml, layer1Color, dpr) {
         String(pal.surface || ""),
         String(pal.onSurface || ""),
         String(Math.round((Number(dpr) || 1) * 100)),
+        // Include 100% too: older PNGs could have been rendered at any scale.
+        String(normalizeTextScale(app.textScale)),
     ].join("|");
 }
 

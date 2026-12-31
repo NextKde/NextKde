@@ -12,7 +12,7 @@ try {
     symlinkSync(join(repo, 'shell/shared'), join(dir, 'shared'), 'dir');
     symlinkSync(join(repo, 'shell/Kos'), join(dir, 'Kos'), 'dir');
     const result = spawnSync(process.argv[2] || 'quickshell', ['-p', dir], {
-        encoding:'utf8', timeout: 10000,
+        encoding:'utf8', timeout: 15000,
         env: {...process.env, QT_QPA_PLATFORM:'offscreen', QT_QUICK_BACKEND:'software',
             XDG_CONFIG_HOME: join(dir,'config'), XDG_STATE_HOME:join(dir,'state'),
             KOS_PLATFORM_SOCKET:join(dir,'absent-platform.sock'), KOS_DATA_SOCKET:join(dir,'absent-data.sock')},

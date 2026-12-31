@@ -140,6 +140,13 @@ class Platform(socketserver.StreamRequestHandler):
                 elif operation == "widget-package.snapshot":
                     result = {"packages": WIDGET_PACKAGES, "invalidPackages": []}
                 elif operation == "state.read":
+                    if key == "appearance/config.json" and self.server.fail_appearance_read:
+                        self.server.fail_appearance_read = False
+                        reply = {"version": 1, "requestId": request["requestId"], "ok": False,
+                                 "error": {"code": "unavailable", "message": "transient read failure"}}
+                        self.wfile.write((json.dumps(reply) + "\n").encode())
+                        self.wfile.flush()
+                        continue
                     result = {"exists": key in state, "data": state.get(key, "")}
                 elif operation == "system.timezone":
                     result = {"timeZone": "Europe/London"}
@@ -157,6 +164,7 @@ class Platform(socketserver.StreamRequestHandler):
 
 class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
+    fail_appearance_read = False
 
 
 def run(base_env=None):
@@ -183,6 +191,8 @@ def run(base_env=None):
                        # Keep them stable when the compositor also advertises v8.
                        KOS_SURFACE_SHAPE_MAX_VERSION="7")
             for expected in ["glass", "color"]:
+                # On restart the saved family and scale must survive a failed first read.
+                server.fail_appearance_read = expected == "color"
                 result = subprocess.run(["quickshell", "--path", str(root), "--no-color"],
                                         env=dict(env, EXPECTED_WIDGET_STYLE=expected),
                                         capture_output=True, text=True, timeout=120)
@@ -194,8 +204,10 @@ def run(base_env=None):
                 assert result.returncode == 0, output
                 assert "WIDGET_EXPERIENCE_PASS" in output, output
                 assert not re.search(r"WIDGET_EXPERIENCE_FAIL|ReferenceError|TypeError|Cannot assign|Unable to assign|is not a type", output), output
+                assert not server.fail_appearance_read, "appearance read was not exercised"
                 saved = json.loads(state["appearance/config.json"])
-                assert saved["version"] == 36 and saved["widgetStyle"] == "color", saved
+                assert saved["version"] == 37 and saved["widgetStyle"] == "color", saved
+                assert saved["textScale"] == 1.25, saved
                 assert "useSystemFont" not in saved and isinstance(saved["desktopFontFamily"], str) and saved["desktopFontFamily"], saved
                 assert saved["splashBackgroundMode"] == "image", saved
                 assert saved["splashBackgroundImage"] == "/home/u/start #1 100%.png", saved

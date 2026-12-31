@@ -20,7 +20,7 @@ Item {
         MetricsService.maximum5MinuteMilliC / 1000)
 
     implicitWidth: available ? content.implicitWidth : 0
-    implicitHeight: 20
+    implicitHeight: 20 + 2 * AppearanceTokens.typography.extra(9)
     width: implicitWidth
     height: implicitHeight
     visible: available
@@ -50,14 +50,14 @@ Item {
 
             Text {
                 renderType: Text.NativeRendering
-                text: I18n.tr("Avg temperature %1°").arg(root.currentC)
+                text: I18n.tr("CPU temperature %1°").arg(root.currentC)
                 color: ThemeService.barInk
                 style: ThemeService.isDark && !AppearanceTokens.bar.macStyle
                     ? Text.Raised : Text.Normal
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
                     family: AppearanceTokens.typography.textChain
-                    pixelSize: 9
+                    pixelSize: AppearanceTokens.typography.px(9)
                     weight: Font.Normal
                 }
             }
@@ -71,7 +71,7 @@ Item {
                 styleColor: Qt.rgba(0, 0, 0, 0.40)
                 font {
                     family: AppearanceTokens.typography.textChain
-                    pixelSize: 9
+                    pixelSize: AppearanceTokens.typography.px(9)
                     weight: Font.Normal
                 }
             }

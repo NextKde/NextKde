@@ -139,8 +139,7 @@ QtObject {
     // re-expands these into widgetInstances on startup, so the persisted
     // position/size keys keep pointing at the same cards. Records whose
     // package is missing or not executable are kept here untouched instead of
-    // being dropped, so a later package deployment can still revive them
-    // (see WidgetGalleryPreviewPlan R7).
+    // being dropped, so a later package deployment can still revive them.
     function instancesForOutput(output) {
         const list = parsedInstances()[String(output)]
         const result = []

@@ -31,7 +31,7 @@ Item {
     readonly property real labelTop: iconVisualTop + iconVisualSize + gridMetrics.labelGap
     readonly property real contentWidth: Math.min(108, cellWidth - 8)
     readonly property real contentHeight: cellHeight - 4
-    FontMetrics { id: titleFontMetrics }
+    readonly property FontMetrics titleFontMetrics: DesktopFilesService.labelFontMetrics
     readonly property real columnPitch: cellWidth + cellGap
     readonly property var rowGeometry: DesktopGridMetrics.rowLayout(
         validHeight, cellHeight, cellGap)
@@ -1189,7 +1189,7 @@ Item {
                     }
                     Text {
                         id: fileTitleText
-                        font: titleFontMetrics.font
+                        font: root.titleFontMetrics.font
                         x: fileTitleIcon.visible
                             ? fileTitleIcon.implicitWidth + 2 : 0
                         width: parent.width - x
@@ -1256,12 +1256,13 @@ Item {
                         }
                         // The editor disappears with the focus. Hand it back so
                         // the desktop keys go on working without another click.
-                        Keys.onReturnPressed: function(event) {
+                        function finish() {
                             inlineRenameFrame.commit()
                             if (root.renamingId === "")
                                 root.activityRequested()
-                            event.accepted = true
                         }
+                        Keys.onReturnPressed: finish()
+                        Keys.onEnterPressed: finish()
                         Keys.onEscapePressed: function(event) {
                             root.renamingId = ""
                             root.activityRequested()

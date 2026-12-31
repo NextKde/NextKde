@@ -1,4 +1,3 @@
-import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -35,11 +34,11 @@ ColumnLayout {
             bridge.appearanceSnapshot();
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Widget appearance")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Card style")
             description: widgetAppearance.materialForm ? I18n.tr("Material Design uses theme-colored cards; other themes can pick colorful cards or glass separately.") : I18n.tr("Glass effects follow the material settings in the theme. This option does not change app icon colors.")
 
@@ -77,10 +76,10 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         Layout.leftMargin: 13
-        text: widgetAppearance.bridge ? widgetAppearance.bridge.lastError : ""
+        text: I18n.tr(widgetAppearance.bridge?.lastError ?? "")
         visible: text.length > 0
         wrapMode: Text.Wrap
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
     }
 }

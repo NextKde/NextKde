@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Window
 
 // Dock system card: restored original DockTemperatureWidget layout with left
-// thermal Avg/Max dot rows and right 3-layer concentric CPU/MEM/Storage rings.
+// thermal Now/Max dot rows and right 3-layer concentric CPU/MEM/Storage rings.
 // Host owns the outer slot shell; macOS paints thermal gradient via backgroundSpec.
 Item {
     id: root
@@ -12,6 +12,7 @@ Item {
     required property var appearance
     property var host: null
 
+    readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool vertical: host?.orientation === "vertical"
     readonly property bool liveMode: Boolean(host && !host.isPreview)
@@ -41,7 +42,7 @@ Item {
         orientation: "horizontal"
     })
 
-    // ── Horizontal Dock: Thermometer + Avg/Max + 3 Concentric Activity Rings ─
+    // ── Horizontal Dock: Thermometer + Now/Max + 3 Concentric Activity Rings ─
     Item {
         visible: !root.vertical
         anchors { fill: parent; leftMargin: 6; rightMargin: 6 }
@@ -109,8 +110,8 @@ Item {
 
                 Repeater {
                     model: [
-                        { label: root.isPt ? "Méd." : "Avg", value: root.tempC, accent: "#64d2ff" },
-                        { label: root.isPt ? "Máx." : "Max", value: root.maxC, accent: "#ff6b62" }
+                        { label: root.isZh ? "当前" : root.isPt ? "Agora" : "Now", value: root.tempC, accent: "#64d2ff" },
+                        { label: root.isZh ? "最高" : root.isPt ? "Máx." : "Max", value: root.maxC, accent: "#ff6b62" }
                     ]
                     delegate: Item {
                         required property var modelData

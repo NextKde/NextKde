@@ -168,10 +168,12 @@ def uninstall(config):
             path = profile/relative
             if not path.exists(): continue
             current = read(path)
-            if current == record.get('installed'):
-                if record['existed']: write(path, record['original'])
-                else: path.unlink()
-            else: write(path, strip(current))
+            # Only the first install saves the original. Edits made between two
+            # installs are in the installed text and in nothing else.
+            edited = strip(current).rstrip('\n') != strip(record['original']).rstrip('\n')
+            if edited or current != record.get('installed'): write(path, strip(current))
+            elif record['existed']: write(path, record['original'])
+            else: path.unlink()
         # Quit Firefox before uninstall: it owns prefs.js while running.
         prefs = profile/'prefs.js'
         current = read(prefs)

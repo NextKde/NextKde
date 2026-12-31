@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 import "../../../shared/qml/controls" as LiquidControls
@@ -50,7 +51,7 @@ Item {
                 id: identity
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                implicitHeight: 60
+                implicitHeight: 60 + 2 * Foundation.AppTheme.extra(13)
                 leftPadding: 8
                 rightPadding: 8
                 topPadding: 8
@@ -111,7 +112,7 @@ Item {
                             Layout.fillWidth: true
                             text: entry.title
                             color: entry.colors.primaryText
-                            font.pixelSize: 13
+                            font.pixelSize: Foundation.AppTheme.px(13)
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                         }
@@ -120,7 +121,7 @@ Item {
                             Layout.fillWidth: true
                             text: entry.description
                             color: entry.colors.secondaryText
-                            font.pixelSize: 11
+                            font.pixelSize: Foundation.AppTheme.px(11)
                             elide: Text.ElideRight
                         }
                     }
@@ -131,7 +132,7 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 Layout.leftMargin: 10
                 Layout.preferredWidth: Math.max(54, actionContent.implicitWidth + 22)
-                implicitHeight: 26
+                implicitHeight: 26 + Foundation.AppTheme.extra(11)
                 padding: 0
                 objectName: entry.actionObjectName
                 text: entry.actionText
@@ -163,7 +164,7 @@ Item {
                                 : (action.enabled && entry.actionAvailable)
                                 ? entry.accentColor
                                 : Qt.rgba(entry.secondaryColor.r, entry.secondaryColor.g, entry.secondaryColor.b, 0.6)
-                            font.pixelSize: 11
+                            font.pixelSize: Foundation.AppTheme.px(11)
                             font.weight: Font.DemiBold
                             anchors.verticalCenter: parent.verticalCenter
                         }

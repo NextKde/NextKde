@@ -22,7 +22,8 @@ assert.equal(safeFileName("../evil.png"), false);
 assert.equal(safeFileName("dir/evil.png"), false);
 assert.equal(safeFileName("evil.sh"), false);
 
-const themeLight = buildThemeKey({ style: "material", isDark: false, transparent: false, locale: "zh-CN", palette: { primary: "#112233", surface: "#ffffff", onSurface: "#000000" } }, true, "#fafafa", 2);
+const light = { style: "material", isDark: false, transparent: false, locale: "zh-CN", palette: { primary: "#112233", surface: "#ffffff", onSurface: "#000000" } };
+const themeLight = buildThemeKey(light, true, "#fafafa", 2);
 const themeDark = buildThemeKey({ style: "material", isDark: true, transparent: false, locale: "zh-CN", palette: { primary: "#112233", surface: "#111111", onSurface: "#ffffff" } }, true, "#181818", 2);
 assert.notEqual(themeLight, themeDark);
 
@@ -53,6 +54,21 @@ let commitRes = commitEntry(index, {
 index = commitRes.entries;
 assert.deepEqual(commitRes.removedFiles, []);
 assert.equal(resolveSlot(index, slot, f1).status, "hit");
+
+// A scale change replaces the image in the same slot, even at the same DPR.
+const scaleKey = textScale => buildThemeKey({ ...light, textScale }, true, "#fafafa", 2);
+const scaleFile = textScale => buildCacheFileName("org.nextkde.example.clock", "rev1", "2x2", scaleKey(textScale));
+const scales = [0.9, 1, 1.1, 1.25, 1.5];
+assert.equal(new Set(scales.map(scaleFile)).size, scales.length);
+assert.equal(themeLight, scaleKey(1));
+for (const invalid of [null, "1.5", 1.2, 0, NaN, Infinity])
+    assert.equal(scaleKey(invalid), scaleKey(1));
+const enlarged = scaleFile(1.5);
+assert.deepEqual(resolveSlot(index, slot, enlarged), { status: "stale", exactFileName: "", fallbackFileName: f1 });
+const updated = commitEntry(index, { ...index[slot], fileName: enlarged, themeKey: scaleKey(1.5) });
+assert.deepEqual(updated.removedFiles, [f1]);
+assert.equal(resolveSlot(updated.entries, slot, enlarged).status, "hit");
+assert.equal(resolveSlot(updated.entries, slot, f1).status, "stale");
 
 // Revision bump returns stale with fallbackUrl pointing to f1
 const staleRes = resolveSlot(index, slot, f1NewRev);
