@@ -34,6 +34,15 @@ Errors use stable machine-readable codes:
   `session.lock-changed` reports changes. Session commands are `session.lock`,
   `session.switch-user`, `session.logout`, `session.suspend`, `session.hibernate`,
   `session.reboot` and `session.poweroff`.
+- `session.farewell {kind}` asks the KWin effect at `/KOSWindowFarewell` to
+  fade the session's application windows out before the Shell commits a
+  session action. `kind` is `poweroff`, `reboot` or `logout` for the staggered
+  fade-out, `preview` for fade-out-hold-fade-back-in, and `restore` to put
+  windows back immediately when a commit fails after the fade. The effect is
+  optional: whenever it cannot run, the reply is still `ok:true` with
+  `result.played:false` and callers fall back to their own fade. A successful
+  call reports `result.durationMs` and `result.windowCount` so the Shell can
+  time its own scrim without polling the compositor.
 - `inputmethod.kimpanel` identifies the input method bridge. `inputmethod.subscribe`
   returns `subscribed` and sends the initial `inputmethod.state` event. Subscribers
   receive `inputmethod.state` and `inputmethod.menu`. Query `inputmethod.state`

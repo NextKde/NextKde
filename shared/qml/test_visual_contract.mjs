@@ -589,4 +589,167 @@ assert.match(notificationHistoryPane,
     /onHistoryUpdated[\s\S]*NotificationHistoryService\.count === 0[\s\S]*pane\.reset\(\)/,
     "dropping notification count to zero resets deck expansion state");
 
+// ── Session departure (window farewell) contracts ───────────────────────────
+// The three destructive session entries run a compositor window farewell first:
+// SessionDeparture asks the daemon for `session.farewell`, waits for the
+// duration the effect reports, fades the overlay scrim to black and only then
+// emits commitRequested so ControlCenterService issues the real action.
+const sessionDeparture = read("../../shell/desktop/modules/common/SessionDeparture.qml");
+const sessionOverlay = read("../../shell/desktop/modules/common/SessionDepartureOverlay.qml");
+const controlCenterService = read("../../shell/desktop/modules/bar/ControlCenterService.qml");
+
+// The overlay must be a resident overlay-layer surface that stays click-through
+// and paint-free while idle: it is mapped for the shell's whole lifetime.
+assert.match(sessionOverlay, /^Scope \{/m,
+    "the departure overlay owns one window per output without a Variants wrapper");
+assert.match(sessionOverlay,
+    /readonly property var screens:\s*ScreenLifecycle\.usableScreens/,
+    "the departure windows follow the settled real outputs only");
+assert.match(sessionOverlay, /Variants \{[\s\S]{0,80}?model: root\.screens/,
+    "one departure window is created per output");
+assert.match(sessionOverlay, /PanelWindow \{/,
+    "each departure surface is a layer-shell panel window");
+assert.match(sessionOverlay, /WlrLayershell\.layer:\s*WlrLayer\.Overlay/,
+    "the departure scrim renders above every application and shell surface");
+assert.match(sessionOverlay, /WlrLayershell\.namespace:\s*"kos-farewell"/,
+    "the scrim has its own layer-shell namespace");
+assert.match(sessionOverlay,
+    /WlrLayershell\.keyboardFocus:\s*WlrKeyboardFocus\.None/,
+    "the scrim never takes keyboard focus during the fade");
+assert.match(sessionOverlay, /exclusionMode:\s*ExclusionMode\.Ignore/,
+    "the scrim never reserves an exclusive zone");
+assert.match(sessionOverlay, /contentItem\.visible:\s*SessionDeparture\.scrimOpacity > 0/,
+    "an idle departure surface hides its content instead of repainting");
+assert.match(sessionOverlay,
+    /mask:\s*SessionDeparture\.active \? activeInputRegion : idleInputRegion/,
+    "the scrim swallows pointer input only while a departure is running");
+assert.match(sessionOverlay, /Region \{ id: idleInputRegion \}/,
+    "an idle departure surface is fully click-through");
+assert.match(sessionOverlay,
+    /id: activeInputRegion[\s\S]{0,120}?width: window\.width[\s\S]{0,80}?height: window\.height/,
+    "an active departure covers the whole output with its input region");
+assert.match(sessionOverlay,
+    /color: "black"[\s\S]{0,80}?opacity: SessionDeparture\.scrimOpacity/,
+    "the scrim is a plain black rectangle driven by the shared opacity");
+assert.doesNotMatch(sessionOverlay, /MultiEffect|FastBlur|BackgroundEffect|blurRegion/,
+    "the departure scrim uses no glass or compositor blur");
+
+// The rehearsal endpoint: preview/abort/state must exist on the documented IPC
+// target, and the preview must never commit (checked on the state machine).
+assert.match(sessionOverlay,
+    /IpcHandler \{[\s\S]{0,80}?target: "session-departure"/,
+    "the overlay exposes the session-departure IPC target");
+for (const [name, signature] of [
+    ["preview", /function preview\(kind: string\): string \{/],
+    ["abort", /function abort\(\): string \{/],
+    ["state", /function state\(\): string \{/],
+])
+    assert.match(sessionOverlay, signature,
+        `the session-departure IPC endpoint exposes ${name}()`);
+assert.match(sessionOverlay, /SessionDeparture\.preview\(kind\)/,
+    "the preview endpoint forwards to the shared state machine");
+
+// The state machine itself: effect request, duration wait, scrim timing,
+// fallback, rollback, watchdog -- all pinned so a silent retune fails the test.
+assert.match(sessionDeparture, /^pragma Singleton/m,
+    "the departure state machine is a shell singleton");
+assert.match(sessionDeparture, /signal commitRequested\(string kind\)/,
+    "the scrim hands the commit back to ControlCenterService instead of acting");
+assert.match(sessionDeparture, /PlatformClient\.request\("session\.farewell", \{ kind: effectKind \}/,
+    "the state machine asks the daemon for the session.farewell effect");
+assert.match(sessionDeparture, /PlatformClient\.supports\("session\.farewell"\)/,
+    "an advertised capability short-circuits a request the daemon cannot serve");
+assert.match(sessionDeparture, /result\.played === true/,
+    "only an explicit played:true counts as a played window farewell");
+assert.match(sessionDeparture, /readonly property int commitScrimMs: 260/,
+    "the commit scrim fades over 260ms");
+assert.match(sessionDeparture, /easing\.type: Easing\.InOutCubic/,
+    "the scrim fade uses InOutCubic");
+assert.match(sessionDeparture,
+    /readonly property int effectSettleMs: 60/,
+    "the shell waits for the effect duration plus a 60ms repaint settle");
+assert.match(sessionDeparture, /_holdTimer\.interval = durationMs \+ effectSettleMs/,
+    "the scrim starts only after the effect's own duration has elapsed");
+assert.match(sessionDeparture, /_fadeScrim\(1, commitScrimMs, "commit"\)/,
+    "the played path fades to black before committing");
+assert.match(sessionDeparture, /readonly property int fallbackFadeMs: 520/,
+    "the fallback fade is 520ms");
+assert.match(sessionDeparture, /phase = "fallback-fade"[\s\S]{0,160}?_fadeScrim\(1, fallbackFadeMs, "commit"\)/,
+    "a missing or refused effect still fades to black and commits");
+assert.match(sessionDeparture, /readonly property int rollbackMs: 240/,
+    "an abort or a failed commit rolls the scrim back in 240ms");
+assert.match(sessionDeparture,
+    /function commitFailed\(\) \{\s*\n\s*if \(!active \|\| previewing \|\| !_committed\)/,
+    "only a started commit can roll back");
+// A failed commit leaves the compositor still hiding the windows. The effect
+// has a 10s safety net, but the desktop has to be usable immediately, so the
+// rollback asks for an explicit restore.
+assert.match(sessionDeparture, /function _restoreEffectWindows\(\)/,
+    "a failed commit restores the faded windows instead of leaving them hidden");
+assert.match(sessionDeparture, /if \(!effectPlayed \|\| previewing/,
+    "only a real departure whose effect actually played needs the restore request");
+assert.match(sessionDeparture, /\{ kind: "restore" \}/,
+    "the rollback asks the compositor to put the windows back");
+assert.match(sessionDeparture, /readonly property int watchdogMs: 2500/,
+    "the whole sequence has a 2.5s watchdog");
+assert.match(sessionDeparture, /phase = "watchdog-commit"[\s\S]{0,300}?_commit\(\)/,
+    "the watchdog forces the commit instead of leaving the session stuck");
+assert.match(sessionDeparture, /function _commit\(\) \{\s*\n\s*if \(!active \|\| previewing \|\| _committed\)/,
+    "a preview can never commit the session");
+// Reduced motion must skip the compositor effect entirely, not merely shorten
+// it: the branch has to run before the effect request is issued.
+assert.match(sessionDeparture, /readonly property int reducedMotionHoldMs: 120/,
+    "reduced motion holds the black screen for 120ms before committing");
+assert.ok(sessionDeparture.indexOf("if (AppTheme.reduceMotion)")
+    < sessionDeparture.indexOf("_requestEffect(kindValue)"),
+    "reduced motion skips the window farewell before any effect request");
+assert.match(sessionDeparture,
+    /phase = "reduced-motion"[\s\S]{0,120}?scrimOpacity = 1[\s\S]{0,120}?_reducedTimer\.restart\(\)/,
+    "reduced motion blacks the screen at once and commits right after");
+// The live baseline has no shell-side reduce-motion preference: the shared
+// foundation AppTheme is the only readable source (AppearanceConfigService has
+// no such key and nothing binds it in shell/), so do not invent one here.
+assert.match(sessionDeparture, /AppTheme\.reduceMotion/,
+    "the departure honours the shared AppTheme reduce-motion flag");
+assert.doesNotMatch(sessionDeparture, /AppearanceConfigService\.reduceMotion/,
+    "the departure never reads a reduce-motion key the shell does not persist");
+assert.match(sessionDeparture, /readonly property int previewScrimMs: 220/,
+    "the preview fades to black over 220ms");
+assert.match(sessionDeparture, /readonly property int previewHoldMs: 200/,
+    "the preview holds the black screen for 200ms");
+assert.match(sessionDeparture, /readonly property int previewRestoreMs: 320/,
+    "the preview fades back over 320ms");
+assert.match(sessionDeparture, /function snapshot\(\)/,
+    "the state machine reports its phase to the IPC rehearsal");
+
+// ControlCenterService wiring: only the three destructive entries depart;
+// lock/suspend/hibernate/switch-user keep the direct session path.
+assert.match(controlCenterService, /import qs\.desktop\.modules\.common/,
+    "the bar service can reach the departure singleton");
+for (const kind of ["poweroff", "reboot", "logout"])
+    assert.match(controlCenterService,
+        new RegExp(`function (?:powerOffSystem|rebootSystem|logoutCurrentSession)\\(\\) \\{ return _beginDeparture\\("${kind}"\\) \\}`),
+        `${kind} runs through the departure orchestration`);
+assert.doesNotMatch(controlCenterService,
+    /_sessionAction\("session\.(?:poweroff|reboot|logout)"/,
+    "the destructive entries no longer call the daemon session action directly");
+for (const [fn, kind] of [["lockSession", "lock"], ["suspendSystem", "suspend"],
+                          ["hibernateSystem", "hibernate"], ["switchUser", "switch-user"]])
+    assert.match(controlCenterService,
+        new RegExp(`function ${fn}\\(\\) \\{ return _sessionAction\\("session\\.${kind}"`),
+        `${fn} keeps the direct session action`);
+assert.match(controlCenterService,
+    /function onCommitRequested\(kind\) \{ service\._commitDeparture\(kind\) \}/,
+    "the deployment commits when the scrim reports black");
+assert.match(controlCenterService,
+    /_sessionAction\(operation, errorMessage, true\)/,
+    "the commit reuses the existing session-action path with its error text");
+assert.match(controlCenterService,
+    /if \(isDeparture\)\s*\n\s*SessionDeparture\.commitFailed\(\)/,
+    "a refused session action rolls the black scrim back");
+assert.match(controlCenterService, /"session\.poweroff"[\s\S]{0,80}?"Failed to power off"/,
+    "power off remembers the daemon operation and its error text");
+assert.match(controlCenterService, /"session\.logout"[\s\S]{0,80}?"Failed to log out"/,
+    "log out remembers the daemon operation and its error text");
+
 console.log("KOS UI visual contract: all checks passed");

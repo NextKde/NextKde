@@ -654,6 +654,7 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
                 QStringLiteral("wallpaper.preview.desktop"),
                 QStringLiteral("spatial.resources"),
                 QStringLiteral("session.visibility"),
+                QStringLiteral("session.farewell"),
                 QStringLiteral("keepawake"),
                 QStringLiteral("inputmethod.kimpanel"),
             }},

@@ -1197,6 +1197,7 @@ endif()
 
 if(KOS_BUILD_KWIN_PLUGINS)
     add_subdirectory(kwin/dock-window-animation)
+    add_subdirectory(kwin/window-farewell)
     add_subdirectory(kwin/context-menu-input)
     add_subdirectory(kwin/kos-bridge)
     add_subdirectory(kwin/kos-decoration)

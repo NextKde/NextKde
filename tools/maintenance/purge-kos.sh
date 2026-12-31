@@ -68,6 +68,7 @@ core_targets=(
     /usr/lib/qt6/plugins/kwin/effects/plugins/kos_bridge.so
     /usr/lib/qt6/plugins/kwin/effects/plugins/kos_context_menu_input.so
     /usr/lib/qt6/plugins/kwin/effects/plugins/kos_dock_window_animation.so
+    /usr/lib/qt6/plugins/kwin/effects/plugins/kos_farewell.so
     /usr/lib/qt6/plugins/kwin/effects/plugins/quickshell_context_menu_input.so
     /usr/lib/qt6/plugins/kwin/effects/configs/kwin_glass_config.so
     /usr/lib/qt6/plugins/org.kde.kdecoration3/kos_decoration.so
@@ -181,6 +182,7 @@ kwinrc_keys=(
     kos_bridgeEnabled
     kos_context_menu_inputEnabled
     kos_dock_window_animationEnabled
+    kos_farewellEnabled
     quickshell_context_menu_inputEnabled
 )
 
@@ -362,13 +364,13 @@ fi
 # the fixed-path fallback sweep; do not touch unrelated KWin effects.
 qdbus_bin=$(resolve_qdbus_bin)
 if [[ -n "$qdbus_bin" ]]; then
-    for effect in glass kos_bridge kos_context_menu_input kos_dock_window_animation quickshell_context_menu_input; do
+    for effect in glass kos_bridge kos_context_menu_input kos_dock_window_animation kos_farewell quickshell_context_menu_input; do
         "$qdbus_bin" org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect "$effect" >/dev/null 2>&1 || true
     done
 fi
 # Keep any legacy files inactive if the following administrator cleanup fails.
 if command -v kwriteconfig6 >/dev/null 2>&1; then
-    for effect in glass kos_bridge kos_context_menu_input kos_dock_window_animation quickshell_context_menu_input; do
+    for effect in glass kos_bridge kos_context_menu_input kos_dock_window_animation kos_farewell quickshell_context_menu_input; do
         kwriteconfig6 --file kwinrc --group Plugins --key "${effect}Enabled" false --type bool --notify || exit 1
     done
 fi

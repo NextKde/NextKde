@@ -1,0 +1,9 @@
+{
+    "KPlugin": {
+        "Name": "KOS Window Farewell",
+        "Description": "Staggered fade-out of application windows for the KOS shutdown farewell",
+        "Category": "Misc",
+        "License": "MIT",
+        "EnabledByDefault": false
+    }
+}

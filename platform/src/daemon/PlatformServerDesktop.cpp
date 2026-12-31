@@ -11,9 +11,12 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
 #include <QDBusVariant>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QJsonValue>
 #include <QProcess>
 #include <QProcessEnvironment>
@@ -504,6 +507,63 @@ bool PlatformServer::handleDesktopOperation(QLocalSocket *socket, const QJsonObj
         respond(socket, request, true, readSessionUserProfile());
         return true;
     }
+    if (op == QStringLiteral("session.farewell")) {
+        // Fade every application window out before the Shell commits the
+        // session action. The effect is optional on purpose: an older KWin, a
+        // disabled plugin or a compositor that is already shutting down only
+        // means the Shell falls back to its own scrim fade. Never surface that
+        // as a request error and never block the daemon on the compositor.
+        const QString kind = payload.value(QStringLiteral("kind"))
+                                 .toString(QStringLiteral("poweroff"));
+        // kind "restore" is the rollback counterpart: a session commit can be
+        // rejected after the windows already faded out, and an interactive
+        // desktop must not stay with every window invisible.
+        const bool restoring = kind == QLatin1String("restore");
+        QDBusMessage call = QDBusMessage::createMethodCall(
+            QStringLiteral("org.kde.KWin"),
+            QStringLiteral("/KOSWindowFarewell"),
+            QStringLiteral("org.kos.KWin.WindowFarewell"),
+            restoring ? QStringLiteral("restore") : QStringLiteral("play"));
+        if (!restoring)
+            call.setArguments({kind});
+        const QPointer<QLocalSocket> guarded(socket);
+        auto *watcher = new QDBusPendingCallWatcher(
+            QDBusConnection::sessionBus().asyncCall(call, 1500), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, guarded, request, kind, restoring](QDBusPendingCallWatcher *completed) {
+                const QDBusMessage reply = completed->reply();
+                bool played = false;
+                bool restored = false;
+                int durationMs = 0;
+                int windowCount = 0;
+                if (reply.type() == QDBusMessage::ReplyMessage
+                        && !reply.arguments().isEmpty()) {
+                    QJsonParseError error;
+                    const QJsonDocument document = QJsonDocument::fromJson(
+                        reply.arguments().constFirst().toString().toUtf8(), &error);
+                    if (error.error == QJsonParseError::NoError
+                            && document.isObject()) {
+                        const QJsonObject result = document.object();
+                        if (restoring) {
+                            restored = result.value(QStringLiteral("ok")).toBool()
+                                && result.value(QStringLiteral("restored")).toBool();
+                        } else {
+                            played = result.value(QStringLiteral("ok")).toBool();
+                            durationMs = result.value(QStringLiteral("durationMs")).toInt();
+                        }
+                        windowCount = result.value(QStringLiteral("windowCount")).toInt();
+                    }
+                }
+                respond(guarded.data(), request, true,
+                        {{QStringLiteral("played"), played},
+                         {QStringLiteral("restored"), restored},
+                         {QStringLiteral("kind"), kind},
+                         {QStringLiteral("durationMs"), played ? durationMs : 0},
+                         {QStringLiteral("windowCount"), played || restored ? windowCount : 0}});
+                completed->deleteLater();
+            });
+        return true;
+    }
     if (op == QStringLiteral("session.lock")) {
         runCommand(socket, request, QStringLiteral("loginctl"), {QStringLiteral("lock-session")}, {}, 15000);
         return true;
@@ -525,8 +585,15 @@ bool PlatformServer::handleDesktopOperation(QLocalSocket *socket, const QJsonObj
         // matters because this daemon is itself PartOf=graphical-session
         // .target and would be stopped by this same command, so the call
         // must return before its own process is reaped by that stop.
+        // replace-irreversibly: a queued job for an unrelated user unit (a
+        // restarting session service, for example) makes the default job mode
+        // refuse the whole stop transaction with "Requested transaction
+        // contradicts existing jobs" and the logout silently does nothing.
+        // Replacing the conflicting job is what a logout means: the session
+        // is going away either way.
         runCommand(socket, request, QStringLiteral("systemctl"),
                    {QStringLiteral("--user"), QStringLiteral("--no-block"),
+                    QStringLiteral("--job-mode=replace-irreversibly"),
                     QStringLiteral("stop"), QStringLiteral("graphical-session.target")},
                    {}, 15000);
         return true;
