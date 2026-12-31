@@ -69,17 +69,19 @@ PersistentPanelWindow {
     // Clicking outside used to be dismissed by the compositor's popup grab.
     // A persistent surface has to do it itself; the press still reaches the
     // window underneath, which is the same result a popup gave.
-    property double _suppressToggleUntil: 0
+    property double _openedAt: 0
     Connections {
         target: WindowService
         function onGlobalPointerPressed(x, y, button, timestamp) {
-            if (!(panel.interactive))
+            // The opening press can arrive over the bridge after the click.
+            if (!panel.requestedOpen || timestamp <= panel._openedAt)
+                return
+            // Let the icon's own click toggle the panel exactly once.
+            if (button === Qt.LeftButton && panel.anchorItem?.hovered)
                 return
             if (x < panel.globalX || x > panel.globalX + panel.width
-                    || y < panel.globalY || y > panel.globalY + panel.height) {
-                panel._suppressToggleUntil = Date.now() + 350
+                    || y < panel.globalY || y > panel.globalY + panel.height)
                 panel.close()
-            }
         }
     }
     PopupMotion {
@@ -162,7 +164,8 @@ PersistentPanelWindow {
     Connections {
         target: WindowService
         function onActiveWindowIdChanged() {
-            if (panel.requestedOpen)
+            // The panel taking focus clears the tracked application's ID.
+            if (panel.requestedOpen && WindowService.activeWindowId)
                 panel.close()
         }
     }
@@ -223,6 +226,7 @@ PersistentPanelWindow {
     }
     onRequestedOpenChanged: {
         if (requestedOpen) {
+            _openedAt = Date.now()
             deckViewport.contentX = 0
             deckViewport.contentY = 0
             historyPane.reset()

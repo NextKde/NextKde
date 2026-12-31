@@ -5,6 +5,7 @@ import Quickshell.Services.UPower
 import qs.shared.qml.i18n
 import qs.desktop.modules.bar
 import qs.desktop.modules.common
+import qs.desktop.modules.dock
 import qs.desktop.modules.platform
 import qs.desktop.modules.inputmethod
 
@@ -86,6 +87,25 @@ ShellRoot {
             if (found) return found
         }
         return null
+    }
+
+    function checkNotificationToggle() {
+        const toggle = find(statusArea, "notification-history-toggle-highlight").parent
+        const panel = Array.from(statusArea.data).find(item => item instanceof NotificationHistoryPanel)
+        panel.animationEnabled = false
+        WindowService.activeWindowId = "fixture-app"
+        const openingPress = Date.now()
+        toggle.panelToggleRequested()
+        WindowService.activeWindowId = ""
+        check(panel.requestedOpen, "focus moving to the notification panel keeps it open")
+        WindowService.globalPointerPressed(-1, -1, Qt.LeftButton, openingPress)
+        check(panel.requestedOpen, "late opening press does not dismiss notifications")
+        WindowService.globalPointerPressed(-1, -1, Qt.LeftButton, Date.now() + 1)
+        check(!panel.requestedOpen, "outside press closes notifications")
+        toggle.panelToggleRequested()
+        check(panel.requestedOpen, "one click immediately reopens notifications")
+        WindowService.activeWindowId = "another-app"
+        check(!panel.requestedOpen, "switching applications closes notifications")
     }
 
     function checkForgetActions(network) {
@@ -346,6 +366,7 @@ ShellRoot {
             } else if (fixture.stage === 19) {
                 fixture.check(!savedNetwork.item.useSavedCredentials && PlatformClient.forgottenProfiles.length === 1,
                     "the simulated forget operation completed once")
+                fixture.checkNotificationToggle()
                 console.log("STATUS_PANELS_PASS " + fixture.checks + " checks")
                 Qt.quit()
             }
