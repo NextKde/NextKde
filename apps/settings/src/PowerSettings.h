@@ -1,4 +1,5 @@
 #pragma once
+#include <QDeadlineTimer>
 #include <QJsonObject>
 #include <QObject>
 #include <QProcess>
@@ -27,6 +28,7 @@ private:
     void complete(bool ok);
     QProcess m_process;
     QTimer m_timeout;
+    QDeadlineTimer m_deadline;
     QStringList m_arguments;
     QStringList m_profiles;
     QString m_active, m_pending, m_degraded, m_error;

@@ -1,6 +1,7 @@
 import "../components" as Controls
 import QtQuick
 import "../../../shared/qml/foundation" as Foundation
+import "../../../shared/qml/foundation/PowerLimit.mjs" as PowerLimit
 import Kos.Icons as Symbols
 import QtQuick.Layouts
 import "../../../shared/qml/i18n"
@@ -89,7 +90,8 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: 13
         Layout.rightMargin: 13
-        text: I18n.tr("Performance is limited: %1").arg(page.snapshot.degraded || "")
+        text: visible ? PowerLimit.describe(page.snapshot.degraded, I18n.tr) : ""
+        textFormat: Text.PlainText
         wrapMode: Text.Wrap
         color: page.colors.secondaryText
         font.pixelSize: Foundation.AppTheme.px(11)
