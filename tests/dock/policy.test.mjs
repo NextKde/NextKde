@@ -655,6 +655,12 @@ test("dock content frame wiring", async () => {
     console.log("dock content frame contracts: passed");
 });
 
+test("Quick Search preserves KWin Show Desktop when it takes focus", () => {
+    const search = readFileSync(
+        new URL("../../shell/desktop/modules/quicksearch/QuickSearchWindow.qml", import.meta.url), "utf8");
+    assert.match(search, /^\s*WlrLayershell\.namespace:\s*"dock"/m);
+});
+
 test("launcher presentation", async () => {
     // The launcher re-solves its whole icon grid from this width. Publishing
     // the live hover spread made every tile reflow while the pointer slid
