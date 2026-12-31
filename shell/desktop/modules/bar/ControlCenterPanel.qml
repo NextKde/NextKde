@@ -1166,6 +1166,7 @@ PersistentPanelWindow {
     ControlParts.SubmenuCard {
         id: submenuCard
         page: panel.submenuShownPage
+        wifiPageActive: panel.isOpen && panel.activeSubmenu === "wifi"
         coordinator: coordinator
         managedByCoordinator: false
         // Top Bar submenus grow down from the systray. Bottom/side Dock

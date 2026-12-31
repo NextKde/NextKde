@@ -254,6 +254,24 @@ Errors use stable machine-readable codes:
   `theme.custom-installed`, `theme.custom-install`, `theme.custom-apply`,
   `theme.custom-preserve-effects` and `theme.custom-remove`.
 
+`network.scan {device}` rows preserve `security` and `secured` for display.
+Optional `keyManagement` identifies `open`, `owe` (including OWE-TM), `wpa-psk`,
+`sae`, `personal` (mixed WPA2/WPA3), `wpa-eap` or `unsupported`. Only a unique
+compatible saved profile contributes `savedProfileUuid`.
+
+`network.connect` takes `device`, `ssid`, optional `keyManagement`, `password`
+and `savedProfileUuid`. Legacy callers may omit the mode. Open and OWE joins
+accept no password. A UUID alone reactivates a matching profile. A personal
+password plus UUID requests a validated change to that profile. The separate
+`network.connect-enterprise` accepts `identity`, `password`, `eapMethod`,
+optional `anonymousIdentity` and optional `savedProfileUuid` for the selected
+network. Credentials belong only in the request payload and D-Bus settings.
+
+`network-pending` means activation remains unconfirmed. `network-save-failed`
+means the link came up but persistence could not be confirmed. Refresh link
+state in that case. `network-profile-changed` requires reselecting a network,
+and `network-profile-protected` directs the user to Network settings.
+
 `network.details {device}` includes `macAddress` from NetworkManager's device
 properties alongside `ipv4`, `ssid`, `connectionName` and `signalStrength`.
 An unavailable hardware address is an empty string. `network.traffic` counters

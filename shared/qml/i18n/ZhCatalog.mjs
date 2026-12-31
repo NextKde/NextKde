@@ -722,6 +722,13 @@ export const catalog = {
     "Shortcut %1 is already used by \"%2\"": "快捷键 %1 已被「%2」使用",
 
     // bar · 网络服务错误
+    "Unsupported Wi‑Fi security": "不支持此 Wi‑Fi 安全类型",
+    "Connected, but the network could not be saved": "已连接，但无法保存网络配置",
+    "Connection still pending. Check the network status": "连接尚未完成，请检查网络状态",
+    "Network changed. Select it again": "网络已变化，请重新选择",
+    "Could not connect to this network": "无法连接到此网络",
+    "Edit this network in Network settings": "请在网络设置中修改此网络",
+    "Saved": "已保存",
     "Could not connect. Check the password or network status": "无法连接，请检查密码或网络状态",
     "802.1X authentication failed. Check the identity, password and EAP method": "无法完成 802.1X 认证，请确认账号、密码和认证方式",
     "Could not disconnect from this Wi‑Fi": "无法断开当前 Wi‑Fi",
