@@ -44,6 +44,8 @@ NetworkWorkerResult networkConnectWorker(const QString &device,
                                          const NmSettings &settings,
                                          const QString &replaceProfileId);
 
+bool disconnectActiveWifi(const QString &device, const QString &activePath);
+
 NetworkWorkerResult networkDetailsWorker(const QString &device);
 
 NetworkWorkerResult networkRefreshWorker();

@@ -43,7 +43,9 @@ QString nmDeviceStateName(uint state)
         return QStringLiteral("connected");
     if (state == 30)
         return QStringLiteral("disconnected");
-    if (state >= 40 && state <= 110)
+    if (state == 110)
+        return QStringLiteral("disconnecting");
+    if (state >= 40 && state < 100)
         return QStringLiteral("connecting");
     return QStringLiteral("unknown");
 }
@@ -171,33 +173,44 @@ NetworkWorkerResult networkRefreshWorker()
 
     const QList<QDBusObjectPath> devicePaths = nmGetDevices(bus);
 
-    // Same selection the nmcli table drove: the first wifi/ethernet row,
-    // overridden by the activated one.
-    QVariantMap selected;
-    QString selectedPath;
-    // Record the first wireless interface separately: the selected device
-    // answers "what carries connectivity" (ethernet wins while Wi-Fi is
-    // idle), but the shell's Wi-Fi list needs the radio's ifname even when
-    // it is not the selected device. Empty when no usable wifi hardware
-    // exists.
-    QString wifiDeviceName;
+    // PrimaryConnection can also refer to a bridge or another unsupported
+    // device. Keep the best physical link and one independent row per medium.
+    const QString primary = dbusPathOf(manager.value(QStringLiteral("PrimaryConnection")));
+    struct Link {
+        QVariantMap props;
+        QString path;
+        int rank = 0;
+    } selectedLink, wired, wireless;
     for (const QDBusObjectPath &devicePath : devicePaths) {
-        watched.insert(devicePath.path());
-        const QVariantMap device = nmGetAll(bus, devicePath.path(),
+        const QString path = devicePath.path();
+        watched.insert(path);
+        const QVariantMap device = nmGetAll(bus, path,
             QStringLiteral("org.freedesktop.NetworkManager.Device"));
         const uint type = device.value(QStringLiteral("DeviceType")).toUInt();
-        if (type != 1 && type != 2)
+        if ((type != 1 && type != 2) || device.value(QStringLiteral("Interface")).toString().isEmpty())
             continue;
-        if (type == 2 && wifiDeviceName.isEmpty())
-            wifiDeviceName = device.value(QStringLiteral("Interface")).toString();
         const uint state = device.value(QStringLiteral("State")).toUInt();
-        if (selected.isEmpty()
-            || (state == 100 && selected.value(QStringLiteral("State")).toUInt() != 100)) {
-            selected = device;
-            selectedPath = devicePath.path();
+        const bool isPrimary = state == 100 && primary.size() > 1
+            && dbusPathOf(device.value(QStringLiteral("ActiveConnection"))) == primary;
+        // Keep the first device on a tie. A disabled radio still needs a
+        // name so the shell can distinguish it from missing hardware.
+        const int rank = isPrimary ? 5 : state == 100 ? 4 : state >= 40 && state < 100 ? 3
+            : state == 30 ? 2 : 1;
+        const Link link{device, path, rank};
+        if (rank > selectedLink.rank)
+            selectedLink = link;
+        if (type == 2 && rank > wireless.rank)
+            wireless = link;
+        if (type == 1 && rank > wired.rank && state >= 30) {
+            // State alone cannot tell an unplugged port from an idle one.
+            if (state == 100 || nmGetAll(bus, path,
+                    QStringLiteral("org.freedesktop.NetworkManager.Device.Wired"))
+                    .value(QStringLiteral("Carrier")).toBool())
+                wired = link;
         }
     }
 
+    const QVariantMap &selected = selectedLink.props;
     const uint type = selected.value(QStringLiteral("DeviceType")).toUInt();
     const uint state = selected.value(QStringLiteral("State")).toUInt();
     const QString deviceState = nmDeviceStateName(state);
@@ -211,7 +224,7 @@ NetworkWorkerResult networkRefreshWorker()
             &watched);
         if (type == 2) {
             const NmWirelessInfo wifi = nmReadWireless(bus,
-                nmGetAll(bus, selectedPath,
+                nmGetAll(bus, selectedLink.path,
                          QStringLiteral("org.freedesktop.NetworkManager.Device.Wireless")),
                 &watched);
             ssid = wifi.ssid;
@@ -221,9 +234,7 @@ NetworkWorkerResult networkRefreshWorker()
             dbusPathOf(selected.value(QStringLiteral("Ip4Config"))), &watched);
         if (ssid.isEmpty() && type == 2)
             ssid = connectionName;
-        // The follow-up network.details request the Shell fires after every
-        // refresh asks for exactly these fields -- prefill its cache so the
-        // second request stays local.
+        // Older clients request details separately after every refresh.
         out.detailsKey = QStringLiteral("network.details:")
             + selected.value(QStringLiteral("Interface")).toString();
         if (!out.detailsKey.endsWith(QLatin1Char(':')))
@@ -234,6 +245,18 @@ NetworkWorkerResult networkRefreshWorker()
                 {QStringLiteral("ipv4"), ipv4},
                 {QStringLiteral("macAddress"), selected.value(QStringLiteral("HwAddress")).toString()},
                 {QStringLiteral("signalStrength"), signalStrength}};
+    }
+
+    const bool wifiConnected = wireless.props.value(QStringLiteral("State")).toUInt() == 100;
+    const QString wifiActive = wifiConnected
+        ? dbusPathOf(wireless.props.value(QStringLiteral("ActiveConnection"))) : QString();
+    QString wifiSsid = ssid;
+    int wifiStrength = signalStrength;
+    if (wifiConnected && wireless.path != selectedLink.path) {
+        const NmWirelessInfo wifi = nmReadWireless(bus, nmGetAll(bus, wireless.path,
+            QStringLiteral("org.freedesktop.NetworkManager.Device.Wireless")), &watched);
+        wifiSsid = wifi.ssid.isEmpty() ? nmReadActiveConnectionId(bus, wifiActive, &watched) : wifi.ssid;
+        wifiStrength = wifi.strength;
     }
 
     out.result = QJsonObject{
@@ -248,12 +271,32 @@ NetworkWorkerResult networkRefreshWorker()
          type == 2 ? QStringLiteral("wifi")
                    : type == 1 ? QStringLiteral("ethernet") : QStringLiteral("none")},
         {QStringLiteral("deviceName"), selected.value(QStringLiteral("Interface")).toString()},
-        {QStringLiteral("wifiDeviceName"), wifiDeviceName},
+        {QStringLiteral("wifiDeviceName"), wireless.props.value(QStringLiteral("Interface")).toString()},
+        {QStringLiteral("wifiHardwareEnabled"), manager.value(QStringLiteral("WirelessHardwareEnabled"), true).toBool()},
+        {QStringLiteral("wifiConnected"), wifiConnected},
+        {QStringLiteral("wifiActiveConnection"), wifiActive},
+        {QStringLiteral("wifiSsid"), wifiSsid},
+        {QStringLiteral("wifiSignalStrength"), wifiStrength},
+        {QStringLiteral("macAddress"), selected.value(QStringLiteral("HwAddress")).toString()},
         {QStringLiteral("connectionName"), connectionName},
         {QStringLiteral("deviceState"), deviceState},
         {QStringLiteral("ssid"), ssid},
         {QStringLiteral("signalStrength"), signalStrength},
         {QStringLiteral("ipv4"), ipv4}};
+    if (!wired.path.isEmpty()) {
+        const uint wiredState = wired.props.value(QStringLiteral("State")).toUInt();
+        QJsonObject row{
+            {QStringLiteral("deviceName"), wired.props.value(QStringLiteral("Interface")).toString()},
+            {QStringLiteral("deviceState"), nmDeviceStateName(wiredState)}};
+        if (wiredState == 100) {
+            const bool reuse = wired.path == selectedLink.path;
+            row.insert(QStringLiteral("connectionName"), reuse ? connectionName : nmReadActiveConnectionId(
+                bus, dbusPathOf(wired.props.value(QStringLiteral("ActiveConnection"))), &watched));
+            row.insert(QStringLiteral("ipv4"), reuse ? ipv4 : nmReadIpv4(
+                bus, dbusPathOf(wired.props.value(QStringLiteral("Ip4Config"))), &watched));
+        }
+        out.result.insert(QStringLiteral("wired"), row);
+    }
     out.ok = true;
     out.watchPaths = watched.values();
     return out;

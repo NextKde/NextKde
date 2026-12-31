@@ -36,13 +36,13 @@ operations:
 - `weather.snapshot`: returns the current weather object;
 - `weather.refresh`: requests an immediate refresh and reports whether work was accepted;
 - `weather.search`: geocodes a 2–128 character query without persisting it;
-- `weather.set-location`: selects and persists one normalized result;
+- `weather.set-location`: selects one normalized result and attempts to save it;
 - `weather.remove-location`: removes the saved city identified by payload `id` (idempotent);
   when removing the selected city, selects a remaining city or leaves an explicit empty state;
 - `weather.set-units`: selects `metric` or `imperial` and refreshes all values.
 
-After a persisted state transition, the service sends `weather.changed` to
-connected clients. Each client then requests a correlated snapshot. The
+The service sends `weather.changed` to connected clients when state changes.
+Clients request a fresh snapshot even when persistence is disabled. The
 weather object follows
 [`shared/contracts/weather-v1.schema.json`](../shared/contracts/weather-v1.schema.json).
 Timestamps are Unix milliseconds; provider-local forecast times remain ISO
@@ -50,7 +50,12 @@ strings without a fabricated UTC conversion.
 
 Location and unit changes invalidate data from the previous configuration.
 Each asynchronous provider request carries a process-local serial so a slow
-old response cannot overwrite a newer selection.
+old response cannot overwrite a newer selection. City summaries belong to the
+service. Selecting a location ignores any summary supplied by the client and
+reuses a saved summary only for the same ID and coordinates. Changing units
+clears both the selected and saved summaries before publication. A partial
+refresh can retain readings only within the current units. Dock Buddy compares
+readings against Celsius thresholds and reports alerts in the selected units.
 
 An intentionally empty saved list persists as `locations: []`, with an empty location
 sentinel (`id`/`name` empty, coordinates zero), `status: "idle"`, no current forecast,
@@ -83,6 +88,10 @@ The previous hard-coded Changsha location is the version-1 migration default.
 It initializes core Shell weather only; the independent application owns its
 private location selection.
 Failed refreshes preserve the previous complete forecast and surface the error.
+Open-Meteo transport failures, timeouts and invalid responses use fixed messages
+that the Shell translates. Logs contain only a failure category or HTTP status.
+On startup, unknown legacy forecast errors become a generic localized failure
+before the first snapshot, preserving the forecast and retry deadline.
 The Shell also retains its last forecast through widget inspection failures,
 repeated polls and transport reconnects, marking retained data as cached while
 loading or in error. A confirmed source change invalidates that forecast. An

@@ -39,7 +39,7 @@ Rectangle {
         width: parent.width - 20
         text: row.label
         color: row.textColor
-        font.pixelSize: 12
+        font.pixelSize: AppearanceTokens.typography.px(12)
         elide: Text.ElideRight
     }
 

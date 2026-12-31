@@ -100,11 +100,16 @@ Item {
                 width: parent.width
                 text: String(root.mediaData?.title || (root.isZh ? "未在播放" : root.isPt ? "Nada tocando" : "Nothing playing"))
                 color: root.ink
+                // Without an artist the second line is free.
+                wrapMode: artist.visible ? Text.NoWrap : Text.WordWrap
+                maximumLineCount: artist.visible ? 1 : 2
                 elide: Text.ElideRight
                 font { pixelSize: Math.max(10, Math.round(root.height * 0.30)); weight: Font.DemiBold }
                 textFormat: Text.PlainText
             }
             Text {
+                id: artist
+                visible: text.length > 0
                 width: parent.width
                 text: String(root.mediaData?.artist || "")
                 color: root.ink

@@ -25,6 +25,30 @@ func parseF64(path string) float64 {
 	return value
 }
 
+// cpuTimes adds up the counters on the first line of /proc/stat. The columns are
+// user, nice, system, idle, iowait, irq, softirq, steal, guest and guest_nice.
+// The kernel already counts the two guest columns in user and nice, so adding
+// them would count the time of virtual machines twice.
+func cpuTimes(raw string) (total, idle float64, ok bool) {
+	line, _, _ := strings.Cut(raw, "\n")
+	fields := strings.Fields(line)
+	if len(fields) < 5 || fields[0] != "cpu" {
+		return 0, 0, false
+	}
+	var ticks, idleTicks uint64
+	for i, field := range fields[1:min(len(fields), 9)] {
+		n, err := strconv.ParseUint(field, 10, 64)
+		if err != nil || n > math.MaxUint64-ticks {
+			return 0, 0, false
+		}
+		ticks += n
+		if i == 3 || i == 4 {
+			idleTicks += n
+		}
+	}
+	return float64(ticks), float64(idleTicks), true
+}
+
 // readCPU returns the machine-wide CPU busy ratio between this call and the
 // previous one. The first call after a restart reports 0 because there is no
 // prior /proc/stat delta to compare against.
@@ -33,17 +57,9 @@ func (s *Service) readCPU() float64 {
 	if err != nil {
 		return 0
 	}
-	fields := strings.Fields(strings.SplitN(string(raw), "\n", 2)[0])
-	if len(fields) < 5 {
+	total, idle, ok := cpuTimes(string(raw))
+	if !ok {
 		return 0
-	}
-	total, idle := float64(0), float64(0)
-	for i := 1; i < len(fields); i++ {
-		n, _ := strconv.ParseFloat(fields[i], 64)
-		total += n
-		if i == 4 || i == 5 {
-			idle += n
-		}
 	}
 	if s.prevCPUTotal > 0 && total > s.prevCPUTotal {
 		usage := 1 - (idle-s.prevCPUIdle)/(total-s.prevCPUTotal)

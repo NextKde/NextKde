@@ -11,6 +11,7 @@ assert.ok(start >= 0 && end > start)
 
 const sent = []
 const context = vm.createContext({
+    wifiAvailable: true, wifiEnabled: true, wifiDisconnectInProgress: false,
     wifiConnectInProgress: false, wifiConnectSsid: "", wifiConnectError: "",
     wifiDeviceName: "wlan0",
     nearbyWifi: [

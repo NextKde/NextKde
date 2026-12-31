@@ -1,4 +1,5 @@
 import QtQuick
+import qs.desktop.modules.common
 
 // Label/value row, 22 px tall when both fit on one line. The title is 12
 // Regular muted, the value 12 Semibold ink and right aligned. Totals carry a
@@ -21,18 +22,18 @@ Item {
 
     readonly property real titleX: showSwatch ? 14 : 0
     readonly property real available: Math.max(0, width - titleX - 8)
-    // Natural widths come from TextMetrics, so wrapping the value never feeds
-    // back into the split.
-    readonly property real titleNatural: Math.ceil(titleMetrics.advanceWidth)
-    readonly property real valueNatural: Math.ceil(valueMetrics.advanceWidth)
+    // Only the value wraps. Measure it unconstrained so a line break cannot
+    // feed back into the split or leave the unit on a line of its own.
+    readonly property real titleNatural: Math.ceil(titleText.implicitWidth)
+    readonly property real valueNatural: Math.ceil(valueMeasure.implicitWidth)
     readonly property real titleWidth: titleNatural + valueNatural <= available
         ? available - valueNatural
         : Math.min(titleNatural, available * 0.6)
 
-    implicitHeight: valueText.lineCount > 1 ? Math.ceil(valueText.contentHeight) + 6 : 22
+    implicitHeight: valueText.lineCount > 1 ? Math.ceil(valueText.contentHeight) + 6
+        : 22 + AppearanceTokens.typography.extra(12)
 
-    TextMetrics { id: titleMetrics; font: titleText.font; text: root.title }
-    TextMetrics { id: valueMetrics; font: valueText.font; text: root.value }
+    Text { id: valueMeasure; visible: false; font: valueText.font; text: root.value; textFormat: Text.PlainText }
 
     Rectangle {
         visible: root.showSwatch
@@ -50,7 +51,7 @@ Item {
         width: root.titleWidth
         text: root.title
         color: root.mutedInk
-        font.pixelSize: 12
+        font.pixelSize: AppearanceTokens.typography.px(12)
         elide: Text.ElideRight
         textFormat: Text.PlainText
     }
@@ -62,7 +63,7 @@ Item {
         width: root.available - root.titleWidth
         text: root.value
         color: root.ink
-        font.pixelSize: 12
+        font.pixelSize: AppearanceTokens.typography.px(12)
         font.weight: Font.DemiBold
         horizontalAlignment: Text.AlignRight
         wrapMode: Text.WordWrap

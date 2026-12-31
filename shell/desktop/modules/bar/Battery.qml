@@ -3,6 +3,7 @@ import Quickshell.Services.UPower
 import QtQuick
 import QtQuick.Effects
 import "../../../shared/qml/i18n"
+import "BatteryData.mjs" as BatteryData
 import qs.desktop.modules.dock
 import qs.desktop.modules.common
 import "../../../Kos/Ui"
@@ -43,8 +44,8 @@ Item {
         width: root.iconSize
         height: root.iconSize
         size: root.iconSize
-        level: root.batteryDevice.ready ? root.level : 0
-        charging: root.isCharging
+        level: root.level
+        charging: root.charge.showBolt
         color: root.dockTintColor
         fillColor: root.fillColor
         chargeColor: root.boltColor
@@ -71,19 +72,18 @@ Item {
         shown: hoverArea.containsMouse && batteryDevice.ready && !root.panelOpen
         dockHosted: root.dockHosted
         dockEdge: root.dockEdge
-        primaryText: root.isCharging
-            ? I18n.tr("Charging · %1%").arg(root.percent)
-            : I18n.tr("Battery · %1%").arg(root.percent)
+        primaryText: root.statusText
     }
 
-    readonly property var batteryDevice: UPower.displayDevice
+    property var batteryDevice: UPower.displayDevice
     readonly property real level: batteryDevice.ready
         ? Math.max(0, Math.min(1, batteryDevice.percentage))
         : 0
     readonly property int percent: Math.round(level * 100)
-    readonly property bool isCharging: batteryDevice.ready
-        && (batteryDevice.state === UPowerDeviceState.Charging
-            || batteryDevice.state === UPowerDeviceState.PendingCharge)
+    readonly property var charge: BatteryData.chargeStatus(
+        batteryDevice.ready ? batteryDevice.state : UPowerDeviceState.Unknown, UPowerDeviceState)
+    readonly property string statusText: I18n.tr("%1 · %2%")
+        .arg(charge.label ? I18n.tr(charge.label) : I18n.tr("Battery")).arg(percent)
     readonly property color fillColor: ThemeService.barInk
     readonly property color boltColor: ThemeService.barInk
 }

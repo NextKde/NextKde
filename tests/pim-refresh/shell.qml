@@ -41,6 +41,7 @@ ShellRoot {
                 test.check(PimWidgetService.ready && !PimWidgetService.cached,
                     "a valid summary recovers startup failure")
                 test.check(PimWidgetService.eventsForToday(3).length === 1
+                    && PimWidgetService.eventsForToday(3)[0].time === "10:00"
                     && PimWidgetService.pendingTodos(3).length === 1,
                     "calendar events and incomplete reminders share the summary")
                 const events = PimWidgetService.events

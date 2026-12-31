@@ -1,4 +1,3 @@
-import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -127,12 +126,12 @@ ColumnLayout {
 
     Component.onCompleted: refresh()
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: barLayoutCol
         title: I18n.tr("Display and layout")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Top bar shape")
 
             Controls.SettingsSelect {
@@ -163,7 +162,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Bar display")
 
             Controls.SettingsSelect {
@@ -194,7 +193,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Bar merges into Dock")
             description: I18n.tr("Only applies when the Dock sits at the bottom; side Docks keep the top Bar automatically")
 
@@ -209,12 +208,12 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         id: macStyleCol
         title: I18n.tr("Bar style")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("mac style")
             description: barPage.barMacStyle ? I18n.tr("Frosted tint layer, outlines removed, ink follows the background") : I18n.tr("Keeps the default style when off (outline and shadow unchanged)")
 
@@ -240,7 +239,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Tint strength")
             description: barPage.barMacStyle ? I18n.tr("Dark gray over light wallpapers, light gray over dark ones; higher is more opaque") : I18n.tr("Only takes effect while “mac style” is on")
 
@@ -250,7 +249,7 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignRight
                 text: Math.round(barPage.barMacTint * 100) + "%"
                 color: barPage.barMacStyle ? colors.secondaryText : colors.tertiaryText
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
             }
             Controls.SettingsSlider {
                 id: barMacTintSlider
@@ -279,7 +278,7 @@ ColumnLayout {
         visible: barPage.errorText.length > 0
         text: barPage.errorText
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
     }
 }
