@@ -233,16 +233,26 @@ QtObject {
             if (revision === wifiScanRevision && wifiEnabled && device === wifiDeviceName) {
                 wifiScanFailed = !response?.ok
                 nearbyWifi = Array.isArray(response?.result?.networks)
-                    ? response.result.networks.map(row => Object.assign({}, row, {
-                        scanRevision: revision, device: device,
-                        keyManagement: row.keyManagement || (row.security === "OWE" || row.security === "OWE-TM"
-                            ? "unsupported" : ""),
-                        needsPassword: row.keyManagement ? !["open", "owe", "unsupported"].includes(row.keyManagement)
-                            : !!row.secured && !["OWE", "OWE-TM"].includes(row.security)
-                    })) : []
+                    ? response.result.networks.map(row => wifiSelection(row)) : []
             }
             _drainScan()
         })
+    }
+
+    function wifiSelection(row) {
+        // Direct dialog callers may only have a saved profile. Capture its
+        // context once, without refreshing the identity of an older scan row.
+        const selection = Object.assign({}, row)
+        if (row.device === undefined && row.scanRevision === undefined) {
+            selection.device = wifiDeviceName
+            selection.scanRevision = wifiScanRevision
+        }
+        const legacyOwe = row.security === "OWE" || row.security === "OWE-TM"
+        selection.keyManagement = row.keyManagement || (legacyOwe ? "unsupported" : "")
+        selection.needsPassword = selection.keyManagement
+            ? !["open", "owe", "unsupported"].includes(selection.keyManagement)
+            : !!(row.enterprise || row.secured || (row.security && row.security !== "none"))
+        return selection
     }
 
     function currentSelection(row) {

@@ -182,8 +182,8 @@ AnimatedPopupWindow {
 
     function showNetworkDialog(network) {
         resetNetworkDialog()
-        selectedNetwork = Object.assign({}, network)
-        useSavedCredentials = Boolean(network.savedProfileUuid && !network.enterprise)
+        selectedNetwork = NetworkService.wifiSelection(network)
+        useSavedCredentials = Boolean(selectedNetwork.savedProfileUuid && !selectedNetwork.enterprise)
         if (panel.requestedOpen)
             panel.hide()
         networkDialogOverlay.open()
