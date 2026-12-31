@@ -456,7 +456,10 @@ samples produce no event.
 - `network.applications` (read): returns `{scope: "user-tcp", sockets: [{id, name, pid, rxBytes, txBytes}]}` from `ss -tinpeOH`. Visible-owner TCP counters are sampled per socket before grouping by process name. Local proxy connections may count the same traffic twice. UDP/QUIC, inaccessible owners, and connections closed between samples are excluded. These totals are independent of interface totals.
 - `power.profiles` (read): returns `{profiles, activeProfile, degraded}`.
   When `powerprofilesctl` is on `PATH`, the daemon runs `powerprofilesctl list`
-  and parses its text. If absent or unable to start (not a nonzero exit), it reads the system D-Bus PowerProfiles
+  and parses its text. The `degraded` field carries the reason alone, including
+  when the helper prints `yes (reason)`. If the helper is missing, fails to
+  start, or reports an interpreter launch failure or a traceback at its initial
+  GI import, the daemon reads the system D-Bus PowerProfiles
   service, trying `org.freedesktop.UPower.PowerProfiles` at
   `/org/freedesktop/UPower/PowerProfiles` and then `net.hadess.PowerProfiles`
   at `/net/hadess/PowerProfiles`. `Profiles`, `ActiveProfile` and
@@ -485,17 +488,19 @@ samples produce no event.
   battery capacities are combined in Wh only; pack-specific voltage, current,
   cycle and temperature fields are unavailable for a combined display.
 - `power.profile.set` (write): accepts `{profile: "power-saver" | "balanced" | "performance"}`.
-  The same helper-or-D-Bus choice applies. A D-Bus write sets `ActiveProfile`
+  The same helper-or-D-Bus choice applies. An exit code alone (including 126
+  or 127), ordinary failure, denied request, crash or timeout never triggers
+  a second write. A D-Bus write sets `ActiveProfile`
   with `org.freedesktop.DBus.Properties.Set` on the service that answered the
   read. Reads and writes are asynchronous on both clients, with whole-operation
-  deadlines of 2s for reads and 12s for writes (including discovery). No second
+  deadlines of 2s for reads and 12s for writes (including helper execution and discovery). No second
   endpoint lookup occurs before Set. System authorization is retained. A helper or D-Bus failure is
   `command-failed`. Success is followed by a readback before the client
   confirms the selected profile.
 
 The optional `ss` helper must be installed for application traffic. Power
-profiles use `powerprofilesctl` when it is on `PATH`, and the PowerProfiles
-D-Bus API otherwise. Fedora's `tuned-ppd` owns both bus names and does not
+profiles prefer `powerprofilesctl` and use the PowerProfiles D-Bus API for
+the startup failures described above. Fedora's `tuned-ppd` owns both bus names and does not
 ship the helper, so that installation takes the D-Bus path. Missing both the
 helper and the service reports an unavailable state. Battery telemetry needs
 neither helper; an unavailable or older platform daemon leaves extra metrics

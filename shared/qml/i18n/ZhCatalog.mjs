@@ -633,6 +633,8 @@ export const catalog = {
     "Changing power mode…": "正在切换电源模式…",
     "Loading power modes…": "正在读取电源模式…",
     "Performance is limited: %1": "性能模式受限：%1",
+    "Performance is limited while the computer is on your lap": "电脑放在腿上时，性能会受到限制",
+    "Performance is limited because the computer is hot": "电脑温度较高，性能受到限制",
     "TCP apps · refreshes every 2 s · excludes UDP/QUIC": "TCP 应用 · 每 2 秒更新 · 不含 UDP/QUIC",
     "The system did not keep the requested power mode.": "目标电源模式未生效，已显示系统当前模式。",
     "Network Traffic": "上下行速率",
