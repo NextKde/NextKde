@@ -13,6 +13,10 @@
 زجاج سائل، وشريط إرساء عائم، ومساحة عمل تشكّلها على ذوقك.</p>
 
 <p align="center">
+  <a href="https://nextkde.github.io/.github/"><img src="docs/images/website-ar.svg" width="210" height="46" alt="الموقع الرسمي"></a>
+</p>
+
+<p align="center">
   <a href="#ابدأ-الآن">ابدأ الآن</a> ·
   <a href="#المزايا">استكشف</a> ·
   <a href="docs/Development.md">التطوير</a>
