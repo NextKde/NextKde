@@ -17,7 +17,7 @@ KosFloatPanel {
     onBackdropClicked: sessionConfirm.cancelRequested()
 
     Item {
-        width: 300
+        width: Math.max(300, actions.implicitWidth + 32)
         height: 204
 
         Rectangle {
@@ -80,6 +80,7 @@ KosFloatPanel {
         }
 
         Row {
+            id: actions
             anchors {
                 horizontalCenter: parent.horizontalCenter
                 bottom: parent.bottom
@@ -88,12 +89,13 @@ KosFloatPanel {
             spacing: 12
 
             Rectangle {
-                width: 104
+                width: Math.max(104, cancelLabel.implicitWidth + 24)
                 height: 32
                 radius: height / 2
                 color: sessionConfirm.contentControlFill
 
                 Text {
+                    id: cancelLabel
                     anchors.centerIn: parent
                     text: I18n.tr("Cancel")
                     color: sessionConfirm.contentForegroundColor
@@ -109,13 +111,14 @@ KosFloatPanel {
             }
 
             Rectangle {
-                width: 104
+                width: Math.max(104, confirmLabel.implicitWidth + 24)
                 height: 32
                 radius: height / 2
                 // Same face as the neutral button, red label only.
                 color: sessionConfirm.contentControlFill
 
                 Text {
+                    id: confirmLabel
                     anchors.centerIn: parent
                     text: sessionConfirm.actionLabel === "poweroff" ? I18n.tr("Power Off")
                         : (sessionConfirm.actionLabel === "reboot" ? I18n.tr("Restart") : I18n.tr("Log Out"))

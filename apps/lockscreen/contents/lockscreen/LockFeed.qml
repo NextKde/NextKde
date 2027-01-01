@@ -8,5 +8,6 @@ QtObject {
     property string weatherCondition: ""
     property string weatherApparent: ""
     property string weatherHumidity: ""
+    property string language: ""
     property double generatedAt: 0
 }

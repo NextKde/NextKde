@@ -50,6 +50,7 @@ public:
         QString logPath, error;
         int behind = 0;
         bool needsRestart = false, sourceAhead = false;
+        bool running() const;
     };
     static Status statusFromJson(const QByteArray &json);
 
@@ -92,6 +93,7 @@ private:
     void readStatus();
     void refresh();
     void launch(const QString &mode, int limitSeconds);
+    Status loadStatus() const;
     void adopt(const Status &status);
     void fail(const QString &message);
 

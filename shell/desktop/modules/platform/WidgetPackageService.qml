@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import qs.desktop.modules.platform
+import "../../../shared/qml/i18n"
 
 QtObject {
     id: root
@@ -57,7 +58,7 @@ QtObject {
         PlatformClient.request("widget-package.snapshot", {}, function(response) {
             root.loading = false
             if (!response?.ok || !root._applySnapshot(response.result)) {
-                root.error = response?.error?.message || "组件索引暂不可用"
+                root.error = response?.error?.message || I18n.tr("The widget list is not available right now.")
             }
         })
     }

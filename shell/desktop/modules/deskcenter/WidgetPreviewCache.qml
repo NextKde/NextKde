@@ -27,6 +27,7 @@ QtObject {
     property var _index: ({})
     property var _queue: Logic.createQueueState()
     property var _pendingDeletes: []
+    property var _deleting: []
     property bool _touchDirty: false
 
     property Settings _settings: Settings {
@@ -46,7 +47,10 @@ QtObject {
     }
 
     property Process _rmProc: Process {
-        onExited: _drainDeletes()
+        onExited: {
+            cache._deleting = []
+            cache._drainDeletes()
+        }
     }
 
     property Timer _touchPersistTimer: Timer {
@@ -87,6 +91,7 @@ QtObject {
     function _drainDeletes() {
         if (_rmProc.running || cache._pendingDeletes.length === 0) return
         const batch = cache._pendingDeletes.slice(0, 32)
+        cache._deleting = batch
         cache._pendingDeletes = cache._pendingDeletes.slice(batch.length)
         const paths = []
         for (let i = 0; i < batch.length; i++) {
@@ -99,6 +104,11 @@ QtObject {
         }
         _rmProc.command = ["rm", "-f"].concat(paths)
         _rmProc.running = true
+    }
+
+    // A rapid theme round trip can want the same file before rm finishes.
+    function deleting(fileName) {
+        return cache._deleting.includes(fileName) || cache._pendingDeletes.includes(fileName)
     }
 
     function slotKeyFor(widgetId, sizeValue) {
@@ -135,24 +145,36 @@ QtObject {
         }
     }
 
-    function requestRender(slotKey, desiredFileName, isDefaultSize) {
+    function requestRender(slotKey, desiredFileName, isDefaultSize, owner, session) {
         const prev = cache._queue
         const next = Logic.enqueueRender(prev, {
             slotKey: slotKey,
             fileName: desiredFileName,
+            owner: owner,
+            session: session,
             isDefaultSize: !!isDefaultSize
         }, Logic.DEFAULT_MAX_CONCURRENT)
+        if (next === prev) return
         cache._queue = next
         cache.queueRevision++
     }
 
-    function isRenderGranted(slotKey, desiredFileName) {
+    function isRenderGranted(slotKey, desiredFileName, owner) {
         const _q = cache.queueRevision
-        return Logic.isRenderActive(cache._queue, slotKey, desiredFileName)
+        return Logic.isRenderActive(cache._queue, slotKey, desiredFileName, owner)
     }
 
-    function releaseRender(slotKey) {
-        cache._queue = Logic.releaseRender(cache._queue, slotKey, Logic.DEFAULT_MAX_CONCURRENT)
+    function cancelPending(session) {
+        const next = Logic.cancelPending(cache._queue, session)
+        if (next === cache._queue) return
+        cache._queue = next
+        cache.queueRevision++
+    }
+
+    function releaseRender(slotKey, owner) {
+        const next = Logic.releaseRender(cache._queue, slotKey, Logic.DEFAULT_MAX_CONCURRENT, owner)
+        if (next === cache._queue) return
+        cache._queue = next
         cache.queueRevision++
     }
 
@@ -163,9 +185,7 @@ QtObject {
         cache._index = res.entries
         cache._persistNow()
         cache._enqueueDeletes(res.removedFiles)
-        cache._queue = Logic.releaseRender(cache._queue, slotKeyFor(meta.widgetId, meta.sizeValue), Logic.DEFAULT_MAX_CONCURRENT)
         cache.revision++
-        cache.queueRevision++
     }
 
     function touch(slotKey) {
@@ -208,11 +228,6 @@ QtObject {
         cache._persistNow()
         cache._enqueueDeletes(res.removedFiles)
         cache.revision++
-    }
-
-    function clearPendingRenders() {
-        cache._queue = Logic.createQueueState()
-        cache.queueRevision++
     }
 
     Component.onCompleted: {

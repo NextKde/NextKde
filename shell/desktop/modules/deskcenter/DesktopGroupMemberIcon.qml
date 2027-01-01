@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell.Widgets
 import qs.desktop.modules.common
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 
 // One small member artwork for the desktop type-group card and its overlay.
 // Resolution mirrors the desktop grid: app shortcuts follow the shell-wide
@@ -82,7 +83,7 @@ Item {
         id: thumbnail
         anchors.fill: parent
         visible: root.imageShown
-        source: root.isImage && root.entry ? "file://" + root.entry.path : ""
+        source: root.isImage && root.entry ? FileUrl.fromPath(root.entry.path) : ""
         fillMode: Image.PreserveAspectCrop
         // The overlay draws around 46 px; request 2x so HiDPI stays sharp
         // without retaining the full decoded image.

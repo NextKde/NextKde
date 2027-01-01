@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.desktop.modules.common
 import "../../../Kos/Ui"
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 
 // Separate wallpaper surface: widget glass asks KWin to blur the window
 // behind it, so the wallpaper must not be painted inside DeskCenterWindow.
@@ -71,7 +72,7 @@ PanelWindow {
         targetScreen: root.screen
         previewTarget: WallpaperPreviewService.active
         source: ThemeWallpaperService.active ? ""
-            : WallpaperPreviewService.active ? WallpaperPreviewService.image
+            : WallpaperPreviewService.active ? FileUrl.fromPath(WallpaperPreviewService.image)
             : WallpaperService.takeoverEnabled ? WallpaperService.wallpaperUrl : ""
         fitMode: WallpaperService.fitMode
         transition: WallpaperService.transition

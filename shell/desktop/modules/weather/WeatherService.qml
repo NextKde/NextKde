@@ -90,19 +90,23 @@ QtObject {
     readonly property bool isDay: available ? Boolean(current.isDay) : true
     readonly property string humidity: available
         ? Math.round(Number(current.relativeHumidity)) + "%" : "--"
+    readonly property string speedUnit: units === "imperial"
+        ? (I18n.language === "ru-RU" ? " миль/ч" : " mph")
+        : (I18n.language === "ru-RU" ? " км/ч" : " km/h")
     readonly property string windSpeed: available
-        ? Math.round(Number(current.windSpeed)) + (units === "imperial" ? " mph" : " km/h")
+        ? Math.round(Number(current.windSpeed)) + speedUnit
         : "--"
     readonly property string windDirection: available
         ? Math.round(Number(current.windDirection)) + "°" : "--"
     readonly property string windGust: available && Number.isFinite(Number(current.windGust))
-        ? Math.round(Number(current.windGust)) + (units === "imperial" ? " mph" : " km/h")
+        ? Math.round(Number(current.windGust)) + speedUnit
         : ""
     readonly property string uvIndex: available && Number.isFinite(Number(current.uvIndex))
         ? String(Math.round(Number(current.uvIndex))) : ""
     readonly property string visibility: available && Number.isFinite(Number(current.visibility))
         ? Math.round(Number(current.visibility) / (units === "imperial" ? 1609.344 : 1000))
-          + (units === "imperial" ? " mi" : " km") : ""
+          + (units === "imperial" ? (I18n.language === "ru-RU" ? " миль" : " mi")
+              : (I18n.language === "ru-RU" ? " км" : " km")) : ""
     readonly property string moonPhase: available && Number.isFinite(Number(current.moonPhase))
         ? moonPhaseName(Number(current.moonPhase)) : ""
     readonly property string sunriseTime: dailyTime("sunrise")

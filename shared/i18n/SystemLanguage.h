@@ -30,13 +30,16 @@ inline bool isPortuguese(const QStringList &languages = QLocale::system().uiLang
     return primary == QStringLiteral("pt") || primary.startsWith(QStringLiteral("pt-"));
 }
 
-// Qt catalog suffix for the selected UI language: zh_CN, pt_BR or en_US.
+// Qt catalog suffix for the selected UI language: zh_CN, pt_BR, ru_RU or en_US.
 inline QString localeName()
 {
     if (isChinese())
         return QStringLiteral("zh_CN");
     if (isPortuguese())
         return QStringLiteral("pt_BR");
+    const QString primary = primaryLanguage(QLocale::system().uiLanguages());
+    if (primary == QStringLiteral("ru") || primary.startsWith(QStringLiteral("ru-")))
+        return QStringLiteral("ru_RU");
     return QStringLiteral("en_US");
 }
 
@@ -53,7 +56,7 @@ inline QString settingsValue(const QStringList &languages = QLocale::system().ui
 }
 
 // --- The Shell's persisted UI language -------------------------------------
-// Settings → Theme stores "auto", "zh-CN", "pt-BR" or "en"; the Shell resolves
+// Settings → Theme stores "auto", "zh-CN", "pt-BR", "ru-RU" or "en"; the Shell resolves
 // "auto" from the system locale (see shared/qml/i18n/I18n.qml). The Shell pins
 // its state directory (StateDir pragma in shell/shell.qml), so every launch
 // mode reads and writes the same file. Native strings in the Settings process
@@ -72,7 +75,7 @@ inline QString persistedChoice()
         return {};
     const QString choice = document.object().value(QStringLiteral("language")).toString();
     if (choice == QStringLiteral("auto") || choice == QStringLiteral("zh-CN")
-        || choice == QStringLiteral("pt-BR") || choice == QStringLiteral("en"))
+        || choice == QStringLiteral("pt-BR") || choice == QStringLiteral("ru-RU") || choice == QStringLiteral("en"))
         return choice;
     return {};
 }
@@ -83,7 +86,7 @@ inline bool uiIsChinese()
 {
     const QString choice = persistedChoice();
     if (choice == QStringLiteral("zh-CN")) return true;
-    if (choice == QStringLiteral("pt-BR") || choice == QStringLiteral("en")) return false;
+    if (choice == QStringLiteral("pt-BR") || choice == QStringLiteral("ru-RU") || choice == QStringLiteral("en")) return false;
     return isChinese();
 }
 
@@ -91,7 +94,7 @@ inline bool uiIsPortuguese()
 {
     const QString choice = persistedChoice();
     if (choice == QStringLiteral("pt-BR")) return true;
-    if (choice == QStringLiteral("zh-CN") || choice == QStringLiteral("en")) return false;
+    if (choice == QStringLiteral("zh-CN") || choice == QStringLiteral("ru-RU") || choice == QStringLiteral("en")) return false;
     return isPortuguese();
 }
 

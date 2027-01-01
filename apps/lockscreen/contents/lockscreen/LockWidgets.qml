@@ -6,6 +6,7 @@
 
 import QtQuick
 import QtQuick.Window
+import "LockStrings.mjs" as Strings
 
 // The widget column: weather, the month, and a dial, stacked down the left
 // edge the way the reference lock screen does it -- a rail of reports running
@@ -53,6 +54,12 @@ Item {
     property string feedApparent: currentWeather ? String(currentWeather.weatherApparent ?? "") : ""
     property string feedHumidity: currentWeather ? String(currentWeather.weatherHumidity ?? "") : ""
 
+    // The language chosen in KOS Settings, which can differ from the session's
+    // and which the weather text above is already written in. A feed written
+    // before the desktop published it, or no feed at all, has none.
+    property string feedLanguage: feed.item ? String(feed.item.language ?? "") : ""
+    readonly property string language: Strings.resolveLanguage(feedLanguage, Qt.locale().uiLanguages)
+
     readonly property bool hasWeather: feedSymbol !== "" || feedTemperature !== ""
 
     // One knob for the whole rail: everything below -- type, spacing, the dial,
@@ -66,7 +73,11 @@ Item {
     readonly property int smallSize: Math.round(widgets.unit * 0.098)
     readonly property int cellSize: Math.round(widgets.unit * 0.135)
 
-    readonly property var weekdayHeader: ["一", "二", "三", "四", "五", "六", "日"]
+    readonly property var weekdayHeader: {
+        const locale = Qt.locale(Strings.localeName(widgets.language))
+        return [1, 2, 3, 4, 5, 6, 0]
+            .map(day => locale.standaloneDayName(day, Locale.NarrowFormat))
+    }
 
     readonly property var monthGrid: {
         const first = new Date(widgets.now.getFullYear(), widgets.now.getMonth(), 1)
@@ -177,14 +188,14 @@ Item {
                 visible: widgets.feedApparent !== "" || widgets.feedHumidity !== ""
 
                 Text {
-                    text: "体感 " + widgets.feedApparent
+                    text: Strings.tr(widgets.language, "Feels like %1").arg(widgets.feedApparent)
                     color: Qt.rgba(1, 1, 1, 0.55)
                     font.pixelSize: widgets.smallSize
                     visible: widgets.feedApparent !== ""
                 }
 
                 Text {
-                    text: "湿度 " + widgets.feedHumidity
+                    text: Strings.tr(widgets.language, "Humidity %1").arg(widgets.feedHumidity)
                     color: Qt.rgba(1, 1, 1, 0.55)
                     font.pixelSize: widgets.smallSize
                     visible: widgets.feedHumidity !== ""
