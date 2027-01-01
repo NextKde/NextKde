@@ -14,10 +14,8 @@ import "GridSelection.mjs" as GridSelection
 PanelWindow {
     id: root
 
-    // Distinguish this surface from other quickshell panels so the glass
-    // plugin can give it its own highlight direction (kwin reads the
-    // layer-shell namespace as the window class).
-    WlrLayershell.namespace: "quickshell-quicksearch"
+    // KWin keeps Show Desktop active when a Dock surface takes focus.
+    WlrLayershell.namespace: "dock"
 
     property bool open: false
     property string mode: "window"
