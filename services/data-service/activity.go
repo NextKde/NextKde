@@ -125,7 +125,8 @@ func subtractIntervals(base timeInterval, exclusions []timeInterval) []timeInter
 	for _, ex := range sorted {
 		start := math.Max(base.start, ex.start)
 		end := math.Min(base.end, ex.end)
-		if end <= cursor {
+		// A sleep recorded after the boot cutoff must not extend the awake span.
+		if end <= start || end <= cursor {
 			continue
 		}
 		if start > cursor {
