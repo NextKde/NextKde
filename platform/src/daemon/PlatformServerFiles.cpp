@@ -24,12 +24,19 @@
 #include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QUrl>
 #include <QVariant>
 #include <QtConcurrent>
 #include <filesystem>
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/vfs.h>
+#include <linux/magic.h>
+#include <unistd.h>
 
 namespace KosPlatform {
 using namespace Detail;
@@ -39,6 +46,20 @@ namespace {
 struct CopyResult {
     QString error;
 };
+
+CopyResult copyContents(QFile &input, QFileDevice &output)
+{
+    while (!input.atEnd()) {
+        const QByteArray chunk = input.read(1024 * 1024);
+        if (chunk.isEmpty() && !input.atEnd())
+            return {QStringLiteral("read")};
+        if (output.write(chunk) != chunk.size())
+            return {QStringLiteral("write")};
+    }
+    if (input.error() != QFileDevice::NoError)
+        return {QStringLiteral("read")};
+    return {};
+}
 
 // Runs on a m_copyPool thread: QFile/QSaveFile are plain file objects and
 // safe off the event loop. The 1MiB chunk loop matches the old inline
@@ -51,13 +72,9 @@ CopyResult copyFileChunked(const QString &source, const QString &destination)
         return {QStringLiteral("open-source")};
     if (!output.open(QIODevice::WriteOnly))
         return {QStringLiteral("open-destination")};
-    while (!input.atEnd()) {
-        const QByteArray chunk = input.read(1024 * 1024);
-        if (chunk.isEmpty() && !input.atEnd())
-            return {QStringLiteral("read")};
-        if (output.write(chunk) != chunk.size())
-            return {QStringLiteral("write")};
-    }
+    const auto copied = copyContents(input, output);
+    if (!copied.error.isEmpty())
+        return copied;
     if (!output.commit())
         return {QStringLiteral("commit")};
     return {};
@@ -154,10 +171,31 @@ bool copyRecursively(const QString &source, const QString &target)
             std::filesystem::path(QFile::encodeName(target).constData()), error);
         return !error;
     }
-    if (info.isDir()) {
-        // The parent already exists. An atomic mkdir rejects a target claimed
-        // by another transfer rather than merging two unrelated directories.
-        if (!QDir().mkdir(target))
+    struct stat original {};
+    if (::lstat(QFile::encodeName(source), &original) != 0)
+        return false;
+    const auto path = QFile::encodeName(target);
+    // Let the destination umask/default ACL narrow the source mode at creation.
+    // Never restore extra access bits after copying, even when running as root.
+    const mode_t mode = original.st_mode & 0777;
+    const timespec times[] = {{0, UTIME_OMIT}, original.st_mtim};
+    if (S_ISDIR(original.st_mode)) {
+        if (::mkdir(path, mode | S_IRWXU) != 0)
+            return false;
+        const int fd = ::open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0)
+            return false;
+        const auto closeDir = qScopeGuard([fd] { ::close(fd); });
+        struct stat created {};
+        if (::fstat(fd, &created) != 0)
+            return false;
+        // FAT and exFAT expose mount-wide permissions, not per-directory modes.
+        struct statfs fs {};
+        const bool fixedMode = ::fstatfs(fd, &fs) == 0
+            && (fs.f_type == MSDOS_SUPER_MAGIC || fs.f_type == EXFAT_SUPER_MAGIC);
+        const mode_t finalMode = created.st_mode & (mode | S_ISGID);
+        if (!fixedMode && (created.st_mode & 0077)
+            && ::fchmod(fd, created.st_mode & (S_IRWXU | S_ISGID)) != 0)
             return false;
         QDirIterator iterator(source, QDir::NoDotAndDotDot | QDir::AllEntries
                                          | QDir::Hidden | QDir::System);
@@ -167,11 +205,25 @@ bool copyRecursively(const QString &source, const QString &target)
             if (!copyRecursively(iterator.filePath(), childTarget))
                 return false;
         }
-        return true;
+        // Set directory times last: inserting children changes the mtime.
+        return ::futimens(fd, times) == 0 && (fixedMode || ::fchmod(fd, finalMode) == 0);
     }
-    // Special files such as FIFOs are not ordinary copy inputs and may block
-    // indefinitely. Fail before a move can remove the source directory.
-    return info.isFile() && QFile::copy(source, target);
+    if (!S_ISREG(original.st_mode))
+        return false;
+    QFile input(source), output(target);
+    if (!input.open(QIODevice::ReadOnly))
+        return false;
+    const int fd = ::open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
+    if (fd < 0)
+        return false;
+    const bool copied = output.open(fd, QIODevice::WriteOnly, QFileDevice::DontCloseHandle)
+        && copyContents(input, output).error.isEmpty() && output.flush()
+        && ::futimens(fd, times) == 0;
+    output.close();
+    if (::close(fd) == 0 && copied && output.error() == QFileDevice::NoError)
+        return true;
+    QFile::remove(target);
+    return false;
 }
 
 bool moveOrCopy(const QString &source, const QString &destination, bool move)
@@ -186,8 +238,15 @@ bool moveOrCopy(const QString &source, const QString &destination, bool move)
         return false;
     if (sourceInfo.isDir() && destination.startsWith(sourceInfo.absoluteFilePath() + QDir::separator()))
         return false;
-    if (move && QFile::rename(source, destination))
-        return true;
+    if (move) {
+        // QFile::rename can silently copy and unlink across devices before we
+        // have preserved timestamps. Never overwrite a competing destination.
+        if (::renameat2(AT_FDCWD, QFile::encodeName(source), AT_FDCWD,
+                        QFile::encodeName(destination), RENAME_NOREPLACE) == 0)
+            return true;
+        if (errno != EXDEV)
+            return false;
+    }
     if (!copyRecursively(source, destination))
         return false;
     if (!move)
