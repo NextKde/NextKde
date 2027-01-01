@@ -87,6 +87,38 @@ AnimatedPopupWindow {
         }
     }
 
+    // Check before entering the coordinator: opening a blocked card would
+    // dismiss another Dock popup even if this window never became visible.
+    property bool blocked: false
+    signal dwellElapsed()
+
+    onBlockedChanged: {
+        if (blocked) {
+            cancelPendingOpen()
+            if (requestedOpen || visible)
+                dismissDockPopupImmediately()
+        }
+    }
+
+    function requestOpen() {
+        if (!blocked)
+            DockModelService.openDockPopup(popup)
+    }
+
+    function scheduleOpen(delay) {
+        if (blocked || openDelay.running)
+            return
+        openDelay.interval = delay
+        openDelay.start()
+    }
+
+    function cancelPendingOpen() { openDelay.stop() }
+
+    Timer {
+        id: openDelay
+        onTriggered: popup.dwellElapsed()
+    }
+
     function requestClose() { hide() }
 
     Item {
