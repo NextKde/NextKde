@@ -11,6 +11,7 @@ import "../../../Kos/Ui"
 Item {
     id: root
     signal panelToggleRequested()
+    readonly property bool hovered: hoverArea.containsMouse
     property bool panelOpen: false
     property bool dockHosted: false
     property string dockEdge: "bottom"
