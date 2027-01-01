@@ -109,13 +109,22 @@ QString resolveDesktopFile(const QString &id)
     }
     if (id.contains(QChar('/')) || id.contains(QChar('\\')))
         return {};
-    const QString name = id.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)
-        ? id : id + QStringLiteral(".desktop");
+    // App ids come from KService::desktopEntryName(), which removes only the
+    // final ".desktop". An entry such as "org.telegram.desktop.desktop"
+    // therefore has the app id "org.telegram.desktop", and resolving that id
+    // needs the suffix appended again. A caller that already hands over the
+    // real desktop file name is still supported by the second candidate.
+    QStringList names;
+    names << id + QStringLiteral(".desktop");
+    if (id.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive))
+        names << id;
     const QStringList roots = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
     for (const QString &root : roots) {
-        const QString candidate = QDir(root).filePath(name);
-        if (QFileInfo(candidate).isFile())
-            return QFileInfo(candidate).absoluteFilePath();
+        for (const QString &name : names) {
+            const QString candidate = QDir(root).filePath(name);
+            if (QFileInfo(candidate).isFile())
+                return QFileInfo(candidate).absoluteFilePath();
+        }
     }
     return {};
 }

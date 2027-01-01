@@ -1,11 +1,13 @@
 #include "PlatformServer.h"
 #include "NewWindowLaunch.h"
+#include "PlatformPaths.h"
 
 #include <KIO/ApplicationLauncherJob>
 #include <KService>
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QList>
+#include <QStringList>
 #include <QUrl>
 #include <QDate>
 #include <QTimer>
@@ -165,7 +167,26 @@ bool PlatformServer::handleApplication(QLocalSocket *socket,
         return true;
     }
 
-    const KService::Ptr service = KService::serviceByStorageId(desktopId);
+    KService::Ptr service;
+    QStringList serviceIds;
+    serviceIds << desktopId + QStringLiteral(".desktop");
+    if (desktopId.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive))
+        serviceIds << desktopId;
+    for (const QString &serviceId : serviceIds) {
+        const KService::Ptr candidate = KService::serviceByStorageId(serviceId);
+        if (candidate && candidate->isApplication()) {
+            service = candidate;
+            break;
+        }
+    }
+    if (!service) {
+        const QString entryPath = Detail::resolveDesktopFile(desktopId);
+        if (!entryPath.isEmpty()) {
+            const KService::Ptr candidate(new KService(entryPath));
+            if (candidate->isApplication())
+                service = candidate;
+        }
+    }
     if (!service || !service->isApplication()) {
         respond(socket, request, false, {}, QStringLiteral("application-not-found"),
                 QStringLiteral("应用启动器不存在"), false);

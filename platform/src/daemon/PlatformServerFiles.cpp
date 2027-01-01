@@ -86,13 +86,19 @@ CopyResult copyFileChunked(const QString &source, const QString &destination)
 // been built yet. Only application entries are accepted.
 QString resolveApplicationDesktopFile(const QString &desktopId)
 {
-    const KService::Ptr service = KService::serviceByStorageId(desktopId);
-    if (service && service->isApplication()) {
-        const QString entryPath = service->entryPath();
-        // A cached service can outlive its entry file; fall through so the
-        // XDG directories still get a chance to resolve the id.
-        if (!entryPath.isEmpty() && QFileInfo(entryPath).isFile())
-            return entryPath;
+    QStringList serviceIds;
+    serviceIds << desktopId + QStringLiteral(".desktop");
+    if (desktopId.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive))
+        serviceIds << desktopId;
+    for (const QString &serviceId : serviceIds) {
+        const KService::Ptr service = KService::serviceByStorageId(serviceId);
+        if (service && service->isApplication()) {
+            const QString entryPath = service->entryPath();
+            // A cached service can outlive its entry file; fall through so the
+            // XDG directories still get a chance to resolve the id.
+            if (!entryPath.isEmpty() && QFileInfo(entryPath).isFile())
+                return entryPath;
+        }
     }
 
     const QString candidate = resolveDesktopFile(desktopId);

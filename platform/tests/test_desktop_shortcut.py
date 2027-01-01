@@ -383,6 +383,18 @@ def main():
                               "org.kos.NoSuchShortcutTest.desktop"),
                      "missing-app", "application-not-found")
 
+        # 6b. An app id can itself end in ".desktop" when the desktop entry
+        # file is named "*.desktop.desktop". Resolve it instead of treating
+        # the id as an already-complete file name.
+        double_app_id = "org.kos.DoubleExtensionShortcutTest.desktop"
+        double_entry = double_app_id + ".desktop"
+        write_entry(applications, double_entry)
+        response = shortcut(sock_path, "double-extension", double_app_id)
+        if not response.get("ok") or response.get("result", {}).get("created") is not True:
+            fail("double-extension: expected a created shortcut, got " + str(response))
+        if not os.path.islink(os.path.join(desktop, double_entry)):
+            fail("double-extension: shortcut link missing")
+
         # 7. A desktop entry that is not an application is not accepted.
         link_id = "org.kos.ShortcutTestLink.desktop"
         write_entry(applications, link_id, entry_type="Link")
