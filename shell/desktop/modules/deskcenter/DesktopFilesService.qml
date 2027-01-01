@@ -8,6 +8,7 @@ import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import "DesktopOutputs.mjs" as DesktopOutputs
 import "DesktopGroups.mjs" as DesktopGroups
+import "DesktopErrors.mjs" as DesktopErrors
 
 // Presentation-facing desktop file model. All filesystem, MIME, clipboard,
 // and launcher work is delegated to the two resident services; this object
@@ -128,7 +129,7 @@ QtObject {
         if (!paths.length)
             return
         DataClient.request("desktop.place", { paths: paths, output: output || defaultOutput }, function(response) {
-            _result(response, function(result) {
+            _result("desktop.place", response, function(result) {
                 service.applySnapshot(result.desktop)
                 if (callback)
                     callback()
@@ -142,18 +143,19 @@ QtObject {
     onAvailableOutputsChanged: configureOutputs()
     onDefaultOutputChanged: configureOutputs()
 
-    function _result(response, success, failure) {
+    function _result(operation, response, success, failure) {
         if (response?.ok) {
             if (success)
                 success(response.result || ({}))
         } else if (failure) {
-            failure(response?.error?.message || I18n.tr("Operation did not complete"))
+            console.warn("[DesktopFiles] " + operation + " failed: " + JSON.stringify(response?.error))
+            failure(I18n.tr(DesktopErrors.errorText(operation, response?.error)))
         }
     }
 
     function requestDesktopRefresh() {
         DataClient.request("desktop.refresh", {}, function(response) {
-            _result(response, function() { reload() }, function(message) {
+            _result("desktop.refresh", response, function() { reload() }, function(message) {
                 service.lastError = message
             })
         })
@@ -174,8 +176,10 @@ QtObject {
     }
 
     function _platform(operation, payload, callback) {
+        // The same error is worth a new notification when it happens again.
+        lastError = ""
         PlatformClient.request(operation, payload, function(response) {
-            _result(response, callback, function(message) {
+            _result(operation, response, callback, function(message) {
                 service.lastError = message
             })
         })

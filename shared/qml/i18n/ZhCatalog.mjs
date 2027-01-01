@@ -943,6 +943,18 @@ export const catalog = {
 
     // deskcenter · 桌面文件服务
     "Operation did not complete": "操作未完成",
+    "The target folder is not available": "目标文件夹不可用",
+    "The launcher no longer exists": "启动器已不存在",
+    "Other file operations are still running. Try again later.": "其他文件操作仍在进行，请稍后再试。",
+    "The KDE dialog for choosing an application is not available": "KDE 的“打开方式”对话框不可用",
+    "That display is no longer connected": "该显示器已断开",
+    "The file was moved or deleted": "文件已被移动或删除",
+    "Could not open the file": "无法打开文件",
+    "Could not change the default application": "无法更改默认应用",
+    "Could not create the file or folder": "无法创建文件或文件夹",
+    "Could not rename the file": "无法重命名文件",
+    "Some files could not be copied or moved": "部分文件未能复制或移动",
+    "Could not move the files to the Trash": "无法将文件移到废纸篓",
     "Name cannot be empty and cannot contain /": "名称不能为空，且不能包含 /",
     "Cannot move to that folder": "无法移动到该文件夹",
     "Cannot move into its own subfolder": "不能移动到自身的子文件夹",

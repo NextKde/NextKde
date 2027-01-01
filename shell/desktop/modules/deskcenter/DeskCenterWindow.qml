@@ -2285,8 +2285,19 @@ PanelWindow {
                 })
             }
             function onLastErrorChanged() {
-                if (root.desktopFiles.lastError && root.desktopOutput === root.desktopFiles.defaultOutput)
-                    root.sendTimerNotification(I18n.tr("Desktop Files"), root.desktopFiles.lastError)
+                // Every output has a desktop; one of them reports.
+                if (!root.desktopFiles.lastError || root.desktopOutput !== root.desktopFiles.defaultOutput)
+                    return
+                PlatformClient.request("notify", {
+                    summary: I18n.tr("Desktop Files"),
+                    body: root.desktopFiles.lastError,
+                    icon: "dialog-warning",
+                    appName: "KOS",
+                    urgency: "normal"
+                }, function(response) {
+                    if (!response?.ok)
+                        console.warn("[DesktopFiles] notify failed: " + JSON.stringify(response?.error))
+                })
             }
         }
 
