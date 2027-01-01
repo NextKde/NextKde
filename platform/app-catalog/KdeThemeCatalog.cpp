@@ -1164,7 +1164,10 @@ bool applyTheme(ThemeKind kind, const QString& id, QString* error,
         }
         const QString key = kind == ThemeKind::CursorTheme
             ? QStringLiteral("cursorTheme") : QStringLiteral("Theme");
+        // KDE hands the icon theme on to GTK apps, and learns of it only by this
+        // notification.
         const int code = runTool(kwriteconfig, {
+            QStringLiteral("--notify"),
             QStringLiteral("--file"), QStringLiteral("kdeglobals"),
             QStringLiteral("--group"), QStringLiteral("Icons"),
             QStringLiteral("--key"), key, id });
