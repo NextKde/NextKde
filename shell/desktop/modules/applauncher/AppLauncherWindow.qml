@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation/KosKineticScrollPhysics.mjs" as ScrollPhysics
 import QtQuick.Effects
 import QtQuick.Dialogs
 import Quickshell
@@ -1289,14 +1290,18 @@ PanelWindow {
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.NoButton
+                    property var pageWheel: ({})
+                    onEnabledChanged: pageWheel = ({})
+                    onVisibleChanged: pageWheel = ({})
                     onWheel: function(wheel) {
-                        const delta = wheel.angleDelta.y + wheel.pixelDelta.y
-                        if (delta === 0 || fullscreenPageWheelCooldown.running)
+                        if (wheel.phase === Qt.ScrollBegin || wheel.phase === Qt.ScrollEnd)
+                            pageWheel = ({})
+                        wheel.accepted = true
+                        if (!root.open || root.fullscreenSwipeState !== 0 || fullscreenPageWheelCooldown.running)
                             return
-                        if (root.stepFullscreenPage(delta >= 0 ? -1 : 1)) {
+                        const step = ScrollPhysics.pageStep(pageWheel, wheel.angleDelta, wheel.pixelDelta, fullscreenPageWheelCooldown.interval)
+                        if (step && root.stepFullscreenPage(-step))
                             fullscreenPageWheelCooldown.restart()
-                            wheel.accepted = true
-                        }
                     }
                 }
             }
