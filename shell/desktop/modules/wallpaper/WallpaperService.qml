@@ -405,6 +405,7 @@ QtObject {
         const path = localPath(value)
         if (!path || path !== localPath(wallpaperUrl))
             return
+        const position = Math.max(0, slideshowImages.indexOf(path))
         // 图集里的单图条目失效即剔除;文件夹条目保留(文件可能回来,
         // 展示侧有"图片不存在"占位),只影响轮播缓存。
         if (library.some(entry =>
@@ -422,7 +423,8 @@ QtObject {
             }
         }
         if (slideshowEnabled && slideshowImages.length > 1) {
-            advanceSlideshow()
+            // The next picture has moved up to the place of the missing one.
+            chooseImage(slideshowImages[position % slideshowImages.length], false)
             return
         }
         if (config.image === path) {
