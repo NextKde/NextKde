@@ -397,17 +397,20 @@ QtObject {
     }
 
     function importExternalUrls(urls, action, output) {
+        if (!directory)
+            return false
         const paths = DesktopOutputs.localPaths(urls)
         if (!paths.length) {
             lastError = I18n.tr("Only local files can be dropped")
-            return
+            return false
         }
         const local = paths.filter(function(path) { return DesktopOutputs.isDesktopPath(path, service.directory) })
         const incoming = paths.filter(function(path) { return !DesktopOutputs.isDesktopPath(path, service.directory) })
         if (local.length)
             placeEntries(local, output)
         if (incoming.length)
-            transfer(incoming, action === Qt.MoveAction ? "move" : "copy", undefined, output)
+            return transfer(incoming, action === Qt.MoveAction ? "move" : "copy", undefined, output)
+        return true
     }
 
     property Connections dataConnection: Connections {
