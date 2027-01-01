@@ -1251,7 +1251,7 @@ Rectangle {
                             }
                             Text {
                                 width: parent.width
-                                text: WidgetDiagnostics.friendlyReason(modelData.code, modelData.reason)
+                                text: I18n.tr(WidgetDiagnostics.reasonSource(modelData.code, modelData.reason))
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.85
@@ -1307,7 +1307,7 @@ Rectangle {
                             }
                             Text {
                                 width: parent.width
-                                text: String(modelData.summary ?? "")
+                                text: I18n.tr(String(modelData.summary ?? ""))
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.7
