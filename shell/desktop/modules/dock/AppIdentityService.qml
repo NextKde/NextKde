@@ -104,6 +104,28 @@ QtObject {
         return score;
     }
 
+    // Proton supplies the game number in the window class. Desktop entries
+    // carry it in a URI argument, including when launched through Flatpak.
+    function _steamGameEntry(rawId, entries) {
+        const game = /^steam_app_(\d+)$/i.exec(rawId)
+        if (!game)
+            return null
+        let match = null
+        for (let i = 0; i < entries.length; i++) {
+            const command = entries[i]?.command
+            for (let j = 0; j < (command?.length ?? 0); j++) {
+                const link = /^steam:\/\/(?:rungameid|run|launch)\/(\d+)(?:[/?#]|$)/i.exec(command[j])
+                if (!link || link[1] !== game[1])
+                    continue
+                if (match)
+                    return null
+                match = entries[i]
+                break
+            }
+        }
+        return match
+    }
+
     function _findEntry(rawId, processHints) {
         const candidates = _candidates(rawId);
 
@@ -115,6 +137,11 @@ QtObject {
                     return entry;
             } catch (e) {}
         }
+
+        const entries = DesktopEntries.applications?.values || [];
+        const game = _steamGameEntry(rawId, entries);
+        if (game)
+            return game;
 
         // Quickshell's heuristic lookup handles common startup/app ID forms.
         // Keep a no-icon result only as a final fallback: handler desktop
@@ -137,7 +164,6 @@ QtObject {
         // vs "code.desktop" when the provider changes capitalization or
         // punctuation.
         const wanted = normalize(rawId);
-        const entries = DesktopEntries.applications?.values || [];
         for (let i = 0; i < entries.length; i++) {
             const entry = entries[i];
             if (entry && normalize(entry.id) === wanted)
