@@ -42,7 +42,7 @@ Errors use stable machine-readable codes:
   takes `index` and string `revision` and returns `actions` and `supported`.
   `inputmethod.trigger-candidate-action` also takes `actionId`. Check `triggered`
   even on success. `inputmethod.trigger-property` takes `property`. Other commands
-  are `inputmethod.page-up`, `inputmethod.page-down`, `inputmethod.configure`
+  are `inputmethod.page-up`, `inputmethod.page-down`, `inputmethod.toggle`, `inputmethod.configure`
   and `inputmethod.reload-config`.
 
 - `application.launch` (KDE-native desktop-entry launch; accepts a desktop ID,

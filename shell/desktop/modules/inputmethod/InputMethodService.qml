@@ -33,8 +33,8 @@ QtObject {
     property var spot: ({})
     property var kwinCaret: ({})
     property string imLabel: "中"
-    property string imIcon: "fcitx-rime"
-    property string imName: "中州韵"
+    property string imIcon: ""
+    property string imName: ""
     property var properties: []
     property var menuItems: []
     // Published once after all fields are applied, rather than exposing the
@@ -150,8 +150,8 @@ QtObject {
                 && (!svc.kwinCaret.windowId || svc.kwinCaret.windowId === WindowService.kwinActiveId))
             svc._openingCaret = svc.kwinCaret;
         if (state.imLabel) svc.imLabel = String(state.imLabel);
-        if (state.imIcon) svc.imIcon = String(state.imIcon);
-        if (state.imName) svc.imName = String(state.imName);
+        if (state.imIcon !== undefined) svc.imIcon = String(state.imIcon);
+        if (state.imName !== undefined) svc.imName = String(state.imName);
         if (!sameRecords(state.properties, svc.properties,
                 ["id", "key", "shortText", "icon", "label", "isMenu"]))
             svc.properties = copyList(state.properties);
@@ -328,7 +328,6 @@ QtObject {
     }
 
     function toggleInputMethod() {
-        // Toggle engine or primary property
-        triggerProperty("/Fcitx/im");
+        PlatformClient.request("inputmethod.toggle", {});
     }
 }
