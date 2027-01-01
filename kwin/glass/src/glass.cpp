@@ -1684,13 +1684,13 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
             const int tap = static_cast<int>(std::ceil(
                                 std::max(chain.downsampleOffset,
                                          chain.upsampleOffset))) + 1;
-            // A new chain has no history, so it has to rebuild every level of
-            // the capture even when only part of the backdrop changed.
-            const Region refreshRegion = chainFull ? Region(Rect(capture)) : dirty;
+            // Always rebuild every level, even when only part of the backdrop
+            // changed. The upsample passes overwrite the downsample levels in
+            // place, so a partial refresh would read finished, saturation-
+            // boosted pixels next to the dirty area and boost them again on
+            // every frame, leaving a bright frame along a covering window.
+            const Region refreshRegion = Region(Rect(capture));
 
-            // Only the perturbed part of each level has to be rewritten.
-            // Everything outside keeps the value it had when that pixel of the
-            // backdrop last changed, which is the incremental-blur invariant.
             QRegion levelDirty[kIterations + 1];
             for (const Rect &rect : refreshRegion.rects()) {
                 levelDirty[0] += QRect(rect.x() - capture.x(), rect.y() - capture.y(),
