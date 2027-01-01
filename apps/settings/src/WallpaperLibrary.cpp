@@ -120,7 +120,7 @@ QString WallpaperLibrary::wallpaperThumbnail(
         || width > 2048 || height > 2048)
         return { };
     const QString key = QString::fromLatin1(QCryptographicHash::hash(
-        QStringLiteral("thumb-v2|%1|%2|%3x%4r%5")
+        QStringLiteral("thumb-v3|%1|%2|%3x%4r%5")
             .arg(path, QString::number(info.lastModified().toMSecsSinceEpoch()),
                 QString::number(width), QString::number(height), QString::number(radius))
             .toUtf8(),
@@ -152,11 +152,15 @@ QString WallpaperLibrary::wallpaperThumbnail(
         reader.setAutoTransform(true);
         const QSize originalSize = reader.size();
         if (originalSize.width() > 0 && originalSize.height() > 0) {
-            // Bound the intermediate canvas even for panoramas. Crop
-            // before the final resize instead of expanding a thin image
-            // to an arbitrarily long buffer.
-            reader.setScaledSize(
-                originalSize.scaled(QSize(width * 2, height * 2), Qt::KeepAspectRatio));
+            // Crop in source coordinates, before EXIF rotation and scaling.
+            QSize target(width * 2, height * 2);
+            if (reader.transformation() & QImageIOHandler::TransformationRotate90)
+                target.transpose();
+            const QSize crop = target.scaled(originalSize, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+            const QPoint origin((originalSize.width() - crop.width()) / 2,
+                                (originalSize.height() - crop.height()) / 2);
+            reader.setClipRect(QRect(origin, crop));
+            reader.setScaledSize(crop.boundedTo(target));
         }
         bool written = false;
         QImage image = reader.read();
