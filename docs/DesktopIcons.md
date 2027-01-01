@@ -81,6 +81,18 @@ Changing the alignment remaps the grid by column: slots still fill one column
 top-to-bottom before the next, starting from the chosen edge. Box selection, drag
 and drop, insertion markers and folder merging use the same mapping.
 
+## Keyboard
+
+| Key | Action |
+| :-- | :-- |
+| Ctrl+A | select all icons |
+| Delete | move the selected files to the Trash |
+| F2, Return | rename the selected file |
+| Ctrl+C, Ctrl+X, Ctrl+V | copy, cut, paste |
+
+Click the desktop or an icon first. Select all, Delete and rename act on the icon
+grid; they do nothing in the grouped view and in desktop edit mode.
+
 ## Copying and dropping files
 
 Ctrl+V or **Paste** on the desktop accepts a local file list copied in another

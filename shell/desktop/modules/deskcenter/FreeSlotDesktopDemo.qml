@@ -216,6 +216,11 @@ Item {
         selectedIds = next
     }
 
+    // Files beyond the capacity of the grid have no slot and are not shown.
+    function selectAll() {
+        selectedIds = entryIds.filter(function(id) { return slots[id] !== undefined })
+    }
+
     function updateBoxSelection() {
         const minX = Math.min(selectionStart.x, selectionEnd.x)
         const maxX = Math.max(selectionStart.x, selectionEnd.x)
@@ -1249,10 +1254,18 @@ Item {
                             if (!activeFocus && inlineRenameFrame.visible)
                                 inlineRenameFrame.commit()
                         }
-                        Keys.onReturnPressed: inlineRenameFrame.commit()
-                        Keys.onEnterPressed: inlineRenameFrame.commit()
+                        // The editor disappears with the focus. Hand it back so
+                        // the desktop keys go on working without another click.
+                        function finish() {
+                            inlineRenameFrame.commit()
+                            if (root.renamingId === "")
+                                root.activityRequested()
+                        }
+                        Keys.onReturnPressed: finish()
+                        Keys.onEnterPressed: finish()
                         Keys.onEscapePressed: function(event) {
                             root.renamingId = ""
+                            root.activityRequested()
                             event.accepted = true
                         }
                     }
