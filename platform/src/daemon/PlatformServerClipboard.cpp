@@ -306,6 +306,7 @@ void PlatformServer::runClipboardDelete(QLocalSocket *socket,
             // The cached preview belongs to the entry that just went away.
             // Dropping it here is what keeps the state directory from growing
             // a file per deleted entry.
+            ++m_clipboardHistoryRevision;
             clipboardRemoveThumb(record);
             invalidateReplies(QStringLiteral("clipboard.history.list"));
             respond(guardedSocket.data(), request, true,
@@ -407,8 +408,15 @@ void PlatformServer::runClipboardThumb(QLocalSocket *socket,
                 QJsonObject{{QStringLiteral("path"), path}});
         return;
     }
-    runCliphistDecode(record, [this, guardedSocket, request, path](bool ok,
-                                                                 const QByteArray &content) {
+    const auto revision = m_clipboardHistoryRevision;
+    runCliphistDecode(record, [this, guardedSocket, request, path, revision](
+                                  bool ok, const QByteArray &content) {
+        // A decode started before deletion must not recreate the removed file.
+        if (revision != m_clipboardHistoryRevision) {
+            respond(guardedSocket.data(), request, false, {}, QStringLiteral("clipboard-history-changed"),
+                    QStringLiteral("剪贴板历史已更改"), true);
+            return;
+        }
         if (!ok) {
             respond(guardedSocket.data(), request, false, {},
                     QStringLiteral("clipboard-decode-failed"),
@@ -581,9 +589,13 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
         return true;
     }
     if (op == QStringLiteral("clipboard.history.list")) {
+        // Do not coalesce a post-wipe refresh with a list still in flight.
+        const auto revision = m_clipboardHistoryRevision;
         runCommand(socket, request, QStringLiteral("cliphist"),
                    {QStringLiteral("list")},
-                   [this](const QByteArray &output, int exitCode) {
+                   [this, revision](const QByteArray &output, int exitCode) {
+            if (revision != m_clipboardHistoryRevision || exitCode != 0)
+                return parseOutput(output, exitCode);
             // Prune only when the authoritative list actually changed, and no
             // more than once per throttle window: the panel polls this on
             // every refresh, so a naive prune would re-walk the thumbs dir
@@ -600,7 +612,7 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
             return parseOutput(output, exitCode);
         },
         kDefaultCommandTimeoutMs,
-        QStringLiteral("clipboard.history.list"),
+        QStringLiteral("clipboard.history.list.%1").arg(revision),
         kClipboardHistoryCacheTtlMs);
         return true;
     }
@@ -644,6 +656,7 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
                     m_clipboardKeeper->clear();
                 // Pinned entries survive a wipe by design; only the history
                 // preview cache is owned by the history that just disappeared.
+                ++m_clipboardHistoryRevision;
                 QDir(clipboardThumbsDir()).removeRecursively();
                 invalidateReplies(QStringLiteral("clipboard.history.list"));
                 respond(guardedSocket.data(), request, true,
@@ -666,6 +679,11 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
     }
     if (op == QStringLiteral("clipboard.pinned.list")) {
         runClipboardPinnedList(socket, request);
+        return true;
+    }
+    if (op == QStringLiteral("clipboard.pinned.id")) {
+        runClipboardPinnedId(socket, request,
+                             clipboardPayload.value(QStringLiteral("record")).toString());
         return true;
     }
     if (op == QStringLiteral("clipboard.pinned.add")) {

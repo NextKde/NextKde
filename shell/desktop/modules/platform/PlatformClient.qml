@@ -56,6 +56,7 @@ JsonlClient {
         "audio.get": true,
         "bluetooth.list": true,
         "clipboard.history.list": true,
+        "clipboard.pinned.id": true,
         "clipboard.pinned.list": true,
         "clipboard.read": true,
         "clipboard.thumb": true,

@@ -83,6 +83,7 @@ public:
     void pageUp();
     void pageDown();
     void triggerProperty(const QString &property);
+    void toggle();
     void configure();
     void reloadConfig();
 
@@ -125,6 +126,9 @@ private:
     void queryKWinCaret();
     void notifyState(bool immediate = true);
     void parseAndStoreProperty(const QString &prop);
+    void storeInputMethod(const QString &shortText, const QString &icon,
+                          const QString &longText, const QString &type);
+    bool callController(const QString &method);
 
     bool acquireTakeover();
     void releaseTakeover();
@@ -184,8 +188,8 @@ private:
 
     // Properties
     QString m_imLabel = QStringLiteral("中");
-    QString m_imIcon = QStringLiteral("fcitx-rime");
-    QString m_imName = QStringLiteral("中州韵");
+    QString m_imIcon;
+    QString m_imName;
     QJsonArray m_properties;
     QString m_activeWindowId;
 };
