@@ -224,12 +224,18 @@ QtObject {
         } else {
             _negativeIconCache.set(key, { expires: now + negativeCacheTtlMs,
                 retries: negativeRefreshMaxRetries })
-            if (!_negativeRefreshTimer.running) {
-                _negativeRefreshTimer.interval = negativeCacheTtlMs
-                _negativeRefreshTimer.start()
-            }
+            // iconSource runs inside UI bindings. Reading and starting the same
+            // timer here would make those bindings depend on its running state.
+            Qt.callLater(service._scheduleNegativeRefresh)
         }
         return resolved
+    }
+
+    function _scheduleNegativeRefresh() {
+        if (!_negativeIconCache.size || _negativeRefreshTimer.running)
+            return
+        _negativeRefreshTimer.interval = negativeCacheTtlMs
+        _negativeRefreshTimer.start()
     }
 
     function genericIconSource() {
@@ -247,6 +253,8 @@ QtObject {
             .replace(/[-_\s.]/g, "")
     }
 
+    // QtObject has no default child property: keep the timer and connections
+    // in named properties so the singleton loads on all Quickshell/QML versions.
     property Timer _negativeRefreshTimer: Timer {
         onTriggered: service._probeNegativeCache()
     }
