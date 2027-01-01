@@ -1,4 +1,5 @@
 #include "AiWorkerClient.h"
+#include "../ManagedProcess.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -22,6 +23,7 @@ constexpr int maximumWorkerQueueSize = 2;
 AiWorkerClient::AiWorkerClient(QObject *parent)
     : QObject(parent)
 {
+    configureManagedProcess(m_worker);
     m_worker.setProcessChannelMode(QProcess::SeparateChannels);
     m_requestTimeout.setSingleShot(true);
     m_idleTimeout.setSingleShot(true);

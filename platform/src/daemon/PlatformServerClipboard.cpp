@@ -3,6 +3,7 @@
 #include "PlatformClipboardStorage.h"
 #include "PlatformPaths.h"
 #include "PlatformProcess.h"
+#include "../ManagedProcess.h"
 
 #include <QByteArray>
 #include <QClipboard>
@@ -165,6 +166,7 @@ void PlatformServer::startClipboardHistoryWatcher(QProcess *&watcher,
     if (arguments.isEmpty())
         return;
     auto *process = new QProcess(this);
+    configureManagedProcess(*process);
     watcher = process;
     const QString program = arguments.first();
     const QStringList args = arguments.mid(1);

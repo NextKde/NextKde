@@ -10,6 +10,10 @@ PartOf=graphical-session.target plasma-workspace-wayland.target
 
 [Service]
 Type=simple
+# Detached application launches still inherit this service's cgroup.
+# Restart only the daemon; its managed helpers follow the daemon lifetime.
+# mixed also kills surviving applications when the main daemon exits.
+KillMode=process
 ExecStart=%h/.local/libexec/kos-platform daemon
 Environment=KOS_PLATFORM_KWIN_SCRIPT=%h/.local/share/kos/platform/kwin/window-bridge.js
 Restart=on-failure
