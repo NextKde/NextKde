@@ -1,0 +1,13 @@
+{
+  "baseName": "orca-arch-base",
+  "snapshotId": "",
+  "authSourceSnapshotId": "",
+  "repoUrl": "https://github.com/NextKde/NextKde.git",
+  "pushUrl": "",
+  "repoRef": "main",
+  "projectRoot": "/home/orca/NextKde",
+  "sshUser": "orca",
+  "sshPort": 22,
+  "identityFile": "",
+  "hostKey": ""
+}

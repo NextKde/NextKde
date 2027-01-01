@@ -1,0 +1,19 @@
+scripts:
+  setup: |
+    ./scripts/setup.sh
+
+environmentRecipes:
+  - id: local-arch-vm
+    name: Local Arch VM
+    description: Ephemeral local libvirt/KVM Arch Linux VM, one per workspace, reached over SSH.
+    create: ./scripts/orca-vm/arch-create.sh
+    suspend: ./scripts/orca-vm/arch-suspend.sh
+    resume: ./scripts/orca-vm/arch-resume.sh
+    destroy: ./scripts/orca-vm/arch-destroy.sh
+    timeoutSeconds:
+      create: 1800
+      suspend: 120
+      resume: 600
+      destroy: 120
+    passEnv:
+      - ORCA_VM_*
