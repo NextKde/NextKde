@@ -20,6 +20,7 @@ qt_add_qml_module(kos_ui
         i18n/I18n.qml
         foundation/AppTheme.qml
         foundation/TextScalePolicy.mjs
+        foundation/FileUrl.mjs
         foundation/MotionTokens.qml
         foundation/MotionSpring.qml
         foundation/MotionSpring.mjs

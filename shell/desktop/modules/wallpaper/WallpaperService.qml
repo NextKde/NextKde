@@ -6,6 +6,7 @@ import Quickshell
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import "../../../Kos/Ui"
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 import "../../../Kos/Ui/foundation/WallpaperCatalog.js" as Catalog
 
 // The original image and presentation preferences belong to Quickshell. The
@@ -48,7 +49,8 @@ QtObject {
     readonly property bool themeAnimated: config.themeAnimated
     readonly property real themeSpeed: Math.max(0.1, Math.min(1.5, config.themeSpeed))
     readonly property int themeParticleCount: Math.max(24, Math.min(160, config.themeParticleCount))
-    readonly property url wallpaperUrl: config.image || WallpaperColorSource.wallpaperUrl
+    readonly property url wallpaperUrl: config.image
+        ? FileUrl.fromPath(config.image) : WallpaperColorSource.wallpaperUrl
     readonly property bool takeoverEnabled: config.takeoverEnabled
     readonly property bool takeoverAvailable:
         PlatformClient.supports("wallpaper.plasma.proxy")

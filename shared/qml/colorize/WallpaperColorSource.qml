@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../foundation/FileUrl.mjs" as FileUrl
 
 // Wallpaper colour source for Kos.Ui. It resolves the active KDE Plasma
 // wallpaper and exposes its two sampled colours plus the derived Material
@@ -89,7 +90,8 @@ QtObject {
     // persisted seed colour back to "transparent".
     signal paletteCleared()
 
-    function _applyWallpaperUrl(nextUrl) {
+    function _applyWallpaperUrl(location) {
+        const nextUrl = FileUrl.fromPath(location)
         if (wallpaperUrl.toString() === nextUrl)
             return
         // A fresh URL pulls the poll back to the full rate so the wallpaper
@@ -135,7 +137,7 @@ QtObject {
             const resolvedPath = (proc.stdout?.text ?? "").trim()
             if (code === 0 && resolvedPath
                     && svc.configuredWallpaperUrl === requestedUrl)
-                svc._applyWallpaperUrl("file://" + resolvedPath)
+                svc._applyWallpaperUrl(resolvedPath)
             else if (svc.configuredWallpaperUrl === requestedUrl)
                 console.warn("[WallpaperColorSource] package image resolve failed "
                     + requestedUrl)

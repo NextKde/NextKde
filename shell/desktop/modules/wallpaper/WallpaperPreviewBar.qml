@@ -6,6 +6,7 @@ import QtQuick.Effects
 import qs.desktop
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 import "../../../Kos/Ui/foundation/WallpaperCatalog.js" as WallpaperCatalog
 import "../../../Kos/Ui/wallpapers" as ThemeVisuals
 
@@ -139,7 +140,8 @@ PanelWindow {
                         property bool cacheFailed: false
                         onCachedSourceChanged: cacheFailed = false
                         visible: WallpaperPreviewService.mode !== "theme"
-                        source: WallpaperPreviewService.mode === "theme" ? "" : cachedSource && !cacheFailed ? cachedSource : modelData
+                        source: WallpaperPreviewService.mode === "theme" ? ""
+                            : FileUrl.fromPath(cachedSource && !cacheFailed ? cachedSource : modelData)
                         sourceSize: cachedSource && !cacheFailed ? Qt.size(0, 0)
                             : Qt.size(Math.max(1, width), Math.max(1, height))
                         cache: true
