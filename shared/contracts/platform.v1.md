@@ -73,6 +73,9 @@ Errors use stable machine-readable codes:
   store under `$XDG_STATE_HOME/quickshell/<shell id>/clipboard`; every file is
   content-addressed and removed together with the entry that owns it, so
   deleting never leaves state behind)
+- `clipboard.pinned.id` (`record`: a line of the history; read-only; returns the
+  `pinId` its content has when pinned, whether it is or not. Previews are no
+  identity: cliphist describes two screenshots in the same words.)
 - `file.open`, `file.copy`, `file.launch`, `file.rename`, `file.create-folder`,
   `file.create-file`, `file.create-desktop-shortcut`, `file.transfer`,
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
