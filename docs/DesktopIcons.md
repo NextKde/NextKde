@@ -10,6 +10,10 @@ desktop directory. The link points at the installed entry, so the shortcut
 follows application updates. A launcher custom icon still applies through the
 file-name lookup; a custom display name is not written into the shortcut.
 
+A launcher's label is its `Name` in the session language (`LANGUAGE`, then
+`LC_ALL`, `LC_MESSAGES` or `LANG`), and the plain `Name` when the entry has no
+translation for it.
+
 Sending the same application again does not replace a file or link that already
 exists; the launcher reports "Shortcut already exists on Desktop". A missing or
 unwritable desktop directory fails with a notification. If the platform daemon
