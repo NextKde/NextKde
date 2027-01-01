@@ -53,7 +53,7 @@ public:
     ~SettingsBridge() override;
     QString lastError() const;
     bool isDevelopmentSession() const;
-    // The persisted Shell UI language ("auto"/"en"/"zh-CN"/"pt-BR"), empty when
+    // The persisted Shell UI language ("auto"/"en"/"zh-CN"/"pt-BR"/"ru-RU"), empty when
     // none was saved yet. Read once at construction so the window starts in the
     // saved language instead of the system locale; the i18n snapshot then
     // confirms it against the running Shell.

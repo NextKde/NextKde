@@ -15,6 +15,11 @@
       "description": "查看实时天气与多日预报，点击打开天气应用。",
       "categoryName": "天气"
     },
+    "ru-RU": {
+      "name": "Погода",
+      "description": "Текущая погода и прогноз на несколько дней.",
+      "categoryName": "Погода"
+    },
     "pt-BR": {
       "name": "Clima",
       "description": "Condições atuais e previsão de vários dias num relance.",
@@ -51,6 +56,10 @@
           "name": "天气 · 斜椭圆",
           "description": "1×1 斜椭圆轮廓天气卡片。"
         },
+        "ru-RU": {
+          "name": "Погода · Наклонный овал",
+          "description": "Карточка погоды 1×1 овальной формы."
+        },
         "pt-BR": {
           "name": "Clima · Slanted Oval",
           "description": "Cartão de clima 1×1 no formato Slanted Oval."
@@ -74,6 +83,10 @@
         "zh-CN": {
           "name": "天气 · 花瓣",
           "description": "1×1 花瓣轮廓天气卡片。"
+        },
+        "ru-RU": {
+          "name": "Погода · Цветок",
+          "description": "Карточка погоды 1×1 в форме цветка."
         },
         "pt-BR": {
           "name": "Clima · Flower",
