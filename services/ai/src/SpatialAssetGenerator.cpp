@@ -422,6 +422,8 @@ SpatialAssetResult SpatialAssetGenerator::generate(const fs::path &imagePath,
         const int width = std::max(1, static_cast<int>(std::lround(source.cols * scale)));
         const int height = std::max(1, static_cast<int>(std::lround(source.rows * scale)));
 
+        // Small VMs can use the depth-based layers without retaining two more ONNX models.
+        const bool lowMemory = qEnvironmentVariableIntValue("KOS_AI_LOW_MEMORY") == 1;
         QFile metadataFile(toQString(metadataPath));
         if (metadataFile.open(QIODevice::ReadOnly)) {
             const QJsonObject metadata = QJsonDocument::fromJson(
@@ -429,7 +431,7 @@ SpatialAssetResult SpatialAssetGenerator::generate(const fs::path &imagePath,
             if (metadata.value(QStringLiteral("contract")).toString()
                     == QString::fromLatin1(contractVersion)
                 && metadata.value(QStringLiteral("segmentation")).toString()
-                    == QStringLiteral("birefnet-lite")
+                    == (lowMemory ? QStringLiteral("depth-fallback") : QStringLiteral("birefnet-lite"))
                 && metadata.value(QStringLiteral("width")).toInt() == width
                 && metadata.value(QStringLiteral("height")).toInt() == height
                 && decode(result.backgroundPath, cv::IMREAD_COLOR).size()
@@ -459,7 +461,9 @@ SpatialAssetResult SpatialAssetGenerator::generate(const fs::path &imagePath,
         bool modelSegmentation = false;
         static ForegroundSegmenter segmenter;
         std::string segmentError;
-        cv::Mat modelAlpha = segmenter.segment(photo, &segmentError);
+        cv::Mat modelAlpha;
+        if (!lowMemory)
+            modelAlpha = segmenter.segment(photo, &segmentError);
         if (!modelAlpha.empty()) {
             cv::Mat proposed = modelAlpha > 64;
             proposed = largestComponent(proposed, 0.005, 0.72, true);
@@ -565,7 +569,9 @@ SpatialAssetResult SpatialAssetGenerator::generate(const fs::path &imagePath,
                                              cv::Size(fillDiameter, fillDiameter)));
         static BackgroundInpainter inpainter;
         std::string inpaintError;
-        cv::Mat background = inpainter.inpaint(photo, inpaintMask, &inpaintError);
+        cv::Mat background;
+        if (!lowMemory)
+            background = inpainter.inpaint(photo, inpaintMask, &inpaintError);
         if (background.empty())
             background = extendedBackground(photo, inpaintSource);
         const cv::Mat influence = inpaintedBackgroundDepth(depth, inpaintSource, fillRadius);
