@@ -186,8 +186,9 @@ Errors use stable machine-readable codes:
   fail with `source-changed`. This is not an atomic lock against external managers
   after the last check and does not pin executable bytes or a running instance.
 - `lockscreen.weather-publish` (fixed lockscreen weather output; payload contains
-  exactly six string fields: `weatherSymbol`, `weatherTemperature`, `weatherCity`,
-  `weatherCondition`, `weatherApparent`, `weatherHumidity`, each <=256 UTF-16 units.
+  six required string fields and an optional language field: `weatherSymbol`, `weatherTemperature`, `weatherCity`,
+  `weatherCondition`, `weatherApparent`, `weatherHumidity`, `language`, each <=256
+  UTF-16 units. `language` is the KOS interface language. The lock screen uses its locale fallback for unsupported languages.
   No QML, paths or executable input. The daemon emits escaped data-only QML to
   GenericDataLocation/plasma/shells/org.kos.desktop/contents/lockscreen/LockFeed.qml.
   Requires the existing current-user directory and regular LockScreen.qml; missing
