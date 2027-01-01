@@ -666,7 +666,7 @@ PanelWindow {
     }
     Binding {
         target: WidgetGalleryService
-        when: root.isGalleryHost
+        when: root.isGalleryHost && WidgetPackageService.snapshotRevision > 0
         property: "catalog"; value: root.widgetCatalog
     }
     Binding {
