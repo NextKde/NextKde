@@ -36,7 +36,7 @@ Item {
     property var submenu: []
     Timer {
         id: submenuRequest
-        interval: PlatformClient.requestTimeoutMs
+        interval: PlatformClient.requestTimeoutMs ?? 30000
     }
 
     Connections {
