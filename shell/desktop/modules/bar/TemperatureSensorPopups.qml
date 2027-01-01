@@ -56,6 +56,8 @@ Item {
                 return
             if (containsMouse) {
                 dashboardCloseDelay.stop()
+                if (WindowService.xdgPopupBreaksShowingDesktop)
+                    return
                 if (detailsPopup.visible)
                     DockModelService.openDockPopup(detailsPopup)
                 else if (!dashboardOpenDelay.running)
@@ -72,7 +74,8 @@ Item {
         interval: DockAnimation.infoPopupOpenDelay
         repeat: false
         onTriggered: {
-            if (root.dockHosted && hoverArea.containsMouse && root.available)
+            if (root.dockHosted && hoverArea.containsMouse && root.available
+                    && !WindowService.xdgPopupBreaksShowingDesktop)
                 DockModelService.openDockPopup(detailsPopup)
         }
     }
@@ -101,6 +104,7 @@ Item {
         // tooltip only serves the standalone Bar.
         requestedOpen: !root.dockHosted && hoverArea.containsMouse
             && root.available && !detailsPopup.requestedOpen
+            && !WindowService.xdgPopupBreaksShowingDesktop
         implicitWidth: tooltipText.implicitWidth + 16
         implicitHeight: tooltipText.implicitHeight + 10
         color: "transparent"

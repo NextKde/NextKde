@@ -14,7 +14,9 @@ import qs.desktop.modules.common
 PanelWindow {
     id: root
 
-    WlrLayershell.namespace: "quickshell-widgetgallery"
+    // Map to WindowType::Dock so opening the gallery during Show Desktop does
+    // not break KWin's showingDesktop state.
+    WlrLayershell.namespace: "dock"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
     exclusionMode: ExclusionMode.Ignore

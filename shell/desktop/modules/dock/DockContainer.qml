@@ -275,7 +275,7 @@ Item {
     // not decide whether the user remains in persistent edit mode after drop.
     property var draggedPinnedLoader: null
     readonly property bool isEditing: editMode || draggedPinnedLoader !== null
-    readonly property bool cardPopupsBlocked: isEditing
+    readonly property bool cardPopupsBlocked: isEditing || WindowService.xdgPopupBreaksShowingDesktop
         || (WidgetGalleryService.open && matchesActiveScreen())
     readonly property int sideEditButtonSize: vertical && editMode ? 26 : 0
     readonly property real draggedPointerX: draggedPinnedLoader
@@ -1382,7 +1382,7 @@ Item {
             expanded: container.infoExpanded
             autoRotate: ConfigService.infoCardAutoRotate
             dockRevealed: container.nameLabelsEnabled
-            allowCallouts: container.matchesActiveScreen()
+            allowCallouts: container.matchesActiveScreen() && !WindowService.xdgPopupBreaksShowingDesktop
             popupsBlocked: container.cardPopupsBlocked || !visible
             onEditRequested: {
                 container.editMode = true
@@ -1411,7 +1411,7 @@ Item {
             expanded: container.infoExpanded
             autoRotate: ConfigService.infoCardAutoRotate
             dockRevealed: container.nameLabelsEnabled
-            allowCallouts: container.matchesActiveScreen()
+            allowCallouts: container.matchesActiveScreen() && !WindowService.xdgPopupBreaksShowingDesktop
             popupsBlocked: container.cardPopupsBlocked || !visible
             onEditRequested: {
                 container.editMode = true

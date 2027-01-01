@@ -684,7 +684,7 @@ PersistentPanelWindow {
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "quickshell-controlcenter-backdrop"
+        WlrLayershell.namespace: "dock"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         anchors {
             top: true

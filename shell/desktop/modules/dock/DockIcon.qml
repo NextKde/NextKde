@@ -621,29 +621,23 @@ Item {
             }
         }
     }
-    property Component _previewComponent: Component {
-        DockWindowPreview {
-            id: preview
-            anchorItem: icon
-            dockEdge: icon.dockEdge
-            onPointerInsideChanged: {
-                // Re-entering the preview while it is closing must cancel the
-                // close and hand off, not restart the glass from zero.
-                if (pointerInside) {
-                    previewCloseDelay.stop()
-                    preview.cancelClosing()
-                } else if (!icon._hovering) {
-                    previewCloseDelay.restart()
-                }
+    Connections {
+        target: icon.preview
+        function onPointerInsideChanged() {
+            if (icon.preview.pointerInside) {
+                previewCloseDelay.stop()
+                icon.preview.cancelClosing()
+            } else if (!icon._hovering) {
+                previewCloseDelay.restart()
             }
-            onActivateRequested: {
-                DockModelService.activateWindow(windowId)
-                DockModelService.setDockPopupVisible(this, false)
-            }
-            onVisibleChanged: {
-                if (!visible)
-                    DockModelService.releaseDockPopup(this)
-            }
+        }
+        function onActivateRequested() {
+            DockModelService.activateWindow(icon.preview.windowId)
+            DockModelService.setDockPopupVisible(icon.preview, false)
+        }
+        function onVisibleChanged() {
+            if (!icon.preview.visible)
+                DockModelService.releaseDockPopup(icon.preview)
         }
     }
     function ensureContextMenuLoaded() {
@@ -652,8 +646,18 @@ Item {
         return _contextMenuInstance
     }
     function ensurePreviewLoaded() {
-        if (!_previewInstance)
-            _previewInstance = _previewComponent.createObject(icon)
+        if (_previewInstance) return _previewInstance
+        // An inline Component resolves PanelWindow even before createObject.
+        // Only a host opening a preview needs a layer-shell backend.
+        const component = Qt.createComponent("DockWindowPreview.qml", Component.PreferSynchronous)
+        if (component.status !== Component.Ready) {
+            console.warn("[DockIcon] Cannot load window preview", component.errorString())
+            return null
+        }
+        _previewInstance = component.createObject(icon, {
+            anchorItem: icon,
+            dockEdge: Qt.binding(() => icon.dockEdge)
+        })
         return _previewInstance
     }
     readonly property var contextMenu: _contextMenuInstance
@@ -663,6 +667,7 @@ Item {
         if (!icon._hovering || !icon._hasWindows || icon.editMode
                 || DockModelService.activeContextMenu) return
         const p = ensurePreviewLoaded()
+        if (!p) return
         p.appId = icon.appId
         p.windowId = icon._previewWindowId
         p.appName = icon.displayName
