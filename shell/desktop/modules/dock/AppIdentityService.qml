@@ -278,6 +278,7 @@ QtObject {
         const result = {
             desktopId: desktopId,
             hasDesktopEntry: !!entry,
+            isTerminal: Array.from(entry?.categories ?? []).includes("TerminalEmulator"),
             desktopEntryNoDisplay: !!entry?.noDisplay,
             normalizedId: normalize(desktopId),
             rawAppId: raw,
