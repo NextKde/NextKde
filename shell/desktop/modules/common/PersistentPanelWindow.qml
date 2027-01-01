@@ -47,7 +47,9 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.namespace: "kos-popup"
+    // Map to WindowType::Dock in KWin's scopeToType() so Show Desktop neither
+    // hides this permanently-mapped panel nor cancels when it opens.
+    WlrLayershell.namespace: "dock"
     // Grab keyboard focus and the full input region as soon as the panel asks
     // to open, not when the reveal animation crosses its interactive
     // threshold. Switching either one mid-slide commits a KWin focus/grab

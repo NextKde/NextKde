@@ -28,7 +28,7 @@ Scope {
                 screen: modelData
                 color: "transparent"
                 exclusionMode: ExclusionMode.Ignore
-                WlrLayershell.namespace: "kos-inputmethod-popup"
+                WlrLayershell.namespace: "dock"
                 WlrLayershell.layer: WlrLayer.Overlay
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
