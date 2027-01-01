@@ -475,6 +475,51 @@ func TestOpenMeteoForecastMapsVersionedContract(t *testing.T) {
 	}
 }
 
+func TestOpenMeteoMissingCurrentTemperature(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/missing":
+			_, _ = w.Write([]byte(`{"current":{"time":"2026-10-16T11:00"}}`))
+		case "/null":
+			_, _ = w.Write([]byte(`{"current":{"time":"2026-10-16T11:00","temperature_2m":null}}`))
+		case "/zero":
+			_, _ = w.Write([]byte(`{"current":{"time":"2026-10-16T11:00","temperature_2m":0}}`))
+		case "/batch":
+			_, _ = w.Write([]byte(`[
+				{"latitude":1,"longitude":2,"current":{"time":"2026-10-16T11:00","temperature_2m":null}},
+				{"latitude":3,"longitude":4,"current":{"time":"2026-10-16T11:00","temperature_2m":0}}
+			]`))
+		default:
+			_, _ = w.Write([]byte(`{}`))
+		}
+	}))
+	defer server.Close()
+	provider := newOpenMeteoProvider()
+	provider.client = server.Client()
+	provider.airQualityURL = server.URL + "/air-quality"
+	ctx := context.Background()
+	locations := []WeatherLocation{
+		{ID: "a", Name: "A", Latitude: 1, Longitude: 2},
+		{ID: "b", Name: "B", Latitude: 3, Longitude: 4},
+	}
+	for _, path := range []string{"/missing", "/null"} {
+		provider.forecastURL = server.URL + path
+		if _, err := provider.Forecast(ctx, locations[0], weatherUnitsMetric); err == nil || err.Error() != weatherErrorResponse {
+			t.Errorf("%s: expected invalid response, got %v", path, err)
+		}
+	}
+	provider.forecastURL = server.URL + "/zero"
+	forecast, err := provider.Forecast(ctx, locations[1], weatherUnitsMetric)
+	if err != nil || forecast.Current == nil || forecast.Current.Temperature != 0 {
+		t.Errorf("expected a valid zero temperature, got %+v, %v", forecast.Current, err)
+	}
+	provider.forecastURL = server.URL + "/batch"
+	summaries, err := provider.Summaries(ctx, locations, weatherUnitsMetric)
+	if b, ok := summaries["b"]; err != nil || len(summaries) != 1 || !ok || b.Temperature != 0 {
+		t.Errorf("expected only city B at zero degrees, got %+v, %v", summaries, err)
+	}
+}
+
 func TestOpenMeteoSummariesBatchCoordinates(t *testing.T) {
 	var query url.Values
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
