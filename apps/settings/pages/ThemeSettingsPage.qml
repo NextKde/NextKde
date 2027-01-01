@@ -1,7 +1,6 @@
 import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import QtQuick.Window
 import "../../../shared/qml/controls" as LiquidControls
@@ -219,10 +218,9 @@ ColumnLayout {
     // Picks the picture the login splash paints. The bridge converts the
     // dialog's URL to a local path; the Shell validates and persists it, and
     // switches the splash mode to "image" in the same save.
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: splashImageDialog
         title: I18n.tr("Choose splash image")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("Images (*.jpg *.jpeg *.png *.webp *.bmp *.avif)")]
         onAccepted: {
             if (themePage.bridge
