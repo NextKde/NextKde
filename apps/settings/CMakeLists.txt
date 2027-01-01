@@ -114,6 +114,8 @@ qt_add_executable(kos-settings
     src/TextPixelSnap.h
     src/PowerSettings.cpp
     src/PowerSettings.h
+    src/PortalFileDialog.cpp
+    src/PortalFileDialog.h
     src/WindowSettings.cpp
     ${KOS_GTK_RESOURCES}
     ../../platform/src/daemon/PlatformDbus.cpp
