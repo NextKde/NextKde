@@ -894,6 +894,8 @@ export const catalog = {
     "Edit Widgets": "Editar widgets",
     "New File": "Novo arquivo",
     "New Folder": "Nova pasta",
+    "untitled folder": "pasta sem título",
+    "untitled file.txt": "arquivo sem título.txt",
     "Paste": "Colar",
     "Grouped View": "Visualização agrupada",
     "App shortcuts": "Atalhos de apps",
