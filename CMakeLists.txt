@@ -1173,6 +1173,14 @@ if(BUILD_TESTING)
     # yet. Without this line the test carries no label and no layer runs it.
     set_tests_properties(kos-lockscreen.theme-resolution PROPERTIES LABELS "ui;headless" TIMEOUT 30)
     if(KOS_INTERACTION_QMLTEST)
+        # The SDDM theme with a user model like SDDM's own: who signs in, how
+        # another user is picked, and what a wrong password does.
+        add_test(NAME kos-ui.sddm-sign-in
+            COMMAND ${KOS_INTERACTION_QMLTEST}
+                -input ${CMAKE_CURRENT_SOURCE_DIR}/tests/sddm/tst_sign_in.qml)
+        set_tests_properties(kos-ui.sddm-sign-in PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+            LABELS "ui;headless" TIMEOUT 20)
         add_test(NAME kos-lockscreen.media-selection
             COMMAND dbus-run-session -- ${KOS_INTERACTION_QMLTEST}
                 -input ${CMAKE_CURRENT_SOURCE_DIR}/apps/lockscreen/tests/media)

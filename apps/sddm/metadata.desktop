@@ -1,10 +1,13 @@
-[Desktop Entry]
-Type=Service
-Version=1.0
-X-SDDM-ServiceTypes=Theme
+[SddmGreeterTheme]
 Name=KOS
-Comment=KOS sign-in screen
-X-KDE-PluginInfo-Name=kos
-X-KDE-PluginInfo-Author=KOS
-X-KDE-PluginInfo-License=GPL-2.0-or-later
-X-KDE-PluginInfo-Version=1.0
+Description=KOS sign-in screen
+Type=sddm-theme
+Author=KOS
+License=GPL-2.0-or-later
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=kos
+Theme-API=2.0
+# Without this SDDM starts its Qt 5 greeter, which cannot load the theme.
+QtVersion=6

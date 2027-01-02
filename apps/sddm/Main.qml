@@ -32,12 +32,11 @@ Item {
     readonly property int userCount: userProbe.count
     readonly property var currentUser: userRecord(root.userIndex)
 
+    // SDDM's user model has no get(): only a delegate can read its roles.
+    property var users: []
+
     function userRecord(index) {
-        if (typeof userModel === "undefined" || userModel === null)
-            return null
-        if (typeof userModel.get !== "function")
-            return null
-        return userModel.get(index)
+        return root.users[index] ?? null
     }
 
     function displayName(record) {
@@ -47,15 +46,9 @@ Item {
         return real.length > 0 ? real : String(record.name ?? "")
     }
 
+    // Already a URL, unlike the path the lock screen gets from kscreenlocker.
     function userFace(record) {
-        if (!record)
-            return ""
-        const path = String(record.icon ?? "")
-        // A path, not a URL -- same as the lock screen gets from
-        // kscreenlocker: it has to be prefixed and encoded segment by segment
-        // before an Image will take it.
-        return path !== ""
-            ? "file://" + path.split("/").map(encodeURIComponent).join("/") : ""
+        return String(record?.icon ?? "")
     }
 
     function login() {
@@ -112,7 +105,14 @@ Item {
     Repeater {
         id: userProbe
         model: typeof userModel !== "undefined" ? userModel : []
-        delegate: Item {}
+        delegate: Item {
+            Component.onCompleted: {
+                const users = root.users.slice()
+                users[index] = { name: model.name, realName: model.realName,
+                    icon: model.icon, needsPassword: model.needsPassword }
+                root.users = users
+            }
+        }
     }
 
     // ---- background ------------------------------------------------------
@@ -201,9 +201,9 @@ Item {
                         font.pixelSize: 13
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: {
+                    // Not a MouseArea: a Column would lay it out below the name.
+                    TapHandler {
+                        onTapped: {
                             root.userIndex = index
                             passwordField.forceActiveFocus()
                         }

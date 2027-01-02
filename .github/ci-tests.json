@@ -159,6 +159,7 @@
     "kos-shell.notification-source-icons",
     "kos-deskcenter.density-runtime",
     "kos-deskcenter.group-by-type-runtime",
+    "kos-ui.sddm-sign-in",
     "kos-lockscreen.theme-resolution",
     "kos-lockscreen.media-selection",
     "kos-lockscreen.weather",
