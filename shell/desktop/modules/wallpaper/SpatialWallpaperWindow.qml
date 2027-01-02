@@ -39,7 +39,22 @@ PanelWindow {
     // would never paint one.
     readonly property bool backdropCanLeave: StartupReveal.started || !StartupReveal.active
     onBackdropCanLeaveChanged: if (backdropCanLeave) startupBackdrop.opacity = 0
-    Component.onCompleted: if (backdropCanLeave) startupBackdrop.opacity = 0
+    // Confirm the painted image, not merely a requested URL, a preview or
+    // stale output-name bookkeeping retained after a hotplug.
+    readonly property string settledImageUrl: visible && !startupBackdrop.visible
+        && !ThemeWallpaperService.active && !WallpaperPreviewService.active
+        && !wallpaperLayer.active && wallpaperLayer.opacity === 0
+        && ordinaryWallpaper.visible && !ordinaryWallpaper.transitioning
+        && ordinaryWallpaper.currentImage.status === Image.Ready
+        && ordinaryWallpaper.currentImage.opacity === 1
+        ? String(ordinaryWallpaper.currentImage.source) : ""
+    Component.onCompleted: {
+        if (backdropCanLeave) startupBackdrop.opacity = 0
+        WallpaperService.paletteWindows = WallpaperService.paletteWindows.concat([root])
+    }
+    Component.onDestruction: {
+        WallpaperService.paletteWindows = WallpaperService.paletteWindows.filter(w => w !== root)
+    }
     // Never leave the backdrop covering the desktop if the reveal never starts.
     Timer {
         interval: 15000
