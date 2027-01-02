@@ -12,6 +12,12 @@ bool PlatformServer::handleWallpaperOperation(QLocalSocket *socket,
                                                const QJsonObject &request)
 {
     const QString op = operation(request);
+    if (op == QStringLiteral("wallpaper.palette.set")) {
+        const bool ok = m_wallpaperPalette.update(socket, request.value(QStringLiteral("payload")).toObject());
+        respond(socket, request, ok, {}, ok ? QString() : QStringLiteral("wallpaper-palette-rejected"),
+                ok ? QString() : QStringLiteral("No confirmed wallpaper or invalid palette"));
+        return true;
+    }
     if (op == QStringLiteral("wallpaper.preview.desktop")) {
         const QPointer<QLocalSocket> guardedSocket(socket);
         const QPointer<PlatformServer> guard(this);
@@ -30,12 +36,16 @@ bool PlatformServer::handleWallpaperOperation(QLocalSocket *socket,
             && op != QStringLiteral("wallpaper.plasma.restore"))
         return false;
 
+    const auto generation = m_wallpaperPalette.beginHandoff();
+    const bool proxy = op == QStringLiteral("wallpaper.plasma.proxy");
     // A shell that keeps the Plasma wallpaper in sync is only meaningful while
     // a plasmashell owns the desktop. Without it (masked by the user, or a
     // session where the takeover never ran) the mirror is a no-op: reporting a
     // failure would make the Shell retry a service that does not exist and
     // leave a permanent error in the wallpaper page.
     if (!PlasmaWallpaperAdapter::available()) {
+        if (proxy)
+            m_wallpaperPalette.confirm(generation, socket);
         respond(socket, request, true,
             QJsonObject{{QStringLiteral("skipped"), true}});
         return true;
@@ -50,8 +60,10 @@ bool PlatformServer::handleWallpaperOperation(QLocalSocket *socket,
     const QPointer<QLocalSocket> guardedSocket(socket);
     auto *watcher = new QFutureWatcher<QPair<bool, QString>>(this);
     connect(watcher, &QFutureWatcherBase::finished, this,
-            [this, watcher, guardedSocket, request] {
+            [this, watcher, guardedSocket, request, proxy, generation] {
         const auto result = watcher->result();
+        if (result.first && proxy)
+            m_wallpaperPalette.confirm(generation, guardedSocket.data());
         if (guardedSocket) {
             respond(guardedSocket.data(), request, result.first, {},
                     result.first ? QString() : QStringLiteral("plasma-wallpaper-failed"),

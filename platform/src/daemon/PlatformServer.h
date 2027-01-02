@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GtkMenuBridge.h"
+#include "../wallpaper/WallpaperPalettePublisher.h"
 #include "../ai/AiWorkerClient.h"
 
 #include <QObject>
@@ -239,6 +240,7 @@ private:
     KimpanelBridge *m_kimpanelBridge = nullptr;
     TrashWatcher *m_trashWatcher = nullptr;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
+    WallpaperPalettePublisher m_wallpaperPalette;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;
     // A Shell can reconnect after Quickshell reloads while KWin has no new
     // window event to broadcast. Retain the authoritative last snapshot so a

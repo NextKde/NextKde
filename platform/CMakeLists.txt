@@ -102,6 +102,8 @@ set(kos_platform_sources
     src/kwin/DesktopTransitionMonitor.h
     src/wallpaper/PlasmaWallpaperAdapter.cpp
     src/wallpaper/PlasmaWallpaperAdapter.h
+    src/wallpaper/WallpaperPalettePublisher.cpp
+    src/wallpaper/WallpaperPalettePublisher.h
     src/ai/AiWorkerClient.cpp
     src/ai/AiWorkerClient.h
 )
