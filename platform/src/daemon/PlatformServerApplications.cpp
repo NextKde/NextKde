@@ -3,9 +3,12 @@
 
 #include <KIO/ApplicationLauncherJob>
 #include <KService>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonValue>
 #include <QList>
+#include <QStandardPaths>
+#include <utility>
 #include <QUrl>
 #include <QDate>
 #include <QTimer>
@@ -165,8 +168,8 @@ bool PlatformServer::handleApplication(QLocalSocket *socket,
         return true;
     }
 
-    const KService::Ptr service = KService::serviceByStorageId(desktopId);
-    if (!service || !service->isApplication()) {
+    const auto service = resolveApplication(desktopId);
+    if (!service) {
         respond(socket, request, false, {}, QStringLiteral("application-not-found"),
                 QStringLiteral("应用启动器不存在"), false);
         return true;
@@ -227,6 +230,32 @@ bool PlatformServer::handleApplication(QLocalSocket *socket,
 
     launchDesktopService(socket, request, service, urls, newWindowValue.toBool(), {}, action);
     return true;
+}
+
+// A launcher id drops exactly one suffix (org.telegram.desktop.desktop
+// becomes org.telegram.desktop). Prefer the id interpretation across all
+// roots before trying a caller-supplied full storage name.
+KService::Ptr PlatformServer::resolveApplication(const QString &desktopId)
+{
+    if (desktopId.isEmpty() || desktopId.contains(QChar('\0'))
+        || desktopId.contains(QChar('/')) || desktopId.contains(QChar('\\')))
+        return {};
+    QStringList names{desktopId + QStringLiteral(".desktop")};
+    if (desktopId.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive))
+        names.append(desktopId);
+    for (const auto &name : std::as_const(names)) {
+        auto service = KService::serviceByStorageId(name);
+        if (service && service->isApplication() && QFileInfo(service->entryPath()).isFile())
+            return service;
+        // The service cache may be stale or not yet populated.
+        const QString path = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, name);
+        if (!path.isEmpty()) {
+            KService::Ptr fallback(new KService(path));
+            if (fallback->isApplication())
+                return fallback;
+        }
+    }
+    return {};
 }
 
 void PlatformServer::launchDesktopService(QLocalSocket *socket, const QJsonObject &request,

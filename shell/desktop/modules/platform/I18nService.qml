@@ -27,7 +27,7 @@ QtObject {
         printErrors: false
     }
 
-    // 持久值："auto"（默认，跟随系统）| "zh-CN" | "pt-BR" | "en"。
+    // 持久值："auto"（默认，跟随系统）| "zh-CN" | "pt-BR" | "ru-RU" | "en"。
     // 创建时即同步读出，不等 Component.onCompleted：若干表面在创建时一次性
     // 构建 tr() 文案（如 Dock 的回收站菜单），之后再改 I18n.language 不会
     // 重翻那些字符串。
@@ -75,7 +75,7 @@ QtObject {
     }
 
     function isSupported(lang) {
-        return lang === "auto" || lang === "en" || lang === "zh-CN" || lang === "pt-BR"
+        return lang === "auto" || lang === "en" || lang === "zh-CN" || lang === "pt-BR" || lang === "ru-RU"
     }
 
     function snapshot() {

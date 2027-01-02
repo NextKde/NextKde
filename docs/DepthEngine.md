@@ -143,3 +143,21 @@ project yet.
 For AI contributors, model/cache contracts are defined in `services/ai/include/LiquidAI/` and
 `services/ai/src/SpatialAssetGenerator.cpp`; update this reference with those changes. Build/protocol
 coverage does not imply real model download or inference acceptance. All verification runs in VM/CI.
+
+## ARM64 compatibility and memory use
+
+On Linux ARM64 the platform checks the kernel's SVE capability before starting
+the worker. Without SVE, it defaults OpenBLAS to `ARMV8` so library constructors
+can run even when CPU identification selects an incompatible kernel. This
+setting affects only the worker. Explicit environment settings take precedence.
+
+On ARM64 Linux guests with at most 4 GiB of reported physical RAM, the worker
+defaults to `KOS_AI_LOW_MEMORY=1` and one OpenBLAS thread. Depth inference uses
+two ONNX threads without the CPU arena or memory patterns. It releases the
+session before preparing layers. Depth masks and background extension replace
+the separate segmentation and inpainting models, so edges may be less precise.
+Images without an independent foreground can still use depth parallax.
+Set `KOS_AI_LOW_MEMORY=0` in the platform service environment to opt out, or
+set it to `1` to request this mode manually. Restart the platform service
+after changing its environment. Rebuild both the platform and the AI worker
+when upgrading from versions that predate these defaults.

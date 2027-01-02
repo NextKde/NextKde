@@ -40,6 +40,16 @@ static bool parseThemeKind(const QString& kind, KdeThemeCatalog::ThemeKind* out)
     return true;
 }
 
+// Makes KWin read kwinrc again. Fire-and-forget: the reply is unused, so never
+// block the loop.
+static void reconfigureKWin()
+{
+    QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                        QStringLiteral("org.kde.KWin"));
+    if (kwin.isValid())
+        kwin.asyncCall(QStringLiteral("reconfigure"));
+}
+
 // Converts a catalog theme into the IPC payload shared by every
 // theme.custom-* response.
 static QJsonObject themePayload(const KdeThemeCatalog::Theme &theme)
@@ -161,11 +171,7 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
     const QString op = operation(request);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     if (op == QStringLiteral("theme.reconfigure")) {
-        QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
-                            QStringLiteral("org.kde.KWin"));
-        // Fire-and-forget: the reply is unused, so never block the loop.
-        if (kwin.isValid())
-            kwin.asyncCall(QStringLiteral("reconfigure"));
+        reconfigureKWin();
         respond(socket, request, true, QJsonObject{{QStringLiteral("reconfigured"), true}});
         return true;
     }
@@ -326,17 +332,16 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
             scheme = settings.value(
                 QStringLiteral("General/ColorScheme")).toString();
         }
+        // The colors decide. A dark scheme does not have to be called dark.
         bool currentlyDark = scheme.contains(
             QStringLiteral("dark"), Qt::CaseInsensitive);
-        if (!currentlyDark && scheme.isEmpty()) {
-            const QStringList background = settings.value(
-                QStringLiteral("Colors:Window/BackgroundNormal")).toStringList();
-            if (background.size() >= 3) {
-                const int red = background[0].toInt();
-                const int green = background[1].toInt();
-                const int blue = background[2].toInt();
-                currentlyDark = (red * 299 + green * 587 + blue * 114) / 1000 < 128;
-            }
+        const QStringList background = settings.value(
+            QStringLiteral("Colors:Window/BackgroundNormal")).toStringList();
+        if (background.size() >= 3) {
+            const int red = background[0].toInt();
+            const int green = background[1].toInt();
+            const int blue = background[2].toInt();
+            currentlyDark = (red * 299 + green * 587 + blue * 114) / 1000 < 128;
         }
         applySystemTheme(socket, request, !currentlyDark);
         return true;
@@ -434,6 +439,10 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
             // that owns it, and this is where the session bus lives.
             if (*applied && themeKind == KdeThemeCatalog::ThemeKind::IconTheme)
                 notifyIconThemeChanged();
+            // KWin was told by lookandfeeltool, before the window controls of
+            // KOS were written back.
+            if (*applied && themeKind == KdeThemeCatalog::ThemeKind::LookAndFeel)
+                reconfigureKWin();
         });
         return true;
     }
@@ -443,13 +452,17 @@ bool PlatformServer::handleThemeOperation(QLocalSocket *socket, const QJsonObjec
         // separately chosen icon/color overrides stay put).
         const bool preserveEffects =
             payload.value(QStringLiteral("preserveEffects")).toBool(true);
+        const auto applied = std::make_shared<bool>(false);
         runThemeJob(socket, request, QStringLiteral("theme-apply-failed"),
-                    [preserveEffects]() {
+                    [preserveEffects, applied]() {
             QString error;
-            const bool ok = KdeThemeCatalog::reapplyDecorationForCurrentTheme(
+            *applied = KdeThemeCatalog::reapplyDecorationForCurrentTheme(
                 preserveEffects, &error);
             return std::make_pair(
-                QJsonObject{{QStringLiteral("applied"), ok}}, error);
+                QJsonObject{{QStringLiteral("applied"), *applied}}, error);
+        }, [applied] {
+            if (*applied)
+                reconfigureKWin();
         });
         return true;
     }

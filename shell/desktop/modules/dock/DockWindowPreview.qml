@@ -4,13 +4,21 @@ import Quickshell
 import Quickshell.Wayland
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
+import qs.desktop.modules.platform
+import "../common/PanelPlacement.mjs" as PanelPlacement
 import "../../../Kos/Ui"
 
-// Multi-window thumbnail preview popup with macOS-style window cards.
-PopupWindow {
+// A Dock surface can show previews without cancelling KWin Show Desktop.
+PanelWindow {
     id: preview
 
     property Item anchorItem: null
+    // The strip opens away from the Dock, like the tooltip and widget cards.
+    property string dockEdge: "bottom"
+    readonly property bool verticalEdge: dockEdge === "left" || dockEdge === "right"
+    readonly property var targetScreen: anchorItem?.targetScreen ?? ScreenLifecycle.activeScreen
+    property real panelOffset: 0
+    property real panelCenter: 0
     property string appId: ""
     property string windowId: ""
     // Group label for the strip: the owning application's display name. The
@@ -75,7 +83,7 @@ PopupWindow {
            : 0)
 
     readonly property real maxAllowedWidth: {
-        const screenW = anchorItem?.targetScreen?.width ?? Quickshell.screens[0]?.width ?? 1920
+        const screenW = targetScreen?.width ?? 1920
         return Math.max(300, screenW * 0.88)
     }
 
@@ -83,7 +91,55 @@ PopupWindow {
     // The secondary action has its own toolbar row above the thumbnails.
     implicitHeight: cardHeight + 42 + AppearanceTokens.typography.extra(12)
     color: "transparent"
-    grabFocus: false
+    screen: preview.targetScreen
+    visible: false
+    exclusionMode: ExclusionMode.Ignore
+    exclusiveZone: 0
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "dock"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+    // Take the transformed slot geometry once per opening. Following every
+    // magnification frame would move the preview away from the pointer.
+    function placePreview() {
+        const item = preview.anchorItem
+        const s = preview.targetScreen
+        if (!item || !s || !ScreenLifecycle.outputAvailable) return false
+        const rect = item.mapToItem(null, 0, 0, item.width, item.height)
+        const dock = WorkspaceLayoutService.outputName === s.name ? WorkspaceLayoutService.dockRect : null
+        const placement = PanelPlacement.panelPlacement({
+            edge: preview.dockEdge, gap: 6,
+            screenX: s.x, screenY: s.y, screenWidth: s.width, screenHeight: s.height,
+            hostOrigin: { x: item.surfaceOriginX, y: item.surfaceOriginY },
+            hasAnchor: true, anchorX: rect.x, anchorY: rect.y,
+            anchorWidth: rect.width, anchorHeight: rect.height,
+            dockRect: dock && dock.width > 0 && dock.height > 0 ? dock : null
+        })
+        preview.panelOffset = Math.max(0, Math.round(placement.offset))
+        preview.panelCenter = placement.center
+        return true
+    }
+
+    readonly property real alongEdge: PanelPlacement.clampedCenterOffset({
+        center: panelCenter, size: verticalEdge ? implicitHeight : implicitWidth,
+        screenSize: verticalEdge ? (targetScreen?.height ?? 0) : (targetScreen?.width ?? 0),
+        edgeMargin: 6
+    })
+    anchors {
+        top: preview.verticalEdge
+        bottom: !preview.verticalEdge
+        left: preview.dockEdge !== "right"
+        right: preview.dockEdge === "right"
+    }
+    margins {
+        top: preview.verticalEdge ? preview.alongEdge : 0
+        bottom: preview.verticalEdge ? 0 : preview.panelOffset
+        left: preview.verticalEdge ? (preview.dockEdge === "left" ? preview.panelOffset : 0) : preview.alongEdge
+        right: preview.dockEdge === "right" ? preview.panelOffset : 0
+    }
+
+    onTargetScreenChanged: if (visible) dismissDockPopupImmediately()
+    onDockEdgeChanged: if (visible) dismissDockPopupImmediately()
 
     function requestAllThumbnails() {
         const list = preview.effectiveWindows
@@ -124,6 +180,10 @@ PopupWindow {
                 previewExit.stop()
                 closing = false
                 previewHandoff.restart()
+                return
+            }
+            if (!placePreview()) {
+                DockModelService.releaseDockPopup(preview)
                 return
             }
             previewExit.stop()
@@ -197,14 +257,6 @@ PopupWindow {
         }
     }
 
-    PopupAnchorBinding { popupAnchor: preview.anchor; sourceItem: preview.anchorItem }
-
-    anchor {
-        edges: Edges.Top
-        gravity: Edges.Top
-        margins.top: -6
-    }
-
     LiquidGlassPanel {
         id: background
         anchors.fill: parent
@@ -214,9 +266,13 @@ PopupWindow {
         scale: DockAnimation.windowPreviewExitScale
             + (1.0 - DockAnimation.windowPreviewExitScale)
                 * preview.revealProgress
-        transformOrigin: Item.Bottom
+        transformOrigin: preview.dockEdge === "left" ? Item.Left
+            : preview.dockEdge === "right" ? Item.Right : Item.Bottom
         transform: Translate {
-            y: (1.0 - preview.revealProgress) * 7
+            readonly property real retreat: (1.0 - preview.revealProgress) * 7
+            x: preview.dockEdge === "left" ? -retreat
+                : preview.dockEdge === "right" ? retreat : 0
+            y: preview.dockEdge === "bottom" ? retreat : 0
         }
         radius: 14
         cornerExponent: AppearanceTokens.shape.cornerExponent

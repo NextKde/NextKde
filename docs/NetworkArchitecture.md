@@ -49,17 +49,30 @@ orange warning badge instead of an offline icon.
 
 ## Write API
 
-`connectWifi(ssid, password, savedProfileUuid)` connects normal WPA/open
-networks and can reactivate a known profile without asking for its password
-again. Enterprise networks use `connectEnterpriseWifi(ssid, identity,
-password, eapMethod, anonymousIdentity)`;
-currently the explicit supported choices are PEAP/MSCHAPv2 and TTLS/PAP. The
-service exposes `wifiConnectInProgress`, `wifiConnectError`, and
-`wifiConnectionFinished` for all UI surfaces. Connection credentials are sent
-to NetworkManager in typed D-Bus settings, rather than command-line arguments.
-QML does not persist them; NetworkManager owns saved profile credentials. The enterprise method
-creates only a shell-owned `quickshell-8021x-…` NetworkManager profile, so it
-does not overwrite an unrelated profile with the same SSID.
+The picker and Control Center pass the selected scan row to `connectWifi`
+or `connectEnterpriseWifi`. The service checks its device and scan generation
+before sending the request. It never recovers the authentication mode by
+looking up a possibly newer row with the same name. Open and Enhanced Open
+networks need no password. OWE and OWE-TM retain their security labels and
+use OWE key management. Personal networks require a password on first join
+or explicit change. Changing a password keeps the original UUID.
+
+The service serializes UI connection attempts with `wifiConnectInProgress`.
+Only the initiating callback receives the untranslated error source. Leaving
+the page, changing adapters or starting another operation discards its feedback.
+A failed saved connection can reopen the shared credentials dialog for that
+specific profile. Ordinary scan refreshes preserve a save failure message.
+
+NetworkManager owns all persistent credentials. A saved UUID without new
+credentials goes straight to `ActivateConnection`. New credentials use
+`AddAndActivateConnection2` with volatile persistence. After activation, a new
+profile is saved, or a validated change is applied to the original profile
+with `Update2` and its previous `VersionId` (NetworkManager 1.44+). The trial
+clone disappears on disconnect. An indeterminate activation is left to
+NetworkManager and is not persisted by a late callback. A connection that
+finishes after the wait budget may therefore need credentials again next time.
+Only shell-named enterprise profiles are eligible for credential changes.
+The supported methods remain PEAP/MSCHAPv2 and TTLS/PAP.
 
 TLS and CA-certificate policy remain a follow-up because they need a certificate
 picker and must not be guessed. `setWifiEnabled(enabled)` is the radio write
@@ -71,7 +84,11 @@ from the selected scan row, after the panel's explicit confirmation.
 
 `refreshWifiNetworks()` prefers the associated access point per SSID and
 uses signal strength to break ties. Radio and link changes invalidate stale
-scans. A pending rescan runs after the in-flight scan finishes. When NetworkManager's saved profile
-name matches the SSID (its default), the candidate also carries that profile's
-UUID for reconnect/forget actions. Saved-profile metadata is best-effort and
-must never prevent the nearby-network list from loading.
+scans. A pending rescan runs after the in-flight scan finishes. The daemon matches the
+actual wireless SSID, device binding and security mode from `GetSettings`
+on the worker pool. A compatible profile supplies its UUID even if renamed.
+If there are several, the one that connected last does (`connection.timestamp`).
+An absent timestamp counts as zero. Equal timestamps use the lexicographically
+smallest UUID so rescanning cannot switch the selection just because the list
+order changed. Volatile profiles are excluded. The worker rechecks the match
+before activation or modification.

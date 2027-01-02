@@ -13,6 +13,7 @@ QtObject {
             conditionSymbol: "☀",
             conditionText: "Clear",
             conditionTextPt: "Céu limpo",
+            conditionTextRu: "Ясно",
             humidity: "48%",
             windSpeed: "12 km/h"
         }

@@ -2,6 +2,7 @@
 
 #include <QDBusConnection>
 #include <QDBusObjectPath>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QMap>
 #include <QVariantMap>
@@ -14,12 +15,12 @@ using NmSettings = QMap<QString, QVariantMap>;
 
 // One connect request: the settings dict already carries every secret, so the
 // runner treats this as opaque data. The map never lands in a log or an argv
-// -- it goes straight into AddConnection.
+// -- it goes straight to NetworkManager.
 struct NmConnectRequest {
     QString device;
     QString savedProfileUuid;
     NmSettings settings;
-    QString replaceProfileId;
+    QString keyManagement;
 };
 
 namespace Detail {
@@ -39,10 +40,8 @@ inline constexpr auto kNmRootPath = "/org/freedesktop/NetworkManager";
 
 inline constexpr auto kNmService = "org.freedesktop.NetworkManager";
 
-NetworkWorkerResult networkConnectWorker(const QString &device,
-                                         const QString &savedProfileUuid,
-                                         const NmSettings &settings,
-                                         const QString &replaceProfileId);
+NetworkWorkerResult networkConnectWorker(const NmConnectRequest &request);
+QJsonArray matchWifiProfiles(const QString &device, QJsonArray networks);
 
 bool disconnectActiveWifi(const QString &device, const QString &activePath);
 
@@ -60,7 +59,7 @@ QVariantMap nmGetAll(const QDBusConnection &bus, const QString &path,
 
 QList<QDBusObjectPath> nmGetDevices(const QDBusConnection &bus);
 
-NmSettings nmWifiSettings(const QString &ssid, const QString &password);
+NmSettings nmWifiSettings(const QString &ssid, const QString &password, const QString &keyManagement);
 
 } // namespace Detail
 } // namespace KosPlatform

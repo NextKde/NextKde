@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation/KosKineticScrollPhysics.mjs" as ScrollPhysics
 import QtQuick.Effects
 import QtQuick.Dialogs
 import Quickshell
@@ -299,6 +300,7 @@ PanelWindow {
     property string editorName: ""
     property string editorIcon: ""
     property string editorIconStatus: ""
+    property string pendingIconPath: ""
     // Native file choosers are ordinary toplevel dialogs. Temporarily lower
     // this layer-shell surface and release its keyboard focus so the chooser
     // can sit above it and receive input on Hyprland.
@@ -467,6 +469,7 @@ PanelWindow {
     function showApplicationEditor(app) {
         if (!app)
             return;
+        pendingIconPath = "";
         editingApplication = app;
         editorName = app.name;
         // Store the editable source form, not the resolved theme path, so an
@@ -477,6 +480,7 @@ PanelWindow {
     }
 
     function closeApplicationEditor() {
+        pendingIconPath = "";
         editingApplication = null;
         editorName = "";
         editorIcon = "";
@@ -501,7 +505,7 @@ PanelWindow {
     }
 
     function saveApplicationEditor() {
-        if (!editingApplication)
+        if (!editingApplication || pendingIconPath)
             return;
         console.log("[AppLauncher] save editor app=" + editingApplication.id + " icon=" + editorIcon);
         AppLauncherConfigService.updateAppOverride(editingApplication.id, editorName, editorIcon, editingApplication.defaultName, editingApplication.defaultIcon);
@@ -517,7 +521,6 @@ PanelWindow {
 
     function chooseCustomIcon() {
         if (editingApplication) {
-            editorIconStatus = "";
             customIconFileDialog.open();
         }
     }
@@ -526,7 +529,7 @@ PanelWindow {
         if (!editingApplication)
             return;
         editorIconStatus = I18n.tr("Importing PNG from clipboard…");
-        AppLauncherConfigService.importClipboardPngIcon(editingApplication.id);
+        pendingIconPath = AppLauncherConfigService.importClipboardPngIcon(editingApplication.id);
     }
 
     function showFolder(folder, _originDelegate) {
@@ -944,7 +947,7 @@ PanelWindow {
             folderPreviewTargetIndex = -1;
             return;
         }
-        const changed = AppLauncherConfigService.moveApplicationWithinFolder(appId, openFolder.id, folderDragTargetIndex(delegate));
+        const changed = AppLauncherConfigService.moveApplicationWithinFolder(appId, openFolder.id, folderDragTargetIndex(delegate), applications);
         if (!changed) {
             folderPreviewSourceIndex = -1;
             folderPreviewTargetIndex = -1;
@@ -1175,8 +1178,10 @@ PanelWindow {
     Connections {
         target: AppLauncherConfigService
         function onCustomIconImportFinished(appId, path, success) {
-            if (!root.editingApplication || root.editingApplication.id !== appId)
+            if (!root.editingApplication || root.editingApplication.id !== appId
+                    || root.pendingIconPath !== path)
                 return;
+            root.pendingIconPath = "";
             root.editorIconStatus = success
                 ? I18n.tr("Icon imported — click Save to apply")
                 : I18n.tr("Import failed: copy a PNG image first and make sure wl-clipboard is installed");
@@ -1203,8 +1208,8 @@ PanelWindow {
         onAccepted: {
             if (!root.editingApplication)
                 return;
-            const importedPath = AppLauncherConfigService.importCustomIcon(root.editingApplication.id, selectedFile);
-            if (importedPath)
+            root.pendingIconPath = AppLauncherConfigService.importCustomIcon(root.editingApplication.id, selectedFile);
+            if (root.pendingIconPath)
                 root.editorIconStatus = I18n.tr("Importing icon…");
         }
     }
@@ -1285,14 +1290,18 @@ PanelWindow {
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.NoButton
+                    property var pageWheel: ({})
+                    onEnabledChanged: pageWheel = ({})
+                    onVisibleChanged: pageWheel = ({})
                     onWheel: function(wheel) {
-                        const delta = wheel.angleDelta.y + wheel.pixelDelta.y
-                        if (delta === 0 || fullscreenPageWheelCooldown.running)
+                        if (wheel.phase === Qt.ScrollBegin || wheel.phase === Qt.ScrollEnd)
+                            pageWheel = ({})
+                        wheel.accepted = true
+                        if (!root.open || root.fullscreenSwipeState !== 0 || fullscreenPageWheelCooldown.running)
                             return
-                        if (root.stepFullscreenPage(delta >= 0 ? -1 : 1)) {
+                        const step = ScrollPhysics.pageStep(pageWheel, wheel.angleDelta, wheel.pixelDelta, fullscreenPageWheelCooldown.interval)
+                        if (step && root.stepFullscreenPage(-step))
                             fullscreenPageWheelCooldown.restart()
-                            wheel.accepted = true
-                        }
                     }
                 }
             }
@@ -3279,7 +3288,11 @@ PanelWindow {
                                         selectByMouse: true
                                         text: root.editorIcon
                                         renderType: TextInput.NativeRendering
-                                        onTextEdited: root.editorIcon = text
+                                        onTextEdited: {
+                                            root.pendingIconPath = "";
+                                            root.editorIconStatus = "";
+                                            root.editorIcon = text;
+                                        }
 
                                         HoverHandler {
                                             cursorShape: Qt.IBeamCursor
@@ -3313,6 +3326,8 @@ PanelWindow {
                                         ]
                                         delegate: Rectangle {
                                             required property var modelData
+                                            enabled: modelData.name !== "save" || !root.pendingIconPath
+                                            opacity: enabled ? 1 : 0.5
                                             width: (appEditorDialog.width - 40 - 16) / 3
                                             height: 32
                                             radius: 8

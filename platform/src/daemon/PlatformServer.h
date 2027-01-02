@@ -1,6 +1,7 @@
 #pragma once
 
 #include "GtkMenuBridge.h"
+#include "../wallpaper/WallpaperPalettePublisher.h"
 #include "../ai/AiWorkerClient.h"
 
 #include <QObject>
@@ -88,7 +89,9 @@ private:
                     std::function<QJsonObject(const QByteArray &, int)> parser = {},
                     int timeoutMs = -1,
                     const QString &cacheKey = QString(), int cacheTtlMs = 0,
-                    std::function<void()> failedToStart = {});
+                    std::function<void()> failedToStart = {},
+                    std::function<bool(int, const QByteArray &)> neverRan = {});
+    static KService::Ptr resolveApplication(const QString &desktopId);
     void launchDesktopService(QLocalSocket *socket, const QJsonObject &request,
                               const KService::Ptr &service, const QList<QUrl> &urls,
                               bool newWindow = false, const QString &widgetKey = {},
@@ -212,6 +215,8 @@ private:
     void runClipboardThumb(QLocalSocket *socket, const QJsonObject &request,
                            const QString &record);
     void runClipboardPinnedList(QLocalSocket *socket, const QJsonObject &request);
+    void runClipboardPinnedId(QLocalSocket *socket, const QJsonObject &request,
+                              const QString &record);
     void runClipboardPinnedAdd(QLocalSocket *socket, const QJsonObject &request,
                                const QString &record, const QString &preview);
     void runClipboardPinnedRemove(QLocalSocket *socket, const QJsonObject &request,
@@ -235,7 +240,9 @@ private:
     QHash<int, int> m_appMenuGtkOpen;
     KimpanelBridge *m_kimpanelBridge = nullptr;
     TrashWatcher *m_trashWatcher = nullptr;
+    bool m_emptyingTrash = false;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
+    WallpaperPalettePublisher m_wallpaperPalette;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;
     // A Shell can reconnect after Quickshell reloads while KWin has no new
     // window event to broadcast. Retain the authoritative last snapshot so a
@@ -253,6 +260,7 @@ private:
     // clipboard.history.list rides the reply cache; these track the last
     // cliphist output hash + prune time so the thumbs sweep runs only on real
     // changes, not on every panel refresh.
+    quint64 m_clipboardHistoryRevision = 0;
     QByteArray m_lastClipboardListHash;
     qint64 m_lastClipboardPruneMs = 0;
     QHash<QString, CachedReply> m_replyCache;

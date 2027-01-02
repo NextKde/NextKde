@@ -27,9 +27,7 @@ QStringList cleanEntryPaths(const QJsonValue &value);
 
 QJsonArray jsonPaths(const QStringList &paths);
 
-QStringList localClipboardPaths(const QMimeData *mime);
-
-QString mimeOperation(const QMimeData *mime);
+QStringList localClipboardPaths(const QMimeData *mime, QString &mode);
 
 QString resolveDesktopFile(const QString &id);
 

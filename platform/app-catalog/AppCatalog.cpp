@@ -350,23 +350,37 @@ bool githubUrl(const QUrl& url, const QString& repository, bool redirected)
     if (url.host() == "github.com") return !url.hasQuery() && url.path().startsWith('/' + repository + "/releases/download/");
     return redirected && (url.host() == "release-assets.githubusercontent.com" || url.host() == "objects.githubusercontent.com");
 }
-static QByteArray fetchBounded(const QUrl& initial, const QString& repository, qint64 maximum, QString* error, const Cancelled& cancelled, bool iconOnly)
+enum class FetchKind { Download, Icon, Release, OfficialTag };
+static QByteArray fetchBounded(const QUrl& initial, const QString& repository, qint64 maximum,
+    QString* error, const Cancelled& cancelled, FetchKind kind,
+    QDeadlineTimer deadline = QDeadlineTimer(30000, Qt::PreciseTimer), bool* allowFallback = nullptr)
 {
 #ifndef QT_NO_SSL
     static std::once_flag sslInitialized;
     std::call_once(sslInitialized, [] { (void)QSslConfiguration::defaultConfiguration(); });
 #endif
     QNetworkAccessManager manager;
-    const QDeadlineTimer deadline(30000, Qt::PreciseTimer);
     auto url = initial;
-    for (int redirect = 0; redirect <= 5; ++redirect) {
+    const bool webTag = kind == FetchKind::OfficialTag;
+    const bool iconOnly = kind == FetchKind::Icon;
+    if (webTag && (repository != "NextKde/appCatalog"
+            || initial != QUrl("https://github.com/NextKde/appCatalog/releases/latest"))) {
+        *error = "Untrusted GitHub URL";
+        return {};
+    }
+    int retries = 0;
+    int redirects = 0;
+    while (redirects <= 5) {
         if (cancelled()) { *error = "Cancelled"; return {}; }
-        if (iconOnly ? (redirect != 0 || url != initial) : !githubUrl(url, repository, redirect > 0)) { *error = "Untrusted GitHub URL"; return {}; }
+        if (iconOnly ? redirects != 0 : (!webTag && !githubUrl(url, repository, redirects > 0))) {
+            *error = "Untrusted GitHub URL"; return {};
+        }
         QNetworkRequest request(url);
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         request.setRawHeader("User-Agent", "NextKde-AppCatalog/1");
         if (deadline.hasExpired()) { *error = "GitHub release request failed"; return {}; }
-        auto* reply = manager.get(request);
+        if (retries || webTag) request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+        auto* reply = webTag ? manager.head(request) : manager.get(request);
         QEventLoop loop;
         QTimer timeout, poll;
         timeout.setTimerType(Qt::PreciseTimer);
@@ -378,17 +392,45 @@ static QByteArray fetchBounded(const QUrl& initial, const QString& repository, q
             bytes += reply->readAll(); if (bytes.size() > maximum) reply->abort();
         });
         QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
-        timeout.start(int(deadline.remainingTime()));
+        // Bound only release discovery. Package transfers keep their full budget.
+        const int remaining = int(deadline.remainingTime());
+        timeout.start(kind == FetchKind::Release ? qMin(8000, remaining) : remaining);
         poll.start(100);
         loop.exec(); bytes += reply->readAll();
         const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const auto target = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
         const auto failure = reply->error();
         delete reply;
+        if (cancelled()) { *error = "Cancelled"; return {}; }
         if (bytes.size() > maximum) { *error = "Response too large"; return {}; }
         if (deadline.hasExpired()) { *error = "GitHub release request failed"; return {}; }
-        if (status >= 300 && status < 400 && !target.isEmpty()) { url = url.resolved(target); continue; }
-        if (failure != QNetworkReply::NoError || status != 200) {
+        if (failure == QNetworkReply::NoError && status >= 300 && status < 400 && !target.isEmpty()) {
+            url = url.resolved(target);
+            if (webTag) {
+                const auto tag = url.fileName();
+                if (releaseTag(tag)
+                    && url == QUrl("https://github.com/NextKde/appCatalog/releases/tag/" + tag))
+                    return tag.toLatin1();
+                *error = "Untrusted GitHub URL";
+                return {};
+            }
+            ++redirects;
+            continue;
+        }
+        // A single HTTP/1.1 retry avoids a second nested wait and never resets
+        // the deadline. Do not retry TLS errors or interrupted response bodies.
+        const bool transient = status == 502 || status == 503 || status == 504
+            || (status == 0 && (failure == QNetworkReply::RemoteHostClosedError
+                || failure == QNetworkReply::TemporaryNetworkFailureError
+                || failure == QNetworkReply::TimeoutError || failure == QNetworkReply::ProtocolFailure
+                || failure == QNetworkReply::HostNotFoundError || failure == QNetworkReply::ConnectionRefusedError
+                || failure == QNetworkReply::OperationCanceledError));
+        if (transient && !iconOnly && !webTag && retries == 0) {
+            ++retries;
+            continue;
+        }
+        if (failure != QNetworkReply::NoError || status != 200 || webTag) {
+            if (allowFallback) *allowFallback = transient || status == 403 || status == 429;
             *error = status == 403 || status == 429 ? "GitHub rate limit or access denied" : "GitHub release request failed";
             return {};
         }
@@ -397,7 +439,7 @@ static QByteArray fetchBounded(const QUrl& initial, const QString& repository, q
     *error = "Too many redirects"; return {};
 }
 QByteArray fetch(const QUrl& url, const QString& repository, qint64 maximum, QString* error, const Cancelled& cancelled)
-{ return fetchBounded(url, repository, maximum, error, cancelled, false); }
+{ return fetchBounded(url, repository, maximum, error, cancelled, FetchKind::Download); }
 static bool validIconBytes(const QByteArray& bytes, const QVariantMap& icon)
 {
     if (bytes.size() != icon.value("size").toLongLong() || bytes.size() < 33 || bytes.size() > 512 * 1024
@@ -517,7 +559,7 @@ static void cacheIcons(const QVariantMap& catalog, const QVariantMap& source, co
         QString error;
         QElapsedTimer attempt; attempt.start();
         const auto bytes = fetchBounded(url, repository, 512 * 1024, &error,
-            [&] { return stop() || attempt.elapsed() >= 5000; }, true);
+            [&] { return stop() || attempt.elapsed() >= 5000; }, FetchKind::Icon);
         if (error.isEmpty() && validIconBytes(bytes, icon)) save(stateDirectory() + "/icons/" + icon.value("sha256").toString() + ".png", bytes);
     }
     // Continue after a slow/broken image on the next pass instead of starving later apps.
@@ -706,10 +748,28 @@ RefreshResult refreshCatalog(const Cancelled& cancelled, bool ifNeeded,
         }
         QString releaseError;
         if (onCatalogFetch) onCatalogFetch();
-        const auto releaseBytes = fetch(QUrl("https://api.github.com/repos/" + repository + "/releases/latest"), repository, limit, &releaseError, cancelled);
+        const bool builtIn = source == official();
+        const QDeadlineTimer discovery(30000, Qt::PreciseTimer);
+        bool allowFallback = false;
+        const auto releaseBytes = fetchBounded(QUrl("https://api.github.com/repos/" + repository + "/releases/latest"),
+            repository, limit, &releaseError, cancelled, builtIn ? FetchKind::Release : FetchKind::Download,
+            discovery, &allowFallback);
         const auto release = QJsonDocument::fromJson(releaseBytes).object();
-        const auto tag = release.value("tag_name").toString();
-        if (releaseError.isEmpty() && (release.value("draft").toBool(true) || release.value("prerelease").toBool(true)
+        auto tag = release.value("tag_name").toString();
+        bool fromWeb = false;
+        // Only the built-in source has a known signed attachment layout.
+        if (builtIn && allowFallback && !cancelled() && !discovery.hasExpired()) {
+            QString webError;
+            const auto resolved = fetchBounded(QUrl("https://github.com/NextKde/appCatalog/releases/latest"),
+                repository, 4096, &webError, cancelled, FetchKind::OfficialTag, discovery);
+            if (webError.isEmpty() && !resolved.isEmpty()) {
+                tag = QString::fromLatin1(resolved);
+                fromWeb = true;
+                releaseError.clear();
+            }
+        }
+        if (cancelled()) break;
+        if (!fromWeb && releaseError.isEmpty() && (release.value("draft").toBool(true) || release.value("prerelease").toBool(true)
             || !releaseTag(tag))) releaseError = "Expected a published stable GitHub Release";
         const auto hasAssetNamed = [&](const QString& name) {
             for (const auto& value : release.value("assets").toArray())
@@ -724,7 +784,7 @@ RefreshResult refreshCatalog(const Cancelled& cancelled, bool ifNeeded,
                 const auto asset = value.toObject();
                 if (asset.value("name").toString() == name && asset.value("browser_download_url").toString() == expected) ++count;
             }
-            if (count != 1) { *targetError = "Missing unique catalog release attachment"; return {}; }
+            if (!fromWeb && count != 1) { *targetError = "Missing unique catalog release attachment"; return {}; }
             return fetch(QUrl(expected), repository, maximum, targetError, cancelled);
         };
         if (!widgetsOnly) {
@@ -751,7 +811,7 @@ RefreshResult refreshCatalog(const Cancelled& cancelled, bool ifNeeded,
         }
 
         QString widgetError = releaseError;
-        if (widgetError.isEmpty() && (hasAssetNamed("widgets.json") || hasAssetNamed("widgets.json.sig"))) {
+        if (widgetError.isEmpty() && (fromWeb || hasAssetNamed("widgets.json") || hasAssetNamed("widgets.json.sig"))) {
             const auto widgetBytes = attachment("widgets.json", limit, &widgetError);
             const auto widgetSignature = attachment("widgets.json.sig", 65536, &widgetError);
             const auto widgetCatalog = QJsonDocument::fromJson(widgetBytes).object().toVariantMap();

@@ -140,6 +140,7 @@ ClipboardKeeper::ClipboardKeeper(QObject *parent)
 
 ClipboardKeeper::~ClipboardKeeper()
 {
+    m_readingFiles = false;
     forget();
     releaseSource();
     if (m_device)
@@ -209,9 +210,9 @@ void ClipboardKeeper::releaseSource()
     m_restored.reset();
 }
 
-const QMimeData *ClipboardKeeper::restoredData() const
+const QMimeData *ClipboardKeeper::fileData() const
 {
-    return m_restored.get();
+    return m_restored ? m_restored.get() : m_files.get();
 }
 
 void ClipboardKeeper::forget()
@@ -224,6 +225,9 @@ void ClipboardKeeper::forget()
     m_readers.clear();
     m_data.clear();
     m_bytes = 0;
+    m_files.reset();
+    if (std::exchange(m_readingFiles, false))
+        emit fileReadFinished();
 }
 
 void ClipboardKeeper::selectionChanged(ext_data_control_offer_v1 *offer)
@@ -231,6 +235,9 @@ void ClipboardKeeper::selectionChanged(ext_data_control_offer_v1 *offer)
     if (!offer) {
         releaseSource();
         m_empty = true;
+        m_files.reset();
+        if (std::exchange(m_readingFiles, false))
+            emit fileReadFinished();
         m_restoreTimer.start();
         return;
     }
@@ -246,6 +253,8 @@ void ClipboardKeeper::selectionChanged(ext_data_control_offer_v1 *offer)
     const auto formats = formatsToKeep(m_formats);
     if (formats.isEmpty() || formats.size() > kMaxFormats)
         return;
+    m_readingFiles = formats.contains(QStringLiteral("text/uri-list"))
+        || formats.contains(QLatin1String(Detail::kGnomeFilesMime));
     m_readTimeout.start();
     for (const auto &format : formats) {
         readFormat(offer, format);
@@ -291,6 +300,18 @@ void ClipboardKeeper::readFormat(ext_data_control_offer_v1 *offer, const QString
         closeReader(reader);
         if (m_readers.isEmpty()) {
             m_readTimeout.stop();
+            // Publish only complete data from this offer. A replacement or a
+            // failed read wakes pending requests without exposing partial URLs.
+            if (std::exchange(m_readingFiles, false)) {
+                m_files = std::make_unique<QMimeData>();
+                for (const auto &type : {QStringLiteral("text/uri-list"),
+                                         QString::fromLatin1(Detail::kClipboardCutMime),
+                                         QString::fromLatin1(Detail::kGnomeFilesMime)}) {
+                    if (m_data.contains(type))
+                        m_files->setData(type, m_data.value(type));
+                }
+                emit fileReadFinished();
+            }
             restore();
         }
     });

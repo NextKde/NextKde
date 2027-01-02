@@ -10,6 +10,10 @@ desktop directory. The link points at the installed entry, so the shortcut
 follows application updates. A launcher custom icon still applies through the
 file-name lookup; a custom display name is not written into the shortcut.
 
+A launcher's label is its `Name` in the session language (`LANGUAGE`, then
+`LC_ALL`, `LC_MESSAGES` or `LANG`), and the plain `Name` when the entry has no
+translation for it.
+
 Sending the same application again does not replace a file or link that already
 exists; the launcher reports "Shortcut already exists on Desktop". A missing or
 unwritable desktop directory fails with a notification. If the platform daemon
@@ -81,13 +85,25 @@ Changing the alignment remaps the grid by column: slots still fill one column
 top-to-bottom before the next, starting from the chosen edge. Box selection, drag
 and drop, insertion markers and folder merging use the same mapping.
 
+## Keyboard
+
+| Key | Action |
+| :-- | :-- |
+| Ctrl+A | select all icons |
+| Delete | move the selected files to the Trash |
+| F2, Return | rename the selected file |
+| Ctrl+C, Ctrl+X, Ctrl+V | copy, cut, paste |
+
+Click the desktop or an icon first. Select all, Delete and rename act on the icon
+grid; they do nothing in the grouped view and in desktop edit mode.
+
 ## Copying and dropping files
 
 Ctrl+V or **Paste** on the desktop accepts a local file list copied in another
-application. The platform service first asks Qt's clipboard; when the background
-daemon cannot see a foreign Wayland selection, it falls back to
-`wl-paste --type text/uri-list`. That fallback reports a copy; a cut in another
-application is therefore pasted as a copy rather than moved. Copied image data
+application. On Wayland the platform service reads the file list and the KDE
+or GNOME cut marker from the same selection, even while the source is open.
+A cut moves the files. Conflicting markers or the standalone
+`wl-paste --type text/uri-list` fallback only allow copying. Copied image data
 (from a browser or a screenshot) has no file path, so it is saved as
 `Clipboard image <timestamp>.png` in the desktop directory and placed on the
 current output.

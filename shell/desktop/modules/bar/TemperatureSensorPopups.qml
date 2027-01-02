@@ -56,6 +56,8 @@ Item {
                 return
             if (containsMouse) {
                 dashboardCloseDelay.stop()
+                if (WindowService.xdgPopupBreaksShowingDesktop)
+                    return
                 if (detailsPopup.visible)
                     DockModelService.openDockPopup(detailsPopup)
                 else if (!dashboardOpenDelay.running)
@@ -72,7 +74,8 @@ Item {
         interval: DockAnimation.infoPopupOpenDelay
         repeat: false
         onTriggered: {
-            if (root.dockHosted && hoverArea.containsMouse && root.available)
+            if (root.dockHosted && hoverArea.containsMouse && root.available
+                    && !WindowService.xdgPopupBreaksShowingDesktop)
                 DockModelService.openDockPopup(detailsPopup)
         }
     }
@@ -101,6 +104,7 @@ Item {
         // tooltip only serves the standalone Bar.
         requestedOpen: !root.dockHosted && hoverArea.containsMouse
             && root.available && !detailsPopup.requestedOpen
+            && !WindowService.xdgPopupBreaksShowingDesktop
         implicitWidth: tooltipText.implicitWidth + 16
         implicitHeight: tooltipText.implicitHeight + 10
         color: "transparent"
@@ -178,15 +182,37 @@ Item {
     // keeps the compact one-line tooltip for a quick glance.
     AnimatedPopupWindow {
         id: detailsPopup
+        objectName: "temperature-dashboard"
+        readonly property var targetScreen: hoverArea.QsWindow.window?.screen ?? null
+        grabFocus: !root.dockHosted
+        onClosed: if (!root.dockHosted && requestedOpen) hide()
         openDuration: root.dockHosted ? DockAnimation.infoPopupEntranceDuration
             : AppearanceTokens.motion.popupOpenDuration
         motionOrigin: root.dockHosted ? Item.Bottom : Item.Top
         implicitWidth: Math.min(360 + 20 * AppearanceTokens.typography.extra(12),
-            hoverArea.QsWindow.window?.screen?.width ?? 480)
+            targetScreen?.width ?? 480)
         implicitHeight: 670
         color: "transparent"
         onVisibleChanged: if (!visible && root.dockHosted)
             DockModelService.releaseDockPopup(detailsPopup)
+
+        // The popup grab handles other clients. Presses on the Bar or desktop
+        // can stay within Quickshell, so handle those like the battery panel.
+        PanelWindow {
+            screen: detailsPopup.targetScreen
+            visible: !root.dockHosted && detailsPopup.effectiveOpen && detailsPopup.targetScreen !== null
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.namespace: "dock"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            anchors { top: true; bottom: true; left: true; right: true }
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                onPressed: detailsPopup.hide()
+            }
+        }
 
         anchor {
             item: hoverArea

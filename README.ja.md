@@ -11,6 +11,10 @@
 リキッドグラス、フローティングドック、そして自分好みに整えられるワークスペース。</p>
 
 <p align="center">
+  <a href="https://nextkde.github.io/.github/"><img src="docs/images/website-ja.svg" width="222" height="46" alt="公式サイトを見る"></a>
+</p>
+
+<p align="center">
   <a href="#はじめに">はじめに</a> ·
   <a href="#主な機能">見どころ</a> ·
   <a href="docs/Development.md">開発</a>

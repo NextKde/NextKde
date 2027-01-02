@@ -41,11 +41,8 @@ Item {
     readonly property real progress: (ready && Number(mediaData?.lengthSeconds ?? 0) > 0)
         ? Math.max(0, Math.min(1, Number(mediaData?.positionSeconds ?? 0) / Number(mediaData.lengthSeconds)))
         : 0
-    readonly property string displayTitle: {
-        const title = String(mediaData?.title ?? "").trim()
-        if (ready && title.length > 0) return title
-        return isZh ? "未在播放" : isPt ? "Nada tocando" : "Nothing playing"
-    }
+    readonly property string trackTitle: ready ? String(mediaData?.title ?? "").trim() : ""
+    readonly property string displayTitle: trackTitle || (isZh ? "未在播放" : isPt ? "Nada tocando" : "Nothing playing")
     readonly property string displayArtist: ready ? String(mediaData?.artist || mediaData?.album || "") : ""
     readonly property string artworkUrl: ready ? String(mediaData?.artworkUrl ?? "") : ""
 
@@ -127,6 +124,8 @@ Item {
                 text: root.displayTitle
                 color: root.onSurface
                 font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
+                fontSizeMode: root.trackTitle ? Text.FixedSize : Text.HorizontalFit
+                minimumPixelSize: 9
                 elide: Text.ElideRight
                 textFormat: Text.PlainText
             }

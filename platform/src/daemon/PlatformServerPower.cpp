@@ -38,7 +38,9 @@ bool PlatformServer::handlePowerOperation(QLocalSocket *socket, const QJsonObjec
         return true;
     }
     const QPointer<QLocalSocket> guarded(socket);
-    const auto fallback = [this, guarded, request, writing, profile] {
+    const int timeout = powerProfileTimeoutMs(writing);
+    const QDeadlineTimer deadline(timeout, Qt::PreciseTimer);
+    const auto fallback = [this, guarded, request, writing, profile, deadline] {
         requestPowerProfiles(QDBusConnection::systemBus(), this,
             [this, guarded, request, writing](const PowerProfileSnapshot &snapshot) {
                 if (snapshot.ok) {
@@ -51,17 +53,18 @@ bool PlatformServer::handlePowerOperation(QLocalSocket *socket, const QJsonObjec
                     respond(guarded.data(), request, false, {}, code,
                             QStringLiteral("Power profile request failed"), true);
                 }
-            }, writing ? profile : QString());
+            }, writing ? profile : QString(), deadline);
     };
     if (!powerProfilesCommandAvailable()) {
         fallback();
     } else if (reading) {
         runCommand(socket, request, QStringLiteral("powerprofilesctl"), {QStringLiteral("list")},
             [](const QByteArray &output, int) { return parsePowerProfiles(output); },
-            3000, {}, 0, fallback);
+            timeout, {}, 0, fallback, powerProfilesCommandNeverRan);
     } else {
         runCommand(socket, request, QStringLiteral("powerprofilesctl"),
-                   {QStringLiteral("set"), profile}, {}, 10000, {}, 0, fallback);
+                   {QStringLiteral("set"), profile}, {}, timeout, {}, 0, fallback,
+                   powerProfilesCommandNeverRan);
     }
     return true;
 }

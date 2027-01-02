@@ -7,11 +7,16 @@
 PowerSettings::PowerSettings(QObject *parent) : QObject(parent)
 {
     m_timeout.setSingleShot(true);
-    m_timeout.setInterval(12000);
+    m_timeout.setTimerType(Qt::PreciseTimer);
     connect(&m_timeout, &QTimer::timeout, this, [this] { m_process.kill(); });
     connect(&m_process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         if (m_busAttempted)
             return;
+        if (status == QProcess::NormalExit && code != 0 && !m_deadline.hasExpired()
+            && KosPlatform::powerProfilesCommandNeverRan(code, m_process.readAllStandardError())) {
+            finishFromBus();
+            return;
+        }
         complete(status == QProcess::NormalExit && code == 0);
     });
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
@@ -87,6 +92,7 @@ void PowerSettings::start(const QStringList &arguments, bool writing)
     m_busAttempted = false;
     m_error.clear();
     emit changed();
+    m_deadline.setRemainingTime(KosPlatform::powerProfileTimeoutMs(writing), Qt::PreciseTimer);
     if (!KosPlatform::powerProfilesCommandAvailable()) {
         finishFromBus();
         return;
@@ -96,7 +102,7 @@ void PowerSettings::start(const QStringList &arguments, bool writing)
     // D-Bus path. Starting the watchdog after that would outlive the request.
     if (m_busAttempted)
         return;
-    m_timeout.start();
+    m_timeout.start(int(m_deadline.remainingTime()));
 }
 
 void PowerSettings::finishFromBus()
@@ -115,7 +121,7 @@ void PowerSettings::finishFromBus()
             }
             m_busy = false;
             applyParsed(KosPlatform::powerProfileObject(snapshot));
-        }, writing ? m_arguments.value(1) : QString());
+        }, writing ? m_arguments.value(1) : QString(), m_deadline);
 }
 
 void PowerSettings::applyParsed(const QJsonObject &parsed)
@@ -125,7 +131,7 @@ void PowerSettings::applyParsed(const QJsonObject &parsed)
         m_profiles.append(value.toString());
     if (m_revision == m_readRevision)
         m_active = parsed.value(QStringLiteral("activeProfile")).toString();
-    m_degraded = parsed.value(QStringLiteral("degraded")).toString();
+    m_degraded = m_profiles.isEmpty() ? QString() : parsed.value(QStringLiteral("degraded")).toString();
     if (m_profiles.isEmpty())
         m_error = QStringLiteral("Power modes are not available on this system");
     else if (!m_pending.isEmpty() && m_active != m_pending)
@@ -147,7 +153,10 @@ void PowerSettings::complete(bool ok)
     if (!ok) {
         m_error = writing ? QStringLiteral("Could not change power mode. Check system permissions and try again.")
                           : QStringLiteral("Power modes are not available on this system");
-        if (!writing) m_profiles.clear();
+        if (!writing) {
+            m_profiles.clear();
+            m_degraded.clear();
+        }
         m_pending.clear();
         m_refreshQueued = false;
         emit changed();

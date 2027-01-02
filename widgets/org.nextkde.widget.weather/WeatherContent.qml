@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 
 Item {
     id: root
@@ -11,6 +12,7 @@ Item {
     readonly property real compactScale: Math.min(1.2, textScale)
     required property var weatherData
     property var host: null
+    readonly property bool russianPreview: isRu && (!host || host.isPreview)
     readonly property bool portuguesePreview: isPt && (!host || host.isPreview)
     property bool showAmbientArtwork: true
     property color primaryInk: "#ffffff"
@@ -22,6 +24,7 @@ Item {
 
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
+    readonly property bool isRu: String(appearance?.locale ?? "").toLowerCase().startsWith("ru")
     readonly property bool outlineText: Boolean(appearance?.transparent)
     readonly property int textStyle: outlineText ? Text.Outline : Text.Normal
     readonly property color textStyleColor: appearance?.isDark
@@ -62,7 +65,7 @@ Item {
         const today = raw[0]
         if (today?.high === undefined || today?.high === null || today?.low === undefined || today?.low === null)
             return ""
-        return (root.isZh ? "最高 " : root.isPt ? "Máx. " : "High ") + today.high + "°  " + (root.isZh ? "最低 " : root.isPt ? "Mín. " : "Low ") + today.low + "°"
+        return (root.isZh ? "最高 " : root.isRu ? "Макс. " : root.isPt ? "Máx. " : "High ") + today.high + "°  " + (root.isZh ? "最低 " : root.isRu ? "Мин. " : root.isPt ? "Mín. " : "Low ") + today.low + "°"
     }
 
     MouseArea {
@@ -248,8 +251,8 @@ Item {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
             text: root.loading
-                ? (root.isZh ? "正在更新天气…" : root.isPt ? "Atualizando o clima…" : "Updating weather…")
-                : (root.isZh ? "天气不可用" : root.isPt ? "Clima indisponível" : "Weather unavailable")
+                ? (root.isZh ? "正在更新天气…" : root.isRu ? "Обновление погоды…" : root.isPt ? "Atualizando o clima…" : "Updating weather…")
+                : (root.isZh ? "天气不可用" : root.isRu ? "Нет данных о погоде" : root.isPt ? "Clima indisponível" : "Weather unavailable")
             color: root.primaryInk
             font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
             style: root.textStyle
@@ -282,7 +285,7 @@ Item {
                 topMargin: root.compact ? 10 : 12
                 right: weatherConditionSymbol.left; rightMargin: 8
             }
-            text: String(root.weatherData?.locationName || (root.isZh ? "本地" : root.isPt ? "Local" : "Local"))
+            text: String(root.weatherData?.locationName || (root.isZh ? "本地" : root.isRu ? "Здесь" : root.isPt ? "Local" : "Local"))
             textFormat: Text.PlainText
             color: root.primaryInk
             font { pixelSize: root.compact ? 13 : 15; weight: Font.DemiBold }
@@ -292,6 +295,10 @@ Item {
         }
 
         Text {
+            id: temperatureLabel
+            width: Math.min(implicitWidth, parent.width * 0.40)
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 18
             anchors {
                 left: parent.left; top: parent.top
                 leftMargin: root.compact ? 11 : 15
@@ -331,7 +338,11 @@ Item {
                 top: weatherConditionSymbol.bottom
                 topMargin: 2
             }
-            text: String((root.portuguesePreview && root.weatherData?.conditionTextPt)
+            width: Math.max(0, parent.width - anchors.rightMargin - temperatureLabel.x - temperatureLabel.width - 4)
+            horizontalAlignment: Text.AlignRight
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
+            text: String((root.russianPreview && root.weatherData?.conditionTextRu) || (root.portuguesePreview && root.weatherData?.conditionTextPt)
                 || root.weatherData?.conditionText || "")
             color: root.primaryInk
             font { pixelSize: root.compact ? 11 : 15; weight: Font.DemiBold }
@@ -353,8 +364,9 @@ Item {
             styleColor: root.textStyleColor
         }
 
-        Item {
+        RowLayout {
             id: weeklyForecast
+            spacing: 0
             anchors {
                 left: parent.left; right: parent.right; bottom: parent.bottom
                 leftMargin: root.compact ? 8 : 10
@@ -368,17 +380,21 @@ Item {
                 delegate: Item {
                     required property var modelData
                     required property int index
-                    readonly property int count: Math.max(1, root.forecastList.length)
-                    x: index * weeklyForecast.width / count
-                    width: weeklyForecast.width / count
-                    height: weeklyForecast.height
+                    // Give long day names more room without painting across adjacent columns.
+                    readonly property real share: weeklyForecast.width / Math.max(1, root.forecastList.length)
+                    Layout.fillHeight: true
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: Math.max(share, Math.min(share * 1.35, dayLabel.implicitWidth + 4))
 
                     Text {
+                        id: dayLabel
                         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
-                        width: parent.width - 2
+                        width: Math.max(0, parent.width - 2)
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 8
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
-                        text: String((root.portuguesePreview && root.weatherData?.forecastLabelsPt?.[index])
+                        text: String((root.russianPreview && root.weatherData?.forecastLabelsRu?.[index]) || (root.portuguesePreview && root.weatherData?.forecastLabelsPt?.[index])
                             || modelData?.label || "")
                         color: root.subtleInk
                         font { pixelSize: root.compact ? 9 : 10; weight: Font.DemiBold }
@@ -395,7 +411,7 @@ Item {
                     }
                     Text {
                         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
-                        width: parent.width - 2
+                        width: Math.max(0, parent.width - 2)
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                         text: (modelData?.high ?? "-") + "°/" + (modelData?.low ?? "-") + "°"
@@ -408,9 +424,10 @@ Item {
             }
 
             Text {
-                anchors.centerIn: parent
+                Layout.fillWidth: true
+                Layout.leftMargin: 6
+                Layout.rightMargin: 6
                 visible: root.forecastList.length === 0
-                width: Math.max(0, parent.width - 12)
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
@@ -418,8 +435,8 @@ Item {
                 text: (!root.weatherData?.sourceMessage ? "" : String(root.weatherData.sourceMessage))
                     || String(root.weatherData?.errorMessage || "")
                     || (root.loading
-                        ? (root.isZh ? "正在加载 7 日预报…" : root.isPt ? "Carregando a previsão de 7 dias…" : "Loading 7-day forecast…")
-                        : (root.isZh ? "暂无 7 日预报" : root.isPt ? "Sem previsão de 7 dias" : "No 7-day forecast"))
+                        ? (root.isZh ? "正在加载 7 日预报…" : root.isRu ? "Загрузка прогноза на неделю…" : root.isPt ? "Carregando a previsão de 7 dias…" : "Loading 7-day forecast…")
+                        : (root.isZh ? "暂无 7 日预报" : root.isRu ? "Нет прогноза на неделю" : root.isPt ? "Sem previsão de 7 dias" : "No 7-day forecast"))
                 color: root.subtleInk
                 font.pixelSize: Math.round(11 * root.compactScale)
                 style: root.textStyle

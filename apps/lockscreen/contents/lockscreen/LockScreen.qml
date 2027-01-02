@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
 import org.kde.plasma.private.keyboardindicator as KeyboardIndicator
+import "LockStrings.mjs" as Strings
 
 // iPadOS-flavoured lock screen skin.
 //
@@ -86,6 +87,12 @@ Item {
         && kscreenlocker_userImage !== ""
         ? "file://" + kscreenlocker_userImage.split("/").map(encodeURIComponent).join("/")
         : ""
+
+    // One language for the whole screen, decided where the desktop's feed is
+    // read (see LockWidgets.qml).
+    property string language: widgetsLoader.item ? widgetsLoader.item.language
+        : Strings.resolveLanguage("", Qt.locale().uiLanguages)
+
     // Set to true to paint a readout of the injected objects over the lock
     // screen. There is no other way to see what the greeter actually handed
     // over -- the theme runs in a process nobody can attach to -- so this is
@@ -249,7 +256,7 @@ Item {
                 return
             // PAM keeps the rejected answer on its side; the field must not.
             root.entry = ""
-            root.notification = qsTr("密码错误")
+            root.notification = Strings.tr(root.language, "Incorrect password")
             notificationTimer.restart()
             // The conversation is over. Queue the next one, or the following
             // attempt has nothing to be delivered to.
@@ -528,6 +535,8 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: Math.round(root.height * 0.075)
         now: root.now
+        dateLocale: Qt.locale(Strings.localeName(root.language))
+        datePattern: Strings.tr(root.language, "dddd, MMMM d")
         // Shared with the controls below, so the clock and the field leave the
         // screen together.
         dismiss: root.dismiss
@@ -564,6 +573,7 @@ Item {
         width: Math.min(root.width * 0.72, 820)
         height: item ? item.implicitHeight : 0
         source: "LockLyrics.qml"
+        onLoaded: item.language = Qt.binding(() => root.language)
         opacity: Math.max(0, root.reveal - root.dismiss)
     }
 
@@ -659,7 +669,7 @@ Item {
             }
 
             echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
-            placeholderText: qsTr("输入密码")
+            placeholderText: Strings.tr(root.language, "Enter password")
             horizontalAlignment: TextInput.AlignHCenter
             selectByMouse: true
 
@@ -878,7 +888,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("已开启大写锁定")
+            text: Strings.tr(root.language, "Caps Lock is on")
             visible: root.capsLockOn && inputField.activeFocus
             color: Qt.rgba(1, 1, 1, 0.9)
             font.pixelSize: 14
@@ -886,7 +896,8 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: root.showPassword ? qsTr("隐藏密码") : qsTr("显示密码")
+            text: root.showPassword ? Strings.tr(root.language, "Hide password")
+                : Strings.tr(root.language, "Show password")
             color: Qt.rgba(1, 1, 1, 0.68)
             font.pixelSize: 14
 
@@ -925,6 +936,7 @@ Item {
         // There is nothing to offer a session that is already fading out.
         active: root.dismiss === 0
         source: "SessionMenu.qml"
+        onLoaded: item.language = Qt.binding(() => root.language)
 
         opacity: Math.max(0, root.reveal - root.dismiss)
     }

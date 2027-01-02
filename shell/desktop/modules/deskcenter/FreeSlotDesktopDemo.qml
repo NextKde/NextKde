@@ -1,5 +1,6 @@
 import QtQuick
 import "../../../shared/qml/i18n"
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 import "DesktopGridMetrics.mjs" as DesktopGridMetrics
 import "DesktopOrder.mjs" as DesktopOrder
 import Qt5Compat.GraphicalEffects
@@ -214,6 +215,11 @@ Item {
         else
             next.push(id)
         selectedIds = next
+    }
+
+    // Files beyond the capacity of the grid have no slot and are not shown.
+    function selectAll() {
+        selectedIds = entryIds.filter(function(id) { return slots[id] !== undefined })
     }
 
     function updateBoxSelection() {
@@ -1082,7 +1088,7 @@ Item {
                             source: root.visible && delegateRoot.visible
                                     && delegateRoot.entry
                                     && delegateRoot.entry.kind === "image"
-                                ? "file://" + delegateRoot.entry.path : ""
+                                ? FileUrl.fromPath(delegateRoot.entry.path) : ""
                             fillMode: Image.PreserveAspectCrop
                             // Desktop images can be many thousands of pixels
                             // wide, while this surface draws a ~60 px icon.
@@ -1249,10 +1255,18 @@ Item {
                             if (!activeFocus && inlineRenameFrame.visible)
                                 inlineRenameFrame.commit()
                         }
-                        Keys.onReturnPressed: inlineRenameFrame.commit()
-                        Keys.onEnterPressed: inlineRenameFrame.commit()
+                        // The editor disappears with the focus. Hand it back so
+                        // the desktop keys go on working without another click.
+                        function finish() {
+                            inlineRenameFrame.commit()
+                            if (root.renamingId === "")
+                                root.activityRequested()
+                        }
+                        Keys.onReturnPressed: finish()
+                        Keys.onEnterPressed: finish()
                         Keys.onEscapePressed: function(event) {
                             root.renamingId = ""
+                            root.activityRequested()
                             event.accepted = true
                         }
                     }

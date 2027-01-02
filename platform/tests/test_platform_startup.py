@@ -105,11 +105,48 @@ def main():
                  output)
         capabilities = reply.get("result", {}).get("capabilities", [])
         for capability in ("input.clipboard-anchor", "wallpaper.preview.desktop",
+                           "wallpaper.palette.set",
                            "wallpaper.plasma.proxy",
                            "wallpaper.plasma.restore"):
             if capability not in capabilities:
                 fail("platform.ping missing capability " + capability + ": "
                      + buf.decode().strip(), output)
+
+        # This test has a private bus with no plasmashell. A successful
+        # no-op mirror still establishes which socket owns the shell image.
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as owner, \
+                socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stranger:
+            for peer in (owner, stranger):
+                peer.settimeout(5)
+                peer.connect(sock_path)
+
+            def palette_call(peer, op, payload, expected):
+                body = {"version": 1, "requestId": "palette", "operation": op,
+                        "payload": payload}
+                peer.sendall(json.dumps(body).encode() + b"\n")
+                with peer.makefile("rb") as stream:
+                    result = json.loads(stream.readline())
+                if result.get("ok") is not expected:
+                    fail(f"{op} did not return {expected}: {result}", output)
+                if not expected and result.get("error", {}).get("code") != "wallpaper-palette-rejected":
+                    fail(f"unexpected palette rejection: {result}", output)
+
+            operation_name = "wallpaper.palette.set"
+            pair = {"rgb": "ee2200a0beff"}
+            palette_call(owner, operation_name, pair, False)
+            palette_call(owner, "wallpaper.plasma.proxy",
+                         {"accent": "#ee2200", "dark": False, "screenCount": 1}, True)
+            for invalid in ({}, {"rgb": None}, {"rgb": 1234}, {"rgb": "abcdef"},
+                            {"rgb": "g00000000000"}, {"rgb": "0123456789012"},
+                            {"rgb": "000000000000", "path": "/never"}):
+                palette_call(owner, operation_name, invalid, False)
+            palette_call(owner, operation_name, pair, True)
+            palette_call(stranger, operation_name, pair, False)
+            palette_call(stranger, operation_name, {"rgb": ""}, False)
+            palette_call(owner, operation_name, {"rgb": ""}, True)
+            palette_call(owner, operation_name, pair, True)
+            palette_call(owner, "wallpaper.plasma.restore", {"screenCount": 1}, True)
+            palette_call(owner, operation_name, pair, False)
 
         state = Path(env["XDG_STATE_HOME"]) / "quickshell" / "appearance"
         state.mkdir(parents=True)

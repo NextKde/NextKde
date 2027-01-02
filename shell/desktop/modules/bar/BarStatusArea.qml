@@ -344,8 +344,6 @@ Item {
                         bluetoothPanel.close()
                         root.closeControlCenter()
                     }
-                    if (Date.now() < notificationPanel._suppressToggleUntil)
-                        return
                     root._applyPlacement(notificationPanel,
                         root._panelPlacement(notificationToggle))
                     notificationPanel.toggle(notificationToggle)

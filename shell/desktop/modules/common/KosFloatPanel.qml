@@ -128,7 +128,7 @@ Scope {
         screen: root.targetScreen !== null ? root.targetScreen : ScreenLifecycle.activeScreen
         color: "transparent"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.namespace: "quickshell-kosfloatpanel-overlay"
+        WlrLayershell.namespace: "dock"
         WlrLayershell.keyboardFocus: root.modal && root.requestedOpen
             ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         anchors { top: true; left: true; right: true; bottom: true }

@@ -39,6 +39,9 @@ public slots:
     // inside KWin, so this needs no uinput device or external helper; the Shell
     // reaches it through kos-platform's input.paste operation.
     Q_SCRIPTABLE bool paste(const QString &expectedWindowId);
+    // The same with Ctrl+Shift+V. In a terminal Ctrl+V does not paste, it takes
+    // the next key literally.
+    Q_SCRIPTABLE bool pasteIntoTerminal(const QString &expectedWindowId);
     Q_SCRIPTABLE void watchStartupInput(int milliseconds);
 
 signals:
@@ -47,6 +50,7 @@ signals:
 private:
     friend class ContextMenuPointerSpy;
 
+    bool typePasteShortcut(const QString &expectedWindowId, bool shift);
     void handleStartupInput();
     QDeadlineTimer m_startupInputDeadline;
     void handlePointerMotion(const QPointF &position);

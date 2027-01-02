@@ -18,5 +18,7 @@ export function isPortuguese(languages) {
 export function systemLanguage(languages) {
     if (isChinese(languages)) return "zh-CN";
     if (isPortuguese(languages)) return "pt-BR";
+    const primary = primaryLanguage(languages);
+    if (primary === "ru" || primary.startsWith("ru-")) return "ru-RU";
     return "en";
 }

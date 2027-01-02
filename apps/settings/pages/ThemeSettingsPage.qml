@@ -1,7 +1,6 @@
 import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import QtQuick.Window
 import "../../../shared/qml/controls" as LiquidControls
@@ -58,7 +57,7 @@ ColumnLayout {
     // {id, colors: [#rrggbb, ...]}; empty until a wallpaper seed exists.
     property var colorSchemes: []
     property string errorText: ""
-    // 界面语言持久值（auto / zh-CN / pt-BR / en），经 i18n-settings IPC 由 Shell
+    // 界面语言持久值（auto / zh-CN / pt-BR / ru-RU / en），经 i18n-settings IPC 由 Shell
     // 持有与落盘；"auto" 的本地解析在 onI18nSnapshotChanged 里做。
     property string language: "auto"
     readonly property var styles: [
@@ -164,7 +163,7 @@ ColumnLayout {
     }
 
     function isValidLanguage(lang) {
-        return lang === "zh-CN" || lang === "pt-BR" || lang === "en" || lang === "auto"
+        return lang === "zh-CN" || lang === "pt-BR" || lang === "ru-RU" || lang === "en" || lang === "auto"
     }
 
     function setLanguage(lang) {
@@ -219,10 +218,9 @@ ColumnLayout {
     // Picks the picture the login splash paints. The bridge converts the
     // dialog's URL to a local path; the Shell validates and persists it, and
     // switches the splash mode to "image" in the same save.
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: splashImageDialog
         title: I18n.tr("Choose splash image")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("Images (*.jpg *.jpeg *.png *.webp *.bmp *.avif)")]
         onAccepted: {
             if (themePage.bridge
@@ -479,7 +477,8 @@ ColumnLayout {
                     { id: "auto", label: I18n.tr("Follow system") },
                     { id: "zh-CN", label: "简体中文" },
                     { id: "en", label: "English" },
-                    { id: "pt-BR", label: "Português (Brasil)" }
+                    { id: "pt-BR", label: "Português (Brasil)" },
+                    { id: "ru-RU", label: "Русский" }
                 ]
                 currentIndex: Math.max(0, model.findIndex(function(option) {
                     return option.id === themePage.language

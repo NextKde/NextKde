@@ -1,11 +1,13 @@
 pragma Singleton
 
 import QtQuick
+import "WallpaperPalettePolicy.mjs" as PalettePolicy
 import QtCore
 import Quickshell
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import "../../../Kos/Ui"
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 import "../../../Kos/Ui/foundation/WallpaperCatalog.js" as Catalog
 
 // The original image and presentation preferences belong to Quickshell. The
@@ -34,6 +36,8 @@ QtObject {
         property bool takeoverEnabled: false
         property bool slideshowEnabled: false
         property int slideshowIntervalMinutes: 15
+        // When the slideshow last changed the picture, in ms since the epoch.
+        property real slideshowChangedAt: 0
         property string slideshowFolder: ""
         // 轮播的运行时播放列表缓存,由设置程序按图集里的文件夹展开后推送;
         // 运行中文件失效由 reportImageFailed 剪除。
@@ -48,7 +52,8 @@ QtObject {
     readonly property bool themeAnimated: config.themeAnimated
     readonly property real themeSpeed: Math.max(0.1, Math.min(1.5, config.themeSpeed))
     readonly property int themeParticleCount: Math.max(24, Math.min(160, config.themeParticleCount))
-    readonly property url wallpaperUrl: config.image || WallpaperColorSource.wallpaperUrl
+    readonly property url wallpaperUrl: config.image
+        ? FileUrl.fromPath(config.image) : WallpaperColorSource.wallpaperUrl
     readonly property bool takeoverEnabled: config.takeoverEnabled
     readonly property bool takeoverAvailable:
         PlatformClient.supports("wallpaper.plasma.proxy")
@@ -85,6 +90,36 @@ QtObject {
     property string appliedProxyKey: ""
     property string errorMessage: ""
     property int proxyRetryCount: 0
+
+    // A single device-independent pair has no per-screen mapping. Withdraw it
+    // immediately on uncertainty and coalesce positive updates after bindings
+    // (including both swatches from the existing quantizer) have settled.
+    property var paletteWindows: []
+    readonly property bool paletteSupported: PlatformClient.connected
+        && PlatformClient.supports("wallpaper.palette.set")
+    readonly property string confirmedPalette: paletteSupported
+        ? PalettePolicy.confirmedPair(service, WallpaperColorSource, ScreenLifecycle,
+            Quickshell.screens, paletteWindows) : ""
+    property string sentPalette: ""
+    function sendPalette() {
+        if (!paletteSupported || sentPalette === confirmedPalette)
+            return
+        sentPalette = confirmedPalette
+        PlatformClient.request("wallpaper.palette.set", {rgb: sentPalette})
+    }
+    onConfirmedPaletteChanged: {
+        if (!confirmedPalette) sendPalette()
+        else Qt.callLater(sendPalette)
+    }
+    onPaletteSupportedChanged: {
+        if (!paletteSupported) {
+            sentPalette = ""
+            // The daemon binds the cache to the socket that completed the
+            // takeover. Reconfirm on a new connection before sending colors.
+            if (config.mode === "image" && takeoverEnabled) appliedProxyKey = ""
+        }
+    }
+
     // 旧版 recent/custom 列表的只读视图,仅供一次性迁移读取。
     function _parseJsonList(raw) {
         try {
@@ -131,6 +166,8 @@ QtObject {
         settledOutputNames = []
         config.mode = "image"
         config.image = path
+        if (!userSelected && config.slideshowEnabled)
+            config.slideshowChangedAt = Date.now()
         if (userSelected)
             config.takeoverEnabled = true
         if (userSelected)
@@ -374,6 +411,8 @@ QtObject {
         }
         if (playlist.length < 2)
             return false
+        if (!config.slideshowEnabled || config.slideshowIntervalMinutes !== cadence)
+            config.slideshowChangedAt = Date.now()
         config.slideshowJson = JSON.stringify(playlist)
         config.slideshowIntervalMinutes = cadence
         readyOutputNames = []
@@ -405,6 +444,7 @@ QtObject {
         const path = localPath(value)
         if (!path || path !== localPath(wallpaperUrl))
             return
+        const position = Math.max(0, slideshowImages.indexOf(path))
         // 图集里的单图条目失效即剔除;文件夹条目保留(文件可能回来,
         // 展示侧有"图片不存在"占位),只影响轮播缓存。
         if (library.some(entry =>
@@ -422,7 +462,8 @@ QtObject {
             }
         }
         if (slideshowEnabled && slideshowImages.length > 1) {
-            advanceSlideshow()
+            // The next picture has moved up to the place of the missing one.
+            chooseImage(slideshowImages[position % slideshowImages.length], false)
             return
         }
         if (config.image === path) {
@@ -432,13 +473,24 @@ QtObject {
         config.sync()
     }
 
+    // Go by the clock. A timer over the whole interval starts again with every
+    // login and stands still during sleep, so "every day" might never come.
+    function checkSlideshow() {
+        const elapsed = Date.now() - config.slideshowChangedAt
+        // The minute can be a few milliseconds short. A clock that was set back
+        // must not stop the slideshow.
+        if (elapsed < 0 || elapsed >= config.slideshowIntervalMinutes * 60000 - 1000)
+            advanceSlideshow()
+    }
+
     property Timer slideshowTimer: Timer {
-        interval: Math.max(1, service.slideshowIntervalMinutes) * 60000
+        interval: 60000
         repeat: true
+        triggeredOnStart: true
         running: service.slideshowEnabled && service.takeoverEnabled
             && !WallpaperPreviewService.active
             && service.slideshowImages.length > 1
-        onTriggered: service.advanceSlideshow()
+        onTriggered: service.checkSlideshow()
     }
 
     function migratePlasmaWallpaper() {

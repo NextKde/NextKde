@@ -213,7 +213,9 @@ Two files, and the split between them is the point:
 The plugin never writes the first file — it is your statement of what you want,
 and it is edited by hand — and the second holds nothing but geometry, is written
 only by an adjustment, and is ignored if you delete it (which undoes every
-adjustment at once).
+adjustment at once). If you edit it and it, or a rule in it, can no longer be
+read, the next adjustment keeps your version as
+`window-buttons-rules.json.damaged`. If that backup already exists or cannot be made, the original stays untouched and the adjustment is not saved.
 
 ### window-buttons.json
 

@@ -11,6 +11,7 @@ PopupWindow {
         && targetIcon._hovering && !targetIcon._hasWindows && !targetIcon.isRunning
         && targetIcon.displayName.trim().length > 0 && !targetIcon.editMode
         && !DockModelService.activeContextMenu
+        && !WindowService.xdgPopupBreaksShowingDesktop
     property bool dwellComplete: false
 
     function restartDwell() {

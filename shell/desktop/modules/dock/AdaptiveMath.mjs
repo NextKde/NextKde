@@ -158,7 +158,8 @@ export function computeLayout(
     maxLengthRatio = MAX_WIDTH_RATIO,
     infoUnitsOverride = INFO_UNITS,
     hasAccessories = false,
-    separatorCount = 0
+    separatorCount = 0,
+    editButtonSize = 0
 ) {
     const p = resolveProportions(proportions)
     const activeGapRatio = activeBackgroundPadding(1, p.activeRadiusRatio)
@@ -180,10 +181,10 @@ export function computeLayout(
     const appIconCount = pinnedCount + windowCount
     const iconUnits = appIconCount + infoUnits
     const itemCount = pinnedCount + windowCount + dividerCount
-        + (hasInfoSlot ? 1 : 0) + separators
+        + (hasInfoSlot ? 1 : 0) + separators + (editButtonSize > 0 ? 1 : 0)
 
     // Guard: nothing to show
-    if (iconUnits <= 0 && !hasAccessories) {
+    if (iconUnits <= 0 && !hasAccessories && !editButtonSize) {
         return {
             dockHeight: 0, contentThickness: 0, contentInset: 0,
             iconSize: 0, dockWidth: 0, edgeInset: 0,
@@ -210,12 +211,13 @@ export function computeLayout(
             + 2 * dividerCount * dividerMargin
             + dividerCount * p.dividerWidth
             + separators * separatorSlotWidth(itemSpacing)
+            + Math.min(iconSize, editButtonSize)
             + 2 * contentEndInset
     }
 
     // Accessory-only rows keep a usable height and the same inset without
     // reserving application slots. The nominal icon size only feeds spacing.
-    if (iconUnits <= 0) {
+    if (iconUnits <= 0 && !editButtonSize) {
         const contentThickness = targetHeight - 2 * CONTENT_INSET
         const iconSize = iconSizeForThickness(contentThickness)
         const edgeInset = dockContentEndInset(iconSize, targetHeight,

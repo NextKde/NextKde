@@ -6,6 +6,7 @@ import QtQuick.Effects
 import qs.desktop
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 import "../../../Kos/Ui/foundation/WallpaperCatalog.js" as WallpaperCatalog
 import "../../../Kos/Ui/wallpapers" as ThemeVisuals
 
@@ -139,7 +140,8 @@ PanelWindow {
                         property bool cacheFailed: false
                         onCachedSourceChanged: cacheFailed = false
                         visible: WallpaperPreviewService.mode !== "theme"
-                        source: WallpaperPreviewService.mode === "theme" ? "" : cachedSource && !cacheFailed ? cachedSource : modelData
+                        source: WallpaperPreviewService.mode === "theme" ? ""
+                            : FileUrl.fromPath(cachedSource && !cacheFailed ? cachedSource : modelData)
                         sourceSize: cachedSource && !cacheFailed ? Qt.size(0, 0)
                             : Qt.size(Math.max(1, width), Math.max(1, height))
                         cache: true
@@ -183,7 +185,13 @@ PanelWindow {
                         }
                     }
                     Text {
+                        objectName: "wallpaper-theme-name"
                         visible: WallpaperPreviewService.mode === "theme"
+                        width: parent.width - 28
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
                         anchors.bottomMargin: 14
@@ -408,10 +416,17 @@ PanelWindow {
         property real jellyStretch: 0
         property real lensExpansion: 0
         readonly property int selectedIndex: ["image", "color", "slideshow", "theme"].indexOf(WallpaperPreviewService.mode)
-        readonly property real segmentWidth: (width - 16) / 4
+        readonly property var modeLabels: [I18n.tr("Image"), I18n.tr("Colors"), I18n.tr("Slideshow"), I18n.tr("Theme")]
+        // Equal parts, unless a label needs more room.
+        readonly property var segmentWidths: modeLabels.map(label => {
+            void segmentMetrics.font // advanceWidth() alone does not follow the font
+            return Math.max(97, Math.ceil(segmentMetrics.advanceWidth(label)) + 24)
+        })
+        readonly property real segmentsWidth: segmentWidths.reduce((sum, item) => sum + item, 0)
+        readonly property real segmentScale: Math.min(1, segmentTrack.width / segmentsWidth)
         x: backdropPanel.x + (backdropPanel.width - width - 12 - listToggle.width) / 2
         y: 48
-        width: Math.min(400, stage.width - 32)
+        width: Math.max(12, Math.min(segmentsWidth + 12, stage.width - 32))
         height: 64
         radius: height / 2
         cornerExponent: AppearanceTokens.shape.cornerExponent
@@ -419,6 +434,12 @@ PanelWindow {
         material: "regular"
         tintColor: "#101820"
         tintOpacity: 0.08
+
+        FontMetrics {
+            id: segmentMetrics
+            font.pixelSize: AppearanceTokens.typography.px(11)
+            font.weight: Font.DemiBold
+        }
 
         Rectangle {
             id: segmentTrack
@@ -431,9 +452,10 @@ PanelWindow {
             border.color: Qt.rgba(1, 1, 1, 0.10)
             Rectangle {
                 id: lens
-                x: surface.selectedIndex * surface.segmentWidth + 4
+                x: surface.segmentWidths.slice(0, Math.max(0, surface.selectedIndex))
+                    .reduce((sum, item) => sum + item, 0) * surface.segmentScale + 4
                 y: 3
-                width: surface.segmentWidth - 8
+                width: Math.max(0, (surface.segmentWidths[surface.selectedIndex] ?? 97) * surface.segmentScale - 8)
                 height: parent.height - 6
                 radius: height / 2
                 scale: 1 + surface.jellyStretch * 0.20
@@ -442,18 +464,19 @@ PanelWindow {
                 border.color: Qt.rgba(1, 1, 1, 0.18 + surface.lensExpansion * 0.20)
                 // motion-exception: Lens travel and jelly-driven scale retain their coupled physical response.
                 Behavior on x { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: 280; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
             }
             Row {
                 anchors.fill: parent
                 z: 1
                 Repeater {
-                    model: [I18n.tr("Image"), I18n.tr("Colors"), I18n.tr("Slideshow"), I18n.tr("Theme")]
+                    model: surface.modeLabels
                     delegate: Item {
                         id: option
                         required property int index
                         required property string modelData
-                        width: segmentTrack.width / 4
+                        width: surface.segmentWidths[index] * surface.segmentScale
                         height: segmentTrack.height
                         readonly property color iconColor: surface.selectedIndex === index ? "#ffffffff" : "#ccffffff"
                         Column {
@@ -466,7 +489,10 @@ PanelWindow {
                                 color: option.iconColor
                             }
                             Text {
+                                objectName: "wallpaper-mode-label"
                                 anchors.horizontalCenter: parent.horizontalCenter
+                                width: Math.max(0, Math.min(implicitWidth, option.width - 12))
+                                elide: Text.ElideRight
                                 text: option.modelData
                                 color: option.iconColor
                                 font.pixelSize: AppearanceTokens.typography.px(11)

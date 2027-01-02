@@ -159,6 +159,16 @@ QVariantMap ContextMenuInputEffect::clipboardAnchor(const QString &expectedWindo
 
 bool ContextMenuInputEffect::paste(const QString &expectedWindowId)
 {
+    return typePasteShortcut(expectedWindowId, false);
+}
+
+bool ContextMenuInputEffect::pasteIntoTerminal(const QString &expectedWindowId)
+{
+    return typePasteShortcut(expectedWindowId, true);
+}
+
+bool ContextMenuInputEffect::typePasteShortcut(const QString &expectedWindowId, bool shift)
+{
     InputRedirection *redirection = input();
     KeyboardInputRedirection *keyboard = redirection ? redirection->keyboard() : nullptr;
     Xkb *xkb = keyboard ? keyboard->xkb() : nullptr;
@@ -182,9 +192,11 @@ bool ContextMenuInputEffect::paste(const QString &expectedWindowId)
     // keycode would put it.
     const std::optional<Xkb::KeyCode> control =
         xkb->keycodeFromKeysym(XKB_KEY_Control_L);
+    const std::optional<Xkb::KeyCode> shiftKey =
+        xkb->keycodeFromKeysym(XKB_KEY_Shift_L);
     const std::optional<Xkb::KeyCode> letterV = xkb->keycodeFromKeysym(XKB_KEY_v);
-    if (!control || !letterV) {
-        qWarning() << "KOS paste: Ctrl+V is not reachable on the active layout";
+    if (!control || !letterV || (shift && !shiftKey)) {
+        qWarning() << "KOS paste: the paste shortcut is not reachable on the active layout";
         return false;
     }
 
@@ -195,8 +207,12 @@ bool ContextMenuInputEffect::paste(const QString &expectedWindowId)
         std::chrono::steady_clock::now().time_since_epoch());
 
     keyboard->processKey(control->keyCode, KeyboardKeyState::Pressed, now);
+    if (shift)
+        keyboard->processKey(shiftKey->keyCode, KeyboardKeyState::Pressed, now);
     keyboard->processKey(letterV->keyCode, KeyboardKeyState::Pressed, now);
     keyboard->processKey(letterV->keyCode, KeyboardKeyState::Released, now);
+    if (shift)
+        keyboard->processKey(shiftKey->keyCode, KeyboardKeyState::Released, now);
     keyboard->processKey(control->keyCode, KeyboardKeyState::Released, now);
     return true;
 }

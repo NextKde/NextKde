@@ -341,7 +341,7 @@ type openMeteoForecastPayload struct {
 	Timezone string `json:"timezone"`
 	Current  struct {
 		Time             string   `json:"time"`
-		Temperature      float64  `json:"temperature_2m"`
+		Temperature      *float64 `json:"temperature_2m"`
 		RelativeHumidity float64  `json:"relative_humidity_2m"`
 		ApparentTemp     float64  `json:"apparent_temperature"`
 		IsDay            int      `json:"is_day"`
@@ -414,7 +414,7 @@ func (provider *OpenMeteoProvider) Forecast(ctx context.Context, location Weathe
 	if err := provider.getJSON(ctx, provider.forecastURL+"?"+values.Encode(), &payload); err != nil {
 		return WeatherForecast{}, err
 	}
-	if payload.Current.Time == "" {
+	if payload.Current.Time == "" || payload.Current.Temperature == nil {
 		return WeatherForecast{}, weatherRequestFailure(weatherErrorResponse, nil)
 	}
 
@@ -423,7 +423,7 @@ func (provider *OpenMeteoProvider) Forecast(ctx context.Context, location Weathe
 		Timezone: payload.Timezone,
 		Current: &WeatherCurrent{
 			Time:             payload.Current.Time,
-			Temperature:      payload.Current.Temperature,
+			Temperature:      *payload.Current.Temperature,
 			ApparentTemp:     payload.Current.ApparentTemp,
 			RelativeHumidity: payload.Current.RelativeHumidity,
 			IsDay:            payload.Current.IsDay == 1,
@@ -506,10 +506,10 @@ type openMeteoSummaryPayload struct {
 	Longitude float64 `json:"longitude"`
 	Timezone  string  `json:"timezone"`
 	Current   struct {
-		Time        string  `json:"time"`
-		Temperature float64 `json:"temperature_2m"`
-		IsDay       int     `json:"is_day"`
-		WeatherCode int     `json:"weather_code"`
+		Time        string   `json:"time"`
+		Temperature *float64 `json:"temperature_2m"`
+		IsDay       int      `json:"is_day"`
+		WeatherCode int      `json:"weather_code"`
 	} `json:"current"`
 	Daily struct {
 		TemperatureMaximum []float64 `json:"temperature_2m_max"`
@@ -566,13 +566,14 @@ func (provider *OpenMeteoProvider) Summaries(ctx context.Context, locations []We
 			break
 		}
 		location := locations[index]
-		if item.Current.Time == "" || math.Abs(item.Latitude-location.Latitude) > 0.1 ||
+		if item.Current.Time == "" || item.Current.Temperature == nil ||
+			math.Abs(item.Latitude-location.Latitude) > 0.1 ||
 			math.Abs(item.Longitude-location.Longitude) > 0.1 {
 			continue
 		}
 		summary := WeatherLocationSummary{
 			Time:        item.Current.Time,
-			Temperature: item.Current.Temperature,
+			Temperature: *item.Current.Temperature,
 			WeatherCode: item.Current.WeatherCode,
 			IsDay:       item.Current.IsDay == 1,
 		}

@@ -16,6 +16,27 @@
 - `WallpaperColorSource.qml` 取原图调色，`PlasmaWallpaperAdapter` 管 Plasma 和强调色元数据。
   Settings 经 `wallpaper-settings` → 平台 `wallpaper.plasma.*`、`wallpaper.preview.desktop`；QML 不直调 Plasma D-Bus/推理。
 
+## 应用只读壁纸色板
+
+侧栏背后没有应用内封面时，可以使用少量壁纸色。应用只能取得两枚颜色，拿不到原图、
+路径或后方窗口。旧桌面或缺少接口权限时保持中性实色，不拿主题强调色充当壁纸色。
+
+仅在单屏、实际可见的普通静态图片完成接管和过渡后供色。Shell 核对正在绘制的图像、
+输出身份、精确 URL 和已有量化器结果。预览、切图、交还、锁屏、多屏、主题、空间壁纸、
+未知来源或无可用颜色时撤回。原有 Plasma 解析器仍供桌面内部主题使用，它回退到的旧图
+配置或其他屏幕图片不能用于证明当前壁纸。
+
+Shell 只在状态改变时经[平台契约](../shared/contracts/platform.v1.md)提交。
+只有本次接管成功的连接可以提交。平台进程用单独的会话总线连接提供
+`org.nextkde.WallpaperPalette1`，对象为 `/org/nextkde/WallpaperPalette1`。
+同名接口只有 `Read() → ay` 和 `Changed(ay)`。非空值仅有两组 sRGB 共六字节。
+无需读文件、访问桌面服务、定时查询或截屏。Flatpak 只需此名称的通信权限。
+
+侧栏一直保持中性时，请检查桌面是否同时带有新版 Shell 和平台进程、是否单屏、
+静态图片是否加载完毕。可在隔离会话用
+`qdbus6 org.nextkde.WallpaperPalette1 /org/nextkde/WallpaperPalette1` 查看接口。
+首次确认图片前或交还后，服务名可能不存在。不要开放整个会话总线或壁纸目录。
+
 ## 接管和能力检查
 
 显式接管，各输出图像/调色就绪后，平台先备份逐屏原图到 `~/.local/share/kos/plasma-wallpaper-backup.json`，再设置小黑白占位图。
