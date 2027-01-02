@@ -32,7 +32,10 @@
 #include <QtConcurrent>
 #include <filesystem>
 #include <cerrno>
+#include <dirent.h>
 #include <fcntl.h>
+#include <linux/openat2.h>
+#include <sys/syscall.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #include <linux/magic.h>
@@ -87,29 +90,120 @@ bool isShortcutSource(const QFileInfo &source)
         && !source.fileName().startsWith(QLatin1Char('.'));
 }
 
-bool removeTrashEntry(const QString &path)
+// Resolve one component at a time relative to the opened parent. Never
+// descend through a link or a mount (including a same-device bind mount).
+int openTrashDir(int parent, const char *name)
 {
-    const QFileInfo info(path);
-    if (info.isSymLink() || !info.isDir())
-        return QFile::remove(path);
-    return QDir(path).removeRecursively();
+    open_how how{};
+    how.flags = O_DIRECTORY | O_RDONLY | O_NOFOLLOW | O_CLOEXEC;
+    how.resolve = RESOLVE_NO_XDEV;
+    return ::syscall(SYS_openat2, parent, name, &how, sizeof(how));
 }
 
-bool emptyTrashDirectory(const QString &directory)
+bool trashNames(int fd, QList<QByteArray> &names)
 {
-    const QFileInfo rootInfo(directory);
-    if (!rootInfo.exists())
-        return true;
-    if (!rootInfo.isDir() || rootInfo.isSymLink())
+    const int copy = ::fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    if (copy < 0)
         return false;
-    QDirIterator iterator(directory, QDir::NoDotAndDotDot | QDir::AllEntries
-                          | QDir::Hidden | QDir::System);
-    while (iterator.hasNext()) {
-        iterator.next();
-        if (!removeTrashEntry(iterator.filePath()))
-            return false;
+    DIR *dir = ::fdopendir(copy);
+    if (!dir) {
+        ::close(copy);
+        return false;
     }
-    return true;
+    const auto closeDir = qScopeGuard([dir] { ::closedir(dir); });
+    for (;;) {
+        errno = 0;
+        const auto *entry = ::readdir(dir);
+        if (!entry)
+            return errno == 0;
+        const QByteArray name(entry->d_name);
+        if (name != "." && name != "..")
+            names.append(name);
+    }
+}
+
+bool sameEntry(int parent, const char *name, const struct stat &original)
+{
+    struct stat current{};
+    return ::fstatat(parent, name, &current, AT_SYMLINK_NOFOLLOW) == 0
+        && current.st_dev == original.st_dev && current.st_ino == original.st_ino;
+}
+
+bool removeTrashItem(int parent, const char *name)
+{
+    // unlinkat removes symlinks themselves, including dangling links.
+    if (::unlinkat(parent, name, 0) == 0)
+        return true;
+    if (errno != EISDIR)
+        return false;
+    const int fd = openTrashDir(parent, name);
+    if (fd < 0)
+        return false;
+    const auto closeDir = qScopeGuard([fd] { ::close(fd); });
+    struct stat st{};
+    QList<QByteArray> children;
+    if (::fstat(fd, &st) != 0 || !trashNames(fd, children))
+        return false;
+    const mode_t mode = st.st_mode & 07777;
+    const bool adjust = !children.isEmpty() && st.st_uid == ::geteuid()
+        && (mode & S_IRWXU) != S_IRWXU;
+    if (adjust && ::fchmod(fd, mode | S_IRWXU) != 0)
+        return false;
+    bool ok = true;
+    for (const auto &child : std::as_const(children)) {
+        if (!removeTrashItem(fd, child.constData()))
+            ok = false;
+    }
+    // Restore through the same descriptor, even when a child failed or the
+    // directory was renamed. Removing an empty folder needs only parent access.
+    if (adjust && ::fchmod(fd, mode) != 0)
+        return false;
+    return ok && sameEntry(parent, name, st) && ::unlinkat(parent, name, AT_REMOVEDIR) == 0;
+}
+
+bool emptyTrash(const QString &root)
+{
+    if (root.isEmpty())
+        return false;
+    const int trash = ::open(QFile::encodeName(root), O_DIRECTORY | O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (trash < 0)
+        return errno == ENOENT;
+    const auto closeRoot = qScopeGuard([trash] { ::close(trash); });
+    const int files = openTrashDir(trash, "files");
+    if (files < 0)
+        return errno == ENOENT;
+    const auto closeFiles = qScopeGuard([files] { ::close(files); });
+    const int info = openTrashDir(trash, "info");
+    if (info < 0 && errno != ENOENT)
+        return false;
+    const auto closeInfo = qScopeGuard([info] { if (info >= 0) ::close(info); });
+    QList<QByteArray> items;
+    if (!trashNames(files, items))
+        return false;
+    bool ok = true;
+    for (const auto &item : std::as_const(items)) {
+        // A trash writer creates the record before moving the file. Never
+        // sweep unpaired records, and pin this one until deletion finishes.
+        const QByteArray record = item + ".trashinfo";
+        const int fd = info < 0 ? -1 : ::openat(info, record, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+        if (info >= 0 && fd < 0 && errno != ENOENT) {
+            ok = false;
+            continue;
+        }
+        const auto closeRecord = qScopeGuard([fd] { if (fd >= 0) ::close(fd); });
+        struct stat st{};
+        if ((fd >= 0 && (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)))
+            || !removeTrashItem(files, item.constData())) {
+            ok = false;
+            continue;
+        }
+        struct stat remaining{};
+        if (fd >= 0 && (::fstatat(files, item, &remaining, AT_SYMLINK_NOFOLLOW) == 0
+                        || errno != ENOENT || !sameEntry(info, record, st)
+                        || ::unlinkat(info, record, 0) != 0))
+            ok = false;
+    }
+    return ok;
 }
 
 // A free path for `baseName` in `destination`. A copy next to its original is
@@ -379,15 +473,34 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
         return true;
     }
     if (op == QStringLiteral("file.empty-trash")) {
-        const QString root = freedesktopTrashRoot();
-        if (root.isEmpty() || !emptyTrashDirectory(root + QStringLiteral("/files"))
-            || !emptyTrashDirectory(root + QStringLiteral("/info"))) {
-            respond(socket, request, false, {}, QStringLiteral("trash-empty-failed"),
-                    QStringLiteral("无法清空回收站"), true);
+        if (m_emptyingTrash) {
+            respond(socket, request, false, {}, QStringLiteral("busy"),
+                    QStringLiteral("正在清空回收站"), true);
             return true;
         }
-        respond(socket, request, true,
-                QJsonObject{{QStringLiteral("emptied"), true}});
+        // Thousands of small files take as long as a big copy; keep them off
+        // the socket/event loop as well.
+        if (!admitCopyJob(socket, request))
+            return true;
+        m_emptyingTrash = true;
+        auto *watcher = new QFutureWatcher<bool>(this);
+        const QPointer<QLocalSocket> guardedSocket(socket);
+        connect(watcher, &QFutureWatcherBase::finished, this,
+                [this, watcher, guardedSocket, request] {
+            watcher->deleteLater();
+            releaseCopyJob();
+            m_emptyingTrash = false;
+            if (watcher->result()) {
+                respond(guardedSocket.data(), request, true,
+                        QJsonObject{{QStringLiteral("emptied"), true}});
+            } else {
+                respond(guardedSocket.data(), request, false, {},
+                        QStringLiteral("trash-empty-failed"),
+                        QStringLiteral("无法清空回收站"), true);
+            }
+        });
+        watcher->setFuture(QtConcurrent::run(&m_copyPool, emptyTrash,
+                                             freedesktopTrashRoot()));
         return true;
     }
     if (op == QStringLiteral("file.open-trash")) {

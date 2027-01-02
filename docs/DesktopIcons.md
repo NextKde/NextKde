@@ -100,10 +100,10 @@ grid; they do nothing in the grouped view and in desktop edit mode.
 ## Copying and dropping files
 
 Ctrl+V or **Paste** on the desktop accepts a local file list copied in another
-application. The platform service first asks Qt's clipboard; when the background
-daemon cannot see a foreign Wayland selection, it falls back to
-`wl-paste --type text/uri-list`. That fallback reports a copy; a cut in another
-application is therefore pasted as a copy rather than moved. Copied image data
+application. On Wayland the platform service reads the file list and the KDE
+or GNOME cut marker from the same selection, even while the source is open.
+A cut moves the files. Conflicting markers or the standalone
+`wl-paste --type text/uri-list` fallback only allow copying. Copied image data
 (from a browser or a screenshot) has no file path, so it is saved as
 `Clipboard image <timestamp>.png` in the desktop directory and placed on the
 current output.

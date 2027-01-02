@@ -240,6 +240,7 @@ private:
     QHash<int, int> m_appMenuGtkOpen;
     KimpanelBridge *m_kimpanelBridge = nullptr;
     TrashWatcher *m_trashWatcher = nullptr;
+    bool m_emptyingTrash = false;
     WidgetPackageIndex::WidgetPackageWatcher *m_widgetPackageWatcher = nullptr;
     WallpaperPalettePublisher m_wallpaperPalette;
     QHash<QLocalSocket *, KeepAwakeLease *> m_keepAwakeLeases;

@@ -461,6 +461,15 @@ or trashing a shortcut symlink leaves the installed `.desktop` file it points at
 untouched. A symlink is not followed to its target by these operations, and
 `clipboard.read` returns the entries on the clipboard, not their targets.
 
+`file.empty-trash` processes the home trash on the file worker pool. A second
+concurrent request returns `busy`. The worker skips mount points, unlinks
+symlinks directly and temporarily grants owner access to readable, user-owned
+folders as needed. It restores the mode before removing each folder. A failed
+item keeps its recovery record while other items are still attempted. Partial
+failure returns `trash-empty-failed`. Success returns `{emptied: true}` for
+the enumerated items. Unpaired `.trashinfo` files may belong to an ongoing
+move and are left alone.
+
 Query `file.trash-state` on connection and reconnection for the current home
 trash state `{hasItems}`. The daemon coalesces directory changes for 200 ms
 and broadcasts `file.trash-changed` with the same payload when the observed
