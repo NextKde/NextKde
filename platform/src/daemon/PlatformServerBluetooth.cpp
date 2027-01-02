@@ -1,6 +1,13 @@
 #include "PlatformServer.h"
 #include "BluetoothData.h"
 #include "PlatformDbus.h"
+#include "PlatformProcess.h"
+
+#include <QDBusPendingCallWatcher>
+#include <QDBusVariant>
+#include <QFile>
+#include <QTimer>
+#include <linux/rfkill.h>
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -20,7 +27,78 @@ namespace {
 
 constexpr int kBluetoothCacheTtlMs = 20000;
 
+// The power request has no adapter id. Only lift a block when the controller
+// and its own rfkill switch are unambiguous. Never change a platform-wide switch.
+QString unblockSingleAdapter()
+{
+    const QDir devices(QStringLiteral("/sys/class/bluetooth"));
+    const auto names = devices.entryList({QStringLiteral("hci*")}, QDir::Dirs);
+    static const QRegularExpression controller(QStringLiteral("^hci[0-9]+$"));
+    if (names.size() != 1 || !controller.match(names.first()).hasMatch())
+        return {};
+    const QDir adapter(devices.filePath(names.first()));
+    const auto switches = adapter.entryList({QStringLiteral("rfkill*")}, QDir::Dirs);
+    if (switches.size() != 1)
+        return {};
+    const QDir radio(adapter.filePath(switches.first()));
+    const auto read = [&radio](const QString &attribute) {
+        QFile file(radio.filePath(attribute));
+        return file.open(QIODevice::ReadOnly) ? file.read(32).trimmed() : QByteArray();
+    };
+    if (read(QStringLiteral("type")) != "bluetooth" || read(QStringLiteral("soft")) != "1"
+        || read(QStringLiteral("hard")) != "0")
+        return {};
+    bool valid = false;
+    rfkill_event event{};
+    event.idx = switches.first().sliced(6).toUInt(&valid); // rfkill<N>
+    event.type = RFKILL_TYPE_BLUETOOTH;
+    event.op = RFKILL_OP_CHANGE;
+    QFile device(QStringLiteral("/dev/rfkill"));
+    if (!valid || !device.open(QIODevice::WriteOnly | QIODevice::ExistingOnly | QIODevice::Unbuffered)
+        || device.write(reinterpret_cast<const char *>(&event), sizeof(event)) != sizeof(event))
+        return {};
+    return QStringLiteral("/org/bluez/") + names.first();
+}
+
 } // namespace
+
+void PlatformServer::powerUnblockedAdapter(QLocalSocket *socket, const QJsonObject &request,
+                                           const QString &adapter, quint64 revision, int attempt)
+{
+    if (!socket)
+        return;
+    if (revision != m_bluetoothPowerRevision) {
+        respond(socket, request, false, {}, QStringLiteral("cancelled"), QStringLiteral("蓝牙开关请求已被替代"));
+        return;
+    }
+    auto call = QDBusMessage::createMethodCall(QString::fromLatin1(kBluezService), adapter,
+        QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Set"));
+    call << QStringLiteral("org.bluez.Adapter1") << QStringLiteral("Powered")
+         << QVariant::fromValue(QDBusVariant(true));
+    auto *watcher = new QDBusPendingCallWatcher(
+        QDBusConnection::systemBus().asyncCall(call, kDbusCallTimeoutMs), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+        [this, peer = QPointer<QLocalSocket>(socket), request, adapter, revision, attempt](QDBusPendingCallWatcher *done) {
+            const auto reply = done->reply();
+            done->deleteLater();
+            invalidateReplies(QStringLiteral("bluetooth."));
+            if (!peer)
+                return;
+            // BlueZ may still be processing the kernel notification. Retry only
+            // a reported block, never a timeout, authorization error or new toggle.
+            if (reply.errorName() == QStringLiteral("org.bluez.Error.Blocked")
+                && revision == m_bluetoothPowerRevision && attempt < 4) {
+                QTimer::singleShot(50 << attempt, this, [this, peer, request, adapter, revision, attempt] {
+                    powerUnblockedAdapter(peer.data(), request, adapter, revision, attempt + 1);
+                });
+            } else if (reply.type() == QDBusMessage::ReplyMessage) {
+                respond(peer.data(), request, true, parseOutput({}, 0));
+            } else {
+                respond(peer.data(), request, false, {}, QStringLiteral("command-failed"),
+                        QStringLiteral("无法开启蓝牙"), true);
+            }
+        });
+}
 
 void PlatformServer::runBluetoothList(QLocalSocket *socket, const QJsonObject &request)
 {
@@ -108,8 +186,17 @@ bool PlatformServer::handleBluetoothOperation(QLocalSocket *socket, const QJsonO
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     if (op == QStringLiteral("bluetooth.power")) {
         invalidateReplies(QStringLiteral("bluetooth."));
+        ++m_bluetoothPowerRevision;
+        const bool enabled = payload.value(QStringLiteral("enabled")).toBool();
+        if (enabled) {
+            const QString adapter = unblockSingleAdapter();
+            if (!adapter.isEmpty()) {
+                powerUnblockedAdapter(socket, request, adapter, m_bluetoothPowerRevision);
+                return true;
+            }
+        }
         runCommand(socket, request, QStringLiteral("bluetoothctl"),
-                   {QStringLiteral("power"), payload.value(QStringLiteral("enabled")).toBool() ? QStringLiteral("on") : QStringLiteral("off")},
+                   {QStringLiteral("power"), enabled ? QStringLiteral("on") : QStringLiteral("off")},
                    {}, 15000);
         return true;
     }
