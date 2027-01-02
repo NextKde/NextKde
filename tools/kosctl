@@ -1044,6 +1044,21 @@ deploy_artifacts() {
     python3 "$project_dir/tools/deploy/deploy-shell-qml.py" check \
         --shell "$shell_qml_src" --shared "$shared_qml_src" || return 1
 
+    # Check permission after preflight, before removing release.json or any
+    # working runtime. No password is needed for user-only or Nix deployments.
+    if [[ "$nix_artifact" == false ]] && kwin_plugins_enabled; then
+        if ! sudo -n true 2>/dev/null && ! kos_sudo -v; then
+            printf 'Administrator authorization failed or was cancelled. Runtime files were not changed.\n' >&2
+            return 1
+        fi
+        # Publication needs several privileged operations. Refuse a policy
+        # that requires another password for every file before changing anything.
+        if ! sudo -n true 2>/dev/null; then
+            printf 'KWin installation needs reusable sudo authorization. Runtime files were not changed.\n' >&2
+            return 1
+        fi
+    fi
+
     # Replace managed runtime trees rather than overlaying versions. Back up
     # local runtime edits and kos settings before removing stale QML/plugins.
     python3 "$project_dir/tools/deploy/deploy-runtime.py" \
