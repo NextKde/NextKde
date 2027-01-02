@@ -1688,17 +1688,24 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
             // the capture even when only part of the backdrop changed.
             const Region refreshRegion = chainFull ? Region(Rect(capture)) : dirty;
 
-            // Only the perturbed part of each level has to be rewritten.
-            // Everything outside keeps the value it had when that pixel of the
-            // backdrop last changed, which is the incremental-blur invariant.
-            QRegion levelDirty[kIterations + 1];
+            QRegion affected;
             for (const Rect &rect : refreshRegion.rects()) {
-                levelDirty[0] += QRect(rect.x() - capture.x(), rect.y() - capture.y(),
-                                       rect.width(), rect.height());
+                affected += QRect(rect.translated(-capture.topLeft()));
             }
             for (int i = 1; i <= iterations; ++i) {
-                levelDirty[i] = toDownLevel(expandRegion(levelDirty[i - 1], tap),
-                                            levelSize(capture.size(), i));
+                affected = toDownLevel(expandRegion(affected, tap), levelSize(capture.size(), i));
+            }
+
+            // Upsampling overwrites the intermediate textures in place. Work
+            // backwards from the deepest changed texels so every downsample
+            // tap reads fresh input, never last frame's boosted output. The
+            // same conservative footprint covers the return pass, which must
+            // overwrite every intermediate texel we touched.
+            QRegion levelDirty[kIterations + 1];
+            levelDirty[iterations] = affected;
+            for (int i = iterations; i > 1; --i) {
+                levelDirty[i - 1] = toUpLevel(expandRegion(levelDirty[i], tap),
+                                              levelSize(capture.size(), i - 1));
             }
 
             ShaderManager::instance()->pushShader(passes.downsample.shader.get());
@@ -1722,7 +1729,6 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
             passes.upsample.shader->setUniform(passes.upsample.mvpMatrix, projection);
             passes.upsample.shader->setUniform(passes.upsample.offset,
                                                chain.upsampleOffset);
-            QRegion upDirty = levelDirty[iterations];
             for (int i = iterations; i > 1; --i) {
                 GLFramebuffer::popFramebuffer();
                 GLTexture *read = chain.textures[i - 1].get();
@@ -1736,10 +1742,7 @@ void GlassEffect::render(const RenderTarget &renderTarget, const RenderViewport 
                     i == 2 ? m_material.saturationCompensation : 1.0f);
                 glActiveTexture(GL_TEXTURE0);
                 read->bind();
-                const QRegion targetDirty = toUpLevel(expandRegion(upDirty, tap),
-                                                      levelSize(capture.size(), i - 1));
-                drawLevel(levelSize(capture.size(), i - 1), targetDirty);
-                upDirty = targetDirty;
+                drawLevel(levelSize(capture.size(), i - 1), levelDirty[i - 1]);
             }
             ShaderManager::instance()->popShader();
             GLFramebuffer::popFramebuffer();
