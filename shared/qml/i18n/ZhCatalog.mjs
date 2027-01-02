@@ -131,6 +131,8 @@ export const catalog = {
     "1 commit behind %1": "比 %1 落后 1 个提交",
     "%1 commits behind %2": "比 %2 落后 %1 个提交",
     "the tracked branch": "跟踪的分支",
+    "Use terminal": "使用终端",
+    "Run updates in a terminal and enter the sudo password there. When off, update in the background and use a KDialog password prompt.": "在终端中运行更新并输入 sudo 密码；关闭后在后台更新并使用 KDialog 密码框。",
     "Update now": "立即更新",
     "Up to date": "已是最新版本",
     "Installed version matches %1.": "已安装版本与 %1 一致。",

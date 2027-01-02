@@ -126,6 +126,8 @@ export const catalog = {
     "1 commit behind %1": "1 Зайти за %1",
     "%1 commits behind %2": "%1 берет обязательства за %2",
     "the tracked branch": "отслеживаемая ветка",
+    "Use terminal": "Использовать терминал",
+    "Run updates in a terminal and enter the sudo password there. When off, update in the background and use a KDialog password prompt.": "Запускать обновления в терминале и вводить пароль sudo там. Если выключено, обновление выполняется в фоне, а пароль запрашивается через KDialog.",
     "Update now": "Обновить сейчас",
     "Up to date": "Установлена последняя версия",
     "Installed version matches %1.": "Установленная версия совпадает с %1.",

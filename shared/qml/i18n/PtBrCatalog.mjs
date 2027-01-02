@@ -61,6 +61,8 @@ export const catalog = {
     "1 commit behind %1": "1 commit atrás de %1",
     "%1 commits behind %2": "%1 commits atrás de %2",
     "the tracked branch": "o branch acompanhado",
+    "Use terminal": "Usar terminal",
+    "Run updates in a terminal and enter the sudo password there. When off, update in the background and use a KDialog password prompt.": "Executar atualizações em um terminal e informar a senha do sudo nele. Quando desativado, atualizar em segundo plano e usar uma caixa de senha do KDialog.",
     "Update now": "Atualizar agora",
     "Up to date": "Tudo atualizado",
     "Installed version matches %1.": "A versão instalada corresponde a %1.",

@@ -310,7 +310,8 @@ if(BUILD_TESTING)
         src/UpdateController.cpp
         src/UpdateController.h)
     target_include_directories(kos-settings-update-status-test PRIVATE src)
-    target_link_libraries(kos-settings-update-status-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test)
+    target_link_libraries(kos-settings-update-status-test PRIVATE Qt6::Core Qt6::Gui Qt6::Test
+        KF6::KIOGui)
     add_test(NAME kos-settings.update-status COMMAND kos-settings-update-status-test)
     set_tests_properties(kos-settings.update-status PROPERTIES LABELS logic TIMEOUT 20)
 

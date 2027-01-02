@@ -281,6 +281,42 @@ Item {
             }
             tryVerify(() => page.implicitHeight > 0)
         }
+        function test_about_update_terminal_option() {
+            const page = makePage("AboutSettingsPage")
+            const backend = Qt.createQmlObject('import QtQuick; QtObject {'
+                + 'property bool busy: false; property bool available: true; property bool upToDate: false;'
+                + 'property bool blocked: false; property bool failed: false; property bool updated: false;'
+                + 'property bool needsRestart: false; property string sourceRoot: "/src";'
+                + 'property string logPath: ""; property bool canCheck: true; property bool canUpdate: true;'
+                + 'property string currentVersion: "1.0.0"; property string currentRevision: "abcdef0";'
+                + 'property string currentTag: ""; property string branch: "main"; property string upstream: "origin/main";'
+                + 'property string channel: "main"; property int commitsBehind: 1; property bool sourceAhead: false;'
+                + 'property string state: "available"; property string stage: ""; property string error: "";'
+                + 'property bool useTerminal: true; property var calls: [];'
+                + 'function update() { calls = calls.concat(["update"]) }'
+                + 'function check() { calls = calls.concat(["check"]) }'
+                + 'function restart() {} function openLog() {}'
+                + '}', page)
+            page.updateBackend = backend
+            const toggle = findChild(page, "about-update-use-terminal-switch")
+            const action = findChild(page, "about-update-action")
+            verify(toggle !== null && action !== null)
+            verify(toggle.checked)
+            verify(toggle.enabled)
+            verify(action.visible)
+            toggle.toggled(false)
+            compare(backend.useTerminal, false)
+            verify(!toggle.checked)
+            toggle.toggled(true)
+            compare(backend.useTerminal, true)
+            verify(toggle.checked)
+            backend.busy = true
+            tryVerify(() => !toggle.enabled && !action.visible)
+            backend.busy = false
+            tryVerify(() => toggle.enabled && action.visible)
+            action.clicked()
+            compare(backend.calls, ["update"])
+        }
         function collectSettingsItems(root) {
             let items = []
             if (root.isSettingsItem === true && root.visible) items.push(root)

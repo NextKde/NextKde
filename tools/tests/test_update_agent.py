@@ -4,18 +4,36 @@ The agent is driven as a subprocess against a throwaway checkout, a local
 "remote", and fake askpass/kosctl scripts placed first on PATH.
 """
 import fcntl
+import importlib.machinery
+import importlib.util
 import json
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
+import pty
 import stat
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 AGENT = Path(__file__).parents[1] / "update/kos-update-agent.py"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/common"))
+import agent_logs
+
+
+def load_agent():
+    spec = importlib.util.spec_from_loader(
+        "kos_update_agent",
+        importlib.machinery.SourceFileLoader("kos_update_agent", str(AGENT)),
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 STATUS_KEYS = {
     "schemaVersion", "state", "stage", "checkedAt", "startedAt", "finishedAt",
     "sourceRoot", "channel", "branch", "upstream", "dirty", "ahead", "behind",
@@ -43,6 +61,10 @@ if record and os.environ.get("FAKE_VERSION"):
         "dirty": False,
         "sourceRoot": os.environ.get("FAKE_SOURCE_ROOT", ""),
     }}))
+output = int(os.environ.get("FAKE_OUTPUT_BYTES", "0"))
+if output:
+    sys.stdout.write("A" * output)
+sys.stdout.write("kosctl-output-marker\\n")
 sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
 """
 
@@ -129,6 +151,9 @@ class UpdateAgentTests(unittest.TestCase):
     def status_path(self):
         return self.state_home / "kos/update/status.json"
 
+    def logs_dir(self):
+        return self.state_home / "kos/logs/update"
+
     def read_status(self):
         status = json.loads(self.status_path().read_text())
         self.assertEqual(status["schemaVersion"], 1)
@@ -142,6 +167,45 @@ class UpdateAgentTests(unittest.TestCase):
 
     def kosctl_calls(self):
         return dict(line.split("=", 1) for line in self.calls.read_text().splitlines())
+
+    def run_in_terminal(self, *args, **overrides):
+        env = self.env(**overrides)
+        pid, master = pty.fork()
+        if pid == 0:
+            os.execve(sys.executable, [sys.executable, str(AGENT), *args], env)
+        self.addCleanup(os.close, master)
+        os.set_blocking(master, False)
+        output = bytearray()
+        status = None
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            try:
+                chunk = os.read(master, 65536)
+            except BlockingIOError:
+                chunk = None
+            except OSError:
+                chunk = b""
+            if chunk:
+                output.extend(chunk)
+                continue
+            done, code = os.waitpid(pid, os.WNOHANG)
+            if done:
+                status = code
+                break
+            time.sleep(0.02)
+        if status is None:
+            os.kill(pid, 9)
+            os.waitpid(pid, 0)
+            self.fail("terminal agent did not finish")
+        while True:
+            try:
+                chunk = os.read(master, 65536)
+            except OSError:
+                break
+            if not chunk:
+                break
+            output.extend(chunk)
+        return os.waitstatus_to_exitcode(status), output.decode(errors="replace")
 
     def test_check_reports_available(self):
         self.advance(2)
@@ -163,9 +227,13 @@ class UpdateAgentTests(unittest.TestCase):
         for name in ("startedAt", "checkedAt", "finishedAt"):
             self.assert_utc(status[name])
         directory = self.state_home / "kos/update"
+        logs = self.logs_dir()
         self.assertEqual(stat.S_IMODE(directory.stat().st_mode), 0o700)
-        for name in ("status.json", "agent.log", "agent.lock"):
-            self.assertEqual(stat.S_IMODE((directory / name).stat().st_mode), 0o600, name)
+        self.assertEqual(stat.S_IMODE(logs.stat().st_mode), 0o700)
+        self.assertTrue(Path(status["logPath"]).is_relative_to(logs))
+        for path in (directory / "status.json", directory / "agent.lock",
+                     Path(status["logPath"])):
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, path.name)
 
     def test_check_reports_up_to_date(self):
         result = self.agent("--check")
@@ -175,16 +243,54 @@ class UpdateAgentTests(unittest.TestCase):
         self.assertEqual(status["behind"], 0)
         self.assertEqual(status["stage"], "done")
 
-    def test_agent_log_rotates_instead_of_growing(self):
-        directory = self.state_home / "kos/update"
-        directory.mkdir(parents=True)
-        log = directory / "agent.log"
-        log.write_bytes(b"x" * (5 * 1024 * 1024))
+    def test_each_operation_gets_its_own_log(self):
+        self.advance(1)
         result = self.agent("--check")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue((directory / "agent.log.1").exists(), "the old log should be kept")
-        self.assertLess(log.stat().st_size, 64 * 1024)
-        self.assertIn("--- check channel=main ---", log.read_text())
+        check_log = Path(self.read_status()["logPath"])
+        log_text = check_log.read_text()
+        self.assertIn("--- check channel=main ---", log_text)
+        result = self.agent("--run", FAKE_RECORD=self.record, FAKE_VERSION="0.1.1",
+                            FAKE_SOURCE_ROOT=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        run_log = Path(self.read_status()["logPath"])
+        self.assertNotEqual(run_log, check_log)
+        self.assertIn("--- run channel=main ---", run_log.read_text())
+        self.assertIn("kosctl-output-marker", run_log.read_text())
+        self.assertNotIn("kosctl-output-marker", check_log.read_text())
+
+    def test_old_operation_logs_are_pruned(self):
+        logs = self.logs_dir()
+        logs.mkdir(parents=True)
+        oldest = logs / "check-old.log"
+        oldest.write_bytes(b"x" * (4 * 1024 * 1024))
+        os.utime(oldest, (0, 0))
+        previous = logs / "run-previous.log"
+        previous.write_text("previous\n")
+        os.utime(previous, (1, 1))
+        result = self.agent("--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        current = Path(self.read_status()["logPath"])
+        self.assertTrue(current.exists(), "the current log should exist")
+        self.assertFalse(oldest.exists(), "older logs beyond the size cap should be dropped")
+        self.assertTrue(previous.exists(), "the previous operation log should be kept")
+        self.assertLess(current.stat().st_size, 64 * 1024)
+        self.assertIn("--- check channel=main ---", current.read_text())
+
+    def test_large_install_output_is_trimmed_within_budget(self):
+        self.advance(1)
+        result = self.agent("--run", FAKE_RECORD=self.record, FAKE_VERSION="0.1.1",
+                            FAKE_SOURCE_ROOT=self.root, FAKE_OUTPUT_BYTES=5 * 1024 * 1024)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        status = self.read_status()
+        logs = list(self.logs_dir().glob("*.log"))
+        self.assertLessEqual(
+            sum(path.stat().st_size for path in logs), agent_logs.LOG_LIMIT_BYTES
+        )
+        run_log = Path(status["logPath"])
+        self.assertLessEqual(run_log.stat().st_size, agent_logs.LOG_LIMIT_BYTES)
+        self.assertIn("kosctl-output-marker", run_log.read_text())
+        self.assertIn("state=updated", run_log.read_text())
 
     def test_unreachable_remote_blocks_before_the_long_timeout(self):
         self.git(self.root, "remote", "set-url", "origin", "http://127.0.0.1:1/NextKde.git")
@@ -309,6 +415,64 @@ class UpdateAgentTests(unittest.TestCase):
         self.assertFalse(helper.exists())
         self.assertEqual(copied.read_text(), "#!/bin/sh\nexit 0\n")
 
+    def test_kdialog_helper_ignores_ksshaskpass(self):
+        self.write_script(self.bin / "kdialog", "#!/bin/sh\nexit 0\n")
+        ksshaskpass = self.bin / "ksshaskpass"
+        self.write_script(ksshaskpass, "#!/bin/sh\nexit 0\n")
+        helper = self.state_home / "kos/update/kos-askpass.sh"
+        helper.parent.mkdir(parents=True)
+        self.write_script(helper, "#!/bin/sh\necho stale\n")
+        self.advance(1)
+        result = self.agent("--run", FAKE_RECORD=self.record, FAKE_VERSION="0.1.1",
+                            FAKE_SOURCE_ROOT=self.root, SUDO_ASKPASS=str(ksshaskpass))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        chosen = Path(self.kosctl_calls()["sudoaskpass"])
+        self.assertEqual(chosen, helper)
+        self.assertIn("kosctl install", chosen.read_text())
+
+    def test_askpass_does_not_fall_back_to_ksshaskpass(self):
+        module = load_agent()
+        directory = self.state_home / "kos/update"
+        directory.mkdir(parents=True)
+        ksshaskpass = self.bin / "ksshaskpass"
+        self.write_script(ksshaskpass, "#!/bin/sh\nexit 0\n")
+        agent = object.__new__(module.Agent)
+        agent.directory = directory
+        agent.root = self.root
+        with mock.patch.object(
+            module.shutil,
+            "which",
+            side_effect=lambda name: str(ksshaskpass) if name == "ksshaskpass" else None,
+        ):
+            for candidate in ("", str(ksshaskpass)):
+                with mock.patch.dict(os.environ, {"SUDO_ASKPASS": candidate}):
+                    self.assertEqual(agent.askpass(), "")
+                    self.assertNotEqual(
+                        os.environ.get("SUDO_ASKPASS"), str(ksshaskpass)
+                    )
+        self.assertFalse((directory / "kos-askpass.sh").exists())
+
+    def test_terminal_run_prints_progress(self):
+        self.advance(1)
+        code, text = self.run_in_terminal(
+            "--run", FAKE_RECORD=self.record, FAKE_VERSION="0.1.1",
+            FAKE_SOURCE_ROOT=self.root, FAKE_STATUS=self.status_path())
+        self.assertEqual(code, 0)
+        self.assertIn("kosctl-output-marker", text)
+        self.assertIn("state=updated", text)
+        self.assertEqual(self.kosctl_calls()["askpass"], "")
+
+    def test_askpass_flag_uses_graphical_helper_inside_terminal(self):
+        self.advance(1)
+        code, text = self.run_in_terminal(
+            "--run", "--askpass", FAKE_RECORD=self.record, FAKE_VERSION="0.1.1",
+            FAKE_SOURCE_ROOT=self.root, FAKE_STATUS=self.status_path())
+        self.assertEqual(code, 0)
+        self.assertIn("kosctl-output-marker", text)
+        calls = self.kosctl_calls()
+        self.assertEqual(calls["askpass"], "1")
+        self.assertEqual(calls["sudoaskpass"], str(self.bin / "askpass"))
+
     def test_source_ahead_offers_reinstall(self):
         # A select that never got installed: the channel has nothing new, HEAD is
         # already the channel commit, only the deployed revision is older.
@@ -350,6 +514,62 @@ class UpdateAgentTests(unittest.TestCase):
         self.assertEqual(status["stage"], "install")
         self.assertIn("exit 7", status["error"])
 
+    def test_install_log_error_terminates_child(self):
+        module = load_agent()
+        agent = object.__new__(module.Agent)
+        agent.log_path = self.logs_dir() / "run.log"
+        agent.log_path.parent.mkdir(parents=True)
+        agent.log_path.write_text("marker\n")
+        agent.kosctl = self.fake_kosctl
+        agent.root = self.root
+        agent.terminal = False
+        agent.interactive = False
+        errors = []
+        agent.set_state = lambda state, stage=None, error=None, **fields: errors.append(
+            (state, stage, error)
+        )
+
+        child_output = self.root / "child-output.txt"
+        child_output.write_text("kosctl output\n")
+
+        class FakeProcess:
+            def __init__(self, stream):
+                self.stdout = stream
+                self.killed = False
+                self.waited = False
+
+            def poll(self):
+                return -9 if self.waited else None
+
+            def kill(self):
+                self.killed = True
+
+            def wait(self, timeout=None):
+                self.waited = True
+                return -9
+
+        calls = 0
+        real_append = module.append_log
+
+        def fail_on_child_output(path, data):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return real_append(path, data)
+            raise OSError("disk full")
+
+        with child_output.open("rb") as stream:
+            fake = FakeProcess(stream)
+            with mock.patch.object(module, "append_log", side_effect=fail_on_child_output), \
+                    mock.patch.object(module.subprocess, "Popen", return_value=fake):
+                code = agent.install()
+        self.assertEqual(code, 2)
+        self.assertTrue(fake.killed)
+        self.assertTrue(fake.waited)
+        self.assertEqual(errors[0][0], "failed")
+        self.assertEqual(errors[0][1], "install")
+        self.assertIn("disk full", errors[0][2])
+
     def test_lock_conflict_exits_three_and_keeps_running_status(self):
         directory = self.state_home / "kos/update"
         directory.mkdir(parents=True)
@@ -365,7 +585,27 @@ class UpdateAgentTests(unittest.TestCase):
         result = self.agent("--check")
         self.assertEqual(result.returncode, 3)
         self.assertEqual(self.status_path().read_bytes(), before)
-        self.assertIn("already running", (directory / "agent.log").read_text())
+        lock_logs = sorted(self.logs_dir().glob("lock-*.log"))
+        self.assertTrue(lock_logs)
+        self.assertIn("already running", lock_logs[-1].read_text())
+
+    def test_lock_conflict_does_not_prune_active_log(self):
+        logs = self.logs_dir()
+        logs.mkdir(parents=True)
+        active = logs / "run-active.log"
+        payload = b"x" * (5 * 1024 * 1024)
+        active.write_bytes(payload)
+        os.utime(active, (1, 1))
+        directory = self.state_home / "kos/update"
+        directory.mkdir(parents=True, exist_ok=True)
+        lock = (directory / "agent.lock").open("a")
+        self.addCleanup(lock.close)
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for _ in range(2):
+            result = self.agent("--check")
+            self.assertEqual(result.returncode, 3)
+        self.assertTrue(active.exists())
+        self.assertEqual(active.read_bytes(), payload)
 
     def test_root_override_wins_over_release_record(self):
         self.write_record("9.9.9", self.head, source_root=self.home / "missing")

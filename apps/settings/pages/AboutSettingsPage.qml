@@ -386,6 +386,25 @@ ColumnLayout {
             }
         }
         Controls.SettingsItem {
+            objectName: "about-update-use-terminal"
+            title: I18n.tr("Use terminal")
+            description: I18n.tr("Run updates in a terminal and enter the sudo password there. When off, update in the background and use a KDialog password prompt.")
+            titleColor: page.colors.primaryText
+            descriptionColor: page.colors.secondaryText
+            Controls.SettingsSwitch {
+                objectName: "about-update-use-terminal-switch"
+                checked: page.updateKnown && !!page.updateBackend.useTerminal
+                enabled: page.updateCanCheck
+                accentColor: page.colors.accent
+                trackColor: page.colors.divider
+                Accessible.name: I18n.tr("Use terminal")
+                onToggled: function(checked) {
+                    if (page.updateBackend)
+                        page.updateBackend.useTerminal = checked
+                }
+            }
+        }
+        Controls.SettingsItem {
             objectName: "about-update-status"
             visible: page.updateStatusTitle.length > 0
             title: page.updateStatusTitle

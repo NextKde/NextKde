@@ -15,7 +15,7 @@ No registry, dependency container or second IPC protocol is introduced.
   `role(name, fallback)` supplied by the root. Pages must not access the root's
   `theme` id. `materialForm` is a presentation input where applicable.
 - About takes `colors`, an optional application-owned `cache` and an optional `updateBackend`
-  (`state`/`busy`/`available`/… plus `check()`, `update()`, `restart()`, `openLog()`; `null` keeps the
+  (`state`/`busy`/`available`/`useTerminal`/… plus `check()`, `update()`, `restart()`, `openLog()`; `null` keeps the
   page loadable alone), with no Shell bridge. Isolated consumers can set
   `loadContributors: false` before creation to suppress automatic GitHub requests.
 - `bridge` is the existing SettingsBridge interface, explicitly injected by the

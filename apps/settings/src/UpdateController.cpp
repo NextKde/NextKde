@@ -12,11 +12,36 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QUrl>
+#include <KTerminalLauncherJob>
 
 namespace {
 constexpr int checkLimitSeconds = 5 * 60;
 constexpr int updateLimitSeconds = 90 * 60;
 constexpr int statusBytes = 256 * 1024;
+
+QString shellQuote(const QString &value)
+{
+    QString escaped = value;
+    escaped.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+    return QLatin1Char('\'') + escaped + QLatin1Char('\'');
+}
+
+// KTerminalLauncherJob splits this string like a shell after appending it to
+// " -e ", so every argument is quoted and a wrapping shell prints the result
+// and waits before the session exits.
+QString updateTerminalCommand(const QString &python, const QString &agent, const QString &channel)
+{
+    const QString script = QStringLiteral(
+        "\"$@\"; status=$?; printf \"\\nUpdate finished (exit %s). Press Enter when done... \" "
+        "\"$status\"; read -r _");
+    const QStringList parts = {
+        shellQuote(QStringLiteral("/bin/sh")), QStringLiteral("-c"), shellQuote(script),
+        QStringLiteral("sh"), shellQuote(python), shellQuote(agent),
+        shellQuote(QStringLiteral("--run")), shellQuote(QStringLiteral("--channel")),
+        shellQuote(channel),
+    };
+    return parts.join(QLatin1Char(' '));
+}
 
 // Same resolution order as the agent and tools/kosctl, so both sides open the
 // same record without a shared library.
@@ -36,11 +61,11 @@ QString stateDirectory()
     return home + QStringLiteral("/kos/update");
 }
 
-QString channelFilePath()
+QString configFilePath(const QString &name)
 {
     QString config = qEnvironmentVariable("XDG_CONFIG_HOME");
     if (config.isEmpty()) config = QDir::homePath() + QStringLiteral("/.config");
-    return config + QStringLiteral("/kos/update-channel");
+    return config + QStringLiteral("/kos/") + name;
 }
 
 bool isKnownChannel(const QString &channel)
@@ -78,13 +103,19 @@ UpdateController::UpdateController(QObject *parent)
     m_statusPath = m_stateDir + QStringLiteral("/status.json");
     m_poll.setInterval(1000);
     connect(&m_poll, &QTimer::timeout, this, &UpdateController::refresh);
-    QFile channelFile(channelFilePath());
+    QFile channelFile(configFilePath(QStringLiteral("update-channel")));
     if (channelFile.open(QIODevice::ReadOnly) && channelFile.size() <= 32) {
         const QString saved = QString::fromUtf8(channelFile.readAll()).trimmed();
         if (isKnownChannel(saved)) {
             m_channel = saved;
             m_channelSaved = true;
         }
+    }
+    QFile terminalFile(configFilePath(QStringLiteral("update-terminal")));
+    if (terminalFile.open(QIODevice::ReadOnly) && terminalFile.size() <= 8) {
+        const QString saved = QString::fromUtf8(terminalFile.readAll()).trimmed();
+        if (saved == QLatin1String("0") || saved == QLatin1String("1"))
+            m_useTerminal = saved == QLatin1String("1");
     }
     readRecord();
     readStatus();
@@ -112,7 +143,7 @@ void UpdateController::setChannel(const QString &channel)
     if (m_active || !isKnownChannel(channel) || channel == m_channel) return;
     m_channel = channel;
     m_channelSaved = true;
-    const QString path = channelFilePath();
+    const QString path = configFilePath(QStringLiteral("update-channel"));
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile file(path);
     if (file.open(QIODevice::WriteOnly)) {
@@ -128,6 +159,20 @@ void UpdateController::setChannel(const QString &channel)
     emit changed();
 }
 
+void UpdateController::setUseTerminal(bool useTerminal)
+{
+    if (m_active || useTerminal == m_useTerminal) return;
+    m_useTerminal = useTerminal;
+    const QString path = configFilePath(QStringLiteral("update-terminal"));
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(m_useTerminal ? "1\n" : "0\n");
+        file.commit();
+    }
+    emit changed();
+}
+
 void UpdateController::check()
 {
     launch(QStringLiteral("--check"), checkLimitSeconds);
@@ -135,7 +180,7 @@ void UpdateController::check()
 
 void UpdateController::update()
 {
-    if (canUpdate()) launch(QStringLiteral("--run"), updateLimitSeconds);
+    if (canUpdate()) launch(QStringLiteral("--run"), updateLimitSeconds, m_useTerminal);
 }
 
 void UpdateController::restart()
@@ -274,7 +319,7 @@ void UpdateController::refresh()
     emit changed();
 }
 
-void UpdateController::launch(const QString &mode, int limitSeconds)
+void UpdateController::launch(const QString &mode, int limitSeconds, bool terminal)
 {
     if (m_active) return;
     readRecord();
@@ -301,8 +346,26 @@ void UpdateController::launch(const QString &mode, int limitSeconds)
     m_restarted = false;
     m_active = true;
     m_poll.start();
-    if (QProcess::startDetached(python, {agent, mode, QStringLiteral("--channel"), m_channel},
-                                m_sourceRoot))
+    const QStringList args = {agent, mode, QStringLiteral("--channel"), m_channel};
+    QStringList detachedArgs = args;
+    if (mode == QLatin1String("--run"))
+        detachedArgs.append(QStringLiteral("--askpass"));
+    if (terminal) {
+        const QString command = updateTerminalCommand(python, agent, m_channel);
+        const QString root = m_sourceRoot;
+        auto *job = new KTerminalLauncherJob(command, this);
+        connect(job, &KJob::result, this, [this, job, python, detachedArgs, root] {
+            if (job->error() == KJob::NoError) return;
+            // No terminal available: the update still works from Settings.
+            if (!m_active || m_mode != QLatin1String("--run")) return;
+            if (!QProcess::startDetached(python, detachedArgs, root))
+                fail(QStringLiteral("Could not start the update agent."));
+        });
+        job->start();
+        emit changed();
+        return;
+    }
+    if (QProcess::startDetached(python, detachedArgs, m_sourceRoot))
         emit changed();
     else fail(QStringLiteral("Could not start the update agent."));
 }

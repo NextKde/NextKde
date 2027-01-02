@@ -8,8 +8,8 @@
 
 // Front end for the out-of-process update agent. All work (git, build, install,
 // sudo) happens in tools/update/kos-update-agent.py; this class only reads its
-// release record and status file, starts it, and opens its log. No privilege and
-// no platform/IPC operation lives here.
+// release record and status file, starts it, and opens its log. No privilege
+// and no platform/IPC operation lives here.
 class UpdateController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString state READ state NOTIFY changed)
@@ -29,6 +29,7 @@ class UpdateController final : public QObject {
     Q_PROPERTY(QString branch READ branch NOTIFY changed)
     Q_PROPERTY(QString upstream READ upstream NOTIFY changed)
     Q_PROPERTY(QString channel READ channel WRITE setChannel NOTIFY changed)
+    Q_PROPERTY(bool useTerminal READ useTerminal WRITE setUseTerminal NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString logPath READ logPath NOTIFY changed)
     Q_PROPERTY(QString sourceRoot READ sourceRoot NOTIFY changed)
@@ -74,6 +75,8 @@ public:
     QString upstream() const { return m_status.upstream; }
     QString channel() const { return m_channel; }
     void setChannel(const QString &channel);
+    bool useTerminal() const { return m_useTerminal; }
+    void setUseTerminal(bool useTerminal);
     QString error() const;
     QString logPath() const;
     QString sourceRoot() const { return m_sourceRoot; }
@@ -92,7 +95,7 @@ private:
     void readRecord();
     void readStatus();
     void refresh();
-    void launch(const QString &mode, int limitSeconds);
+    void launch(const QString &mode, int limitSeconds, bool terminal = false);
     Status loadStatus() const;
     void adopt(const Status &status);
     void fail(const QString &message);
@@ -112,6 +115,7 @@ private:
     // "stable" or "main". A saved choice outranks the release record's tag, which
     // moves with every install.
     QString m_channel = QStringLiteral("stable");
+    bool m_useTerminal = true;
     bool m_channelSaved = false;
     bool m_active = false, m_sawBusy = false;
     // The agent cannot know a restart happened; keep the acknowledgement here so

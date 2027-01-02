@@ -313,10 +313,18 @@ Before upgrading, back up personal data. Managed runtime/config backups live in
 dependencies or application data. Deployment is not atomic. See [rollback constraints](Releasing.md#backups-and-rollback)
 for reinstalling a compatible old tag and restoring configuration with services stopped.
 
-Settings → About updates the source checkout in place: it writes progress and a full log under
-`${XDG_STATE_HOME:-$HOME/.local/state}/kos/update/`, can outlive the Settings window, and leaves
-the running Shell untouched until you choose Restart KOS. If authorization or the build fails,
-the source checkout may already be updated; check the log and retry before logging out.
+Settings → About updates the source checkout in place. By default, Update now opens a terminal
+showing the agent and `kosctl` output, including the administrator password prompt; closing that
+terminal stops the update. Turn off **Use terminal** to run in the background and use KDialog for
+the administrator password prompt instead; a background update can outlive the Settings window.
+Progress is written to `status.json` and one log per operation under
+`${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/update/`. A manual `./tools/kosctl install`
+(including `lockscreen` and `apps`) run from a terminal also writes an `install-*.log`
+under `${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/install/`; AI operations log under
+`${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/ai/`.
+The update leaves the running Shell untouched until you choose Restart KOS. If authorization or
+the build fails, the source checkout may already be updated; check the log and retry before
+logging out.
 
 ```sh
 ./tools/kosctl uninstall

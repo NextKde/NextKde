@@ -88,8 +88,8 @@ is_nixos() {
 }
 
 # Non-TTY callers (the update agent) set KOS_SUDO_ASKPASS=1 so sudo can ask
-# through $SUDO_ASKPASS instead of /dev/tty. LC_ALL=C keeps ksshaskpass able
-# to parse the prompt. Defaults stay plain sudo.
+# through $SUDO_ASKPASS instead of /dev/tty. LC_ALL=C keeps sudo's messages
+# stable for the graphical helper. Defaults stay plain sudo.
 kos_sudo() {
     if [[ ${KOS_SUDO_ASKPASS:-0} == 1 ]]; then
         LC_ALL=C sudo -A "$@"
@@ -295,6 +295,22 @@ kwin_plugins_enabled() {
         0|OFF|off|FALSE|false|NO|no) return 1 ;;
         *) return 0 ;;
     esac
+}
+
+# Ask once up front: the rm/cp/chmod calls are separate sudo invocations and a
+# non-TTY caller cannot answer a second prompt mid-install. A NOPASSWD install
+# needs no prompt at all, so probe with a no-op command first.
+authorize_kwin_sudo() {
+    kwin_plugins_enabled || return 0
+    if [[ ${KOS_SUDO_ASKPASS:-0} == 1 ]]; then
+        kos_sudo -n true 2>/dev/null && return 0
+        kos_sudo -v 2>/dev/null && return 0
+    else
+        sudo -n true 2>/dev/null && return 0
+        sudo -v 2>/dev/null && return 0
+    fi
+    printf 'Administrator authorization was cancelled or failed; KWin plugins were not changed.\n' >&2
+    return 1
 }
 
 detect_kwin_header_version() {
@@ -1090,6 +1106,7 @@ deploy_artifacts() {
     fi
     if [[ -f "$project_dir/tools/ai/kos-ai-agent.py" ]]; then
         install -m 0755 "$project_dir/tools/ai/kos-ai-agent.py" "$prefix/libexec/kos-ai-agent.py"
+        install -m 0644 "$project_dir/tools/common/agent_logs.py" "$prefix/libexec/agent_logs.py"
     fi
     if [[ -f "$project_dir/apps/settings/app-store/ai-services.json" ]]; then
         mkdir -p "$prefix/share/kos/ai"
@@ -1694,16 +1711,7 @@ install_kwin_plugins() {
             *) ;;  # A path outside the system prefix was never installed.
         esac
     done < <(comm -23 "$previous_manifest" "$next_manifest")
-    # Ask once, up front: the cp/chmod/rm below are separate sudo calls and a
-    # non-TTY caller cannot answer a second prompt mid-install. A NOPASSWD
-    # install needs no prompt at all, and `sudo -v` would still ask, so probe
-    # with a no-op command first.
-    if [[ ${KOS_SUDO_ASKPASS:-0} == 1 ]] && ! kos_sudo -n true; then
-        if ! kos_sudo -v; then
-            printf 'sudo authorization failed; KWin plugins were not changed.\n' >&2
-            return 1
-        fi
-    fi
+    authorize_kwin_sudo
     # The staged tree is written by the invoking user, so a plain `cp -a` copies
     # its ownership into the system prefix: the KWin plugins and the glass
     # effect would end up user-writable while the compositor loads them, which
@@ -2051,6 +2059,44 @@ install_apps() {
     PATH="$prefix/bin:$PATH" "$project_dir/tools/install-apps.sh" "$@"
 }
 
+# Manual terminal installs keep a private log beside the other KOS logs.
+# Non-terminal callers are already captured by their own log (the update agent
+# pipes kosctl output into its run log), so they are not duplicated.
+prune_install_logs() {
+    local logs_dir="$1" keep="$2"
+    local path
+    local max_files=20
+    local -a old=()
+    while IFS= read -r path; do
+        if [[ "$path" == "$keep" ]]; then
+            continue
+        fi
+        old+=("$path")
+    done < <(find "$logs_dir" -maxdepth 1 -type f -name 'install-*.log' \
+        -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
+    if (( ${#old[@]} >= max_files )); then
+        rm -f -- "${old[@]:max_files-1}" 2>/dev/null || true
+    fi
+}
+
+run_logged_install() {
+    local logs_dir="${XDG_STATE_HOME:-$HOME/.local/state}/kos/logs/install"
+    if [[ ! -t 1 ]] || ! mkdir -p -m 0700 "$logs_dir" 2>/dev/null; then
+        "$@"
+        return
+    fi
+    chmod 0700 "$logs_dir" 2>/dev/null || true
+    local stamp log_path
+    stamp=$(date -u +%Y%m%dT%H%M%S.%NZ)
+    log_path=$(mktemp "$logs_dir/install-$stamp-XXXXXX.log" 2>/dev/null) || {
+        "$@"
+        return
+    }
+    prune_install_logs "$logs_dir" "$log_path"
+    printf 'Install log: %s\n' "$log_path"
+    "$@" 2>&1 | tee -a "$log_path"
+}
+
 install_all() {
     if is_nixos; then
         nix_install install
@@ -2058,6 +2104,9 @@ install_all() {
     fi
     ensure_build_dependencies
     build
+    # Ask before deploy deletes release.json or overwrites user files, so a
+    # cancelled password prompt leaves the previous install retryable.
+    authorize_kwin_sudo
     # Keep this a simple command: an || guard would disable errexit inside
     # the entire deployment function, allowing failed copies to be ignored.
     deploy_artifacts "$build_dir"
@@ -2274,6 +2323,7 @@ uninstall() {
         "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon/nextkde-inputpanel.conf"
     rm -f "$prefix/share/kos/release.json"
     rm -f "$prefix/libexec/kos-platform" "$prefix/libexec/kos-ai-worker" \
+        "$prefix/libexec/kos-ai-agent.py" "$prefix/libexec/agent_logs.py" \
         "$prefix/libexec/kos-data-service" "$prefix/bin/kos-settings" "$prefix/bin/kos-apps" "$prefix/bin/kos-flatpak-worker" "$prefix/bin/kos-app-update-agent"
     rm -f "$prefix/lib/libonnxruntime.so" "$prefix/lib/libonnxruntime.so.1" \
         "$prefix/lib/libonnxruntime.so.1.30.0" \
@@ -2440,9 +2490,9 @@ case "${1:-}" in
     deploy) deploy_shell ;;
     install)
         case "${2:-}" in
-            "") install_all ;;
-            lockscreen) install_lockscreen ;;
-            apps) install_apps "${@:3}" ;;
+            "") run_logged_install install_all ;;
+            lockscreen) run_logged_install install_lockscreen ;;
+            apps) run_logged_install install_apps "${@:3}" ;;
             *) usage >&2; exit 2 ;;
         esac ;;
     kwin-rebuild) kwin_rebuild ;;
