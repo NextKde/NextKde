@@ -60,6 +60,7 @@ QtObject {
     property var sourceModel
     property int records: 0
     function _collectNotifications() { return [] }
+    function retireAllBanners() { console.log("RETIRE_ALL") }
     function pushHistory(n) {
         records++
         NotificationHistoryService.push({notifId: n.id, appName: n.appName,
@@ -116,6 +117,7 @@ QtObject {
         await waitFor(() => records().length === 6);
         assert.equal(records()[5].body, "dnd");
         assert.equal(records()[5].count, 1);
+        assert.equal(output.split("RETIRE_ALL").length - 1, 1, "turning on DND retires the banners once");
         assert.doesNotMatch(output, /TypeError|ReferenceError|Failed to load/);
         console.log("Production NotificationCenter loading and real D-Bus notification arrival, replacement coalescing, clear/replacement, close and DND passed");
     } finally {

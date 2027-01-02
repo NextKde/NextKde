@@ -20,4 +20,5 @@ Item {
     property string scrimLevel: "transparent"
     property real scrimCap: 0.5
     property real scrimDecay: 1.0
+    property int pointerEffects: 0
 }
