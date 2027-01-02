@@ -80,26 +80,11 @@ CopyResult copyFileChunked(const QString &source, const QString &destination)
     return {};
 }
 
-// Resolves a storage id to an installed application .desktop file. KService
-// owns KDE's search path (including Flatpak exports); the XDG applications
-// directories are the fallback for sessions where the service cache has not
-// been built yet. Only application entries are accepted.
-QString resolveApplicationDesktopFile(const QString &desktopId)
+bool isShortcutSource(const QFileInfo &source)
 {
-    const KService::Ptr service = KService::serviceByStorageId(desktopId);
-    if (service && service->isApplication()) {
-        const QString entryPath = service->entryPath();
-        // A cached service can outlive its entry file; fall through so the
-        // XDG directories still get a chance to resolve the id.
-        if (!entryPath.isEmpty() && QFileInfo(entryPath).isFile())
-            return entryPath;
-    }
-
-    const QString candidate = resolveDesktopFile(desktopId);
-    if (candidate.isEmpty())
-        return {};
-    const KService fallback(candidate);
-    return fallback.isApplication() ? candidate : QString();
+    return source.isFile()
+        && source.fileName().endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)
+        && !source.fileName().startsWith(QLatin1Char('.'));
 }
 
 bool removeTrashEntry(const QString &path)
@@ -470,16 +455,15 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
                     QStringLiteral("应用标识无效"), false);
             return true;
         }
-        const QString entryPath = resolveApplicationDesktopFile(desktopId);
+        const auto service = resolveApplication(desktopId);
+        const QString entryPath = service ? service->entryPath() : QString();
         if (entryPath.isEmpty()) {
             respond(socket, request, false, {}, QStringLiteral("application-not-found"),
                     QStringLiteral("应用启动器不存在"), false);
             return true;
         }
         const QFileInfo source(entryPath);
-        if (!source.isFile()
-            || !source.fileName().endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)
-            || source.fileName().startsWith(QLatin1Char('.'))) {
+        if (!isShortcutSource(source)) {
             respond(socket, request, false, {}, QStringLiteral("invalid-desktop-entry"),
                     QStringLiteral("应用启动器文件无效"), false);
             return true;
