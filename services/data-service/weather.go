@@ -230,8 +230,17 @@ func normalizeWeatherState(state *WeatherState) {
 		state.Units = weatherUnitsMetric
 	}
 	if !validWeatherLocation(state.Location) {
-		fallback := defaultWeatherState()
-		state.Location = fallback.Location
+		// If the selection was lost, prefer a saved city. Forecasts and
+		// refresh deadlines from the old selection no longer apply.
+		selected := defaultWeatherState().Location
+		for _, city := range state.Locations {
+			if validWeatherLocation(city) {
+				selected = city
+				break
+			}
+		}
+		*state = WeatherState{SchemaVersion: state.SchemaVersion, Provider: state.Provider,
+			Units: state.Units, Locations: state.Locations, Location: selected}
 	}
 	if len(state.Locations) == 0 {
 		state.Locations = []WeatherLocation{state.Location}

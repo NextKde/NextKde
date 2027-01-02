@@ -69,7 +69,7 @@ func newService() *Service {
 	if s.state.Activity.UptimeByDay == nil {
 		s.state.Activity.UptimeByDay = map[string]float64{}
 	}
-	normalizeWeatherState(&s.state.Weather)
+	initializeWeatherState(&s.state.Weather)
 	// State written before the day boundary was tracked may carry rows from
 	// many days in TodayApps and an unbounded uptime ledger.
 	s.rollDay(time.Now())
