@@ -141,6 +141,8 @@ Item {
                     : (root.isZh ? "今日在线" : root.isPt ? "Tempo ativo hoje" : "Today Uptime")
                 color: root.subtleInk
                 font { pixelSize: Math.round(10 * root.textScale); weight: Font.Medium }
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 9
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor

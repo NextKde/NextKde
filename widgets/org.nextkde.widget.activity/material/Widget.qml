@@ -22,10 +22,9 @@ Item {
 
     Shared.ActivityContent {
         anchors.fill: parent
-        anchors.topMargin: root.compact ? (root.surfaceShape === "arch" ? 16 : root.surfaceShape === "cookie" ? 10 : 0) : 0
-        anchors.leftMargin: root.compact ? (root.surfaceShape === "arch" ? 10 : root.surfaceShape === "cookie" ? 10 : 0) : 0
-        anchors.rightMargin: root.compact ? (root.surfaceShape === "arch" ? 10 : root.surfaceShape === "cookie" ? 10 : 0) : 0
-        anchors.bottomMargin: root.compact ? (root.surfaceShape === "arch" ? 4 : root.surfaceShape === "cookie" ? 10 : 0) : 0
+        anchors.margins: root.surfaceShape === "arch" ? 10 : root.surfaceShape === "cookie" ? 16 : 0
+        anchors.topMargin: root.surfaceShape === "arch" ? 16 : root.surfaceShape === "cookie" ? 14 : 0
+        anchors.bottomMargin: root.surfaceShape === "arch" ? 4 : root.surfaceShape === "cookie" ? 10 : 0
         widgetSize: root.widgetSize
         appearance: root.appearance
         activityData: root.activityData
