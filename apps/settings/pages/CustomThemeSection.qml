@@ -1,7 +1,6 @@
 import QtQuick
 import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import "../../../shared/qml/i18n"
 import "../components" as Controls
@@ -149,7 +148,7 @@ ColumnLayout {
         }
         function onCustomThemeErrorChanged() {
             if (customTheme.bridge && customTheme.bridge.customThemeError) {
-                customTheme.errorText = String(customTheme.bridge.customThemeError);
+                customTheme.errorText = I18n.tr(customTheme.bridge.customThemeError);
                 customTheme.installing = false;
                 customTheme.removing = false;
                 // A failed listing would otherwise leave the grid showing
@@ -516,10 +515,9 @@ ColumnLayout {
         }
     }
 
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: filePicker
         title: I18n.tr("Choose a KDE theme archive")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("Theme archives (*.tar.gz *.tgz *.zip)"), I18n.tr("All files (*)")]
         onAccepted: {
             // The bridge takes a local path, not a file:// URL.

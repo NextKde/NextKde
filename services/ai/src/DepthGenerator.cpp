@@ -12,6 +12,7 @@
 #include <QStandardPaths>
 
 #include <onnxruntime_cxx_api.h>
+#include <QtGlobal>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
@@ -220,7 +221,12 @@ GenerateDepthResult DepthGenerator::generate(const std::filesystem::path &imageP
                 return result;
             }
             Ort::SessionOptions options;
-            options.SetIntraOpNumThreads(4);
+            const bool lowMemory = qEnvironmentVariableIntValue("KOS_AI_LOW_MEMORY") == 1;
+            if (lowMemory) {
+                options.DisableCpuMemArena();
+                options.DisableMemPattern();
+            }
+            options.SetIntraOpNumThreads(lowMemory ? 2 : 4);
             options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
             m_runtime->session = std::make_unique<Ort::Session>(
                 m_runtime->env, modelPath.c_str(), options);

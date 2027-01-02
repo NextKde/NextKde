@@ -56,6 +56,8 @@ Item {
                 return
             if (containsMouse) {
                 dashboardCloseDelay.stop()
+                if (WindowService.xdgPopupBreaksShowingDesktop)
+                    return
                 if (detailsPopup.visible)
                     DockModelService.openDockPopup(detailsPopup)
                 else if (!dashboardOpenDelay.running)
@@ -72,7 +74,8 @@ Item {
         interval: DockAnimation.infoPopupOpenDelay
         repeat: false
         onTriggered: {
-            if (root.dockHosted && hoverArea.containsMouse && root.available)
+            if (root.dockHosted && hoverArea.containsMouse && root.available
+                    && !WindowService.xdgPopupBreaksShowingDesktop)
                 DockModelService.openDockPopup(detailsPopup)
         }
     }
@@ -101,6 +104,7 @@ Item {
         // tooltip only serves the standalone Bar.
         requestedOpen: !root.dockHosted && hoverArea.containsMouse
             && root.available && !detailsPopup.requestedOpen
+            && !WindowService.xdgPopupBreaksShowingDesktop
         implicitWidth: tooltipText.implicitWidth + 16
         implicitHeight: tooltipText.implicitHeight + 10
         color: "transparent"
@@ -127,7 +131,7 @@ Item {
             Text {
                 id: tooltipText
                 anchors.centerIn: parent
-                text: I18n.tr("CPU avg %1°C · 5 min max %2°C")
+                text: I18n.tr("CPU %1°C · 5 min max %2°C")
                     .arg(root.currentC).arg(root.maximum5MinuteC)
                 color: temperatureTooltipSurface.foregroundColor
                 font {
@@ -139,18 +143,76 @@ Item {
         }
     }
 
+    component ReadingTile: Rectangle {
+        id: tile
+        required property string label
+        required property string value
+        width: Math.max(0, (parent.width - parent.columnSpacing) / 2)
+        height: Math.max(55, Math.ceil(reading.implicitHeight) + 8)
+        radius: 8
+        color: Qt.rgba(1, 1, 1, 0.08)
+
+        Column {
+            id: reading
+            anchors.centerIn: parent
+            width: Math.max(0, parent.width - 8)
+            spacing: 2
+            GlassText {
+                width: parent.width
+                text: tile.label
+                color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.65)
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
+                font.pixelSize: AppearanceTokens.typography.px(11)
+            }
+            GlassText {
+                width: parent.width
+                text: tile.value
+                color: ThemeService.foregroundColor
+                horizontalAlignment: Text.AlignHCenter
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: AppearanceTokens.typography.px(13)
+                elide: Text.ElideRight
+                font { pixelSize: AppearanceTokens.typography.px(19); weight: Font.DemiBold }
+            }
+        }
+    }
+
     // A click opens the persistent, iStat-style sensor dashboard. Hover still
     // keeps the compact one-line tooltip for a quick glance.
     AnimatedPopupWindow {
         id: detailsPopup
+        objectName: "temperature-dashboard"
+        readonly property var targetScreen: hoverArea.QsWindow.window?.screen ?? null
+        grabFocus: !root.dockHosted
+        onClosed: if (!root.dockHosted && requestedOpen) hide()
         openDuration: root.dockHosted ? DockAnimation.infoPopupEntranceDuration
             : AppearanceTokens.motion.popupOpenDuration
         motionOrigin: root.dockHosted ? Item.Bottom : Item.Top
-        implicitWidth: 360
+        implicitWidth: Math.min(360 + 20 * AppearanceTokens.typography.extra(12),
+            targetScreen?.width ?? 480)
         implicitHeight: 670
         color: "transparent"
         onVisibleChanged: if (!visible && root.dockHosted)
             DockModelService.releaseDockPopup(detailsPopup)
+
+        // The popup grab handles other clients. Presses on the Bar or desktop
+        // can stay within Quickshell, so handle those like the battery panel.
+        PanelWindow {
+            screen: detailsPopup.targetScreen
+            visible: !root.dockHosted && detailsPopup.effectiveOpen && detailsPopup.targetScreen !== null
+            color: "transparent"
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.namespace: "dock"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            anchors { top: true; bottom: true; left: true; right: true }
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                onPressed: detailsPopup.hide()
+            }
+        }
 
         anchor {
             item: hoverArea
@@ -237,49 +299,21 @@ Item {
 
                 Rectangle { width: parent.width; height: 1; color: Qt.rgba(1, 1, 1, 0.12) }
 
-                Row {
+                Grid {
                     width: parent.width
-                    spacing: 8
-                    Repeater {
-                        model: [
-                            { label: I18n.tr("Avg CPU"), value: root.currentC + "°C" },
-                            { label: I18n.tr("5 min max"), value: root.maximum5MinuteC + "°C" }
-                        ]
-                        delegate: Rectangle {
-                            width: (parent.width - 8) / 2
-                            height: 55
-                            radius: 8
-                            color: Qt.rgba(1, 1, 1, 0.08)
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 2
-                                GlassText { text: modelData.label; color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.65); font.pixelSize: AppearanceTokens.typography.px(11) }
-                                GlassText { text: modelData.value; color: ThemeService.foregroundColor; font { pixelSize: AppearanceTokens.typography.px(19); weight: Font.DemiBold } }
-                            }
-                        }
-                    }
-                }
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 12
 
-                Row {
-                    width: parent.width
-                    spacing: 8
-                    Repeater {
-                        model: [
-                            { label: I18n.tr("Down"), value: NetworkService.formatRate(NetworkService.downloadBytesPerSecond) },
-                            { label: I18n.tr("Up"), value: NetworkService.formatRate(NetworkService.uploadBytesPerSecond) }
-                        ]
-                        delegate: Rectangle {
-                            width: (parent.width - 8) / 2
-                            height: 55
-                            radius: 8
-                            color: Qt.rgba(1, 1, 1, 0.08)
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 2
-                                GlassText { text: modelData.label; color: Qt.rgba(ThemeService.foregroundColor.r, ThemeService.foregroundColor.g, ThemeService.foregroundColor.b, 0.65); font.pixelSize: AppearanceTokens.typography.px(11) }
-                                GlassText { text: modelData.value; color: ThemeService.foregroundColor; font { pixelSize: AppearanceTokens.typography.px(19); weight: Font.DemiBold } }
-                            }
-                        }
+                    ReadingTile { label: I18n.tr("CPU now"); value: root.currentC + "°C" }
+                    ReadingTile { label: I18n.tr("5 min max"); value: root.maximum5MinuteC + "°C" }
+                    ReadingTile {
+                        label: I18n.tr("Down")
+                        value: NetworkService.formatRate(NetworkService.downloadBytesPerSecond)
+                    }
+                    ReadingTile {
+                        label: I18n.tr("Up")
+                        value: NetworkService.formatRate(NetworkService.uploadBytesPerSecond)
                     }
                 }
 

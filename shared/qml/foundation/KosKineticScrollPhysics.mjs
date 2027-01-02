@@ -44,6 +44,29 @@ export function wheelStep(angleDelta, pixelDelta, config = CONFIG) {
     return { delta: 0, continuous: false };
 }
 
+// Page gestures use the Dock's existing one-notch / 40-pixel thresholds.
+// Keep raw units so partial steps on different axes or channels never mix.
+export function pageStep(state, angle, pixel, idleMs) {
+    const useAngle = angle.x !== 0 || angle.y !== 0;
+    const delta = useAngle ? angle : pixel;
+    const sideways = Math.abs(delta.x) > Math.abs(delta.y);
+    const value = sideways ? delta.x : delta.y;
+    if (!value)
+        return 0;
+    const now = Date.now();
+    if (state.sideways !== sideways || state.useAngle !== useAngle
+            || state.total * value < 0 || now - state.last > idleMs)
+        state.total = 0;
+    state.last = now;
+    state.useAngle = useAngle;
+    state.sideways = sideways;
+    state.total += value;
+    if (Math.abs(state.total) < (useAngle ? 120 : 40))
+        return 0;
+    state.total = 0;
+    return Math.sign(value);
+}
+
 // The scrollable range of a Flickable-shaped view. Mirrors what Qt itself
 // allows: contentY runs from the top margin to the content's end plus the
 // bottom margin.

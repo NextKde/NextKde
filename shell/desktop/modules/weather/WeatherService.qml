@@ -90,19 +90,23 @@ QtObject {
     readonly property bool isDay: available ? Boolean(current.isDay) : true
     readonly property string humidity: available
         ? Math.round(Number(current.relativeHumidity)) + "%" : "--"
+    readonly property string speedUnit: units === "imperial"
+        ? (I18n.language === "ru-RU" ? " миль/ч" : " mph")
+        : (I18n.language === "ru-RU" ? " км/ч" : " km/h")
     readonly property string windSpeed: available
-        ? Math.round(Number(current.windSpeed)) + (units === "imperial" ? " mph" : " km/h")
+        ? Math.round(Number(current.windSpeed)) + speedUnit
         : "--"
     readonly property string windDirection: available
         ? Math.round(Number(current.windDirection)) + "°" : "--"
     readonly property string windGust: available && Number.isFinite(Number(current.windGust))
-        ? Math.round(Number(current.windGust)) + (units === "imperial" ? " mph" : " km/h")
+        ? Math.round(Number(current.windGust)) + speedUnit
         : ""
     readonly property string uvIndex: available && Number.isFinite(Number(current.uvIndex))
         ? String(Math.round(Number(current.uvIndex))) : ""
     readonly property string visibility: available && Number.isFinite(Number(current.visibility))
         ? Math.round(Number(current.visibility) / (units === "imperial" ? 1609.344 : 1000))
-          + (units === "imperial" ? " mi" : " km") : ""
+          + (units === "imperial" ? (I18n.language === "ru-RU" ? " миль" : " mi")
+              : (I18n.language === "ru-RU" ? " км" : " km")) : ""
     readonly property string moonPhase: available && Number.isFinite(Number(current.moonPhase))
         ? moonPhaseName(Number(current.moonPhase)) : ""
     readonly property string sunriseTime: dailyTime("sunrise")
@@ -204,6 +208,7 @@ QtObject {
             return
         const nextUnits = weather.units === "imperial" ? "imperial" : "metric"
         const nextStatus = String(weather.status ?? "idle")
+        errorMessage = I18n.tr(String(weather.error ?? ""))
         // A backend may publish an empty reading while it reloads. Retain
         // data only for the same city and units; an explicit empty/idle
         // selection or a changed configuration must still replace it.
@@ -212,7 +217,6 @@ QtObject {
                 && String(weather.location?.id ?? "") !== ""
                 && weather.location.id === location.id && nextUnits === units) {
             status = nextStatus
-            errorMessage = String(weather.error ?? "")
             nextRefreshAt = Number(weather.nextRefreshAt ?? 0)
             return
         }
@@ -230,7 +234,6 @@ QtObject {
         airQuality = weather.airQuality ?? null
         units = nextUnits
         status = nextStatus
-        errorMessage = String(weather.error ?? "")
         fetchedAt = new Date(Number(weather.fetchedAt ?? 0))
         staleAt = Number(weather.staleAt ?? 0)
         nextRefreshAt = Number(weather.nextRefreshAt ?? 0)

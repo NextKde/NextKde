@@ -387,7 +387,12 @@ private slots:
         QCOMPARE(FlatpakRelease::compareVersions("0.2.0", "0.1.9", &valid), 1); QVERIFY(valid);
         QCOMPARE(FlatpakRelease::compareVersions("1.0.0", "1.0.0", &valid), 0); QVERIFY(valid);
         QCOMPARE(FlatpakRelease::compareVersions("1.0.0", "2.0.0", &valid), -1); QVERIFY(valid);
-        for (const auto &version : {"01.2.0", "v0.2.0", "0.2", "0.2.0-01", "-1.2.0", "18446744073709551616.0.0"}) {
+        QCOMPARE(FlatpakRelease::compareVersions("0.1.2", "0.1.1+local.fe9ff3c", &valid), 1); QVERIFY(valid);
+        QCOMPARE(FlatpakRelease::compareVersions("0.1.2", "0.1.2+local.fe9ff3c", &valid), 0); QVERIFY(valid);
+        QVERIFY(FlatpakRelease::compareVersions("0.1.1-rc.1+001", "0.1.1-rc.2+002", &valid) < 0); QVERIFY(valid);
+        QCOMPARE(FlatpakRelease::compareVersions("0.1.1+local-build.1", "0.1.1", &valid), 0); QVERIFY(valid);
+        for (const auto &version : {"01.2.0", "v0.2.0", "0.2", "0.2.0-01", "-1.2.0", "18446744073709551616.0.0",
+                                    "0.1.1+", "0.1.1+a..b", "0.1.1+a+b", "0.1.1+a_b", "0.1.1-01+001"}) {
             FlatpakRelease::compareVersions(version, "0.2.0", &valid); QVERIFY(!valid);
         }
     }

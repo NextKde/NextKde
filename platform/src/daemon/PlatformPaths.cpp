@@ -240,7 +240,9 @@ QStringList localClipboardPaths(const QMimeData *mime)
     const auto append = [&result, &seen](const QUrl &url) {
         if (!url.isLocalFile())
             return;
-        const QString path = cleanPath(url.toLocalFile());
+        // The entry that was cut or copied, not what it points at: pasting a
+        // link must not move the folder behind it.
+        const QString path = cleanEntryPath(url.toLocalFile());
         if (!path.isEmpty() && !seen.contains(path)) {
             seen.insert(path);
             result.append(path);

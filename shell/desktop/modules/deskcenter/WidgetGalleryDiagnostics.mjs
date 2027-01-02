@@ -1,31 +1,41 @@
+import { catalog as zh } from "../../../shared/qml/i18n/ZhCatalog.mjs";
+
 export function toList(value) {
     if (value == null || typeof value === "string" || typeof value.length !== "number")
         return [];
     return Array.prototype.slice.call(value);
 }
 
+// Returns English source strings; the view passes them to I18n.tr(), so they
+// follow a language change. An unknown code keeps the daemon's own reason.
+// Non-UI consumers historically receive a Chinese explanation.
 export function friendlyReason(code, rawReason) {
+    const source = reasonSource(code, rawReason);
+    return Object.prototype.hasOwnProperty.call(zh, source) ? zh[source] : source;
+}
+
+export function reasonSource(code, rawReason) {
     switch (String(code ?? "")) {
     case "sdk-too-old":
-        return "该插件版本过旧，已不再受当前系统支持（请更新插件）";
+        return "This widget is too old for this version of KOS. Update the widget.";
     case "sdk-too-new":
-        return "该插件面向更新版本的桌面系统，当前系统暂不支持";
+        return "This widget was made for a newer version of KOS.";
     case "api-too-old":
-        return "该插件需要更高版本的系统能力，请先升级系统";
+        return "This widget needs features from a newer version of KOS. Update KOS first.";
     case "missing-entry":
-        return "插件缺少入口文件（Widget.qml / Snapshot.qml）或使用了不允许的外部软链";
+        return "An entry file (Widget.qml or Snapshot.qml) is missing, or it is a symlink, which is not allowed.";
     case "invalid-json":
-        return "metadata.json 存在语法错误，无法解析";
+        return "metadata.json has a syntax error and cannot be read.";
     case "missing-metadata":
-        return "插件缺少有效的 metadata.json 描述文件";
+        return "The widget has no valid metadata.json.";
     case "broken-root":
-        return "插件目录损坏或符号链接无效";
+        return "The widget folder is damaged or its symlink is broken.";
     case "invalid-id":
-        return "插件目录名称不符合反向域名 ID 规范（如 com.example.widget）";
+        return "The widget folder name is not a reverse-domain ID, such as com.example.widget.";
     case "invalid-metadata":
-        return "metadata.json 必填字段缺失或格式不正确";
+        return "A required field in metadata.json is missing or malformed.";
     default:
-        return String(rawReason || "插件校验未通过");
+        return String(rawReason || "The widget did not pass validation.");
     }
 }
 
@@ -58,7 +68,7 @@ export function collectUnavailableDesktopInstances(
                 id: String(record.id),
                 packageId: pkgId,
                 code: String(invalid.code ?? "invalid"),
-                summary: friendlyReason(invalid.code, invalid.reason)
+                summary: reasonSource(invalid.code, invalid.reason)
             });
             continue;
         }
@@ -69,7 +79,7 @@ export function collectUnavailableDesktopInstances(
                 id: String(record.id),
                 packageId: pkgId,
                 code: "crashed",
-                summary: "上次加载时导致桌面崩溃，已自动暂停"
+                summary: "Paused because the last load crashed the desktop"
             });
             continue;
         }
@@ -78,7 +88,7 @@ export function collectUnavailableDesktopInstances(
             id: String(record.id),
             packageId: pkgId,
             code: "missing",
-            summary: "本地未找到该插件（可能已被卸载或移出目录）"
+            summary: "This widget was not found. It may have been uninstalled or moved."
         });
     }
     return out;

@@ -1,0 +1,56 @@
+name: Bug report
+description: Report a desktop, installation, documentation, or accessibility problem.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. For vulnerabilities, ask for a private security contact without sharing details.
+        Search [existing issues](https://github.com/NextKde/NextKde/issues) for the same problem.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What were you doing?
+      description: |
+        Give the steps if you know them. For an accessibility barrier, mention the input device or assistive technology you used.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include any error message and how often the problem occurs.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Shell (bar, dock, launcher, notifications, widgets)
+        - Settings
+        - Lock screen or login screen
+        - KWin effect or window decoration
+        - Platform service (kos-platform)
+        - Data service (kos-data-service)
+        - Installer or update (tools/kosctl)
+        - Documentation
+        - Not sure
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: |
+        Share the details you know. Run `./tools/kosctl version` in a source checkout to see the installed and source versions.
+      placeholder: |
+        Installed NextKDE release or commit:
+        Distribution and architecture:
+        Plasma, KWin, and session type:
+        Qt and Quickshell:
+        GPU and graphics backend:
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs and screenshots
+      description: Attach only relevant excerpts or images. Remove credentials, private paths, and personal information first.

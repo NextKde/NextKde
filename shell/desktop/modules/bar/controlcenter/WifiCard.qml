@@ -40,9 +40,8 @@ ControlCenterCard {
             opacity: wifiCard.network.wifiToggleInProgress ? 0 : 1
             Behavior on opacity { NumberAnimation { duration: AppearanceTokens.motion.base.duration; easing.type: AppearanceTokens.motion.enterCurve } }
             wifiEnabled: wifiCard.network.wifiEnabled
-            connected: wifiCard.network.deviceState === "connected"
-                && wifiCard.network.connectionType === "wifi"
-            signalStrength: wifiCard.network.signalStrength
+            connected: wifiCard.network.wifiConnected
+            signalStrength: wifiCard.network.wifiSignalStrength
             glyphColor: wifiCard.network.wifiEnabled
                 ? ThemeService.tileActiveGlyph : ThemeService.tileGlyph
         }
@@ -92,8 +91,7 @@ ControlCenterCard {
             id: wifiTogglePointer
             objectName: "wifiTogglePointer"
             anchors.fill: parent
-            enabled: wifiCard.network.available
-                && !wifiCard.network.wifiToggleInProgress
+            enabled: wifiCard.network.canToggleWifi
             hoverEnabled: true
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: wifiCard.network.setWifiEnabled(
@@ -113,7 +111,7 @@ ControlCenterCard {
         GlassText {
             width: parent.width
             text: wifiCard.network.wifiEnabled
-                ? (wifiCard.network.ssid || I18n.tr("Not connected")) : I18n.tr("Off")
+                ? (wifiCard.network.wifiSsid || (wifiCard.network.wifiConnected ? I18n.tr("Connected") : I18n.tr("Not connected"))) : I18n.tr("Off")
             elide: Text.ElideRight
             color: wifiCard.materialSecondaryForegroundColor
             opacity: 1.0

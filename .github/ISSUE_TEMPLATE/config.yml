@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to report a vulnerability
+    url: https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/report-privately
+    about: Read GitHub's guidance on reporting vulnerabilities privately.
+  - name: Calendar, Calculator, and Weather
+    url: https://github.com/NextKde/kos-apps/issues
+    about: Report problems or request features for these standalone apps, including Calendar tasks.
+  - name: ListenFree
+    url: https://github.com/NextKde/ListenFree/issues
+    about: Report problems or request features for the music player.
+  - name: Documentation
+    url: https://github.com/NextKde/NextKde/blob/main/docs/README.md
+    about: Installation, development, architecture and troubleshooting guides.

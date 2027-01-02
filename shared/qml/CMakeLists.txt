@@ -20,6 +20,7 @@ qt_add_qml_module(kos_ui
         i18n/I18n.qml
         foundation/AppTheme.qml
         foundation/TextScalePolicy.mjs
+        foundation/FileUrl.mjs
         foundation/MotionTokens.qml
         foundation/MotionSpring.qml
         foundation/MotionSpring.mjs
@@ -70,6 +71,7 @@ qt_add_qml_module(kos_ui
         i18n/qmldir
         i18n/ZhCatalog.mjs
         i18n/PtBrCatalog.mjs
+        i18n/RuCatalog.mjs
         i18n/SystemLanguage.mjs
         controls/shaders/liquid_compact_surface.frag.qsb
         controls/shaders/liquid_compact_surface.vert.qsb

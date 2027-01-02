@@ -15,6 +15,8 @@ QtObject {
             conditionSymbol: "☀",
             conditionText: "Clear",
             conditionTextPt: "Céu limpo",
+            conditionTextRu: "Ясно",
+            forecastLabelsRu: ["Сегодня", "Завтра", "Сб", "Вс", "Пн", "Вт", "Ср"],
             forecastLabelsPt: ["Hoje", "Amanhã", "Sáb", "Dom", "Seg", "Ter", "Qua"],
             humidity: "48%",
             windSpeed: "12 km/h",

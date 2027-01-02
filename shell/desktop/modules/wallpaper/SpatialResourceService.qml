@@ -3,6 +3,7 @@ import QtQuick
 import "../../../shared/qml/i18n"
 import qs.desktop.modules.common
 import qs.desktop.modules.platform
+import "SpatialMessages.mjs" as Messages
 
 QtObject {
     id: root
@@ -31,7 +32,7 @@ QtObject {
         PlatformClient.request("spatial.inspect", {}, response => {
             if (task !== epoch) return
             checking = false
-            if (!response?.ok) { errorMessage = response?.error?.message || I18n.tr("Resource check failed"); return }
+            if (!response?.ok) { errorMessage = Messages.errorText(I18n, response?.error?.message) || I18n.tr("Resource check failed"); return }
             errorMessage = ""
             workerInstalled = response.result.workerInstalled !== false
             modelsReady = !!response.result.modelsReady
@@ -55,7 +56,7 @@ QtObject {
             if (!response?.ok) {
                 if (response?.error?.code === "ai-worker-not-installed")
                     workerInstalled = false
-                errorMessage = response?.error?.message || I18n.tr("Initialization failed")
+                errorMessage = Messages.errorText(I18n, response?.error?.message) || I18n.tr("Initialization failed")
                 return
             }
             stage = ""
@@ -99,7 +100,7 @@ QtObject {
         PlatformClient.request("spatial.clear", {kind: kind}, response => {
             if (task !== epoch) return
             busy = false
-            if (!response?.ok) errorMessage = response?.error?.message || I18n.tr("Cleanup failed")
+            if (!response?.ok) errorMessage = Messages.errorText(I18n, response?.error?.message) || I18n.tr("Cleanup failed")
             inspect()
         })
     }
@@ -111,7 +112,7 @@ QtObject {
             pollPending = false
             if (task !== epoch || !response?.ok || !response.result.busy
                     || !(root.busy || SpatialWallpaperService.preparationRequested || SpatialWallpaperService.requestInFlight)) return
-            stage = String(response.result.stage || I18n.tr("Preparing…"))
+            stage = Messages.stageText(I18n, response.result.stage)
             received = Number(response.result.received ?? -1)
             total = Number(response.result.total ?? -1)
         })

@@ -21,14 +21,22 @@
 #include <QList>
 #include <QMimeDatabase>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QStringList>
 #include <QUrl>
 #include <QVariant>
 #include <QtConcurrent>
 #include <filesystem>
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/vfs.h>
+#include <linux/magic.h>
+#include <unistd.h>
 
 namespace KosPlatform {
 using namespace Detail;
@@ -38,6 +46,20 @@ namespace {
 struct CopyResult {
     QString error;
 };
+
+CopyResult copyContents(QFile &input, QFileDevice &output)
+{
+    while (!input.atEnd()) {
+        const QByteArray chunk = input.read(1024 * 1024);
+        if (chunk.isEmpty() && !input.atEnd())
+            return {QStringLiteral("read")};
+        if (output.write(chunk) != chunk.size())
+            return {QStringLiteral("write")};
+    }
+    if (input.error() != QFileDevice::NoError)
+        return {QStringLiteral("read")};
+    return {};
+}
 
 // Runs on a m_copyPool thread: QFile/QSaveFile are plain file objects and
 // safe off the event loop. The 1MiB chunk loop matches the old inline
@@ -50,13 +72,9 @@ CopyResult copyFileChunked(const QString &source, const QString &destination)
         return {QStringLiteral("open-source")};
     if (!output.open(QIODevice::WriteOnly))
         return {QStringLiteral("open-destination")};
-    while (!input.atEnd()) {
-        const QByteArray chunk = input.read(1024 * 1024);
-        if (chunk.isEmpty() && !input.atEnd())
-            return {QStringLiteral("read")};
-        if (output.write(chunk) != chunk.size())
-            return {QStringLiteral("write")};
-    }
+    const auto copied = copyContents(input, output);
+    if (!copied.error.isEmpty())
+        return copied;
     if (!output.commit())
         return {QStringLiteral("commit")};
     return {};
@@ -109,20 +127,29 @@ bool emptyTrashDirectory(const QString &directory)
     return true;
 }
 
-QString uniquePath(const QString &destination, const QString &baseName)
+// A free path for `baseName` in `destination`. A copy next to its original is
+// numbered "a (copy 1).txt", a new file or folder "a 2.txt".
+enum class NewEntry { Copy, Created };
+QString uniquePath(const QString &destination, const QString &baseName, bool isDir, NewEntry kind)
 {
     QString candidate = QDir(destination).filePath(baseName);
     if (!QFileInfo::exists(candidate) && !QFileInfo(candidate).isSymLink())
         return candidate;
-    const QFileInfo sourceInfo(baseName);
-    const QString suffix = sourceInfo.suffix();
-    const QString stem = suffix.isEmpty() ? baseName
-                                          : baseName.left(baseName.size() - suffix.size() - 1);
+    // The number goes before the extension. A folder has none, and what follows
+    // the dot of a hidden file is its name. "tar.gz" counts as one.
+    qsizetype stemSize = baseName.size();
+    if (!isDir) {
+        QString suffix = QMimeDatabase().suffixForFileName(baseName);
+        if (suffix.isEmpty())
+            suffix = QFileInfo(baseName).suffix();
+        if (!suffix.isEmpty() && suffix.size() + 1 < baseName.size())
+            stemSize -= suffix.size() + 1;
+    }
     for (int index = 1; index < 10000; ++index) {
-        const QString copyName = suffix.isEmpty()
-            ? QStringLiteral("%1 (copy %2)").arg(stem).arg(index)
-            : QStringLiteral("%1 (copy %2).%3").arg(stem).arg(index).arg(suffix);
-        candidate = QDir(destination).filePath(copyName);
+        const QString number = kind == NewEntry::Copy
+            ? QStringLiteral(" (copy %1)").arg(index) : QStringLiteral(" %1").arg(index + 1);
+        candidate = QDir(destination).filePath(
+            baseName.left(stemSize) + number + baseName.mid(stemSize));
         if (!QFileInfo::exists(candidate) && !QFileInfo(candidate).isSymLink())
             return candidate;
     }
@@ -144,10 +171,31 @@ bool copyRecursively(const QString &source, const QString &target)
             std::filesystem::path(QFile::encodeName(target).constData()), error);
         return !error;
     }
-    if (info.isDir()) {
-        // The parent already exists. An atomic mkdir rejects a target claimed
-        // by another transfer rather than merging two unrelated directories.
-        if (!QDir().mkdir(target))
+    struct stat original {};
+    if (::lstat(QFile::encodeName(source), &original) != 0)
+        return false;
+    const auto path = QFile::encodeName(target);
+    // Let the destination umask/default ACL narrow the source mode at creation.
+    // Never restore extra access bits after copying, even when running as root.
+    const mode_t mode = original.st_mode & 0777;
+    const timespec times[] = {{0, UTIME_OMIT}, original.st_mtim};
+    if (S_ISDIR(original.st_mode)) {
+        if (::mkdir(path, mode | S_IRWXU) != 0)
+            return false;
+        const int fd = ::open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd < 0)
+            return false;
+        const auto closeDir = qScopeGuard([fd] { ::close(fd); });
+        struct stat created {};
+        if (::fstat(fd, &created) != 0)
+            return false;
+        // FAT and exFAT expose mount-wide permissions, not per-directory modes.
+        struct statfs fs {};
+        const bool fixedMode = ::fstatfs(fd, &fs) == 0
+            && (fs.f_type == MSDOS_SUPER_MAGIC || fs.f_type == EXFAT_SUPER_MAGIC);
+        const mode_t finalMode = created.st_mode & (mode | S_ISGID);
+        if (!fixedMode && (created.st_mode & 0077)
+            && ::fchmod(fd, created.st_mode & (S_IRWXU | S_ISGID)) != 0)
             return false;
         QDirIterator iterator(source, QDir::NoDotAndDotDot | QDir::AllEntries
                                          | QDir::Hidden | QDir::System);
@@ -157,22 +205,48 @@ bool copyRecursively(const QString &source, const QString &target)
             if (!copyRecursively(iterator.filePath(), childTarget))
                 return false;
         }
-        return true;
+        // Set directory times last: inserting children changes the mtime.
+        return ::futimens(fd, times) == 0 && (fixedMode || ::fchmod(fd, finalMode) == 0);
     }
-    // Special files such as FIFOs are not ordinary copy inputs and may block
-    // indefinitely. Fail before a move can remove the source directory.
-    return info.isFile() && QFile::copy(source, target);
+    if (!S_ISREG(original.st_mode))
+        return false;
+    QFile input(source), output(target);
+    if (!input.open(QIODevice::ReadOnly))
+        return false;
+    const int fd = ::open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode);
+    if (fd < 0)
+        return false;
+    const bool copied = output.open(fd, QIODevice::WriteOnly, QFileDevice::DontCloseHandle)
+        && copyContents(input, output).error.isEmpty() && output.flush()
+        && ::futimens(fd, times) == 0;
+    output.close();
+    if (::close(fd) == 0 && copied && output.error() == QFileDevice::NoError)
+        return true;
+    QFile::remove(target);
+    return false;
 }
 
 bool moveOrCopy(const QString &source, const QString &destination, bool move)
 {
     const QFileInfo sourceInfo(source);
+    // Transfer a link as a link, wherever it points. On another file system
+    // QFile::rename() copies the target instead, and removing a link to a
+    // folder like a folder would delete everything inside that folder.
+    if (sourceInfo.isSymLink())
+        return copyRecursively(source, destination) && (!move || QFile::remove(source));
     if (!sourceInfo.exists())
         return false;
     if (sourceInfo.isDir() && destination.startsWith(sourceInfo.absoluteFilePath() + QDir::separator()))
         return false;
-    if (move && QFile::rename(source, destination))
-        return true;
+    if (move) {
+        // QFile::rename can silently copy and unlink across devices before we
+        // have preserved timestamps. Never overwrite a competing destination.
+        if (::renameat2(AT_FDCWD, QFile::encodeName(source), AT_FDCWD,
+                        QFile::encodeName(destination), RENAME_NOREPLACE) == 0)
+            return true;
+        if (errno != EXDEV)
+            return false;
+    }
     if (!copyRecursively(source, destination))
         return false;
     if (!move)
@@ -365,12 +439,20 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
             respond(socket, request, false, {}, QStringLiteral("invalid-path"), QStringLiteral("文件路径无效"), false);
             return true;
         }
-        const QString baseName = op.endsWith(QStringLiteral("folder"))
-            ? QStringLiteral("untitled folder") : QStringLiteral("untitled file.txt");
-        QString path = uniquePath(directory, baseName);
+        const bool folder = op.endsWith(QStringLiteral("folder"));
+        // The caller may name it in the language of its UI.
+        QString baseName = payload.value(QStringLiteral("name")).toString().trimmed();
+        if (baseName.isEmpty())
+            baseName = folder ? QStringLiteral("untitled folder") : QStringLiteral("untitled file.txt");
+        if (baseName.contains(QLatin1Char('/')) || baseName.contains(QChar(u'\0'))
+            || baseName == QLatin1String(".") || baseName == QLatin1String("..")) {
+            respond(socket, request, false, {}, QStringLiteral("invalid-path"), QStringLiteral("文件路径无效"), false);
+            return true;
+        }
+        QString path = uniquePath(directory, baseName, folder, NewEntry::Created);
         const bool ok = path.isEmpty() ? false
-            : (op.endsWith(QStringLiteral("folder")) ? QDir().mkpath(path)
-               : [&path] { QFile file(path); return file.open(QIODevice::WriteOnly); }());
+            : (folder ? QDir().mkdir(path)
+               : [&path] { QFile file(path); return file.open(QIODevice::WriteOnly | QIODevice::NewOnly); }());
         if (ok)
             respond(socket, request, true, QJsonObject{{QStringLiteral("path"), path}});
         else
@@ -473,7 +555,14 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
         watcher->setFuture(QtConcurrent::run(&m_copyPool, [paths, destination, move] {
             QStringList transferred;
             for (const QString &source : paths) {
-                const QString target = uniquePath(destination, QFileInfo(source).fileName());
+                const QFileInfo info(source);
+                // Cut and pasted where it already is. There is nothing to do.
+                if (move && (info.exists() || info.isSymLink())
+                        && QFileInfo(info.absolutePath()) == QFileInfo(destination)) {
+                    transferred.append(source);
+                    continue;
+                }
+                const QString target = uniquePath(destination, info.fileName(), info.isDir(), NewEntry::Copy);
                 if (target.isEmpty() || target == source || !moveOrCopy(source, target, move))
                     return TransferResult(false, transferred);
                 transferred.append(target);
@@ -499,6 +588,13 @@ bool PlatformServer::handleFileOperation(QLocalSocket *socket, const QJsonObject
             auto *process = new QProcess(this);
             process->setProgram(QStringLiteral("gio"));
             process->setArguments({QStringLiteral("mime"), mime});
+            // The parser below reads the English text. Keep UTF-8, because a
+            // desktop id can contain any character, and drop LANGUAGE, which
+            // some C libraries still apply to C.UTF-8.
+            QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+            environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C.UTF-8"));
+            environment.remove(QStringLiteral("LANGUAGE"));
+            process->setProcessEnvironment(environment);
             armProcessWatchdog(process, 10000);
             connect(process, &QProcess::errorOccurred, this,
                     [this, guardedSocket, request, process](QProcess::ProcessError) {

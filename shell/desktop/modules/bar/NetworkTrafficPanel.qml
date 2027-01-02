@@ -246,7 +246,7 @@ AnimatedPopupWindow {
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "quickshell-trafficpanel-backdrop"
+        WlrLayershell.namespace: "dock"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         anchors { top: true; bottom: true; left: true; right: true }
         MouseArea { objectName: "traffic-outside-press"; anchors.fill: parent; onPressed: panel.close() }

@@ -8,6 +8,7 @@ import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
 import org.kde.plasma.private.keyboardindicator as KeyboardIndicator
+import "LockStrings.mjs" as Strings
 
 // iPadOS-flavoured lock screen skin.
 //
@@ -86,6 +87,12 @@ Item {
         && kscreenlocker_userImage !== ""
         ? "file://" + kscreenlocker_userImage.split("/").map(encodeURIComponent).join("/")
         : ""
+
+    // One language for the whole screen, decided where the desktop's feed is
+    // read (see LockWidgets.qml).
+    property string language: widgetsLoader.item ? widgetsLoader.item.language
+        : Strings.resolveLanguage("", Qt.locale().uiLanguages)
+
     // Set to true to paint a readout of the injected objects over the lock
     // screen. There is no other way to see what the greeter actually handed
     // over -- the theme runs in a process nobody can attach to -- so this is
@@ -106,10 +113,7 @@ Item {
     Timer {
         id: idleTimer
         interval: 30000
-        onTriggered: {
-            root.entry = ""
-            root.clearPassword()
-        }
+        onTriggered: root.discard()
     }
 
     // PAM messages ("密码错误", hints) are status, not a permanent record.
@@ -149,25 +153,23 @@ Item {
         if (root.entry.length === 0)
             return
         wake()
-        // Identifying the authenticators is what makes the answer below land
-        // in a live PAM conversation. `startAuthenticating()` is idempotent
-        // while one is already running (it returns early on the authenticating
-        // state), and without it `respond()` posts the password into a
-        // conversation that does not exist -- the call is forwarded
-        // unconditionally, so a dead session swallows the secret and the
-        // screen simply never opens. The call in Component.onCompleted is not
-        // enough on its own: the greeter holds a grace period after the lock
-        // engages and refuses to start authenticating during it, which lands
-        // exactly on a theme that only ever asks once at load.
-        authenticator.startAuthenticating()
-        authenticator.respond(root.entry)
+        // Never straight to `authenticator.respond()`: it is forwarded
+        // unconditionally, so a password sent before PAM asks for one is lost
+        // and the screen simply does not open. The request made at load does
+        // not guarantee a prompt either -- the greeter refuses it during the
+        // grace period after the lock engages, and Plasma 6.8 ignores it until
+        // its PAM worker is up. The controller starts the conversation if
+        // there is none and answers once the prompt is there.
+        wakeAuthentication.submit(root.entry)
         root.entry = ""
     }
 
-    // Escape: drop what was typed and ask the greeter to forget a pending
-    // secret. It does not unlock anything and does not blank the screen.
+    // Escape: drop what was typed or is still waiting for the prompt, and ask
+    // the greeter to forget a pending secret. It does not unlock anything and
+    // does not blank the screen.
     function discard() {
         root.entry = ""
+        wakeAuthentication.forget()
         root.clearPassword()
     }
 
@@ -254,7 +256,7 @@ Item {
                 return
             // PAM keeps the rejected answer on its side; the field must not.
             root.entry = ""
-            root.notification = qsTr("密码错误")
+            root.notification = Strings.tr(root.language, "Incorrect password")
             notificationTimer.restart()
             // The conversation is over. Queue the next one, or the following
             // attempt has nothing to be delivered to.
@@ -319,7 +321,7 @@ Item {
         // After adopting it, not before: the package builds its own image once
         // it knows how big it is.
         root.syncWallpaperSource()
-        authenticator.startAuthenticating()
+        wakeAuthentication.begin()
         inputField.forceActiveFocus()
     }
 
@@ -533,6 +535,8 @@ Item {
         anchors.top: parent.top
         anchors.topMargin: Math.round(root.height * 0.075)
         now: root.now
+        dateLocale: Qt.locale(Strings.localeName(root.language))
+        datePattern: Strings.tr(root.language, "dddd, MMMM d")
         // Shared with the controls below, so the clock and the field leave the
         // screen together.
         dismiss: root.dismiss
@@ -569,6 +573,7 @@ Item {
         width: Math.min(root.width * 0.72, 820)
         height: item ? item.implicitHeight : 0
         source: "LockLyrics.qml"
+        onLoaded: item.language = Qt.binding(() => root.language)
         opacity: Math.max(0, root.reveal - root.dismiss)
     }
 
@@ -664,7 +669,7 @@ Item {
             }
 
             echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
-            placeholderText: qsTr("输入密码")
+            placeholderText: Strings.tr(root.language, "Enter password")
             horizontalAlignment: TextInput.AlignHCenter
             selectByMouse: true
 
@@ -883,7 +888,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: qsTr("已开启大写锁定")
+            text: Strings.tr(root.language, "Caps Lock is on")
             visible: root.capsLockOn && inputField.activeFocus
             color: Qt.rgba(1, 1, 1, 0.9)
             font.pixelSize: 14
@@ -891,7 +896,8 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: root.showPassword ? qsTr("隐藏密码") : qsTr("显示密码")
+            text: root.showPassword ? Strings.tr(root.language, "Hide password")
+                : Strings.tr(root.language, "Show password")
             color: Qt.rgba(1, 1, 1, 0.68)
             font.pixelSize: 14
 
@@ -930,6 +936,7 @@ Item {
         // There is nothing to offer a session that is already fading out.
         active: root.dismiss === 0
         source: "SessionMenu.qml"
+        onLoaded: item.language = Qt.binding(() => root.language)
 
         opacity: Math.max(0, root.reveal - root.dismiss)
     }

@@ -3,7 +3,6 @@ import QtQuick
 import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import "../components" as Controls
 import "AppStoreMessages.mjs" as Messages
@@ -102,7 +101,7 @@ GridLayout {
     }
     function requestPlan(app, updating) {
         if (!store || store.anyBusy) return;
-        const previous = app.flatpak ? app.flatpak.plan || ({}) : ({});
+        const previous = app.format === "native-bundle" ? ({}) : (app.flatpak || {}).plan || ({});
         pendingPlanRequest = { appId: app.id, previousPlanId: previous.planId || "" };
         if (updating) store.update(app.id);
         else store.install(app.id);
@@ -119,6 +118,12 @@ GridLayout {
         widgetDetailsDialog.open();
     }
     function openAppUninstall(id, name) {
+        if ((appById[id] || {}).format === "native-bundle") {
+            if (!store || store.anyBusy) return;
+            pendingPlanRequest = { appId: id, previousPlanId: "" };
+            store.uninstall(id);
+            return;
+        }
         appUninstallDialog.appId = id;
         appUninstallDialog.appName = name;
         appUninstallDialog.open();
@@ -463,6 +468,7 @@ GridLayout {
     StoreErrorBanner {
         objectName: "flatpakMissingBanner"
         visible: page.selectedCategory === 0 && !!(page.store && page.store.flatpakMissing)
+            && (!page.allApps.length || page.allApps.some(app => app.format !== "native-bundle"))
         message: page.appError("FLATPAK_NOT_INSTALLED")
         messageObjectName: "flatpakMissingText"
     }
@@ -987,7 +993,8 @@ GridLayout {
                         page.openAppDetails(app.id);
                     return;
                 }
-                const plan = app.flatpak ? app.flatpak.plan || ({}) : ({});
+                const adapter = app.format === "native-bundle" ? app.nativeBundle : app.flatpak;
+                const plan = (adapter || {}).plan || ({});
                 const id = plan.planId || "";
                 if (!id || id === page.pendingPlanRequest.previousPlanId) return;
                 page.pendingPlanRequest = null;
@@ -1017,8 +1024,7 @@ GridLayout {
         }
     }
 
-    // Catalog cards use the installed backend state. Native installations may coexist
-    // and never change Install/Open/Uninstall availability.
+    // Cards reflect the selected adapter. Other installations stay separate.
     Repeater {
         id: appEntries
         onItemAdded: Qt.callLater(page.revealApp)
@@ -1046,7 +1052,7 @@ GridLayout {
         Layout.alignment: Qt.AlignTop
         colors: page.colors
         title: page.localText(app.nameLocales, I18n.tr(app.name))
-        category: I18n.tr("App")
+        category: app.format === "native-bundle" ? I18n.tr("Native app") : I18n.tr("App")
         description: (app.busy && app.stage !== "status"
                 ? page.appStage(app.stage) + " · "
                 : app.updateAvailable ? I18n.tr("Update available") + " · " : "")
@@ -1063,9 +1069,9 @@ GridLayout {
             ? I18n.tr("Working…")
             : canUpdate ? (app.testPackage ? I18n.tr("Try upgrade") : I18n.tr("Update"))
             : app.installed ? I18n.tr("Open") : app.testPackage ? I18n.tr("Try install") : I18n.tr("Install")
-        actionEnabled: !blocked && !!app.statusKnown && (!!app.installed || (app.available !== false && app.catalogApproved !== false))
+        actionEnabled: !blocked && !!app.statusKnown && (app.installed ? (canUpdate || app.canOpen !== false) : app.available !== false && app.catalogApproved !== false)
         actionAvailable: !blocked && !!page.store && !page.store.hasActiveMutation
-            && !!app.statusKnown && (!!app.installed || (app.available !== false && app.catalogApproved !== false))
+            && !!app.statusKnown && (app.installed ? (canUpdate || app.canOpen !== false) : app.available !== false && app.catalogApproved !== false)
         onActivated: {
             if (canUpdate) page.requestPlan(app, true);
             else if (app.installed) page.store.open(app.id);
@@ -1149,10 +1155,9 @@ GridLayout {
         page: page
     }
 
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: widgetArchiveDialog
         title: I18n.tr("Choose a plugin archive")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("Plugin archives (*.tgz *.tar.gz)")]
         onAccepted: widgetImportDialog.inspect(selectedFile)
     }

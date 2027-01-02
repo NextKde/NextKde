@@ -180,7 +180,9 @@ QByteArray handleRequest(const QByteArray &line, LiquidAI::DepthGenerator &gener
                              QStringLiteral("图片路径无效"), false);
 
     progress("正在生成深度图", -1, -1);
-    const auto result = generator.generate(pathFromQString(imagePath));
+    const auto result = qEnvironmentVariableIntValue("KOS_AI_LOW_MEMORY") == 1
+        ? LiquidAI::DepthGenerator().generate(pathFromQString(imagePath))
+        : generator.generate(pathFromQString(imagePath));
     if (!result.success) {
         return errorResponse(requestId, QStringLiteral("depth-generation-failed"),
                              QString::fromStdString(result.error), false);

@@ -37,6 +37,10 @@ ShellRoot {
         property real timeToFull: 1800
         property real timeToEmpty: 3600
     }
+    Battery {
+        id: indicator
+        batteryDevice: sampleBattery
+    }
     function captureBatteryFrame() {
         const surface = find(battery.contentItem, "battery-panel-surface")
         check(surface.grabToImage(function(result) {
@@ -271,6 +275,7 @@ ShellRoot {
             } else if (fixture.stage === 9) {
                 const body = fixture.find(battery.contentItem, "battery-panel-body")
                 fixture.check(body.statusText === "On hold" && !body.charging, "pending charge is paused, not charging")
+                fixture.check(indicator.statusText === "On hold · 80%", "the bar indicator agrees with the panel")
                 fixture.check(body.timeText === "On hold", "paused charging has no invented countdown")
                 fixture.check(body.detail.health === null && body.detail.cycles === undefined,
                     "incomplete samples suppress pack health and pack-specific metrics")
@@ -281,6 +286,7 @@ ShellRoot {
             } else if (fixture.stage === 10) {
                 const body = fixture.find(battery.contentItem, "battery-panel-body")
                 fixture.check(body.charging && body.statusText === "Charging", "charging state follows UPower")
+                fixture.check(indicator.statusText === "Charging · 80%", "the bar indicator shows charging")
                 fixture.check(body.timeText === "0 h 30 min", "charging shows time to full")
                 sampleBattery.state = UPowerDeviceState.Discharging
                 sampleBattery.percentage = 0.12

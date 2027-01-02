@@ -122,11 +122,14 @@ Item {
                 verify(readout.contentWidth <= readout.width)
             }
             const dock = widget("dock.system/Widget", {height: 44, host: {isPreview: true, orientation: "horizontal"}})
-            label(dock, "Méd.")
+            label(dock, "Agora")
             label(dock, "Máx.")
             dock.appearance = {locale: "en"}
-            label(dock, "Avg")
+            label(dock, "Now")
             label(dock, "Max")
+            dock.appearance = {locale: "zh-CN"}
+            label(dock, "当前")
+            label(dock, "最高")
         }
 
         // Fixed labels are read in full; they get smaller before they are cut off.

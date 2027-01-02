@@ -3,6 +3,8 @@
 #include "FlatpakAppsClient.h"
 
 #include <QHash>
+#include <atomic>
+#include <memory>
 #include <QVariantList>
 
 // Signed catalog entries; executable installation behavior stays in compiled adapters.
@@ -12,8 +14,8 @@ public:
     explicit IndependentApps(QObject* parent = nullptr, bool development = false);
     QVariantList apps() const;
     bool flatpakMissing() const { return m_flatpak.flatpakMissing(); }
-    bool busy() const { return m_flatpak.busy(); }
-    bool hasActiveMutation() const { return m_flatpak.hasActiveMutation(); }
+    bool busy() const { return !m_nativeApp.isEmpty() || m_flatpak.busy(); }
+    bool hasActiveMutation() const { return m_nativeMutation || m_flatpak.hasActiveMutation(); }
     void reloadCatalog();
     void perform(const QString& id, const QString& action);
     void confirmPlan(const QString& id, const QString& planId);
@@ -27,6 +29,7 @@ signals:
 private:
     friend class IndependentAppsTest;
     void syncCatalog();
+    void startNative(const QVariantMap &descriptor, const QString &action, const QString &token = {});
     int indexOf(const QString& id) const;
     const bool m_development;
     FlatpakAppsClient m_flatpak;
@@ -34,4 +37,8 @@ private:
     QHash<QString, QVariantMap> m_catalogEntries;
     QVariantMap m_flatpakResults;
     QString m_catalogContext;
+    QHash<QString, QVariantMap> m_nativeResults;
+    QString m_nativeApp, m_nativeStage;
+    std::shared_ptr<std::atomic_bool> m_nativeCancel;
+    bool m_nativeMutation = false;
 };

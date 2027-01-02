@@ -4,12 +4,6 @@ Native/Flatpak coexistence is allowed by the Settings application store. Widget
 source selection is a separate concern: any ambiguity described below governs
 which summary or app a widget uses, never permission to install a Flatpak.
 
-Current boundary: 2026-11-05, new identities and default native paths only.
-Production compilation is not runtime or sandbox acceptance. No applications,
-graphical sessions or automated tests were run for this boundary change. Earlier
-runtime evidence describes earlier revisions. Current signed releases and runtime
-availability remain separate delivery concerns.
-
 ## Behavior
 
 - Calendar's date grid does not depend on app installation. Personal events/todos
@@ -71,7 +65,9 @@ are read. Unsupported/custom paths are not searched or copied.
 
 `widgetContractVersion=2`, exact appId, channel (native/flatpak), storageMode and
 generatedAt bind the data. Calendar uses payload schemaVersion=1 plus the required
-v2 envelope, storagePath/timeZone and its bounded event/todo subset.
+v2 envelope, storagePath/timeZone and up to 16 events and 16 todos. Each row
+requires a nonempty `id` (at most 512 UTF-16 code units) and string `title`.
+Events require an ISO date-time `start` and todos require boolean `completed`.
 Weather wraps the current schemaVersion=1 weather fields. Writes are atomic.
 The reader accepts only current-user regular files, walks without following
 symlinks, limits the file to 512 KiB, JSON depth/array/object/string sizes and
@@ -86,15 +82,16 @@ require ISO dates in increasing order, ordered high/low temperatures and
 precipitation probability (at most seven rows). Optional sunrise/sunset may be
 absent or empty at polar locations. Optional extension readings and air quality
 are type/range checked when present; these fields are optional in the current schema.
-Timestamps must be non-negative safe integers, collection cannot be in the
-future, and expiry cannot precede collection. No current reading returns missing,
+Weather timestamps must be non-negative safe integers when present. Both
+collection and publication allow up to 60 seconds of clock skew into the future.
+A positive expiry cannot precede collection. No current reading returns missing,
 not ready. A refresh-error snapshot with otherwise valid readings is cached/stale.
 This validates shape and selected ranges, not provider truth, forecast completeness
 or hourly monotonicity across daylight-saving transitions. Core weather's direct
 JSONL path does not pass through this independent-app validator.
 Calendar becomes stale after 12 minutes or a different date/timezone; Weather
 uses publication age plus actual fetchedAt/staleAt (at most two hours fresh).
-A timestamp over one minute in the future is invalid. Only new org.nextks.*
+Only new org.nextks.*
 identities and the current widget contract are supported. Old native Calendar
 summaries and retired Flatpak identities are not consumed.
 
@@ -159,9 +156,10 @@ activation. Executable bytes and already-running app identity are not pinned.
 Local checks/KService loading run on the platform thread and filesystem stalls
 can delay the event loop/deadline response; no hard syscall deadline is claimed.
 
-Shell polling is 30 seconds for Calendar and five minutes for Weather, one
-in-flight poll per app, with reconnect/catalog
-invalidation and discarded late generations. Per-app read revisions also discard
+The Shell polls both Calendar and Weather summaries every 30 seconds, with
+one in-flight poll per app. The five-minute fallback in `WeatherService.qml`
+reads the core data service only in core mode. Reconnects and catalog changes
+invalidate old generations. Per-app read revisions also discard
 polls invalidated by a launch result without overlapping replacement reads.
 Launch responses for a superseded source do not reset the newly displayed source.
 Core weather snapshot reads are serialized/coalesced and invalidated on source or
@@ -175,7 +173,7 @@ date grid stays independent of the app, with source status also shown on narrow 
 
 Lock-screen publication uses the fixed `lockscreen.weather-publish` operation,
 not state staging or generic file.copy. The shell coalesces property changes and
-sends six bounded display strings; the platform generates escaped data-only QML.
+sends six bounded display strings and the interface language; the platform generates escaped data-only QML.
 It pins the existing current-user lockscreen directory, checks LockScreen.qml,
 writes a sibling temporary file and commits with renameat. It never creates the
 theme directory. A removed/replaced directory cannot redirect that commit or be

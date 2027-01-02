@@ -71,6 +71,10 @@ changes; their artifacts record the exact Qt/KF/Plasma packages. See the
 [font compatibility contract](AppearanceArchitecture.md#font-backend-compatibility)
 for the supported range and the remaining VM-only acceptance coverage.
 
+## Third-party developers
+
+[Build your first desktop or Dock widget](plugins/GettingStarted.md) · [Widget examples](../examples/widgets/) · [Submit a Flatpak app](https://github.com/NextKde/appCatalog#submit-an-application)
+
 ## Optional apps
 
 Application development and runtime suites now belong to
@@ -80,10 +84,8 @@ and PIM, Calculator and Weather) and
 The root app presets, build targets and extracted app sources are removed; old
 ON app switches fail with migration instructions.
 
-`./tools/kosctl install apps` defaults to signed GitHub Release Flatpak bundles
-for Calendar, Calculator and Weather. Source builds require `--backend=source`;
-`--app APP` selects one app, and `--with-listenfree` explicitly includes ListenFree. Actions `update`, `status`, `check-update` and
-`uninstall` use the same dispatcher. No stable Release means unavailable.
+Use **Settings → Applications and services → Apps** to install, update and remove individual user Flatpaks.
+Settings requires a compatible release approved by the signed catalog.
 There are no service activation or MIME/default-app changes in this path.
 See [apps](../apps/README.md) for usage and ownership boundaries.
 

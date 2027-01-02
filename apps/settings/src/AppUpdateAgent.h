@@ -19,6 +19,7 @@ private:
     void start(Pass pass);
     void startInventory();
     void inventoryFinished();
+    void publishNativeInventory();
     void publishInventory(FlatpakAppsClient& client, bool development);
     void finish();
     void notifyUpdates();
@@ -28,7 +29,7 @@ private:
     QFutureWatcher<AppCatalog::RefreshResult> m_catalogRefresh;
     QFileSystemWatcher m_requests;
     QTimer m_timer;
-    QVariantMap m_status, m_notified, m_notificationCandidates;
+    QVariantMap m_status, m_notified, m_notificationCandidates, m_nativeUpdates;
     QString m_inventoryError, m_developmentContext;
     Pass m_pass = Pass::Idle;
     bool m_waitingInventory = false;

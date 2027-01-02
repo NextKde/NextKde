@@ -779,6 +779,11 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_outputs.mjs
         )
         set_tests_properties(kos-deskcenter.desktop-outputs PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-deskcenter.pim-events
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_pim_events.mjs
+        )
+        set_tests_properties(kos-deskcenter.pim-events PROPERTIES TIMEOUT 10)
         add_test(NAME kos-notifications.activation
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/notifications/test_notification_activation.mjs
@@ -807,6 +812,13 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/platform/tests/test_jsonl_client.mjs
         )
         set_tests_properties(kos-platform.jsonl-client PROPERTIES TIMEOUT 10)
+        # Settings that could not be read or parsed are never replaced by the
+        # defaults without a copy.
+        add_test(NAME kos-platform.json-config-store
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/platform/tests/test_json_config_store.mjs
+        )
+        set_tests_properties(kos-platform.json-config-store PROPERTIES LABELS platform TIMEOUT 10)
     endif()
     # The platform contract test is dependency-free Python with its own
     # __main__ entry point, so a plain interpreter is all it needs. It is the
@@ -1068,6 +1080,7 @@ if(BUILD_TESTING)
             kos-shell.stage-visibility
             kos-shell.appearance-config
             kos-deskcenter.desktop-outputs
+            kos-deskcenter.pim-events
             kos-shell.screen-selection
             kos-ui.visual-contract kos-ui.color-scheme
             kos-ui.page-cache-policy kos-ui.settings-material

@@ -50,7 +50,7 @@ void SettingsBridge::updateDockBuiltinVisibility(const QString& id, bool visible
 void SettingsBridge::notificationSnapshot()
 {
     callShell(QStringLiteral("notification-settings"), { QStringLiteral("snapshot") },
-        QStringLiteral("无法读取通知设置"), RequestKind::Notifications);
+        QStringLiteral("Could not read the notification settings"), RequestKind::Notifications);
 }
 
 void SettingsBridge::setNotificationPreference(const QString& key, bool value)
@@ -58,7 +58,7 @@ void SettingsBridge::setNotificationPreference(const QString& key, bool value)
     callShell(QStringLiteral("notification-settings"),
         { QStringLiteral("setPreference"), key,
             value ? QStringLiteral("true") : QStringLiteral("false") },
-        QStringLiteral("通知设置更新失败"), RequestKind::Notifications);
+        QStringLiteral("Could not update the notification settings"), RequestKind::Notifications);
 }
 
 void SettingsBridge::setNotificationBlocked(const QString& key, bool blocked)
@@ -66,7 +66,7 @@ void SettingsBridge::setNotificationBlocked(const QString& key, bool blocked)
     callShell(QStringLiteral("notification-settings"),
         { QStringLiteral("setBlocked"), key,
             blocked ? QStringLiteral("true") : QStringLiteral("false") },
-        QStringLiteral("应用通知设置更新失败"), RequestKind::Notifications);
+        QStringLiteral("Could not update the notification settings of this app"), RequestKind::Notifications);
 }
 
 void SettingsBridge::updateDockNotificationBadgeVisibility(bool visible)
@@ -219,7 +219,7 @@ QVariantMap SettingsBridge::notificationSnapshotFromReply(const QString& payload
         || !object.value(QStringLiteral("ready")).isBool()
         || !object.value(QStringLiteral("sources")).isArray()
         || !object.value(QStringLiteral("blockedKeys")).isArray()) {
-        setLastError(QStringLiteral("桌面环境返回了无效的通知设置"));
+        setLastError(QStringLiteral("The desktop environment returned invalid notification settings"));
         return { };
     }
     setLastError({ });
