@@ -11,6 +11,7 @@ set(kos_data_service_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/activity.go
     ${CMAKE_CURRENT_SOURCE_DIR}/protocol.go
     ${CMAKE_CURRENT_SOURCE_DIR}/weather.go
+    ${CMAKE_CURRENT_SOURCE_DIR}/weather_timezone.go
     ${CMAKE_CURRENT_SOURCE_DIR}/desktop_placement.go
     ${CMAKE_CURRENT_SOURCE_DIR}/go.mod
     ${CMAKE_CURRENT_SOURCE_DIR}/go.sum
