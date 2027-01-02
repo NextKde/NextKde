@@ -16,7 +16,11 @@ Item {
     readonly property var mediaData: liveMode ? (host.media ?? snapshot) : snapshot
     readonly property bool material: appearance?.style === "material"
     readonly property var pal: appearance?.palette ?? ({})
-    readonly property color ink: material ? (pal.onSurface ?? "#1e293b") : "white"
+    readonly property color ink: material
+        ? (pal.onSurface ?? "#1e293b")
+        : (appearance?.transparent
+            ? (appearance?.foreground ?? "white")
+            : "white")
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
     readonly property bool hasPlayer: Boolean(mediaData?.hasPlayer)

@@ -111,6 +111,7 @@
   "headless": [
     "kos-widgets.language",
     "kos-widgets.media-controls",
+    "kos-widgets.glass-text",
     "kos-settings.fonts",
     "kos-shell.system-font",
     "kos-shell.inputmethod-motion",

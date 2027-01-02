@@ -575,7 +575,7 @@ Item {
                     surfaceOriginX: carousel.surfaceOriginX
                     surfaceOriginY: carousel.surfaceOriginY
                     widgetSize: [pkgCard.cardUnits, 1]
-                    appearance: WidgetHostService.widgetAppearance
+                    appearance: WidgetHostService.backdropWidgetAppearance
                 }
             }
         }

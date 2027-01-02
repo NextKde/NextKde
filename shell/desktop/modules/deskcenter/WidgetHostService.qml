@@ -205,9 +205,8 @@ QtObject {
         return {
             isDark: AppearanceTokens.isDarkTheme,
             textScale: AppearanceTokens.typography.textScale,
-            foreground: AppearanceTokens.surface.widgetForeground,
-            transparent: AppearanceConfigService.widgetStyle === "glass"
-                && !AppearanceTokens.surface.paintInQml,
+            foreground: AppearanceTokens.widget.previewForeground,
+            transparent: AppearanceTokens.widget.transparent,
             style: AppearanceTokens.isMaterial ? "material" : "macos",
             locale: host.locale,
             palette: {
@@ -242,6 +241,15 @@ QtObject {
             }
         }
     }
+
+    // Only live transparent cards need wallpaper contrast. Artwork, tonal
+    // cards and previews keep the host palette and presentation colours.
+    readonly property var backdropWidgetAppearance: widgetAppearance.transparent
+        ? Object.assign({}, widgetAppearance, {
+            isDark: AppearanceTokens.widget.backdropIsDark,
+            foreground: AppearanceTokens.widget.backdropForeground
+        })
+        : widgetAppearance
 
     // ── R1: Reactive read-only data snapshots ─────────────────────────────
     // Every snapshot is a plain serializable object with an explicit `status`

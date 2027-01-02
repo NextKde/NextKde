@@ -400,7 +400,7 @@ Item {
                             surfaceOriginX: carousel.surfaceOriginX
                             surfaceOriginY: carousel.surfaceOriginY
                             widgetSize: [1, 2]
-                            appearance: WidgetHostService.widgetAppearance
+                            appearance: WidgetHostService.backdropWidgetAppearance
                         }
                     }
                 }

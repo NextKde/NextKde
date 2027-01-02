@@ -17,7 +17,13 @@ Item {
     readonly property bool format24h: host?.settings?.format24h !== false
     readonly property bool material: appearance?.style === "material"
     readonly property var pal: appearance?.palette ?? ({})
-    readonly property color ink: material ? (pal.onSurface ?? "#1e293b") : "white"
+    readonly property color ink: material
+        ? (pal.onSurface ?? "#1e293b")
+        : (appearance?.transparent
+            ? (appearance?.foreground ?? "white")
+            : "white")
+    readonly property bool outlined: !material
+        && (!appearance?.transparent || Boolean(appearance?.isDark))
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
 
@@ -84,7 +90,7 @@ Item {
                 height: Math.round(parent.height * 0.64)
                 text: root.timeFullText
                 color: root.ink
-                style: root.material ? Text.Normal : Text.Outline
+                style: root.outlined ? Text.Outline : Text.Normal
                 styleColor: Qt.rgba(0, 0, 0, 0.28)
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
