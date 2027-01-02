@@ -86,6 +86,7 @@ from the selected scan row, after the panel's explicit confirmation.
 uses signal strength to break ties. Radio and link changes invalidate stale
 scans. A pending rescan runs after the in-flight scan finishes. The daemon matches the
 actual wireless SSID, device binding and security mode from `GetSettings`
-on the worker pool. A unique compatible profile supplies its UUID even if
-renamed. Missing or ambiguous metadata leaves the scan visible without a
-UUID. The worker rechecks the match before activation or modification.
+on the worker pool. A compatible profile supplies its UUID even if renamed.
+If there are several, the one that connected last does (`connection.timestamp`).
+Missing metadata leaves the scan visible without a UUID. The worker rechecks
+the match before activation or modification.

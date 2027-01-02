@@ -271,8 +271,8 @@ Errors use stable machine-readable codes:
 
 `network.scan {device}` rows preserve `security` and `secured` for display.
 Optional `keyManagement` identifies `open`, `owe` (including OWE-TM), `wpa-psk`,
-`sae`, `personal` (mixed WPA2/WPA3), `wpa-eap` or `unsupported`. Only a unique
-compatible saved profile contributes `savedProfileUuid`.
+`sae`, `personal` (mixed WPA2/WPA3), `wpa-eap` or `unsupported`.
+`savedProfileUuid` names the compatible saved profile that connected last.
 
 `network.connect` takes `device`, `ssid`, optional `keyManagement`, `password`
 and `savedProfileUuid`. Legacy callers may omit the mode. Open and OWE joins
