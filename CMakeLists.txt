@@ -1179,6 +1179,13 @@ if(BUILD_TESTING)
         set_tests_properties(kos-lockscreen.media-selection PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_DISABLE_DISK_CACHE=1"
             LABELS "ui;headless" TIMEOUT 15)
+        add_test(NAME kos-lockscreen.session-menu
+            COMMAND ${KOS_INTERACTION_QMLTEST}
+                -import ${CMAKE_CURRENT_SOURCE_DIR}/apps/lockscreen/tests/session/imports
+                -input ${CMAKE_CURRENT_SOURCE_DIR}/apps/lockscreen/tests/session/tst_session.qml)
+        set_tests_properties(kos-lockscreen.session-menu PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QML_DISABLE_DISK_CACHE=1"
+            LABELS "ui;headless" TIMEOUT 15)
         add_test(NAME kos-lockscreen.weather
             COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/apps/lockscreen/tests/weather/run.sh
                 ${KOS_INTERACTION_QMLTEST})
