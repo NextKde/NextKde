@@ -6,6 +6,7 @@ import Quickshell.Services.Pipewire
 import "../../../shared/qml/i18n"
 import "../common/AudioOutputNames.mjs" as AudioOutputNames
 import qs.desktop.modules.platform
+import qs.desktop.modules.common
 import qs.desktop.modules.notifications
 
 // Shared Control Centre state. The resident platform service owns PipeWire,
@@ -550,15 +551,22 @@ QtObject {
         return true
     }
 
-    function _sessionAction(operation, errorMessage) {
+    function _sessionAction(operation, errorMessage, isDeparture) {
         if (sessionActionInProgress)
             return false
         sessionActionInProgress = true
         _sessionError = ""
         PlatformClient.request(operation, {}, function(response) {
             sessionActionInProgress = false
-            if (!response?.ok)
+            if (!response?.ok) {
                 _sessionError = _failure(operation, response, errorMessage)
+                // A session-end commit runs behind the already black scrim:
+                // roll it back so a refused action shows the desktop and the
+                // error instead of freezing on a black screen that never ends
+                // the session.
+                if (isDeparture)
+                    SessionDeparture.commitFailed()
+            }
         })
         return true
     }
@@ -577,10 +585,64 @@ QtObject {
     function lockSession() { return _sessionAction("session.lock", "Failed to lock the screen") }
     function suspendSystem() { return _sessionAction("session.suspend", "Failed to suspend") }
     function hibernateSystem() { return _sessionAction("session.hibernate", "Failed to hibernate") }
-    function rebootSystem() { return _sessionAction("session.reboot", "Failed to reboot") }
-    function powerOffSystem() { return _sessionAction("session.poweroff", "Failed to power off") }
     function switchUser() { return _sessionAction("session.switch-user", "Failed to switch user") }
-    function logoutCurrentSession() { return _sessionAction("session.logout", "Failed to log out") }
+
+    // The three destructive session entries do not act immediately: they hand
+    // the screen to SessionDeparture, which runs the compositor's window
+    // farewell, fades the shell's scrim to black and *then* asks for the actual
+    // session action through commitRequested. The operation and its error text
+    // are remembered here because the commit happens later, out of that signal.
+    // Lock/suspend/hibernate/switch-user keep the direct path above: they hand
+    // the desktop to another session (or the greeter), not to its end.
+    property string _departureOperation: ""
+    property string _departureError: ""
+
+    function _beginDeparture(kind) {
+        if (SessionDeparture.active || sessionActionInProgress)
+            return false
+        if (kind === "poweroff") {
+            _departureOperation = "session.poweroff"
+            _departureError = "Failed to power off"
+        } else if (kind === "reboot") {
+            _departureOperation = "session.reboot"
+            _departureError = "Failed to reboot"
+        } else if (kind === "logout") {
+            _departureOperation = "session.logout"
+            _departureError = "Failed to log out"
+        } else {
+            return false
+        }
+        if (SessionDeparture.begin(kind))
+            return true
+        _departureOperation = ""
+        _departureError = ""
+        return false
+    }
+
+    function _commitDeparture(kind) {
+        if (_departureOperation === "")
+            return
+        const operation = _departureOperation
+        const errorMessage = _departureError
+        _departureOperation = ""
+        _departureError = ""
+        // The scrim is already black when this runs, so an action that cannot
+        // even start (another session action still in flight) must roll back
+        // rather than leave the screen stuck.
+        if (!_sessionAction(operation, errorMessage, true)) {
+            _sessionError = errorMessage
+            SessionDeparture.commitFailed()
+        }
+    }
+
+    property Connections departureConnections: Connections {
+        target: SessionDeparture
+        function onCommitRequested(kind) { service._commitDeparture(kind) }
+    }
+
+    function rebootSystem() { return _beginDeparture("reboot") }
+    function powerOffSystem() { return _beginDeparture("poweroff") }
+    function logoutCurrentSession() { return _beginDeparture("logout") }
 
     function toggleDarkMode() {
         if (themeChangeInProgress)

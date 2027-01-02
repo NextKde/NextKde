@@ -1539,7 +1539,7 @@ enable_kwin_effects() {
     local effect
     # WindowSettings preserves the user's later choice and backs up decoration
     # selection. No effect binary is loaded into the running compositor here.
-    for effect in kos_bridge kos_dock_window_animation kos_context_menu_input glass; do
+    for effect in kos_bridge kos_dock_window_animation kos_farewell kos_context_menu_input glass; do
         # An explicit opt-out in KDE System Settings survives start and upgrades.
         # kreadconfig6 --type bool reports its result via the exit status.
         if [[ "$effect" == kos_dock_window_animation ]] && command -v kreadconfig6 >/dev/null 2>&1 \
@@ -2140,7 +2140,7 @@ uninstall_kwin_plugins() {
 
     local effect
     if command -v kwriteconfig6 >/dev/null 2>&1; then
-        for effect in kos_bridge kos_dock_window_animation kos_context_menu_input glass; do
+        for effect in kos_bridge kos_dock_window_animation kos_farewell kos_context_menu_input glass; do
             if [[ -n "$qdbus_bin" ]]; then
                 "$qdbus_bin" org.kde.KWin /Effects \
                     org.kde.kwin.Effects.unloadEffect "$effect" >/dev/null 2>&1 || true
@@ -2173,7 +2173,7 @@ uninstall_kwin_plugins() {
     # Clear disable overrides only after plugin files were actually removed.
     # A rejected sudo leaves installed effects disabled for the next login.
     if command -v kwriteconfig6 >/dev/null 2>&1; then
-        for effect in kos_bridge kos_dock_window_animation kos_context_menu_input glass; do
+        for effect in kos_bridge kos_dock_window_animation kos_farewell kos_context_menu_input glass; do
             kwriteconfig6 --file kwinrc --group Plugins \
                 --key "${effect}Enabled" --delete --notify || true
         done

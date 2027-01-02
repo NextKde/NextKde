@@ -34,7 +34,7 @@ let
   shell = services.kos-shell.serviceConfig;
   sessionTargets = [ "graphical-session.target" "plasma-workspace-wayland.target" ];
   plugins = with kos.passthru; [
-    kwin-dock-window-animation kwin-stage-animation kwin-context-menu-input
+    kwin-dock-window-animation kwin-window-farewell kwin-stage-animation kwin-context-menu-input
     kwin-effects-glass kwin-kos-bridge kwin-kos-decoration
   ];
 in

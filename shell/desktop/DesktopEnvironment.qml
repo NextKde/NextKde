@@ -934,6 +934,10 @@ Item {
     InputMethodPopup { id: inputMethodPopup }
 
     DeskCenter {}
+    // Fullscreen black scrim for the logout/shutdown departure. Kept mapped
+    // for the shell's lifetime and created once per output inside the
+    // component; do not wrap it in another Variants.
+    SessionDepartureOverlay {}
     // Do not briefly map the standalone Bar with the default setting and then
     // hide it while its tray delegates are still being constructed. Qt 6.11
     // can crash while cleaning that incomplete QQuickWindow scene. Wait for

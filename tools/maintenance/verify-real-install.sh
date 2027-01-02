@@ -147,10 +147,10 @@ case "${KOS_BUILD_KWIN_PLUGINS:-ON}" in
         ;;
     *)
         ck 'all recorded system artifacts exist' manifest_files
-        for plugin in kos_bridge kos_dock_window_animation kos_context_menu_input glass kos_decoration; do
+        for plugin in kos_bridge kos_dock_window_animation kos_farewell kos_context_menu_input glass kos_decoration; do
             ck "$plugin recorded and shared libraries resolved" manifest_plugin "$plugin"
         done
-        for effect in kos_bridge kos_dock_window_animation kos_context_menu_input glass; do
+        for effect in kos_bridge kos_dock_window_animation kos_farewell kos_context_menu_input glass; do
             ck "$effect enabled" config_is kwinrc Plugins "${effect}Enabled" true
             # Missing qdbus6 or an unreachable compositor is a failed runtime gate.
             ck "$effect loaded" effect_loaded "$effect"

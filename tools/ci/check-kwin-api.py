@@ -26,7 +26,7 @@ def main():
     timed = bool(re.search(r"prePaintWindow\([^;]*std::chrono::milliseconds", effect))
     commands = subprocess.check_output(
         ["ninja", "-C", str(build), "-t", "commands",
-         "kos_bridge", "kos_dock_window_animation"], text=True).splitlines()
+         "kos_bridge", "kos_dock_window_animation", "kos_farewell"], text=True).splitlines()
     count = 0
     for command in commands:
         tokens = shlex.split(command)

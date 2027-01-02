@@ -47,6 +47,8 @@ singleton AppearanceTokens 1.0 AppearanceTokens.qml
 singleton GlassBackdrop 1.0 GlassBackdrop.qml
 singleton KWinEffectsService 1.0 KWinEffectsService.qml
 singleton ScreenLifecycle 1.0 ScreenLifecycle.qml
+singleton SessionDeparture 1.0 SessionDeparture.qml
+SessionDepartureOverlay 1.0 SessionDepartureOverlay.qml
 
 MediaControlButton 1.0 MediaControlButton.qml
 
