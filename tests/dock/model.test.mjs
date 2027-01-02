@@ -709,7 +709,10 @@ test("dock separators", () => {
     assert.match(model, /function addSeparatorAfter/);
     assert.match(model, /function removeSeparator/);
     assert.match(container, /function clampDragX/);
-    assert.doesNotMatch(container, /yAxis\.enabled:\s*pinnedItemLoader\.isSeparator/);
+    // The rotated row still lays out slots along X, but DragHandler reports scene deltas.
+    assert.match(container, /xAxis\.enabled:\s*!container\.vertical/);
+    assert.match(container, /yAxis\.enabled:\s*container\.vertical/);
+    assert.match(container, /container\.vertical\s*\?\s*activeTranslation\.y\s*:\s*activeTranslation\.x/);
     assert.match(container, /I18n\.tr\("Remove separator"\)/);
     assert.match(icon, /I18n\.tr\("Add separator to the right"\)/);
     assert.equal(zhCatalog["Add separator to the right"], "在右侧添加分隔线");

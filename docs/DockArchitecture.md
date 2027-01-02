@@ -827,6 +827,12 @@ Do not mutate `pinnedItems` directly from a menu.
 
 ### Pointer actions
 
+Drag pinned icons and separators horizontally on the bottom Dock and vertically
+on either side Dock. `DragHandler` measures movement in scene coordinates.
+Both side layouts rotate `contentRow` by 90° clockwise, so downward movement
+increases the row's local X coordinate. The preview and drop use the same
+nearest slot along that axis.
+
 A plain left click activates or toggles the application's window group. Right
 click opens the shared context menu. Middle click on an application-bearing
 tile — a pinned app, a grouped running aggregate, or a single window task —

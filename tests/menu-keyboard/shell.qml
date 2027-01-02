@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.desktop.modules.common
+import qs.desktop.modules.dock
 
 // Real keys and clicks in a private KWin; tests/support/fake_input.py replays INPUT lines.
 ShellRoot {
@@ -84,7 +85,16 @@ ShellRoot {
         { input: open, until: () => ready() },
         { input: "move 900 700 click left", until: () => !menu.visible },
         { input: open, until: () => ready() && chosen() === "" },
-        { input: "key escape", until: () => !menu.visible && actions.join() === "last,b,two" }
+        { input: "key escape", until: () => !menu.visible && actions.join() === "last,b,two" },
+
+        // Adding a Dock separator rebuilds the delegate that owns the open menu.
+        { run: () => ConfigService.setDockItems([
+            { type: "app", appId: "first.desktop" }, { type: "app", appId: "second.desktop" }]),
+          until: () => DockModelService.pinnedItems.length === 2 },
+        { input: "move 280 25 click right",
+          until: () => DockModelService.activeContextMenu?.contentItem.Window.active },
+        { input: "key end key enter", until: () => DockModelService.pinnedItems[1]?.type === "separator"
+            && !DockModelService.activeContextMenu }
     ]
     readonly property var entries: [
         { id: 1, label: "One", cmd: "one" }, { separator: true },
@@ -106,6 +116,18 @@ ShellRoot {
             onClicked: { menu.setItems(test.entries); menu.show() }
         }
         Item { id: anchor; x: 20; y: 10; width: 40; height: 40 }
+        Row {
+            x: 260
+            Repeater {
+                model: DockModelService.pinnedItems
+                DockIcon {
+                    required property var modelData
+                    isPinnedItem: true
+                    appId: modelData.appId ?? ""
+                    visible: modelData.type === "app"
+                }
+            }
+        }
         ContextMenu {
             id: menu
             anchorItem: anchor

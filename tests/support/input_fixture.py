@@ -26,7 +26,7 @@ def run(script, marker, base_env=None):
         status, output = drive(['quickshell', '--path', str(root), '--no-color'], env, timeout=45)
         assert status == 0 and marker in output, output
         assert not any(error in output for error in
-                       ['ReferenceError', 'TypeError', 'Cannot assign', 'Binding loop']), output
+                       ['ReferenceError', 'TypeError', 'Cannot assign', 'Binding loop', 'invalid context']), output
         print(f'PASS: {script.parent.name}')
 
 
