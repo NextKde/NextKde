@@ -109,15 +109,14 @@ QString resolveDesktopFile(const QString &id)
     }
     if (id.contains(QChar('/')) || id.contains(QChar('\\')))
         return {};
-    const QString name = id.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)
-        ? id : id + QStringLiteral(".desktop");
-    const QStringList roots = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
-    for (const QString &root : roots) {
-        const QString candidate = QDir(root).filePath(name);
-        if (QFileInfo(candidate).isFile())
-            return QFileInfo(candidate).absoluteFilePath();
+    // Open-with passes a storage filename. Prefer that exact entry, then
+    // handle ids that themselves end in .desktop.
+    if (id.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)) {
+        const auto path = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, id);
+        if (!path.isEmpty())
+            return path;
     }
-    return {};
+    return QStandardPaths::locate(QStandardPaths::ApplicationsLocation, id + QStringLiteral(".desktop"));
 }
 
 // Resolves a KOS-shipped helper binary. systemd starts this daemon with the

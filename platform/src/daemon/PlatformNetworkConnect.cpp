@@ -170,15 +170,20 @@ QJsonArray matchWifiProfiles(const QString &device, QJsonArray networks)
         auto row = networks.at(i).toObject();
         const auto ssid = row.value(QStringLiteral("ssid")).toString().toUtf8();
         const auto key = row.value(QStringLiteral("keyManagement")).toString();
+        // A network can have several profiles: each mistyped password used to
+        // leave one. Offer the one that connected last, which those never did.
         QString uuid;
+        qulonglong lastUsed = 0;
         for (const auto &profile : std::as_const(profiles)) {
-            if (profile.temporary() || !profile.matches(ssid, key))
+            if (profile.uuid.isEmpty() || profile.temporary() || !profile.matches(ssid, key))
                 continue;
-            if (!uuid.isEmpty()) {
-                uuid.clear(); // Never guess between multiple matching profiles.
-                break;
+            const auto used = profile.settings.value(connection)
+                                  .value(QStringLiteral("timestamp")).toULongLong();
+            // NetworkManager does not guarantee ListConnections order.
+            if (uuid.isEmpty() || used > lastUsed || (used == lastUsed && profile.uuid < uuid)) {
+                uuid = profile.uuid;
+                lastUsed = used;
             }
-            uuid = profile.uuid;
         }
         row.insert(QStringLiteral("savedProfileUuid"), uuid);
         networks[i] = row;

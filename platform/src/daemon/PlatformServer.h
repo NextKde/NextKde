@@ -91,6 +91,7 @@ private:
                     const QString &cacheKey = QString(), int cacheTtlMs = 0,
                     std::function<void()> failedToStart = {},
                     std::function<bool(int, const QByteArray &)> neverRan = {});
+    static KService::Ptr resolveApplication(const QString &desktopId);
     void launchDesktopService(QLocalSocket *socket, const QJsonObject &request,
                               const KService::Ptr &service, const QList<QUrl> &urls,
                               bool newWindow = false, const QString &widgetKey = {},
