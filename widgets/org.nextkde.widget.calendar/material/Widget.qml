@@ -94,7 +94,8 @@ Item {
         }
 
         Column {
-            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: parent.height * 0.37 }
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: Math.min(parent.height * 0.37, compactEvent.y - height - 1)
             width: Math.max(1, parent.width - 24)
             spacing: 1
 
@@ -114,8 +115,13 @@ Item {
             }
         }
 
+        // A circle leaves less room near its lower edge.
         Text {
-            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 12; leftMargin: 16; rightMargin: 16 }
+            id: compactEvent
+            readonly property bool circular: root.surfaceShape === "circle"
+            anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: circular ? 16 : 12 }
+            width: Math.max(0, parent.width - (circular ? 60 : 32))
+            maximumLineCount: 1
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             text: root.todayEvents.length > 0

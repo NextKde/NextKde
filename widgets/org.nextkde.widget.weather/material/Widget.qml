@@ -19,6 +19,9 @@ Item {
     property string shapeOverride: ""
     readonly property string surfaceShape: compact ? (shapeOverride || "roundedRect") : "roundedRect"
 
+    readonly property bool slanted: surfaceShape === "slantedOval"
+    readonly property bool shaped: slanted || surfaceShape === "flower"
+
     readonly property bool liveMode: Boolean(host && !host.isPreview)
     readonly property var weatherData: liveMode ? (host.weather ?? snapshot) : snapshot
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
@@ -34,7 +37,7 @@ Item {
     readonly property bool ready: status === "ready" || Boolean(weatherData?.available)
     readonly property bool loading: status === "loading" || Boolean(weatherData?.loading)
 
-    // ── 1x1 Slanted Oval Weather Foreground (host paints surface) ────────
+    // ── 1x1 Compact Weather Foreground (host paints surface) ────────
     Item {
         id: compactShape
         visible: root.compact
@@ -55,15 +58,16 @@ Item {
         Column {
             visible: root.ready
             anchors.centerIn: parent
+            anchors.verticalCenterOffset: root.shaped ? -parent.height * 0.04 : 0
             width: Math.max(1, parent.width - 36)
-            spacing: 2
+            spacing: root.shaped ? 1 : 2
 
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 text: String(root.weatherData?.conditionSymbol || "☀")
                 color: root.accentCol
-                font.pixelSize: 28
+                font.pixelSize: root.shaped ? 22 : 28
             }
             Text {
                 width: parent.width
@@ -72,10 +76,15 @@ Item {
                 color: root.onSurface
                 fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 22
-                font { pixelSize: 36; weight: Font.Bold }
+                font { pixelSize: root.shaped ? 30 : 36; weight: Font.Bold }
             }
             Text {
-                width: parent.width
+                // The lower half of the tilted oval shifts to the left.
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.horizontalCenterOffset: root.slanted ? -root.width * 0.07 : 0
+                width: root.shaped ? parent.width * 0.84 : parent.width
+                fontSizeMode: root.shaped ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 10
                 horizontalAlignment: Text.AlignHCenter
                 text: String(root.weatherData?.locationName || (root.isZh ? "本地" : root.isRu ? "Здесь" : root.isPt ? "Local" : "Local"))
                 textFormat: Text.PlainText
@@ -84,7 +93,11 @@ Item {
                 elide: Text.ElideRight
             }
             Text {
-                width: parent.width
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.horizontalCenterOffset: root.slanted ? -root.width * 0.12 : 0
+                width: root.shaped ? parent.width * 0.60 : parent.width
+                fontSizeMode: root.shaped ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 9
                 horizontalAlignment: Text.AlignHCenter
                 text: String((!root.liveMode && root.isRu && root.snapshot?.conditionTextRu) || (!root.liveMode && root.isPt && root.snapshot?.conditionTextPt)
                     || root.weatherData?.conditionText || "")
