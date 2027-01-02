@@ -215,6 +215,25 @@ test("Phrases: built-in categories, JSON parse validation, shuffle-bag, and pers
     assert.equal(decorateWithPersonality("Plain text", "cat", "health", "en", false), "Plain text");
 });
 
+test("Events: the temperature limits are Celsius, the reading may be Fahrenheit", () => {
+    const alert = (temperature, units, lang = "en") => {
+        const snaps = {
+            clock: { hours: 12, minutes: 30, isoDate: "2026-07-01" },
+            weather: { available: true, weatherCode: 1, temperature, units, temperatureText: temperature + "°" },
+        };
+        const { tracker } = evaluateEvents(createTracker(), snaps, {}, lang, 1_000);
+        return evaluateEvents(tracker, snaps, {}, lang, 2_000).events
+            .find(e => e.id === "weather-extreme")?.message ?? "";
+    };
+    assert.equal(alert(75, "imperial"), "", "24 °C is a mild day");
+    assert.equal(alert(45, "imperial"), "");
+    assert.match(alert(95, "imperial"), /95°F—stay cool/);
+    assert.match(alert(35, "imperial"), /35°F—dress warmly/);
+    assert.match(alert(95, "imperial", "zh-CN"), /95°F/);
+    assert.match(alert(35, "metric"), /35°C—stay cool/);
+    assert.match(alert(5, undefined), /5°C—dress warmly/);
+});
+
 test("Events: startup baseline, quiet hours, thermal sustain/cooldown, weather, and PIM", () => {
     const cfg = normalizeLinkConfig({
         system: { tempThresholdC: 80, cpuThresholdPct: 85, cpuSustainSeconds: 15, coolDownTempC: 60 },
@@ -318,6 +337,26 @@ test("Events: real PimWidgetService ISO start/time/allDay schemas & exposed link
     assert.ok(pimEvents.some(e => e.message.includes("Design Review") && e.message.includes("8 分钟")));
     assert.ok(pimEvents.some(e => e.message.includes("Standup") && e.message.includes("5 分钟")));
     assert.equal(pimEvents.some(e => e.message.includes("Holiday")), false);
+
+    // The calendar gives every date of a repeating event the same id.
+    const daily = day => Object.assign({}, baseSnaps, {
+        pim: {
+            available: true,
+            todayEvents: [{ id: "ev-daily", title: "Daily", start: `2026-12-${day}T10:15:00`, allDay: false }],
+        },
+    });
+    const reminders = (snaps, now) => {
+        const next = evaluateEvents(tracker, snaps, cfg, "zh-CN", now);
+        tracker = next.tracker;
+        return next.events.filter(e => e.id === "pim-upcoming").length;
+    };
+    const day = 24 * 60 * 60_000;
+    assert.equal(reminders(daily("05"), tNow), 1);
+    assert.equal(reminders(daily("05"), tNow + 60_000), 0, "one reminder per date");
+    assert.equal(reminders(daily("06"), tNow + day), 1, "the next day is reminded of as well");
+    const moved = daily("06");
+    moved.pim.todayEvents[0].start = "2026-12-06T15:00:00";
+    assert.equal(reminders(moved, tNow + day + 285 * 60_000), 1, "a moved event is reminded of again");
 });
 
 test("Chatter: independent pet dialogue JSON, persona isolation, combos, magic time & easter eggs", () => {

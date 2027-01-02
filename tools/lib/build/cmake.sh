@@ -39,12 +39,12 @@ fcitx_panel_artifact_state() {
         return
     fi
     [[ -f "$state_file" ]] || {
-        printf 'disabled\n'
+        printf 'enabled\n'
         return
     }
     case "$(<"$state_file")" in
-        enabled|on) printf 'enabled\n' ;;
-        *) printf 'disabled\n' ;;
+        disabled|off|OFF) printf 'disabled\n' ;;
+        *) printf 'enabled\n' ;;
     esac
 }
 
@@ -73,6 +73,17 @@ configure_if_needed() {
 
     local stamp="$target_dir/kos-configure-inputs"
     local inputs="$source_dir|$*"
+    if [[ "$source_dir" == "$project_dir" ]]; then
+        # CMake decides availability. SDK changes invalidate the cached probe.
+        local fcitx_libdir
+        fcitx_libdir=$(pkg-config --variable=libdir Fcitx5Core 2>/dev/null || true)
+        if [[ -n "$fcitx_libdir" ]]; then
+            inputs+="|$(pkg-config --modversion Fcitx5Core)|$fcitx_libdir"
+            if [[ -d "$fcitx_libdir/cmake/Fcitx5ModuleDBus" ]]; then
+                inputs+='|Fcitx5ModuleDBus'
+            fi
+        fi
+    fi
     if [[ -f "$target_dir/CMakeCache.txt" && -f "$stamp" \
             && "$(<"$stamp")" == "$inputs" ]]; then
         return 0
@@ -89,22 +100,6 @@ configure_build() {
     local build_type=${KOS_BUILD_TYPE:-Release}
     local plugins=${KOS_BUILD_KWIN_PLUGINS:-ON}
     prepare_cmake_build_dir "$target_dir" "$project_dir" || return
-    local fcitx_state=disabled
-    local fcitx_stamp="$target_dir/kos-fcitx-panel"
-    local previous_fcitx_state=unknown
-    if fcitx_panel_build_available; then
-        fcitx_state=enabled
-    fi
-    if [[ -f "$fcitx_stamp" ]]; then
-        case "$(<"$fcitx_stamp")" in
-            enabled|on) previous_fcitx_state=enabled ;;
-            disabled|off) previous_fcitx_state=disabled ;;
-        esac
-    fi
-    # Refresh the persistent build when Fcitx5 headers appear or disappear.
-    if [[ "$previous_fcitx_state" != "$fcitx_state" ]]; then
-        rm -f -- "$target_dir/kos-configure-inputs" || return
-    fi
     # include(CTest) turns BUILD_TESTING on unless it is told otherwise, and a
     # bare `cmake --build` then compiles every registered test before deploying
     # any of them -- `kosctl` never runs ctest from this directory, so that was
@@ -132,7 +127,6 @@ configure_build() {
         -DKOS_BUILD_KWIN_PLUGINS="$plugins" \
         -DKOS_BUILD_SPATIAL=OFF \
         -DBUILD_TESTING=OFF || return
-    printf '%s\n' "$fcitx_state" > "$fcitx_stamp" || return
     if [[ "$(fcitx_panel_artifact_state "$target_dir")" == disabled ]]; then
         rm -rf -- "$target_dir/platform/fcitx-panel"
     fi

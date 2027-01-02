@@ -7,6 +7,7 @@ import QtQuick.Window
 import Kos.Demo as Demo
 import "../../../shared/qml/i18n"
 import "../components" as Controls
+import "ErrorMessages.mjs" as Errors
 import "../../../shared/qml/foundation/TextScalePolicy.mjs" as TextScalePolicy
 
 ColumnLayout {
@@ -88,7 +89,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: !page.ready || (page.backend && page.backend.error.length > 0)
         text: page.backend && page.backend.error.length > 0
-            ? I18n.tr(page.backend.error) : I18n.tr("Font settings are unavailable.")
+            ? Errors.errorMessage(I18n, page.backend.error) : I18n.tr("Font settings are unavailable.")
         font.pixelSize: Foundation.AppTheme.px(13)
         color: page.colors.secondaryText
         wrapMode: Text.Wrap

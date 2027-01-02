@@ -3,7 +3,7 @@
 
 --check compares the checkout with a release channel and reports; --run selects
 that channel, then runs tools/kosctl install. Channels: stable (latest official
-GitHub release tag) and main (origin/main, canary). Progress goes to
+GitHub release tag) and main (origin/main, development). Progress goes to
 status.json, child output to agent.log.
 
 Exit codes: 0 done (--run: updated), 1 failed or blocked, 2 install failed,

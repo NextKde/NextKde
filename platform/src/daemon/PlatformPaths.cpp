@@ -109,15 +109,14 @@ QString resolveDesktopFile(const QString &id)
     }
     if (id.contains(QChar('/')) || id.contains(QChar('\\')))
         return {};
-    const QString name = id.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)
-        ? id : id + QStringLiteral(".desktop");
-    const QStringList roots = QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
-    for (const QString &root : roots) {
-        const QString candidate = QDir(root).filePath(name);
-        if (QFileInfo(candidate).isFile())
-            return QFileInfo(candidate).absoluteFilePath();
+    // Open-with passes a storage filename. Prefer that exact entry, then
+    // handle ids that themselves end in .desktop.
+    if (id.endsWith(QStringLiteral(".desktop"), Qt::CaseInsensitive)) {
+        const auto path = QStandardPaths::locate(QStandardPaths::ApplicationsLocation, id);
+        if (!path.isEmpty())
+            return path;
     }
-    return {};
+    return QStandardPaths::locate(QStandardPaths::ApplicationsLocation, id + QStringLiteral(".desktop"));
 }
 
 // Resolves a KOS-shipped helper binary. systemd starts this daemon with the
@@ -219,21 +218,7 @@ QJsonArray jsonPaths(const QStringList &paths)
     return values;
 }
 
-QString mimeOperation(const QMimeData *mime)
-{
-    if (mime->hasFormat(QString::fromLatin1(kClipboardCutMime))
-        && mime->data(QString::fromLatin1(kClipboardCutMime)).trimmed() == "1")
-        return QStringLiteral("cut");
-    if (mime->hasFormat(QString::fromLatin1(kGnomeFilesMime))) {
-        const QByteArray first = mime->data(QString::fromLatin1(kGnomeFilesMime))
-                                     .split('\n').value(0).trimmed();
-        if (first == "cut")
-            return QStringLiteral("cut");
-    }
-    return QStringLiteral("copy");
-}
-
-QStringList localClipboardPaths(const QMimeData *mime)
+QStringList localClipboardPaths(const QMimeData *mime, QString &mode)
 {
     QStringList result;
     QSet<QString> seen;
@@ -257,12 +242,24 @@ QStringList localClipboardPaths(const QMimeData *mime)
                 append(QUrl::fromEncoded(line));
         }
     }
-    if (result.isEmpty() && mime->hasFormat(QString::fromLatin1(kGnomeFilesMime))) {
-        const QList<QByteArray> lines = mime->data(QString::fromLatin1(kGnomeFilesMime))
-                                            .split('\n');
+    // GNOME embeds the operation and its own list. Conflicting formats
+    // cannot authorize moving the entries in text/uri-list.
+    const auto kde = QString::fromLatin1(kClipboardCutMime);
+    const auto gnome = QString::fromLatin1(kGnomeFilesMime);
+    bool cut = mime->hasFormat(kde) && mime->data(kde).trimmed() == "1";
+    if (mime->hasFormat(gnome)) {
+        const QStringList urls = result;
+        result.clear();
+        seen.clear();
+        const auto lines = mime->data(gnome).split('\n');
         for (qsizetype i = 1; i < lines.size(); ++i)
             append(QUrl::fromEncoded(lines.at(i).trimmed()));
+        cut = (!mime->hasFormat(kde) || cut) && lines.value(0).trimmed() == "cut"
+            && (urls.isEmpty() || urls == result);
+        if (!urls.isEmpty())
+            result = urls;
     }
+    mode = cut && !result.isEmpty() ? QStringLiteral("cut") : QStringLiteral("copy");
     return result;
 }
 

@@ -958,7 +958,11 @@ void ButtonInput::performTilePreset(KWin::EffectWindow *window, TilePreset prese
         // should put it back.
         const QRectF before = toQt(w->moveResizeGeometry());
         leaveWholeWindowState(w);
-        m_placements[window] = PlacementUndo{before, target};
+        // Consecutive thirds share a restore point until the user moves the window.
+        const auto previous = m_placements.constFind(window);
+        const QRectF restore = previous != m_placements.constEnd() && sameRect(before, previous->placed)
+            ? previous->before : before;
+        m_placements[window] = PlacementUndo{restore, target};
         w->moveResize(target);
         return;
     }

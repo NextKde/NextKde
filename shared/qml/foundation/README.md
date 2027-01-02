@@ -44,7 +44,9 @@ use native smoothing, covering touchpads without usable pixel deltas.
 Event-gap speed amplification is
 removed. Both paths stop at hard boundaries without rebound.
 
-Qt Quick's QML WheelEvent does not expose scroll phases. Pixel streams may
+When WheelEvent exposes scroll phases, a scrollable view that accepts a
+phase sequence keeps its remaining updates at the boundary through ScrollEnd.
+Ordinary wheel notches can still pass to the parent at a bound. Pixel streams may
 already include system momentum, so this component never synthesizes another
 coast after them. Coarse angle-only notches use the bounded-inertia path.
 These are KOS tuning defaults inspired by Kirigami's bounded scrolling,

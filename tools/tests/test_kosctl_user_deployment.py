@@ -87,6 +87,7 @@ if [[ $2 == "${FAIL_SERVICE_ACTION:-}" ]]; then exit 73; fi
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((self.config / "quickshell/kos/shell.qml").is_file())
         self.assertTrue((settings / "pages").is_dir())
+        self.assertTrue((settings / "components/SettingsItem.qml").is_file())
         self.assertEqual(self.record.read_text(), "previous")
         self.assertFalse(self.units.exists())
         self.assertEqual(calls, [])
@@ -118,7 +119,7 @@ if [[ $2 == "${FAIL_SERVICE_ACTION:-}" ]]; then exit 73; fi
         self.assertNotIn("KOS started", result.stdout)
         self.assertFalse(any(c.startswith("write ") for c in calls))
 
-    def test_disabled_targets_ignore_stale_outputs_and_preserve_other_addons(self):
+    def test_disabled_targets_ignore_stale_outputs_and_preserve_installed_panel(self):
         self.options.write_text("fcitx=OFF\nflatpak=OFF\n")
         worker = self.prefix / "bin/kos-flatpak-worker"
         library = self.prefix / "lib/fcitx5/libnextkde-inputpanel.so"
@@ -129,9 +130,9 @@ if [[ $2 == "${FAIL_SERVICE_ACTION:-}" ]]; then exit 73; fi
         result, calls = self.run_cli("install", "--deps=manual", KOS_SKIP_SYSTEMD="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.service_actions(calls), [])
-        self.assertEqual(other.read_text(), "old")
-        for path in (worker, library, self.addon):
-            self.assertFalse(path.exists(), path)
+        for path in (library, self.addon, other):
+            self.assertEqual(path.read_text(), "old")
+        self.assertFalse(worker.exists())
 
     def test_automatic_fallback_does_not_persist_an_explicit_manual_preference(self):
         self.etc_release.write_text("ID=other-linux\n")

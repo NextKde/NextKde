@@ -382,6 +382,10 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_wallpaper_slideshow.mjs
         )
         set_tests_properties(kos-shell.wallpaper-slideshow PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-shell.wallpaper-palette
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_wallpaper_palette.mjs)
+        set_tests_properties(kos-shell.wallpaper-palette PROPERTIES TIMEOUT 10)
         add_test(NAME kos-shell.wallpaper-handoff
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/wallpaper/test_wallpaper_handoff.mjs)
@@ -779,6 +783,11 @@ if(BUILD_TESTING)
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_desktop_outputs.mjs
         )
         set_tests_properties(kos-deskcenter.desktop-outputs PROPERTIES TIMEOUT 10)
+        add_test(NAME kos-deskcenter.pim-events
+            COMMAND ${KOS_NODE_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/deskcenter/test_pim_events.mjs
+        )
+        set_tests_properties(kos-deskcenter.pim-events PROPERTIES TIMEOUT 10)
         add_test(NAME kos-notifications.activation
             COMMAND ${KOS_NODE_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/shell/desktop/modules/notifications/test_notification_activation.mjs
@@ -1092,6 +1101,7 @@ if(BUILD_TESTING)
             kos-shell.stage-visibility
             kos-shell.appearance-config
             kos-deskcenter.desktop-outputs
+            kos-deskcenter.pim-events
             kos-shell.screen-selection
             kos-ui.visual-contract kos-ui.color-scheme
             kos-ui.page-cache-policy kos-ui.settings-material

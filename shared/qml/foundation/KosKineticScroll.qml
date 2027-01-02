@@ -96,6 +96,7 @@ Item {
     // window means a new gesture rather than a continuing one.
     property double _lastWheel: 0
     property string _inputMode: ""
+    property bool _ownsGesture: false
 
     function _adopt() {
         if (!flickable)
@@ -114,18 +115,41 @@ Item {
         _handTimer.stop();
         _lastWheel = 0;
         _inputMode = "";
+        _ownsGesture = false;
         _adopt();
+    }
+
+    function _handleWheel(event) {
+        if (event.modifiers & Qt.ControlModifier) {
+            _ownsGesture = false;
+            event.accepted = false;
+            return;
+        }
+        const phase = event.phase ?? Qt.NoScrollPhase;
+        const phased = phase !== Qt.NoScrollPhase;
+        if (phase === Qt.ScrollBegin || !phased)
+            _ownsGesture = false;
+        event.accepted = _onWheel(event.angleDelta.x, event.angleDelta.y,
+            event.pixelDelta.x, event.pixelDelta.y,
+            (event.modifiers & Qt.ShiftModifier) !== 0, phased);
+        // A Flickable that missed ScrollBegin must not receive the tail at a bound.
+        _ownsGesture = phased && phase !== Qt.ScrollEnd && event.accepted;
     }
 
     // Angle events schedule bounded inertia. Continuous events accumulate a
     // target and retarget native animations, matching Kirigami smoothing.
-    function _onWheel(angleX, angleY, pixelX, pixelY, shiftHeld) {
+    function _onWheel(angleX, angleY, pixelX, pixelY, shiftHeld, phased) {
         if (!flickable || !enabled || !visible || (!flickable.interactive && !_scrollViewWrapped))
             return false;
         if (reducedMotion) {
             _release();
             return false;
         }
+        const canScrollVertically = verticalRange.max > verticalRange.min;
+        const canScrollSideways = root.horizontal && horizontalRange.max > horizontalRange.min;
+        if (!canScrollVertically && !canScrollSideways)
+            return false;
+        const owned = phased && _ownsGesture;
         // Phase-marker events can have no deltas. Do not switch device modes,
         // stop a running animation, or let Flickable start a parallel gesture.
         if (angleX === 0 && angleY === 0 && pixelX === 0 && pixelY === 0)
@@ -135,7 +159,16 @@ Item {
         const fineAngle = angleX % 120 !== 0 || angleY % 120 !== 0;
         const realPixels = (pixelX !== 0 || pixelY !== 0)
             && !(pixelX === angleX && pixelY === angleY);
-        const mode = realPixels || fineAngle ? "pixel" : "wheel";
+        const mode = phased || realPixels || fineAngle ? "pixel" : "wheel";
+        // Compare the original axes before mouse-wheel remapping. An unclaimed
+        // cross-axis gesture may belong to a nested view's parent.
+        if ((phased || realPixels) && !shiftHeld) {
+            const hasAngle = angleX !== 0 || angleY !== 0;
+            const dx = Math.abs(hasAngle ? angleX : pixelX);
+            const dy = Math.abs(hasAngle ? angleY : pixelY);
+            if ((!canScrollSideways && dx > 2 * dy) || (!canScrollVertically && dy > 2 * dx))
+                return owned;
+        }
         if (_inputMode !== mode) {
             _release();
             _inputMode = mode;
@@ -148,8 +181,6 @@ Item {
             _inputMode = mode;
         }
 
-        const canScrollVertically = verticalRange.max > verticalRange.min;
-        const canScrollSideways = root.horizontal && horizontalRange.max > horizontalRange.min;
         let vertical = mode === "pixel" ? { delta: Physics.continuousStep(angleY, pixelY), continuous: true }
             : Physics.wheelStep(angleY, 0);
         let horizontal = mode === "pixel" ? { delta: Physics.continuousStep(angleX, pixelX), continuous: true }
@@ -176,7 +207,7 @@ Item {
             && (Physics.clamp(_horizontal.target - horizontal.delta, horizontalRange.min, horizontalRange.max) !== _horizontal.target
                 || ((_animating || _pixelX.running) && flickable.contentX !== _horizontal.target));
         if (!movesVertical && !movesHorizontal)
-            return false;
+            return owned;
         // How fast this gesture is running: KWin and high-resolution wheels
         // deliver a notch as a ramp of events, and the gap between them is the
         // only speed signal there is.
@@ -362,13 +393,7 @@ Item {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         blocking: true
         onWheel: function(event) {
-            if (event.modifiers & Qt.ControlModifier) {
-                event.accepted = false;
-                return;
-            }
-            event.accepted = root._onWheel(event.angleDelta.x, event.angleDelta.y,
-                event.pixelDelta.x, event.pixelDelta.y,
-                (event.modifiers & Qt.ShiftModifier) !== 0);
+            root._handleWheel(event);
         }
     }
 
@@ -394,13 +419,7 @@ Item {
         // must not start scrolling because inertia was added.
         enabled: !root._scrollViewWrapped && root.enabled && root.flickable !== null && root.flickable.interactive
         onWheel: function (event) {
-            if (event.modifiers & Qt.ControlModifier) {
-                event.accepted = false;
-                return;
-            }
-            event.accepted = root._onWheel(event.angleDelta.x, event.angleDelta.y,
-                event.pixelDelta.x, event.pixelDelta.y,
-                (event.modifiers & Qt.ShiftModifier) !== 0);
+            root._handleWheel(event);
         }
     }
 }

@@ -241,9 +241,9 @@ wait "$child"
 prepare_cmake_build_dir() { :; }
 configure_if_needed() {
     printf '%s\n' "$@" > "$ARGS_FILE"
-    return "$CONFIGURE_FAILURE"
+    (( CONFIGURE_FAILURE == 0 )) || return "$CONFIGURE_FAILURE"
+    printf '%s\n' "$FCITX_STATE" > "$BUILD_DIR/kos-fcitx-panel"
 }
-fcitx_panel_build_available() { [[ "$FCITX_AVAILABLE" == 1 ]]; }
 build_dir=$BUILD_DIR
 project_dir=/source
 kwin_system_prefix=/usr
@@ -258,7 +258,7 @@ configure_build
                 'ARGS_FILE': str(args_file),
                 'BUILD_DIR': str(build),
                 'CONFIGURE_FAILURE': '1' if configure_failure else '0',
-                'FCITX_AVAILABLE': '1' if fcitx_available else '0',
+                'FCITX_STATE': 'ON' if fcitx_available else 'OFF',
                 'KOS_BUILD_KWIN_PLUGINS': 'ON',
                 'KOS_BUILD_TYPE': 'Release',
             },
@@ -269,14 +269,57 @@ configure_build
     def test_configure_build_removes_panel_outputs_when_headers_disappear(self):
         result, build, args = self.run_configure_build(fcitx_available=False)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse((build / 'kos-configure-inputs').exists())
         self.assertFalse((build / 'platform/fcitx-panel').exists())
-        self.assertEqual((build / 'kos-fcitx-panel').read_text(), 'disabled\n')
+        self.assertEqual((build / 'kos-fcitx-panel').read_text(), 'OFF\n')
         index = args.index('Fcitx5Core_DIR')
         self.assertEqual(
             args[index - 1:index + 3],
             ['-U', 'Fcitx5Core_DIR', '-U', 'Fcitx5ModuleDBus_DIR'],
         )
+
+    def test_configure_build_preserves_cmake_panel_selection(self):
+        result, build, _ = self.run_configure_build(fcitx_available=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((build / 'platform/fcitx-panel/stale-output').exists())
+        self.assertEqual((build / 'kos-fcitx-panel').read_text(), 'ON\n')
+
+    def test_configure_cache_tracks_fcitx_sdk_changes(self):
+        lib_dir = self.root / 'lib'
+        module_dir = lib_dir / 'cmake/Fcitx5ModuleDBus'
+        build = self.root / 'build'
+        script = CMAKE + r'''
+project_dir=/source
+pkg-config() {
+    [[ -n $SDK_VERSION ]] || return 1
+    case $1 in
+        --variable=libdir) printf '%s\n' "$SDK_LIBDIR" ;;
+        --modversion) printf '%s\n' "$SDK_VERSION" ;;
+    esac
+}
+cmake() {
+    mkdir -p -- "$4"
+    touch "$4/CMakeCache.txt"
+    printf 'configured\n'
+}
+configure_if_needed "$project_dir" "$BUILD_DIR"
+'''
+        for version, module, expected in (
+                ('', False, 'configured'), ('', False, ''),
+                ('5.1.0', False, 'configured'), ('5.1.0', True, 'configured'),
+                ('5.1.0', True, ''), ('5.1.1', True, 'configured'),
+                ('5.1.1', False, 'configured'), ('', False, 'configured')):
+            with self.subTest(version=version, module=module, expected=expected):
+                if module:
+                    module_dir.mkdir(parents=True, exist_ok=True)
+                elif module_dir.exists():
+                    module_dir.rmdir()
+                result = subprocess.run(
+                    ['bash', '-euc', script], text=True, capture_output=True,
+                    env={**os.environ, 'SDK_VERSION': version, 'SDK_LIBDIR': str(lib_dir),
+                         'BUILD_DIR': str(build)},
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
 
     def test_fcitx_panel_probe_requires_the_build_minimum_version(self):
         bin_dir = self.root / 'bin'
@@ -389,7 +432,7 @@ fi
         self.assertIn('lib/fcitx5/libnextkde-inputpanel.so', result.stderr)
         self.assertEqual((prefix / 'old-runtime').read_text(), 'preserve')
 
-    def test_disabled_or_unrecorded_fcitx_panel_removes_previous_adapter(self):
+    def test_disabled_fcitx_panel_preserves_previous_adapter(self):
         build = self.write_artifact_tree(include_panel=True)
         prefix = self.root / 'prefix'
         data_home = self.root / 'data'
@@ -398,7 +441,7 @@ fi
         config = addon_dir / 'nextkde-inputpanel.conf'
         unrelated = addon_dir / 'other-addon.conf'
         script = FCITX + 'project_dir="$1"; deploy_fcitx_panel_artifact "$2" false "$3"\n'
-        for state in (None, 'disabled\n', 'off\n'):
+        for state in ('disabled\n', 'off\n', 'OFF\n'):
             with self.subTest(state=state):
                 library.parent.mkdir(parents=True, exist_ok=True)
                 addon_dir.mkdir(parents=True, exist_ok=True)
@@ -406,19 +449,37 @@ fi
                 config.write_text('old-config')
                 unrelated.write_text('keep')
                 state_file = build / 'kos-fcitx-panel'
-                if state is None:
-                    state_file.unlink(missing_ok=True)
-                else:
-                    state_file.write_text(state)
+                state_file.write_text(state)
                 result = subprocess.run(
                     ['bash', '-euc', script, 'fixture', str(ROOT), str(build), str(prefix)],
                     capture_output=True, text=True,
                     env={**os.environ, 'XDG_DATA_HOME': str(data_home), 'FCITX_DATA_HOME': ''},
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertFalse(library.exists())
-                self.assertFalse(config.exists())
+                self.assertEqual(library.read_bytes(), b'old-library')
+                self.assertEqual(config.read_text(), 'old-config')
                 self.assertEqual(unrelated.read_text(), 'keep')
+
+    def test_fcitx_panel_markers_preserve_legacy_artifact_requirements(self):
+        build = self.root / 'build'
+        build.mkdir()
+        marker = build / 'kos-fcitx-panel'
+        for state, expected in ((None, 'enabled'), ('ON', 'enabled'),
+                                ('enabled', 'enabled'), ('on', 'enabled'),
+                                ('unknown', 'enabled'),
+                                ('OFF', 'disabled'), ('disabled', 'disabled'),
+                                ('off', 'disabled')):
+            with self.subTest(state=state):
+                if state is None:
+                    marker.unlink(missing_ok=True)
+                else:
+                    marker.write_text(state + '\n')
+                result = subprocess.run(
+                    ['bash', '-euc', CMAKE + 'fcitx_panel_artifact_state "$1"',
+                     'fixture', str(build)], capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
 
     def test_existing_spatial3d_plugin_is_preserved_across_qml_deploy(self):
         spatial_dir = self.output / 'Kos/Spatial3D'

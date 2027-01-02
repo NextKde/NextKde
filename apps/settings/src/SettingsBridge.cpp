@@ -37,7 +37,10 @@ SettingsBridge::SettingsBridge(QObject* parent)
     initializeTextScale();
 }
 
-SettingsBridge::~SettingsBridge() = default;
+SettingsBridge::~SettingsBridge()
+{
+    stopKwinRebuildOnClose();
+}
 
 void SettingsBridge::clearImportedWidgetData(const QStringList& widgetIds)
 {

@@ -28,7 +28,9 @@
 当前 Wayland 会话无法检查时会标为未检查。源码核心安装和 `start` 需要能连接用户管理器和会话总线。
 连接失败时，请从已登录的桌面用户会话重试。独立运行 `build` 无需图形会话或用户管理器。
 
-Fcitx5 开发包选择、后装 Fcitx5 后启用面板及清理旧扩展，见[输入法集成](InputMethodIntegration.zh-CN.md#扩展安装)。
+Fcitx5 开发包选择、后装 Fcitx5 后启用面板及保留已安装扩展，见[输入法集成](InputMethodIntegration.zh-CN.md#扩展安装)。
+
+下面的完整构建示例包含可选的 Fcitx5 面板依赖。不使用 Fcitx5 时可省略 `fcitx5`、`fcitx5-devel`、`libfcitx5core-dev` 和 `fcitx5-modules-dev`。`kosctl install` 会根据系统是否已有 `fcitx5` 命令自动选择。
 
 ### Arch Linux
 
@@ -246,8 +248,8 @@ cd NextKde
 KWin 插件及桌面接管需注销登录或重启。`kosctl update` 在浅克隆中只获取指定版本所需的浅历史，已有完整克隆仍保留历史。
 
 用 `kosctl install` 安装的源码 checkout 也可以在 Settings → 关于 中检查更新，并提供两个通道：
-**Stable** 跟随 GitHub 最新正式 Release tag，**Canary** 跟随 `origin/main`。选择按安装保存
-（`~/.config/kos/update-channel`）。正式 Release 安装默认 Stable，开发分支安装默认 Canary。
+**Stable** 跟随 GitHub 最新正式 Release tag，**Dev**（开发版）跟随 `origin/main`。选择按安装保存
+（`~/.config/kos/update-channel`）。正式 Release 安装默认 Stable，开发分支安装默认 Dev。
 它会先检查网络连通性，再拒绝脏工作区或未完成的 Git 操作，并执行增量编译。
 自动装包和写入系统 KWin 插件需要管理员授权。构建和用户文件始终属于当前用户。
 升级到带此功能的版本后，需要先在 checkout 里运行一次 `./tools/kosctl install`，让版本记录写入
@@ -352,6 +354,9 @@ SDK 或待部署的特效 ABI 与目标 KWin 冲突时，核心安装和 `kwin-r
 `kwin-rebuild` 为已安装的 KWin ABI 构建特效、装饰器及配套插件文件，授权后写入 `/usr`。
 它保留窗口偏好、用户服务和 Plasma 桌面选择。在开发会话中，**设置 → 集成状态 → 立即重建** 会执行同一命令。
 需要重新部署整个桌面时，请执行 `./tools/kosctl install`。
+
+编译期间点击取消或退出设置会向重建进程组发送终止信号。插件开始复制后会继续安装，页面按实际结果显示成功或失败。
+退出设置时会等待正在运行的重建进程最多 10 秒。
 
 NixOS 的 KWin 插件由系统 profile 声明式管理。在此环境中，`kosctl kwin-rebuild` 只会提示查阅声明式安装指南。
 请更新 flake 输入并重建系统。

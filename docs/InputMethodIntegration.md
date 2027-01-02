@@ -32,8 +32,8 @@ when the `fcitx5` command is already present; Arch's `fcitx5` package already
 contains them, and Nix always builds and registers the adapter. If Fcitx5 is
 installed after a build, re-run `kosctl install`: the recorded probe state
 forces one CMake reconfigure so the adapter is built and deployed. If the
-headers later disappear, the next deploy clears the stale panel build, removes
-the previous user adapter, and leaves the rest of the desktop unaffected.
+headers later disappear, the next deploy clears the stale panel build and
+preserves the installed user adapter and configuration.
 
 When the adapter is built, `kosctl install` installs the library under
 `$KOS_PREFIX/lib/fcitx5` (default `~/.local/lib/fcitx5`). The addon description

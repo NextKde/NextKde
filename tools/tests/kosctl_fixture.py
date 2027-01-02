@@ -110,6 +110,7 @@ printf 'fcitx=ON\n' > "$4/kos-optional-artifacts"
             cwd=self.root.parent,
             capture_output=True,
             text=True,
+            start_new_session=True,
             timeout=20,
         )
         return result, self.log.read_text().splitlines()

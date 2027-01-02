@@ -219,6 +219,7 @@ for path in "$@"; do
 done
 case $1 in
     cp) [[ ${FAIL_COPY:-0} == 0 ]] || exit 72
+        if [[ ${CANCEL_COPY:-0} == 1 ]]; then kill -TERM 0; fi
         shift
         [[ $1 == -T && $2 == --no-preserve=ownership ]] || exit 89
         shift 2
@@ -291,6 +292,16 @@ exec "$@"
                 self.assertEqual(self.plugin.read_text(), "old")
                 self.assertEqual(self.stale.read_text(), "retired")
                 self.assertEqual(set(self.plugins.iterdir()), {self.plugin, self.stale}, result.stderr)
+
+    def test_cancellation_during_publication_finishes_and_reports_success(self):
+        self.seed_old()
+        result, calls = self.rebuild(CANCEL_COPY="1")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("KWin effects rebuilt for KWin", result.stdout)
+        self.assertEqual(self.plugin.read_text(), "new\n")
+        self.assertFalse(self.stale.exists())
+        self.assertIn(str(self.plugin), self.manifest.read_text().splitlines())
+        self.assertEqual(set(self.plugins.iterdir()), {self.plugin, self.plugins / "glass.so"})
 
     def test_relabel_or_partial_stale_removal_failure_rolls_back(self):
         self.seed_old()

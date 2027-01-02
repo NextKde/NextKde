@@ -36,7 +36,9 @@ and session bus. Run them from your logged-in user session if either is unreacha
 `build` command works without a graphical session or user manager.
 
 See the [input method guide](InputMethodIntegration.md#extension-installation) for
-Fcitx5 package selection, enabling the panel after adding Fcitx5 and removing stale adapters.
+Fcitx5 package selection, enabling the panel after adding Fcitx5 and preserving installed adapters.
+
+The full recipes below include optional Fcitx5 panel dependencies. Without Fcitx5 you can omit `fcitx5`, `fcitx5-devel`, `libfcitx5core-dev` and `fcitx5-modules-dev`. `kosctl install` selects these packages only when the `fcitx5` command is present.
 
 ### Arch Linux
 
@@ -293,9 +295,9 @@ New KWin plugins and desktop takeover require logout/login or reboot.
 
 For a source checkout installed with `kosctl install`, Settings → About also offers
 Check for updates with two channels: **Stable** follows the latest official GitHub Release
-tag, and **Canary** follows `origin/main`. The choice is saved per install
+tag, and **Dev** follows `origin/main`. The choice is saved per install
 (`~/.config/kos/update-channel`); a release install starts on Stable and a development
-install on Canary. It refuses dirty trees or in-progress Git operations,
+checkout on Dev. It refuses dirty trees or in-progress Git operations,
 builds incrementally, and asks for administrator authorization for system plugin writes
 and any automatic package installation. The build and user files stay user-owned.
 The first install after this feature must run `./tools/kosctl install` once from
@@ -434,6 +436,10 @@ KWin, install matching development packages, then rebuild and reinstall.
 It asks for permission to publish them under `/usr` and leaves window preferences, services and
 the Plasma shell selection alone. **Settings → Integration Status → Rebuild Now** runs the same
 command in a development session. Use `./tools/kosctl install` to redeploy the entire desktop.
+
+Cancelling during compilation or quitting Settings sends a termination signal to the rebuild
+process group. Once plugin copying starts, installation continues and the page reports the
+actual result. On exit, Settings waits up to ten seconds for a running rebuild to finish.
 
 NixOS manages KWin plugins in the system profile. There, `kosctl kwin-rebuild` only points to
 the declarative installation guide. Update the flake input and rebuild the system.

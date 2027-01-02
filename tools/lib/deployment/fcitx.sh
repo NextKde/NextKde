@@ -37,9 +37,7 @@ deploy_fcitx_panel_artifact() {
             --template "$project_dir/platform/fcitx-panel/nextkde-inputpanel.conf" \
             --addon-dir "$addon_dir"
     else
-        python3 "$project_dir/tools/deploy/deploy-fcitx-panel.py" \
-            --remove --prefix "$installed_prefix" --addon-dir "$addon_dir"
-        printf 'Input method panel disabled; removed any previous Fcitx5 addon\n'
+        printf 'Skipping Fcitx5 panel. Any installed adapter and configuration are preserved.\n'
     fi
 }
 

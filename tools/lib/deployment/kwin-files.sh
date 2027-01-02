@@ -158,60 +158,67 @@ finish_kwin_publication() {
     rm -f -- "$manifest_temp"
 }
 
-publish_kwin_files() (
-    local entry file directory temp hash i manifest_temp
-    local -A previous=() backups=()
-    local -a temporaries=() changed=() label=()
-    read_kwin_manifest previous
-    mkdir -p -- "${kwin_manifest%/*}"
-    manifest_temp=$(mktemp -- "$kwin_manifest.XXXXXXXX")
-    trap finish_kwin_publication EXIT
-    printf '%s\n' "${kwin_destinations[@]}" > "$manifest_temp"
-    authorize_kwin_files Installing
-    if command -v getenforce >/dev/null 2>&1; then
-        case "$(getenforce)" in Enforcing|Permissive) label=(-Z) ;; esac
-    fi
-    for i in "${!kwin_destinations[@]}"; do
-        file=${kwin_destinations[i]}
-        unset 'previous[$file]'
-        directory=${file%/*}
-        if [[ ! -d "$directory" ]]; then
-            kos_sudo install -d -m 0755 -- "$directory"
+publish_kwin_files() {
+    # Wait for the publication subprocess before handling process-group cancellation.
+    trap ':' HUP INT TERM
+    (
+        local entry file directory temp hash i manifest_temp
+        local -A previous=() backups=()
+        local -a temporaries=() changed=() label=()
+        read_kwin_manifest previous
+        mkdir -p -- "${kwin_manifest%/*}"
+        manifest_temp=$(mktemp -- "$kwin_manifest.XXXXXXXX")
+        trap finish_kwin_publication EXIT
+        printf '%s\n' "${kwin_destinations[@]}" > "$manifest_temp"
+        authorize_kwin_files Installing
+        # Finish publication after authorization when Settings cancels the process group.
+        trap '' HUP INT TERM
+        if command -v getenforce >/dev/null 2>&1; then
+            case "$(getenforce)" in Enforcing|Permissive) label=(-Z) ;; esac
         fi
-        temp=$(kos_sudo mktemp -- "$directory/.kos-XXXXXXXX")
-        temporaries+=("$temp")
-        # The caller opens the source. Root only sees stdin and a root-owned
-        # destination. Never copy home ownership, xattrs or directory modes.
-        kos_sudo cp -T --no-preserve=ownership "${label[@]}" -- /dev/stdin "$temp" < "${kwin_sources[i]}"
-        hash=$(kos_sudo sha256sum -- "$temp")
-        if [[ ${hash%% *} != "${kwin_digests[i]}" ]]; then
-            printf 'KWin staging changed during deployment: %s\n' "${kwin_sources[i]}" >&2
-            return 1
+        for i in "${!kwin_destinations[@]}"; do
+            file=${kwin_destinations[i]}
+            unset 'previous[$file]'
+            directory=${file%/*}
+            if [[ ! -d "$directory" ]]; then
+                kos_sudo install -d -m 0755 -- "$directory"
+            fi
+            temp=$(kos_sudo mktemp -- "$directory/.kos-XXXXXXXX")
+            temporaries+=("$temp")
+            # The caller opens the source. Root only sees stdin and a root-owned
+            # destination. Never copy home ownership, xattrs or directory modes.
+            kos_sudo cp -T --no-preserve=ownership "${label[@]}" -- /dev/stdin "$temp" < "${kwin_sources[i]}"
+            hash=$(kos_sudo sha256sum -- "$temp")
+            if [[ ${hash%% *} != "${kwin_digests[i]}" ]]; then
+                printf 'KWin staging changed during deployment: %s\n' "${kwin_sources[i]}" >&2
+                return 1
+            fi
+            kos_sudo chmod "${kwin_modes[i]}" -- "$temp"
+        done
+        for file in "${kwin_destinations[@]}" "${!previous[@]}"; do
+            [[ -f "$file" ]] || continue
+            entry="${file}.kos-${manifest_temp##*.}"
+            kos_sudo ln -T -- "$file" "$entry"
+            backups["$file"]=$entry
+        done
+        for i in "${!kwin_destinations[@]}"; do
+            file=${kwin_destinations[i]}
+            kos_sudo mv -fT -- "${temporaries[i]}" "$file"
+            changed+=("$file")
+        done
+        # cp -Z already labels the temporary file in the target directory. When
+        # available, also apply rules specific to the final basename after rename.
+        if (( ${#label[@]} )) && command -v restorecon >/dev/null 2>&1; then
+            kos_sudo restorecon -- "${kwin_destinations[@]}"
         fi
-        kos_sudo chmod "${kwin_modes[i]}" -- "$temp"
-    done
-    for file in "${kwin_destinations[@]}" "${!previous[@]}"; do
-        [[ -f "$file" ]] || continue
-        entry="${file}.kos-${manifest_temp##*.}"
-        kos_sudo ln -T -- "$file" "$entry"
-        backups["$file"]=$entry
-    done
-    for i in "${!kwin_destinations[@]}"; do
-        file=${kwin_destinations[i]}
-        kos_sudo mv -fT -- "${temporaries[i]}" "$file"
-        changed+=("$file")
-    done
-    # cp -Z already labels the temporary file in the target directory. When
-    # available, also apply rules specific to the final basename after rename.
-    if (( ${#label[@]} )) && command -v restorecon >/dev/null 2>&1; then
-        kos_sudo restorecon -- "${kwin_destinations[@]}"
-    fi
-    if (( ${#previous[@]} )); then
-        changed+=("${!previous[@]}")
-        kos_sudo rm -f -- "${!previous[@]}"
-    fi
-    mv -fT -- "$manifest_temp" "$kwin_manifest"
-)
+        if (( ${#previous[@]} )); then
+            changed+=("${!previous[@]}")
+            kos_sudo rm -f -- "${!previous[@]}"
+        fi
+        mv -fT -- "$manifest_temp" "$kwin_manifest"
+    )
+    trap - HUP INT TERM
+}
 
 remove_kwin_files() {
     local -A previous=()

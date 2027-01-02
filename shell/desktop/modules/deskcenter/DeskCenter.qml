@@ -2,6 +2,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import qs.desktop.modules.common
+import qs.desktop.modules.dock
 import qs.desktop.modules.wallpaper
 
 // A desktop surface is intentionally independent from application windows.
@@ -9,6 +10,15 @@ import qs.desktop.modules.wallpaper
 Scope {
     id: root
     signal widgetEditingRequested(bool finish)
+
+    readonly property bool wallpaperDesktopMapped: ScreenLifecycle.outputAvailable
+        && ScreenLifecycle.usableScreens.length > 0
+        && (WallpaperPreviewService.active || WallpaperService.takeoverEnabled || SpatialWallpaperService.ready)
+    Binding {
+        target: WindowService
+        property: "shellOwnsDesktopSurface"
+        value: root.wallpaperDesktopMapped
+    }
 
     IpcHandler {
         target: "deskWidgets"
@@ -32,8 +42,7 @@ Scope {
                 SpatialWallpaperWindow {
                     id: wallpaperWindow
                     screen: outputScope.modelData
-                    visible: ScreenLifecycle.outputAvailable
-                        && (WallpaperPreviewService.active || WallpaperService.takeoverEnabled || SpatialWallpaperService.ready)
+                    visible: root.wallpaperDesktopMapped
                     pointerX: WallpaperPreviewService.active
                         ? previewWindow.depthPointerX : widgetWindow.depthPointerX
                     pointerY: WallpaperPreviewService.active

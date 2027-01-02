@@ -1,5 +1,4 @@
 import "../components" as SettingsControls
-import Kos.Demo as Demo
 import QtQuick
 import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
@@ -13,7 +12,8 @@ ColumnLayout {
     property var bridge: null
     property var state: ({})
     property bool pending: false
-    property string errorText: ""
+    property string errorSource: ""
+    readonly property string errorText: I18n.tr(errorSource)
     property string appFilter: ""
     readonly property bool ready: state.ready === true && bridge !== null
     readonly property var applications: (state.sources || []).filter(source => source.appName.toLowerCase().indexOf(appFilter.toLowerCase()) >= 0)
@@ -37,7 +37,7 @@ ColumnLayout {
             page.pending = false;
             if (snapshot.ready !== undefined)
                 page.state = snapshot;
-            page.errorText = page.bridge.lastError || snapshot.saveError || "";
+            page.errorSource = page.bridge.lastError || snapshot.saveError || "";
         }
     }
     Component.onCompleted: refresh()
@@ -112,9 +112,7 @@ ColumnLayout {
         backgroundColor: page.theme.card
         SettingsControls.SettingsItem {
             title: I18n.tr("Search")
-            Demo.LiquidTextField {
-                Layout.preferredWidth: 240
-                implicitHeight: 24
+            SettingsControls.SettingsItem.HintField {
                 materialForm: true
                 placeholderText: I18n.tr("Search apps that sent notifications")
                 onTextChanged: page.appFilter = text

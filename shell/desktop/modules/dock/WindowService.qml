@@ -709,6 +709,14 @@ QtObject {
     property var desktops: []
     property string currentDesktopId: ""
     property bool showingDesktop: false
+    // KWin hides windows without changing their geometry or minimized state.
+    // Wake the existing Dock and Bar collision handlers on both transitions.
+    onShowingDesktopChanged: svc.placementRevision++
+    // True while KOS maps a WindowType::Desktop surface (SpatialWallpaperWindow).
+    // Without one, KWin's WaylandWindow::belongsToDesktop() returns false for
+    // every qs window, so mapping an xdg_popup (PopupWindow) breaks Show Desktop.
+    property bool shellOwnsDesktopSurface: false
+    readonly property bool xdgPopupBreaksShowingDesktop: showingDesktop && !shellOwnsDesktopSurface
     property bool desktopTransitionActive: false
 
     // Switch to a virtual desktop by id (KWin performs the actual switch).

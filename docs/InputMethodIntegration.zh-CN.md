@@ -29,8 +29,8 @@ NextKde 为桌面环境提供基于 Fcitx5 与 Kimpanel 协议的原生液态玻
 Debian 系、Fedora 与 openSUSE 上，`kosctl install` 仅在 `fcitx5` 命令已存在时补装拆分
 开发包；Arch 的 `fcitx5` 包已包含这些文件，Nix 则始终构建并注册扩展。构建后若再安装
 Fcitx5，请重新运行 `kosctl install`：已记录的头文件探测状态会强制重新配置一次，从而
-构建并部署扩展。若之后头文件消失，下次部署会清理旧面板构建目录、移除此前部署的用户
-扩展，桌面其他功能不受影响。
+构建并部署扩展。若之后头文件消失，下次部署会清理旧面板构建目录，并保留此前部署的
+用户扩展及其配置。
 
 扩展构建后，`kosctl install` 将动态库安装到 `$KOS_PREFIX/lib/fcitx5`
 （默认 `~/.local/lib/fcitx5`），同时将带绝对库路径的扩展描述写入

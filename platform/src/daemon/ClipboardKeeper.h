@@ -21,12 +21,18 @@ namespace KosPlatform {
 // This in-memory copy is independent of the optional cliphist store.
 class ClipboardKeeper final : public QObject
 {
+    Q_OBJECT
 public:
     explicit ClipboardKeeper(QObject *parent);
     ~ClipboardKeeper() override;
 
     void clear();
-    const QMimeData *restoredData() const;
+    const QMimeData *fileData() const;
+    bool tracksSelection() const { return m_device != nullptr; }
+    bool readingFiles() const { return m_readingFiles; }
+
+signals:
+    void fileReadFinished();
 
 private:
     void bindDevice(wl_registry *registry, uint32_t name);
@@ -46,6 +52,8 @@ private:
     QList<QSocketNotifier *> m_readers;
     qsizetype m_bytes = 0;
     bool m_empty = false;
+    bool m_readingFiles = false;
+    std::unique_ptr<QMimeData> m_files;
     QTimer m_readTimeout;
     QTimer m_restoreTimer;
 };

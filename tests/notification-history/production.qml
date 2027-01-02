@@ -11,6 +11,7 @@ Scope {
         function dnd(enabled: bool): void { ControlCenterService.doNotDisturbEnabled = enabled }
         function preference(key: string, value: bool): void { NotificationPolicyService.setPreference(key, value) }
         function block(key: string, blocked: bool): void { NotificationPolicyService.setBlocked(key, blocked) }
+        function banner(action: string): void { ScreenLifecycle.testBanner(action) }
         function clear(): void { NotificationHistoryService.clear(); AppNotificationService.clearAll() }
         function stats(): string {
             const rows = []

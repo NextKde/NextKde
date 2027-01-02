@@ -253,7 +253,7 @@ Dialog {
         Label {
             id: errorLabel
             Layout.fillWidth: true
-            text: picker.errorMessage
+            text: I18n.tr(picker.errorMessage)
             visible: text.length > 0
             SettingsControls.SettingsTextRendering { target: errorLabel }
             wrapMode: Text.Wrap

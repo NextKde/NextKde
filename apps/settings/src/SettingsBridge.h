@@ -46,6 +46,8 @@ class SettingsBridge final : public QObject {
             kwinRebuildLogChanged)
     Q_PROPERTY(QString kwinRebuildSummary READ kwinRebuildSummary NOTIFY
             kwinRebuildSummaryChanged)
+    Q_PROPERTY(bool kwinRebuildFailed READ kwinRebuildFailed NOTIFY
+            kwinRebuildSummaryChanged)
 
 public:
     Q_INVOKABLE void launchSystemSettings();
@@ -53,7 +55,7 @@ public:
     ~SettingsBridge() override;
     QString lastError() const;
     bool isDevelopmentSession() const;
-    // The persisted Shell UI language ("auto"/"en"/"zh-CN"/"pt-BR"), empty when
+    // The persisted Shell UI language ("auto"/"en"/"zh-CN"/"pt-BR"/"ru-RU"), empty when
     // none was saved yet. Read once at construction so the window starts in the
     // saved language instead of the system locale; the i18n snapshot then
     // confirms it against the running Shell.
@@ -78,6 +80,11 @@ public:
     Q_INVOKABLE void revealWallpaperImage(const QString& urlOrPath);
     Q_INVOKABLE void chooseWallpaperImage(const QString& urlOrPath);
     Q_INVOKABLE void previewWallpaperImage(const QString& urlOrPath, const QStringList& images);
+    // Path of a color wallpaper for display. A missing file is rendered in the
+    // background and announced by wallpaperThumbnailChanged.
+    Q_INVOKABLE QString wallpaperColorPath(const QString& start, const QString& end, int angle,
+        const QStringList& colors = {});
+    // The same path once the file exists, for anything that hands it on.
     Q_INVOKABLE QString wallpaperColorImage(const QString& start, const QString& end, int angle,
         const QStringList& colors = QStringList());
     Q_INVOKABLE void chooseWallpaperColor(const QString& hex);
@@ -290,6 +297,9 @@ private:
     void pumpDockRequests();
     QVariantMap latestDockState(const QString& payload);
     void finishDockRequest();
+    // Validates the colors and names their cache file without touching it.
+    QString wallpaperColorFile(const QString& start, const QString& end, int angle,
+        const QStringList& colors);
     void callWallpaper(const QStringList& arguments);
     void pumpWallpaperRequests();
     void callAppearance(const QStringList& arguments);
@@ -308,6 +318,8 @@ private:
     bool kwinRebuildRunning() const;
     QString kwinRebuildLog() const;
     QString kwinRebuildSummary() const;
+    bool kwinRebuildFailed() const;
+    void stopKwinRebuildOnClose();
 
     void sendShellRequest(const QString& target, const QStringList& arguments,
         const QString& fallbackError, RequestKind kind);
@@ -368,6 +380,8 @@ private:
     // Set by cancelKwinRebuild() so the finish summary says "cancelled" rather
     // than "failed" for a kill.
     bool m_kwinRebuildCancelled = false;
+    // The page keeps the log in view after a failure.
+    bool m_kwinRebuildFailed = false;
 
     // Last-good stage config snapshot. Void IPCs routed through this request
     // kind (stage-sidebar enable/disable) and failed set() replies produce no

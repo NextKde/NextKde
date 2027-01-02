@@ -42,7 +42,7 @@ Errors use stable machine-readable codes:
   takes `index` and string `revision` and returns `actions` and `supported`.
   `inputmethod.trigger-candidate-action` also takes `actionId`. Check `triggered`
   even on success. `inputmethod.trigger-property` takes `property`. Other commands
-  are `inputmethod.page-up`, `inputmethod.page-down`, `inputmethod.configure`
+  are `inputmethod.page-up`, `inputmethod.page-down`, `inputmethod.toggle`, `inputmethod.configure`
   and `inputmethod.reload-config`.
 
 - `application.launch` (KDE-native desktop-entry launch; accepts a desktop ID,
@@ -63,7 +63,8 @@ Errors use stable machine-readable codes:
   No surrounding text is accessed. The area excludes reserved panels on the
   selected output. Missing/older effects return `available: false`, preserving
   centered placement. Queries are asynchronous, uncached, and bounded to 150 ms.
-- `input.paste` (`expectedWindowId`: KWin window UUID, required; the effect
+- `input.paste` (`expectedWindowId`: KWin window UUID, required; `terminal`:
+  optional, true for a terminal, which pastes with Ctrl+Shift+V. The effect
   injects Ctrl+V only if that window still owns keyboard focus. Missing targets,
   changed focus and an older effect without the guarded method fail without
   injection. This is a desktop action, never a clipboard data operation.)
@@ -72,10 +73,15 @@ Errors use stable machine-readable codes:
   store under `$XDG_STATE_HOME/quickshell/<shell id>/clipboard`; every file is
   content-addressed and removed together with the entry that owns it, so
   deleting never leaves state behind)
+- `clipboard.pinned.id` (`record`: a line of the history; read-only; returns the
+  `pinId` its content has when pinned, whether it is or not. Previews are no
+  identity: cliphist describes two screenshots in the same words.)
 - `file.open`, `file.copy`, `file.launch`, `file.rename`, `file.create-folder`,
   `file.create-file`, `file.create-desktop-shortcut`, `file.transfer`,
   `file.trash`, `file.trash-state`, `file.empty-trash`, `file.open-trash`,
   `file.open-with`, `file.set-default`, `file.open-kde`
+  (`file.create-folder` and `file.create-file` take `{directory, name?}`; a
+  name that is taken gets a number)
 - `kwin.subscribe`, `kwin.command`, `kwin.layout.update`
 - `kwin.effects.status` (read-only compositor material probe. When both
   KWin calls return booleans, returns `{available:true, glassLoaded, glassSupported}`.
@@ -108,6 +114,14 @@ Errors use stable machine-readable codes:
   `appmenu-bridge-unavailable`, `appmenu-bridge-failed`,
   `invalid-appmenu-address`, `appmenu-unavailable`, `appmenu-layout-failed`,
   `appmenu-event-failed` and `unknown-appmenu-operation`.
+- `wallpaper.palette.set` accepts exactly `{rgb: "rrggbbrrggbb"}` with 12 hex digits
+  for two opaque sRGB colors, or `{rgb: ""}` to withdraw. A write is accepted
+  only on the live socket that completed the most recent successful
+  `wallpaper.plasma.proxy` operation, including a skipped mirror when there is
+  no plasmashell. A new takeover, restore or disconnect invalidates the grant
+  and drops the cached colors. No queued retries or persistent state.
+  Failure returns `wallpaper-palette-rejected` and the app must tolerate
+  absence of the optional [read-only palette](../../docs/WallpaperArchitecture.md#read-only-wallpaper-palette-for-apps).
 - `wallpaper.plasma.proxy` / `wallpaper.plasma.restore` answer
   `{skipped: true}` and change nothing when no process owns
   `org.kde.plasmashell` (masked by the user, or a session that never runs
@@ -183,8 +197,9 @@ Errors use stable machine-readable codes:
   fail with `source-changed`. This is not an atomic lock against external managers
   after the last check and does not pin executable bytes or a running instance.
 - `lockscreen.weather-publish` (fixed lockscreen weather output; payload contains
-  exactly six string fields: `weatherSymbol`, `weatherTemperature`, `weatherCity`,
-  `weatherCondition`, `weatherApparent`, `weatherHumidity`, each <=256 UTF-16 units.
+  six required string fields and an optional language field: `weatherSymbol`, `weatherTemperature`, `weatherCity`,
+  `weatherCondition`, `weatherApparent`, `weatherHumidity`, `language`, each <=256
+  UTF-16 units. `language` is the KOS interface language. The lock screen uses its locale fallback for unsupported languages.
   No QML, paths or executable input. The daemon emits escaped data-only QML to
   GenericDataLocation/plasma/shells/org.kos.desktop/contents/lockscreen/LockFeed.qml.
   Requires the existing current-user directory and regular LockScreen.qml; missing
@@ -230,6 +245,17 @@ Errors use stable machine-readable codes:
 - `network.refresh`, `network.scan`, `network.wifi-power`, `network.connect`,
   `network.connect-enterprise`, `network.disconnect`, `network.forget`,
   `network.details`, `network.applications` and `network.traffic`.
+  `network.refresh` prefers the active Ethernet or Wi-Fi device matching
+  `PrimaryConnection`, falling back to another active physical link. Its
+  `deviceName`, `connectionName`, `macAddress`, `ipv4`, `ssid` and `signalStrength`
+  describe that selection. Optional `wired` carries `deviceName`, `deviceState`
+  and, when connected, `connectionName` and `ipv4`. Independent radio fields
+  are `wifiDeviceName`, `wifiHardwareEnabled`, `wifiConnected`, `wifiSsid`,
+  `wifiSignalStrength` and `wifiActiveConnection` (opaque activation path).
+  Disconnected radios return empty strings for the name of the network and
+  activation path, and -1 for strength. Pass `device` and `wifiActiveConnection`
+  to `network.disconnect` to reject stale or non-wireless targets. Omitting
+  the path retains the legacy device-only operation.
 - `audio.get`, `audio.set-volume` and `audio.set-mute` control device audio.
   Use `audio.applications`,
   `audio.application.set-volume` and `audio.application.set-mute` for
@@ -242,6 +268,26 @@ Errors use stable machine-readable codes:
 - `display.outputs.get`, `screenshot.capture`, `theme.reconfigure`,
   `theme.custom-installed`, `theme.custom-install`, `theme.custom-apply`,
   `theme.custom-preserve-effects` and `theme.custom-remove`.
+
+`network.scan {device}` rows preserve `security` and `secured` for display.
+Optional `keyManagement` identifies `open`, `owe` (including OWE-TM), `wpa-psk`,
+`sae`, `personal` (mixed WPA2/WPA3), `wpa-eap` or `unsupported`.
+`savedProfileUuid` names the most recently connected compatible, nonvolatile
+profile. Missing timestamps count as zero. The smallest UUID in lexical order
+breaks ties. Other profiles are left untouched.
+
+`network.connect` takes `device`, `ssid`, optional `keyManagement`, `password`
+and `savedProfileUuid`. Legacy callers may omit the mode. Open and OWE joins
+accept no password. A UUID alone reactivates a matching profile. A personal
+password plus UUID requests a validated change to that profile. The separate
+`network.connect-enterprise` accepts `identity`, `password`, `eapMethod`,
+optional `anonymousIdentity` and optional `savedProfileUuid` for the selected
+network. Credentials belong only in the request payload and D-Bus settings.
+
+`network-pending` means activation remains unconfirmed. `network-save-failed`
+means the link came up but persistence could not be confirmed. Refresh link
+state in that case. `network-profile-changed` requires reselecting a network,
+and `network-profile-protected` directs the user to Network settings.
 
 `network.details {device}` includes `macAddress` from NetworkManager's device
 properties alongside `ipv4`, `ssid`, `connectionName` and `signalStrength`.
@@ -352,6 +398,14 @@ configuration and runtime state; rollback failure is reported explicitly.
   description, isDefault}]}`. The daemon reads PulseAudio-compatible `pactl`
   JSON (including PipeWire-Pulse); names are stable sink names, not PipeWire
   numeric node IDs. Missing tools/server or malformed replies return an error.
+- Older `pactl` versions can print `(null)` for non-ASCII text. For each
+  `audio.applications` entry the daemon tries `application.name`, then
+  `media.name`, skipping blanks and the placeholders `null` and `(null)`.
+  An unnamed entry has an empty `name`. When its PipeWire `object.serial`
+  matches the sink-input `id`, the daemon can also supply `pipewireNodeId`
+  from `object.id` for a targeted lookup. The client checks the live serial
+  before displaying a node name and falls back to a translated label.
+  Volume and mute actions always use the sink-input `id`.
 - `audio.output.set-default` takes `{name}` and sets the default sink through
   `pactl set-default-sink`. An unavailable/removed sink returns an error; the
   client re-reads the outputs and default volume after completion. Routing of
@@ -407,6 +461,15 @@ or trashing a shortcut symlink leaves the installed `.desktop` file it points at
 untouched. A symlink is not followed to its target by these operations, and
 `clipboard.read` returns the entries on the clipboard, not their targets.
 
+`file.empty-trash` processes the home trash on the file worker pool. A second
+concurrent request returns `busy`. The worker skips mount points, unlinks
+symlinks directly and temporarily grants owner access to readable, user-owned
+folders as needed. It restores the mode before removing each folder. A failed
+item keeps its recovery record while other items are still attempted. Partial
+failure returns `trash-empty-failed`. Success returns `{emptied: true}` for
+the enumerated items. Unpaired `.trashinfo` files may belong to an ongoing
+move and are left alone.
+
 Query `file.trash-state` on connection and reconnection for the current home
 trash state `{hasItems}`. The daemon coalesces directory changes for 200 ms
 and broadcasts `file.trash-changed` with the same payload when the observed
@@ -419,7 +482,10 @@ samples produce no event.
 - `network.applications` (read): returns `{scope: "user-tcp", sockets: [{id, name, pid, rxBytes, txBytes}]}` from `ss -tinpeOH`. Visible-owner TCP counters are sampled per socket before grouping by process name. Local proxy connections may count the same traffic twice. UDP/QUIC, inaccessible owners, and connections closed between samples are excluded. These totals are independent of interface totals.
 - `power.profiles` (read): returns `{profiles, activeProfile, degraded}`.
   When `powerprofilesctl` is on `PATH`, the daemon runs `powerprofilesctl list`
-  and parses its text. If absent or unable to start (not a nonzero exit), it reads the system D-Bus PowerProfiles
+  and parses its text. The `degraded` field carries the reason alone, including
+  when the helper prints `yes (reason)`. If the helper is missing, fails to
+  start, or reports an interpreter launch failure or a traceback at its initial
+  GI import, the daemon reads the system D-Bus PowerProfiles
   service, trying `org.freedesktop.UPower.PowerProfiles` at
   `/org/freedesktop/UPower/PowerProfiles` and then `net.hadess.PowerProfiles`
   at `/net/hadess/PowerProfiles`. `Profiles`, `ActiveProfile` and
@@ -448,17 +514,19 @@ samples produce no event.
   battery capacities are combined in Wh only; pack-specific voltage, current,
   cycle and temperature fields are unavailable for a combined display.
 - `power.profile.set` (write): accepts `{profile: "power-saver" | "balanced" | "performance"}`.
-  The same helper-or-D-Bus choice applies. A D-Bus write sets `ActiveProfile`
+  The same helper-or-D-Bus choice applies. An exit code alone (including 126
+  or 127), ordinary failure, denied request, crash or timeout never triggers
+  a second write. A D-Bus write sets `ActiveProfile`
   with `org.freedesktop.DBus.Properties.Set` on the service that answered the
   read. Reads and writes are asynchronous on both clients, with whole-operation
-  deadlines of 2s for reads and 12s for writes (including discovery). No second
+  deadlines of 2s for reads and 12s for writes (including helper execution and discovery). No second
   endpoint lookup occurs before Set. System authorization is retained. A helper or D-Bus failure is
   `command-failed`. Success is followed by a readback before the client
   confirms the selected profile.
 
 The optional `ss` helper must be installed for application traffic. Power
-profiles use `powerprofilesctl` when it is on `PATH`, and the PowerProfiles
-D-Bus API otherwise. Fedora's `tuned-ppd` owns both bus names and does not
+profiles prefer `powerprofilesctl` and use the PowerProfiles D-Bus API for
+the startup failures described above. Fedora's `tuned-ppd` owns both bus names and does not
 ship the helper, so that installation takes the D-Bus path. Missing both the
 helper and the service reports an unavailable state. Battery telemetry needs
 neither helper; an unavailable or older platform daemon leaves extra metrics

@@ -102,7 +102,8 @@ ShellRoot {
             const state = fixture.states[fixture.stage]
             const expected = state.changing || state.pending ? I18n.tr("Changing power mode…")
                 : state.loading ? I18n.tr("Loading power modes…") : state.error
-                || (state.degraded ? I18n.tr("Performance is limited: %1").arg(state.degraded)
+                || (state.degraded === "high-operating-temperature" ? I18n.tr("Performance is limited because the computer is hot")
+                    : state.degraded ? I18n.tr("Performance is limited: %1").arg(state.degraded)
                     : fixture.find(battery.contentItem, "battery-panel-body").modeDescription)
             fixture.check(message.text === expected, "status priority and full text are preserved")
             const viewport = fixture.find(battery.contentItem, "battery-mode-status-viewport")

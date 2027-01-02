@@ -217,8 +217,8 @@ bool PlatformServer::handleInput(QLocalSocket *socket, const QJsonObject &reques
     if (operation(request) != QStringLiteral("input.paste"))
         return false;
 
-    const QString expectedWindowId = request.value(QStringLiteral("payload")).toObject()
-        .value(QStringLiteral("expectedWindowId")).toString();
+    const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
+    const QString expectedWindowId = payload.value(QStringLiteral("expectedWindowId")).toString();
     if (QUuid(expectedWindowId).isNull()) {
         respond(socket, request, false, {}, QStringLiteral("invalid-paste-target"),
                 QStringLiteral("粘贴目标窗口无效；内容已保留在剪贴板"), false);
@@ -239,7 +239,10 @@ bool PlatformServer::handleInput(QLocalSocket *socket, const QJsonObject &reques
         return true;
     }
 
-    const QDBusMessage reply = effect.call(QStringLiteral("paste"), expectedWindowId);
+    // KWin keeps the old effect until the next login after an update. It does
+    // not know the call for terminals, and then nothing is typed.
+    const QDBusMessage reply = effect.call(payload.value(QStringLiteral("terminal")).toBool()
+        ? QStringLiteral("pasteIntoTerminal") : QStringLiteral("paste"), expectedWindowId);
     if (reply.type() == QDBusMessage::ErrorMessage) {
         respond(socket, request, false, {}, QStringLiteral("input-injection-failed"),
                 QStringLiteral("无法注入粘贴按键"), true);

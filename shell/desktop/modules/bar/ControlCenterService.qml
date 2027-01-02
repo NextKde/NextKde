@@ -28,7 +28,7 @@ QtObject {
     property bool audioOutputChangeInProgress: false
     property string _audioOutputReadError: ""
     property string _audioOutputChangeError: ""
-    readonly property string audioOutputError: _audioOutputChangeError || _audioOutputReadError
+    readonly property string audioOutputError: I18n.tr(_audioOutputChangeError || _audioOutputReadError)
     property bool volumeChangeInProgress: false
     // A slider can be let go again before its last change is applied. The
     // newest value waits here and is sent next.
@@ -54,7 +54,11 @@ QtObject {
     property bool screenshotInProgress: false
     property bool sessionActionInProgress: false
     property alias logoutInProgress: service.sessionActionInProgress
-    property string lastSessionError: ""
+    property string _sessionError: ""
+    readonly property string lastSessionError: I18n.tr(_sessionError)
+    property int _quickActionId: 0
+    property string _quickError: ""
+    readonly property string quickActionError: I18n.tr(_quickError)
     property string currentUserName: Quickshell.env("USER") || I18n.tr("User")
     property string currentUserAvatar: ""
     property bool canSuspend: true
@@ -63,7 +67,8 @@ QtObject {
     property bool keepAwakeAvailable: false
     property bool keepAwakeEnabled: false
     property bool keepAwakeChangeInProgress: false
-    property string keepAwakeError: ""
+    property string _keepAwakeError: ""
+    readonly property string keepAwakeError: I18n.tr(_keepAwakeError)
     property bool nightLightAvailable: true
     property bool nightLightEnabled: false
     property bool nightLightActive: false
@@ -91,6 +96,21 @@ QtObject {
             refresh()
         else
             bluetoothFailedAddress = ""
+    }
+
+    // Platform messages can include localised or third-party diagnostics.
+    // Keep only the operation and code in the log, and translate at display time.
+    function _failure(operation, response, fallback) {
+        const code = response?.error?.code
+        console.warn("[ControlCenter]", operation, code || "platform-unavailable")
+        switch (code) {
+        case "screenshot-unavailable": return "No screenshot tool is installed"
+        case "nightlight-unavailable": return "Night Light is unavailable"
+        case "nightlight-config-failed": return "Could not save the Night Light setting"
+        case "invalid-audio-output": return "Invalid audio output device"
+        case "theme-apply-failed": return "No compatible KDE theme is available"
+        default: return fallback
+        }
     }
 
     function refreshUserProfile() {
@@ -183,15 +203,14 @@ QtObject {
         if (keepAwakeChangeInProgress || !keepAwakeAvailable)
             return false
         keepAwakeChangeInProgress = true
-        keepAwakeError = ""
+        _keepAwakeError = ""
         PlatformClient.request("keepawake.set", { enabled: !keepAwakeEnabled }, function(response) {
             keepAwakeChangeInProgress = false
             if (response?.ok) {
                 keepAwakeEnabled = !!response.result?.enabled
                 keepAwakeAvailable = !!response.result?.available
             } else {
-                keepAwakeError = response?.error?.message
-                    || I18n.tr("Failed to toggle Keep Awake")
+                _keepAwakeError = _failure("keepawake.set", response, "Failed to toggle Keep Awake")
                 refreshKeepAwake()
             }
         })
@@ -235,8 +254,9 @@ QtObject {
                 _audioOutputReadError = ""
             } else {
                 audioOutputs = []
-                _audioOutputReadError = response?.error?.message
-                    || I18n.tr("Could not read output devices")
+                // Polling must not repeat a warning until recovery or manual retry.
+                if (!_audioOutputReadError)
+                    _audioOutputReadError = _failure("audio.outputs", response, "Could not read output devices")
             }
         })
     }
@@ -254,8 +274,7 @@ QtObject {
         PlatformClient.request("audio.output.set-default", { name: name }, function(response) {
             audioOutputChangeInProgress = false
             if (!response?.ok)
-                _audioOutputChangeError = response?.error?.message
-                    || I18n.tr("Failed to switch output device")
+                _audioOutputChangeError = _failure("audio.output.set-default", response, "Failed to switch output device")
             refreshAudioOutputs()
             refresh()
         })
@@ -504,14 +523,29 @@ QtObject {
             && !!device.connected !== _bluetoothDeviceTarget
     }
 
+    function clearQuickActionError() {
+        ++_quickActionId
+        _quickError = ""
+    }
+
+    // An interactive screenshot can finish after another tile has been used.
+    // Always finish the operation, but only the newest one owns the message.
+    function _quickAction(operation, payload, fallback, finish) {
+        clearQuickActionError()
+        const id = _quickActionId
+        PlatformClient.request(operation, payload, function(response) {
+            finish(response)
+            if (!response?.ok && id === _quickActionId)
+                _quickError = _failure(operation, response, fallback)
+        })
+    }
+
     function captureInteractiveScreenshot() {
         if (screenshotInProgress)
             return false
         screenshotInProgress = true
-        PlatformClient.request("screenshot.capture", {}, function(response) {
+        _quickAction("screenshot.capture", {}, "Screenshot failed", function() {
             screenshotInProgress = false
-            if (!response?.ok)
-                lastSessionError = response?.error?.message || I18n.tr("Screenshot failed")
         })
         return true
     }
@@ -520,11 +554,11 @@ QtObject {
         if (sessionActionInProgress)
             return false
         sessionActionInProgress = true
-        lastSessionError = ""
+        _sessionError = ""
         PlatformClient.request(operation, {}, function(response) {
             sessionActionInProgress = false
             if (!response?.ok)
-                lastSessionError = errorMessage
+                _sessionError = _failure(operation, response, errorMessage)
         })
         return true
     }
@@ -540,23 +574,20 @@ QtObject {
     // overlay is just a window -- a very large, very convincing one, with a
     // real PAM conversation behind it, that the compositor will happily route
     // global shortcuts past and drop when the process dies.
-    function lockSession() { return _sessionAction("session.lock", I18n.tr("Failed to lock the screen")) }
-    function suspendSystem() { return _sessionAction("session.suspend", I18n.tr("Failed to suspend")) }
-    function hibernateSystem() { return _sessionAction("session.hibernate", I18n.tr("Failed to hibernate")) }
-    function rebootSystem() { return _sessionAction("session.reboot", I18n.tr("Failed to reboot")) }
-    function powerOffSystem() { return _sessionAction("session.poweroff", I18n.tr("Failed to power off")) }
-    function switchUser() { return _sessionAction("session.switch-user", I18n.tr("Failed to switch user")) }
-    function logoutCurrentSession() { return _sessionAction("session.logout", I18n.tr("Failed to log out")) }
+    function lockSession() { return _sessionAction("session.lock", "Failed to lock the screen") }
+    function suspendSystem() { return _sessionAction("session.suspend", "Failed to suspend") }
+    function hibernateSystem() { return _sessionAction("session.hibernate", "Failed to hibernate") }
+    function rebootSystem() { return _sessionAction("session.reboot", "Failed to reboot") }
+    function powerOffSystem() { return _sessionAction("session.poweroff", "Failed to power off") }
+    function switchUser() { return _sessionAction("session.switch-user", "Failed to switch user") }
+    function logoutCurrentSession() { return _sessionAction("session.logout", "Failed to log out") }
 
     function toggleDarkMode() {
         if (themeChangeInProgress)
             return false
         themeChangeInProgress = true
-        PlatformClient.request("theme.toggle", {}, function(response) {
+        _quickAction("theme.toggle", {}, "Failed to toggle theme", function() {
             themeChangeInProgress = false
-            if (!response?.ok)
-                lastSessionError = response?.error?.message
-                    || I18n.tr("Failed to toggle theme")
         })
         return true
     }
@@ -567,15 +598,20 @@ QtObject {
     }
 
     function toggleNightLight() {
-        if (!nightLightAvailable || nightLightChangeInProgress)
+        if (nightLightChangeInProgress)
             return false
+        if (!nightLightAvailable) {
+            clearQuickActionError()
+            _quickError = "Night Light is unavailable"
+            return false
+        }
         nightLightChangeInProgress = true
         const requestedEnabled = !nightLightEnabled
         const previousEnabled = nightLightEnabled
         const previousActive = nightLightActive
         nightLightEnabled = requestedEnabled
         nightLightActive = requestedEnabled
-        PlatformClient.request("nightlight.toggle", { enabled: requestedEnabled }, function(response) {
+        _quickAction("nightlight.toggle", { enabled: requestedEnabled }, "Failed to toggle Night Light", function(response) {
             nightLightChangeInProgress = false
             if (response?.ok) {
                 nightLightEnabled = !!response.result?.enabled
@@ -583,10 +619,6 @@ QtObject {
             } else {
                 nightLightEnabled = previousEnabled
                 nightLightActive = previousActive
-                const message = response?.error?.message
-                    || I18n.tr("Failed to toggle Night Light")
-                console.warn("[ControlCenter] nightlight.toggle failed: " + message)
-                lastSessionError = message
             }
         })
         return true
@@ -615,6 +647,7 @@ QtObject {
         function onCapabilitiesChanged() { service.refreshKeepAwake() }
         function onTransportChanged(connected) {
             if (connected) {
+                _audioOutputReadError = ""
                 service.refreshUserProfile()
                 service.refresh()
             } else {
@@ -624,8 +657,11 @@ QtObject {
                 audioOutputsRefreshInProgress = false
                 audioOutputChangeInProgress = false
                 audioOutputs = []
-                _audioOutputReadError = I18n.tr("Audio service disconnected")
+                _audioOutputChangeError = ""
+                _audioOutputReadError = "Audio service disconnected"
                 audioApplicationsRefreshInProgress = false
+                audioApplicationsAvailable = false
+                audioApplications = []
                 volumeChangeInProgress = false
                 _queuedVolume = -1
                 brightnessChangeInProgress = false
@@ -640,7 +676,7 @@ QtObject {
                 keepAwakeChangeInProgress = false
                 keepAwakeAvailable = false
                 keepAwakeEnabled = false
-                keepAwakeError = ""
+                _keepAwakeError = ""
                 nightLightChangeInProgress = false
                 _bluetoothPollTimer.stop()
             }

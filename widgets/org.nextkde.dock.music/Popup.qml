@@ -130,6 +130,9 @@ Item {
                     text: String(root.mediaData?.title || (root.isZh ? "未播放曲目" : root.isPt ? "Nenhuma faixa tocando" : "No track playing"))
                     color: root.ink
                     elide: Text.ElideRight
+                    // Only the placeholder: a long title is shortened instead.
+                    fontSizeMode: root.mediaData?.title ? Text.FixedSize : Text.HorizontalFit
+                    minimumPixelSize: 10
                     font { pixelSize: Math.round(16 * root.textScale); weight: Font.Bold }
                     textFormat: Text.PlainText
                 }

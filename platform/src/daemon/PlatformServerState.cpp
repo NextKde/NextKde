@@ -99,10 +99,12 @@ bool PlatformServer::handleStateOperation(QLocalSocket *socket, const QJsonObjec
     const QString op = operation(request);
     if (op == QLatin1String("lockscreen.weather-publish")) {
         const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
-        static const QStringList fields{
+        QStringList fields{
             QStringLiteral("weatherSymbol"), QStringLiteral("weatherTemperature"),
             QStringLiteral("weatherCity"), QStringLiteral("weatherCondition"),
             QStringLiteral("weatherApparent"), QStringLiteral("weatherHumidity")};
+        if (payload.contains(QStringLiteral("language")))
+            fields.append(QStringLiteral("language"));
         if (payload.size() != fields.size()) {
             respond(socket, request, false, {}, QStringLiteral("invalid-lockscreen-weather"),
                     QStringLiteral("Invalid lock-screen weather fields"), false);

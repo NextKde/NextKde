@@ -70,6 +70,28 @@ bool powerProfilesCommandAvailable()
     return !QStandardPaths::findExecutable(QStringLiteral("powerprofilesctl")).isEmpty();
 }
 
+bool powerProfilesCommandNeverRan(int exitCode, const QByteArray &errorOutput)
+{
+    // Only a launcher diagnostic identifies a missing interpreter. A wrapper
+    // may also return 126/127 after completing a write.
+    const auto error = errorOutput.trimmed();
+    if (exitCode == 126 || exitCode == 127) {
+        return !error.contains('\n') && (error.startsWith("/usr/bin/env:") || error.startsWith("env:"))
+            && (error.contains(" python3:") || error.contains(" ‘python3’:") || error.contains(" 'python3':"));
+    }
+    if (exitCode != 1 || !error.startsWith("Traceback (most recent call last):\n"))
+        return false;
+    // Require the helper's top-level GI import and a final import exception.
+    // Errors from inside a command (including policy denials) are final.
+    const auto frame = error.split('\n');
+    if (frame.size() < 4 || !frame[1].startsWith("  File \"")
+        || !frame[1].contains("/powerprofilesctl\", line ") || !frame[1].endsWith(", in <module>"))
+        return false;
+    const auto source = frame[2].trimmed();
+    return (source.startsWith("from gi.repository import ") || source == "import gi")
+        && (frame.last().startsWith("ModuleNotFoundError:") || frame.last().startsWith("ImportError:"));
+}
+
 bool decodePowerProfileList(const QVariant &value, QStringList *profiles)
 {
     if (!profiles)
@@ -120,9 +142,10 @@ public:
         });
     }
 
-    void start()
+    void start(QDeadlineTimer deadline)
     {
-        m_deadline.start(m_profile.isEmpty() ? 2000 : 12000);
+        const int budget = powerProfileTimeoutMs(!m_profile.isEmpty());
+        m_deadline.start(deadline.isForever() ? budget : int(qMin<qint64>(budget, deadline.remainingTime())));
         // Always complete asynchronously, including invalid input.
         QTimer::singleShot(0, this, [this] {
             if (!m_profile.isEmpty() && !knownPowerProfile(m_profile))
@@ -148,11 +171,17 @@ private:
     void call(const QString &method, const QList<QVariant> &arguments,
               std::function<void(const QDBusMessage &)> done)
     {
+        const int remaining = m_deadline.remainingTime();
+        if (remaining <= 0) {
+            m_snapshot.timedOut = true;
+            finish();
+            return;
+        }
         auto message = QDBusMessage::createMethodCall(m_snapshot.service, m_snapshot.path,
             QStringLiteral("org.freedesktop.DBus.Properties"), method);
         message.setArguments(arguments);
         auto *watcher = new QDBusPendingCallWatcher(
-            m_bus.asyncCall(message, qMax(1, m_deadline.remainingTime())), this);
+            m_bus.asyncCall(message, remaining), this);
         connect(watcher, &QDBusPendingCallWatcher::finished, this,
                 [this, done = std::move(done)](QDBusPendingCallWatcher *watcher) {
             const auto reply = watcher->reply();
@@ -233,9 +262,10 @@ private:
 } // namespace
 
 void requestPowerProfiles(const QDBusConnection &bus, QObject *context,
-                          PowerProfileCompletion completion, const QString &profile)
+                          PowerProfileCompletion completion, const QString &profile,
+                          QDeadlineTimer deadline)
 {
-    (new PowerProfileRequest(bus, context, std::move(completion), profile))->start();
+    (new PowerProfileRequest(bus, context, std::move(completion), profile))->start(deadline);
 }
 
 } // namespace KosPlatform

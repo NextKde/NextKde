@@ -17,6 +17,7 @@ QtObject {
 
     // ── Active player ──
     property MprisPlayer activePlayer: null
+    property MprisPlayer _lastPlayingPlayer: null
     property bool hasPlayer: activePlayer !== null
     // Playing controls player priority; visibility uses hasPlayer so paused
     // and buffering sessions remain available for resume.
@@ -106,6 +107,7 @@ QtObject {
 
     function refreshPlayers() {
         _playerRefs = []
+        _lastPlayingPlayer = null
         activePlayer = null
         hasPlayingPlayer = false
         _rebuildingPlayers = true
@@ -152,6 +154,13 @@ QtObject {
     // Playing > paused > any. Within a state, prefer a controllable
     // session; Bluetooth proxies can be controllable but have no track info.
     function _updateActivePlayer() {
+        // Only a player we saw playing can break a tie after pausing.
+        // Sessions already paused at startup still sort by D-Bus name.
+        if (_lastPlayingPlayer && (!_playerRefs.includes(_lastPlayingPlayer)
+                || _lastPlayingPlayer.playbackState === MprisPlaybackState.Stopped))
+            _lastPlayingPlayer = null
+        const held = _lastPlayingPlayer?.playbackState === MprisPlaybackState.Paused
+            ? _lastPlayingPlayer : null
         const refs = svc._playerRefs.slice().sort((a, b) => {
             const aControllable = a?.canControl !== false
             const bControllable = b?.canControl !== false
@@ -163,6 +172,8 @@ QtObject {
                 if (aHasTrack !== bHasTrack)
                     return aHasTrack ? -1 : 1
             }
+            if (held && a !== b && (a === held || b === held))
+                return a === held ? -1 : 1
             return String(a?.dbusName ?? "").localeCompare(String(b?.dbusName ?? ""))
         })
         if (!refs || refs.length === 0) {
@@ -175,6 +186,7 @@ QtObject {
         for (let i = 0; i < refs.length; i++) {
             const p = refs[i]
             if (p && p.isPlaying) {
+                _lastPlayingPlayer = p
                 activePlayer = p
                 hasPlayingPlayer = true
                 refreshMetadata()
