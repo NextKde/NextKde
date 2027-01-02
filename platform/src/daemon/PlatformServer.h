@@ -105,6 +105,8 @@ private:
     void runNetworkConnect(QLocalSocket *socket, const QJsonObject &request,
                            const NmConnectRequest &connect);
     void runBluetoothList(QLocalSocket *socket, const QJsonObject &request);
+    void powerUnblockedAdapter(QLocalSocket *socket, const QJsonObject &request,
+                               const QString &adapter, quint64 revision, int attempt = 0);
     void runTrayIdentify(QLocalSocket *socket, const QJsonObject &request);
     void runDepthGenerate(QLocalSocket *socket, const QJsonObject &request);
     void sendEvent(QLocalSocket *socket, const QJsonObject &event);
@@ -272,6 +274,7 @@ private:
     // D-Bus match rule per reconnect forever.
     QHash<QString, qint64> m_nmWatchedPaths;
     QSet<QString> m_bluezWatchedPaths;
+    quint64 m_bluetoothPowerRevision = 0;
     // "service path" pairs: the KDE brightness service name differs between
     // powerdevil generations, so the watch key carries the resolved service.
     // Values are last re-confirmation timestamps, aged out like the NM set.
