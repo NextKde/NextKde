@@ -12,6 +12,8 @@
 `doctor` 报告缺项，Arch/Debian 系与 Fedora 上 `install` 可装构建包。
 Quickshell 0.3.x 从合适发行源或[上游说明](https://quickshell.org/docs/)安装，包可用性随发行版变化。
 
+下面的完整构建示例包含可选的 Fcitx5 面板依赖。不使用 Fcitx5 时可省略 `fcitx5`、`fcitx5-devel`、`libfcitx5core-dev` 和 `fcitx5-modules-dev`。`kosctl install` 会根据系统是否已有 `fcitx5` 命令自动选择。
+
 ### Arch Linux
 
 ```sh
@@ -283,6 +285,8 @@ KWin 特效插件会绑定精确的 KWin ABI 版本（`EffectPluginFactory<versi
 ```
 
 `kwin-rebuild` 是针对性修复：只为当前 KWin ABI 编译特效插件与玻璃效果并安装（会提示管理员权限），不重建或重部署 KOS 的其他组件。在开发会话中，**设置 → 集成状态 → 立即重建** 会代为执行同一命令并流式显示进度；手动执行完整的 `./tools/kosctl install` 也可以，但会额外重建并重部署 KOS 其余部分。
+
+编译期间点击取消或退出设置会向重建进程组发送终止信号。插件开始复制后会继续安装，页面按实际结果显示成功或失败。退出设置时会等待正在运行的重建进程最多 10 秒。
 
 NixOS 的 KWin 插件由系统 profile 声明式管理，`kosctl kwin-rebuild` 在该环境只提示声明式路径。请更新 flake 输入并重建系统：
 

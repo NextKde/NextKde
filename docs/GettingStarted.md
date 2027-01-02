@@ -16,6 +16,8 @@ Wayland and KWin development dependencies. `kosctl doctor` reports missing prere
 Install Quickshell 0.3.x from an appropriate distribution source or its
 [upstream instructions](https://quickshell.org/docs/); package availability varies.
 
+The full recipes below include optional Fcitx5 panel dependencies. Without Fcitx5 you can omit `fcitx5`, `fcitx5-devel`, `libfcitx5core-dev` and `fcitx5-modules-dev`. `kosctl install` selects these packages only when the `fcitx5` command is present.
+
 ### Arch Linux
 
 ```sh
@@ -349,6 +351,8 @@ the installed KWin ABI and installs them (it prompts for administrator permissio
 rebuilding or redeploying any other KOS component. From a development session, **Settings →
 Integration Status → Rebuild Now** runs the same command for you and streams its progress; the
 manual `./tools/kosctl install` also works and additionally rebuilds and redeploys the rest of KOS.
+
+Cancelling during compilation or quitting Settings sends a termination signal to the rebuild process group. Once plugin copying starts, installation continues and the page reports the actual result. On exit, Settings waits up to ten seconds for a running rebuild to finish.
 
 NixOS manages KWin plugins in the system profile; `kosctl kwin-rebuild` only reports the
 declarative path there. Update the flake input and rebuild the system instead:

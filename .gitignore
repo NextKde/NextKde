@@ -16,6 +16,7 @@ AGENTS.md
 
 # Local build outputs
 .build/
+/result
 
 # Python bytecode from test helpers such as tests/popup-motion/run.py
 __pycache__/
@@ -30,6 +31,7 @@ __pycache__/
 # instead of the ignored per-project path. Nothing else uses a root build/.
 /build/
 /build-ai/
+/build-native-store/
 apps/settings/build/
 kwin/kos-bridge/build/
 kwin/kos-decoration/build/
@@ -39,16 +41,13 @@ kwin/kos-decoration/build/
 # inside the checkout lands in a .Trash-0/ directory at its root. Throwaway.
 .Trash-0/
 
-# LockScreenFeedService writes the generated feed into the *installed* lock
-# screen package -- $HOME/.local/share/plasma/shells/org.kos.desktop for a
-# default kosctl install, which is GenericDataLocation, not this checkout. So
-# LockFeed.qml ships here as the default feed the lock screen shows before the
-# shell has written real data, and is tracked. Only the generator's temp file is
-# ignored, for the case where the checkout itself is the install prefix.
-apps/lockscreen/contents/lockscreen/LockFeed.qml.tmp
+# Keep the default LockFeed.qml tracked. When the theme links here,
+# kos-platform stages weather updates beside it before renaming them.
+/apps/lockscreen/contents/lockscreen/.LockFeed-*
 
-# Rendered by apps/lockscreen/tests/headless/run.sh on every run.
+# Lock screen test outputs
 apps/lockscreen/tests/headless/lock.png
+/apps/lockscreen/tests/theme-resolution/.tmp/
 
 # Reasonix agent runtime state: captured attachments and the local permission
 # config it writes into the checkout.

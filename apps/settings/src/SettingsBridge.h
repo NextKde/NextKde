@@ -319,6 +319,7 @@ private:
     QString kwinRebuildLog() const;
     QString kwinRebuildSummary() const;
     bool kwinRebuildFailed() const;
+    void stopKwinRebuildOnClose();
 
     void sendShellRequest(const QString& target, const QStringList& arguments,
         const QString& fallbackError, RequestKind kind);

@@ -10,9 +10,22 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <csignal>
+#include <unistd.h>
+
 namespace {
 
 constexpr int kOutputThrottleMs = 120;
+constexpr int kStopOnCloseMs = 10000;
+
+// The process group includes the build pipeline and password prompt. Never
+// signal our own group, even if cancellation arrives before exec completes.
+void stopRebuild(QProcess* process)
+{
+    const auto pid = static_cast<pid_t>(process->processId());
+    if (pid > 1 && ::kill(-pid, SIGTERM) != 0)
+        process->terminate();
+}
 
 // sudo -A runs SUDO_ASKPASS with the sudo prompt as its first argument.
 // kdialog --password takes the prompt text as the dialog label, so the prompt
@@ -126,6 +139,14 @@ void SettingsBridge::rebuildKwinPlugins()
     process->setProcessEnvironment(env);
     process->setWorkingDirectory(root);
     process->setProcessChannelMode(QProcess::MergedChannels);
+    process->setChildProcessModifier([] {
+        if (::setpgid(0, 0) != 0)
+            ::_exit(126);
+    });
+    connect(process, &QProcess::started, this, [this, process] {
+        if (m_kwinRebuildCancelled)
+            stopRebuild(process);
+    });
 
     // Throttle the log so a chatty build does not repaint the page on every
     // line. The timer is owned by the process and dies with it.
@@ -173,7 +194,8 @@ void SettingsBridge::rebuildKwinPlugins()
             if (status == QProcess::NormalExit && exitCode == 0) {
                 finish(Outcome::Done, QStringLiteral("KWin plugins rebuilt. Log out and back in "
                     "so the compositor loads them."));
-            } else if (m_kwinRebuildCancelled) {
+            } else if (m_kwinRebuildCancelled && status == QProcess::CrashExit
+                && exitCode == SIGTERM) {
                 finish(Outcome::Cancelled, QStringLiteral("Rebuild cancelled."));
             } else if (status != QProcess::NormalExit) {
                 finish(Outcome::Failed,
@@ -191,8 +213,8 @@ void SettingsBridge::rebuildKwinPlugins()
             }
         });
 
-    emit kwinRebuildRunningChanged();
     process->start(kosctl, { QStringLiteral("kwin-rebuild") });
+    emit kwinRebuildRunningChanged();
 }
 
 void SettingsBridge::cancelKwinRebuild()
@@ -200,5 +222,21 @@ void SettingsBridge::cancelKwinRebuild()
     if (!m_kwinRebuildProcess)
         return;
     m_kwinRebuildCancelled = true;
-    m_kwinRebuildProcess->kill();
+    if (m_kwinRebuildProcess->state() == QProcess::Running)
+        stopRebuild(m_kwinRebuildProcess);
+}
+
+void SettingsBridge::stopKwinRebuildOnClose()
+{
+    auto* process = m_kwinRebuildProcess;
+    if (!process)
+        return;
+    process->disconnect(this);
+    // waitForFinished can drive timers and signals during bridge destruction.
+    for (auto* timer : process->findChildren<QTimer*>())
+        timer->stop();
+    if (process->state() == QProcess::Starting)
+        process->waitForStarted(kStopOnCloseMs);
+    stopRebuild(process);
+    process->waitForFinished(kStopOnCloseMs);
 }
