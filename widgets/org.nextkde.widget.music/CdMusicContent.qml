@@ -475,6 +475,9 @@ Item {
                 text: root.displayArtist
                 color: root.subtleInk
                 font.pixelSize: root.captionSize(9, 0.050)
+                // The hint has to be read in full; a long artist is shortened.
+                fontSizeMode: root.ready ? Text.FixedSize : Text.HorizontalFit
+                minimumPixelSize: 8
                 elide: Text.ElideRight
                 style: root.textStyle
                 styleColor: root.textStyleColor

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Layouts
 
 Item {
     id: root
@@ -294,6 +295,10 @@ Item {
         }
 
         Text {
+            id: temperatureLabel
+            width: Math.min(implicitWidth, parent.width * 0.40)
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 18
             anchors {
                 left: parent.left; top: parent.top
                 leftMargin: root.compact ? 11 : 15
@@ -333,6 +338,10 @@ Item {
                 top: weatherConditionSymbol.bottom
                 topMargin: 2
             }
+            width: Math.max(0, parent.width - anchors.rightMargin - temperatureLabel.x - temperatureLabel.width - 4)
+            horizontalAlignment: Text.AlignRight
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
             text: String((root.russianPreview && root.weatherData?.conditionTextRu) || (root.portuguesePreview && root.weatherData?.conditionTextPt)
                 || root.weatherData?.conditionText || "")
             color: root.primaryInk
@@ -355,8 +364,9 @@ Item {
             styleColor: root.textStyleColor
         }
 
-        Item {
+        RowLayout {
             id: weeklyForecast
+            spacing: 0
             anchors {
                 left: parent.left; right: parent.right; bottom: parent.bottom
                 leftMargin: root.compact ? 8 : 10
@@ -370,14 +380,18 @@ Item {
                 delegate: Item {
                     required property var modelData
                     required property int index
-                    readonly property int count: Math.max(1, root.forecastList.length)
-                    x: index * weeklyForecast.width / count
-                    width: weeklyForecast.width / count
-                    height: weeklyForecast.height
+                    // Give long day names more room without painting across adjacent columns.
+                    readonly property real share: weeklyForecast.width / Math.max(1, root.forecastList.length)
+                    Layout.fillHeight: true
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: Math.max(share, Math.min(share * 1.35, dayLabel.implicitWidth + 4))
 
                     Text {
+                        id: dayLabel
                         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
-                        width: parent.width - 2
+                        width: Math.max(0, parent.width - 2)
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 8
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                         text: String((root.russianPreview && root.weatherData?.forecastLabelsRu?.[index]) || (root.portuguesePreview && root.weatherData?.forecastLabelsPt?.[index])
@@ -397,7 +411,7 @@ Item {
                     }
                     Text {
                         anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom }
-                        width: parent.width - 2
+                        width: Math.max(0, parent.width - 2)
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
                         text: (modelData?.high ?? "-") + "°/" + (modelData?.low ?? "-") + "°"
@@ -410,9 +424,10 @@ Item {
             }
 
             Text {
-                anchors.centerIn: parent
+                Layout.fillWidth: true
+                Layout.leftMargin: 6
+                Layout.rightMargin: 6
                 visible: root.forecastList.length === 0
-                width: Math.max(0, parent.width - 12)
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 maximumLineCount: 3
