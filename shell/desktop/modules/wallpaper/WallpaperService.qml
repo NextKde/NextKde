@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import "WallpaperPalettePolicy.mjs" as PalettePolicy
 import QtCore
 import Quickshell
 import qs.desktop.modules.common
@@ -89,6 +90,36 @@ QtObject {
     property string appliedProxyKey: ""
     property string errorMessage: ""
     property int proxyRetryCount: 0
+
+    // A single device-independent pair has no per-screen mapping. Withdraw it
+    // immediately on uncertainty and coalesce positive updates after bindings
+    // (including both swatches from the existing quantizer) have settled.
+    property var paletteWindows: []
+    readonly property bool paletteSupported: PlatformClient.connected
+        && PlatformClient.supports("wallpaper.palette.set")
+    readonly property string confirmedPalette: paletteSupported
+        ? PalettePolicy.confirmedPair(service, WallpaperColorSource, ScreenLifecycle,
+            Quickshell.screens, paletteWindows) : ""
+    property string sentPalette: ""
+    function sendPalette() {
+        if (!paletteSupported || sentPalette === confirmedPalette)
+            return
+        sentPalette = confirmedPalette
+        PlatformClient.request("wallpaper.palette.set", {rgb: sentPalette})
+    }
+    onConfirmedPaletteChanged: {
+        if (!confirmedPalette) sendPalette()
+        else Qt.callLater(sendPalette)
+    }
+    onPaletteSupportedChanged: {
+        if (!paletteSupported) {
+            sentPalette = ""
+            // The daemon binds the cache to the socket that completed the
+            // takeover. Reconfirm on a new connection before sending colors.
+            if (config.mode === "image" && takeoverEnabled) appliedProxyKey = ""
+        }
+    }
+
     // 旧版 recent/custom 列表的只读视图,仅供一次性迁移读取。
     function _parseJsonList(raw) {
         try {

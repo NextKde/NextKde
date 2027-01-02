@@ -22,6 +22,36 @@ owns the theme host contract. This document owns runtime orchestration.
   integration and accent metadata. Settings uses `wallpaper-settings` IPC, then platform operations
   `wallpaper.plasma.*` and `wallpaper.preview.desktop`. QML never calls Plasma D-Bus or inference directly.
 
+## Read-only wallpaper palette for apps
+
+An ambient sidebar may use a small amount of wallpaper color when there is no
+artwork behind it. This is optional color metadata. An app cannot see the image,
+its path or the windows behind it. Older hosts and clients without access keep
+their neutral surface. A theme accent is never a substitute for a wallpaper.
+
+Only the one live, visible output with a confirmed, settled ordinary image can
+supply both colors. The shell checks the image currently painted, output
+identity, takeover, exact URL and existing quantizer. Preview, transition,
+restore, lock, multi-output, theme, spatial, unknown or unavailable sources
+withdraw the pair. The legacy Plasma parser still serves the internal theme.
+Its fallback to an old image block or a different screen is not evidence of
+a displayed wallpaper.
+
+The shell sends changes through [the platform contract](../shared/contracts/platform.v1.md).
+Only the socket that completed the current proxy operation may publish.
+The daemon exposes `org.nextkde.WallpaperPalette1` on a dedicated session-bus
+connection. Its object `/org/nextkde/WallpaperPalette1` offers only `Read() → ay`
+and `Changed(ay)` on the same interface. Each value is two sRGB triples or
+empty. No files, desktop bus names, recurring queries or screen capture are
+needed. A compatible Flatpak only needs permission to talk to that name.
+
+If the sidebar stays neutral, check whether the current desktop includes
+both components, one screen is active and a static image has finished loading.
+In an isolated session inspect the interface with
+`qdbus6 org.nextkde.WallpaperPalette1 /org/nextkde/WallpaperPalette1`.
+The name can be absent until the first confirmed image or after handback.
+Do not grant access to the whole session bus or wallpaper directories.
+
 ## Takeover and capability checks
 
 Takeover is explicit. After every output image and palette are ready, platform backs up per-output

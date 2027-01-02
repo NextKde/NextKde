@@ -114,6 +114,14 @@ Errors use stable machine-readable codes:
   `appmenu-bridge-unavailable`, `appmenu-bridge-failed`,
   `invalid-appmenu-address`, `appmenu-unavailable`, `appmenu-layout-failed`,
   `appmenu-event-failed` and `unknown-appmenu-operation`.
+- `wallpaper.palette.set` accepts exactly `{rgb: "rrggbbrrggbb"}` with 12 hex digits
+  for two opaque sRGB colors, or `{rgb: ""}` to withdraw. A write is accepted
+  only on the live socket that completed the most recent successful
+  `wallpaper.plasma.proxy` operation, including a skipped mirror when there is
+  no plasmashell. A new takeover, restore or disconnect invalidates the grant
+  and drops the cached colors. No queued retries or persistent state.
+  Failure returns `wallpaper-palette-rejected` and the app must tolerate
+  absence of the optional [read-only palette](../docs/WallpaperArchitecture.md#read-only-wallpaper-palette-for-apps).
 - `wallpaper.plasma.proxy` / `wallpaper.plasma.restore` answer
   `{skipped: true}` and change nothing when no process owns
   `org.kde.plasmashell` (masked by the user, or a session that never runs

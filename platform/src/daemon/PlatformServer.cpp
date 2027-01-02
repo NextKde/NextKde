@@ -300,6 +300,7 @@ void PlatformServer::clientDisconnected()
     auto *socket = qobject_cast<QLocalSocket *>(sender());
     if (!socket)
         return;
+    m_wallpaperPalette.disconnected(socket);
     delete m_keepAwakeLeases.take(socket);
     m_windowSubscribers.remove(socket);
     m_inputMethodSubscribers.remove(socket);
@@ -657,6 +658,7 @@ void PlatformServer::handleRequest(QLocalSocket *socket, const QJsonObject &requ
                 QStringLiteral("application.widget-snapshot"),
                 QStringLiteral("application.widget-open"),
                 QStringLiteral("lockscreen.weather-publish"),
+                QStringLiteral("wallpaper.palette.set"),
                 QStringLiteral("wallpaper.plasma.proxy"),
                 QStringLiteral("wallpaper.plasma.restore"),
                 QStringLiteral("wallpaper.preview.desktop"),
