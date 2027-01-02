@@ -1,12 +1,4 @@
-# Local editor/assistant settings
-# (AI 工具的规则/skill 目录：从提交移出，但留在本机供 agent 读取)
-.claude/
-.agents/
-CLAUDE.md
-AGENTS.md
-.zcode/
-.opencode/
-.loop/
+# Local editor settings
 .idea/
 
 # Quickshell runtime logs and generated crash data
@@ -16,13 +8,12 @@ AGENTS.md
 
 # Local build outputs
 .build/
+/result
 
 # Python bytecode from test helpers such as tests/popup-motion/run.py
 __pycache__/
 
-# Local workbench: session reports and open-issue notes that must not be
-# committed, but should stay readable and traceable on this machine.
-# See tmp/README.md for what belongs here.
+# Local session reports, screenshots and issue notes
 /tmp/
 
 # Anchored on purpose: running kos-bridge's documented preview command from the
@@ -30,35 +21,146 @@ __pycache__/
 # instead of the ignored per-project path. Nothing else uses a root build/.
 /build/
 /build-ai/
+/build-native-store/
 apps/settings/build/
 kwin/kos-bridge/build/
 kwin/kos-decoration/build/
-/.workbuddy/memory
+kwin/kwin-effects-stageanim/build/
 
 # Sandboxed tooling rewrites `rm` into a trash move, so anything deleted from
 # inside the checkout lands in a .Trash-0/ directory at its root. Throwaway.
 .Trash-0/
 
-# LockScreenFeedService writes the generated feed into the *installed* lock
-# screen package -- $HOME/.local/share/plasma/shells/org.kos.desktop for a
-# default kosctl install, which is GenericDataLocation, not this checkout. So
-# LockFeed.qml ships here as the default feed the lock screen shows before the
-# shell has written real data, and is tracked. Only the generator's temp file is
-# ignored, for the case where the checkout itself is the install prefix.
-apps/lockscreen/contents/lockscreen/LockFeed.qml.tmp
+# Keep the default LockFeed.qml tracked when the installed theme links here.
+# kos-platform writes weather updates to .LockFeed-<UUID> before renaming them.
+/apps/lockscreen/contents/lockscreen/.LockFeed-*
 
-# Rendered by apps/lockscreen/tests/headless/run.sh on every run.
+# Lock screen test outputs
 apps/lockscreen/tests/headless/lock.png
-
-# Reasonix agent runtime state: captured attachments and the local permission
-# config it writes into the checkout.
-.reasonix/
-reasonix.toml
-
-# Session-local assistant metadata + local effect build dir
-.mimosa/
-kwin/kwin-effects-stageanim/build/
+/apps/lockscreen/tests/theme-resolution/.tmp/
 
 # UI iteration captures and automation ledgers stay local, not in product docs.
 /docs/ui-calendar/
 /docs/ui-weather/
+
+# AI agent directories
+.agent/
+.agents/
+.aiassistant/
+.aider/
+.amazonq/
+.amp/
+.antigravity/
+.augment/
+.claude/
+.cline/
+.codebuddy/
+.codeium/
+.codex/
+.continue/
+.copilot/
+.cursor/
+.devin/
+.factory/
+.gemini/
+.goose/
+/.greptile/
+.iflow/
+.junie/
+.kilo/
+.kilocode/
+.kimi/
+.kimi-code/
+.kiro/
+.lingma/
+.loop/
+.mimosa/
+.openclaw/
+.opencode/
+.openhands/
+.pi/
+.qwen/
+.reasonix/
+.roo/
+.trae/
+.warp/
+.windsurf/
+.workbuddy/
+.zcode/
+
+# Agent instructions
+AGENT.md
+AGENTS.local.md
+AGENTS.md
+AGENTS.override.md
+CLAUDE.local.md
+CLAUDE.md
+CODEBUDDY.local.md
+CodeBuddy.md
+CODEBUDDY.md
+GEMINI.md
+.goosehints
+IFLOW.md
+.openhands_instructions
+QWEN.md
+WARP.md
+
+# Agent rules and exclusions
+.agentignore
+.aiderignore
+.aiexclude
+.aiignore
+.augmentignore
+.clineignore
+.clinerules
+.codeiumignore
+.continueignore
+.continuerules
+.copilotignore
+.cursorignore
+.cursorindexingignore
+.cursorrules
+.devinignore
+.geminiignore
+.gooseignore
+.kilocodeignore
+.kilocodemodes
+.kilocoderules
+.kilocoderules-*
+.qwenignore
+.rooignore
+.roomodes
+.roorules
+.roorules-*
+.warpindexingignore
+.windsurfignore
+.windsurfrules
+
+# Agent settings, skills and MCP servers
+.aider.*
+.claude.json
+/.coderabbit.yaml
+/.coderabbit.yml
+/greptile.json
+kilo.json
+kilo.jsonc
+.mcp.json
+/mcp.json
+.opencode.json
+opencode.json
+opencode.jsonc
+/.pr_agent.toml
+reasonix.toml
+/skills-lock.json
+/skills.config.yaml
+/.vscode/mcp.json
+
+# GitHub Copilot files under .github
+/.github/agents/
+/.github/chatmodes/
+/.github/copilot/
+/.github/copilot-instructions.md
+/.github/hooks/*.json
+/.github/instructions/
+/.github/prompts/
+/.github/skills/
