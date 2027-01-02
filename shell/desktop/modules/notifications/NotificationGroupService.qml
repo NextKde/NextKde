@@ -99,6 +99,27 @@ QtObject {
         }
     }
 
+    // Quickshell updates a replaced notification in place: the source model
+    // keeps it where it first arrived. Track the order in which things last
+    // happened instead, so an updated notification counts as the newest.
+    property var _order: ({})
+    property int _orderCount: 0
+    function _byRecency(notifications) {
+        const next = {}
+        for (const n of notifications)
+            next[n.id] = svc._order[n.id] ?? ++svc._orderCount
+        svc._order = next
+        return notifications.slice().sort((a, b) => next[a.id] - next[b.id])
+    }
+    property Connections _renewals: Connections {
+        target: NotificationHistoryService
+        function onRenewed(notification) {
+            svc._byRecency(svc._banners())
+            svc._order[notification.id] = ++svc._orderCount
+            svc._scheduleUpdate()
+        }
+    }
+
     property Timer _updateTimer: Timer {
         interval: 10
         repeat: false
@@ -345,7 +366,7 @@ QtObject {
     }
 
     function _rebuild() {
-        svc._applyGroups(svc._buildGroups(svc._banners()))
+        svc._applyGroups(svc._buildGroups(svc._byRecency(svc._banners())))
     }
 
     // ---- sidecar accessors for the UI -------------------------------------

@@ -256,6 +256,15 @@ PanelWindow {
                 card._elapsedMs = 0
                 card._lastTickAt = 0
             }
+            // An update in place keeps the same notification object.
+            Connections {
+                target: NotificationHistoryService
+                function onRenewed(notification) {
+                    if (notification !== card.notification) return
+                    card._elapsedMs = 0
+                    card._lastTickAt = 0
+                }
+            }
             // Display fields: use live notification, fall back to snapshot
             // when the group is dying (notification null but card visible).
             readonly property string displaySummary: !NotificationPolicyService.showPreview ? I18n.tr("Notification received") : card.notification

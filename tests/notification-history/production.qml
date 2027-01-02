@@ -28,7 +28,7 @@ Scope {
                 soundPlaying: NotificationSoundService.backend.item ? NotificationSoundService.backend.item.busy : false,
                 soundPlays: ScreenLifecycle.testSoundCount,
                 unread: AppNotificationService.unreadGroups,
-                banners: ScreenLifecycle.testBannerCount, dnd: ControlCenterService.doNotDisturbEnabled})
+                banners: ScreenLifecycle.testBannerCount, bannerSummary: ScreenLifecycle.testBannerSummary, dnd: ControlCenterService.doNotDisturbEnabled})
         }
     }
 }

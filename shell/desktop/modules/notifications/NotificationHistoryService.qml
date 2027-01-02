@@ -20,6 +20,8 @@ QtObject {
     // startup notification is not yet owned by a banner or a history row.
     property var liveById: ({})
     signal bannersChanged()
+    // The sender updated a notification that may show a banner.
+    signal renewed(var notification)
 
     // ---- open-list suppression -----------------------------------------------
     //
@@ -39,7 +41,12 @@ QtObject {
         if (entry?.notification !== notification) {
             liveById[id] = {notification: notification, banner: mayBanner, inHistory: false}
             if (mayBanner) bannersChanged()
-        } else if (!mayBanner && entry.banner) {
+        } else if (mayBanner) {
+            // Its banner can be long gone, and the update is news: bring it
+            // back, with a full slot.
+            entry.banner = true
+            renewed(notification)
+        } else if (entry.banner) {
             entry.banner = false
             bannersChanged()
         }
