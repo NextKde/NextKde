@@ -189,9 +189,8 @@ fedora_optional_runtime_packages=(
 )
 
 # OpenSUSE Tumbleweed package names for the same default build. The KWin list
-# stays separate because compositor plugins are optional. Flatpak/OSTree and
-# Fcitx5 development files are core requirements so Settings always receives its
-# app worker and panel.
+# stays separate because compositor plugins are optional. Flatpak/OSTree
+# development files are required for the Settings app worker.
 opensuse_core_build_packages=(
     git python313 cmake ninja gcc-c++ go curl patchelf
     pkgconf-pkg-config gettext-tools
@@ -221,6 +220,21 @@ opensuse_optional_runtime_packages=(
     NetworkManager wireplumber bluez brightnessctl
     wl-clipboard cliphist xdg-utils spectacle
 )
+
+# The lists above describe full builds. On a desktop without Fcitx, neither
+# doctor nor install should require an input method just to build its panel.
+if ! command -v fcitx5 >/dev/null 2>&1; then
+    for group in arch_core_build_packages debian_core_build_packages \
+                 fedora_core_build_packages opensuse_core_build_packages; do
+        declare -n packages="$group"
+        for index in "${!packages[@]}"; do
+            case "${packages[index]}" in
+                fcitx5|fcitx5-devel|libfcitx5core-dev|fcitx5-modules-dev) unset 'packages[index]' ;;
+            esac
+        done
+        unset -n packages
+    done
+fi
 
 fedora_package_installed() {
     rpm -q --whatprovides "$1" >/dev/null 2>&1
@@ -652,6 +666,18 @@ configure_if_needed() {
 
     local stamp="$target_dir/kos-configure-inputs"
     local inputs="$source_dir|$*"
+    if [[ "$source_dir" == "$project_dir" ]]; then
+        # Invalidate the cache when the optional SDK appears or disappears.
+        # CMake still decides whether the panel can actually be built.
+        local fcitx_libdir
+        fcitx_libdir=$(pkg-config --variable=libdir Fcitx5Core 2>/dev/null || true)
+        if [[ -n "$fcitx_libdir" ]]; then
+            inputs+="|$(pkg-config --modversion Fcitx5Core)|$fcitx_libdir"
+            if [[ -d "$fcitx_libdir/cmake/Fcitx5ModuleDBus" ]]; then
+                inputs+='|Fcitx5ModuleDBus'
+            fi
+        fi
+    fi
     if [[ -f "$target_dir/CMakeCache.txt" && -f "$stamp" \
             && "$(<"$stamp")" == "$inputs" ]]; then
         return 0
@@ -711,6 +737,7 @@ configure_build() {
     # Clear only retired app entries; direct root CMake still rejects old ON flags.
     # These arguments also change configure_if_needed's input stamp on upgrade.
     configure_if_needed "$project_dir" "$build_dir" \
+        -U Fcitx5Core_DIR -U Fcitx5ModuleDBus_DIR \
         -U KOS_BUILD_CALENDAR -U KOS_BUILD_TODO -U KOS_BUILD_WEATHER \
         -U KOS_BUILD_LISTENFREE -U KOS_BUILD_CALCULATOR \
         -DCMAKE_BUILD_TYPE="$build_type" \
@@ -966,10 +993,21 @@ deploy_artifacts() {
     [[ -d "$artifact_root/share/kos/settings" ]] && nix_artifact=true
     local required
     local -a required_files
+    local panel_library=
     if [[ "$nix_artifact" == true ]]; then
-        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so lib/fcitx5/libnextkde-inputpanel.so)
+        required_files=(libexec/kos-platform libexec/kos-data-service bin/kos-settings bin/kos-apps bin/kos-flatpak-worker bin/kos-app-update-agent lib/gtk-3.0/modules/libkos-gtk-window-controls.so lib/libkos-gtk4-window-controls.so)
+        panel_library=lib/fcitx5/libnextkde-inputpanel.so
     else
-        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so platform/fcitx-panel/libnextkde-inputpanel.so)
+        required_files=(platform/kos-platform bin/kos-data-service apps/settings/kos-settings apps/settings/kos-apps apps/settings/kos-flatpak-worker apps/settings/kos-app-update-agent apps/settings/gtk-module/libkos-gtk-window-controls.so apps/settings/gtk4-observer/libkos-gtk4-window-controls.so)
+        # Only an explicit OFF can skip the preflight. Older builds have no
+        # marker and must still supply the library. Ignore stale Ninja output.
+        local marker="$artifact_root/kos-fcitx-panel"
+        if [[ ! -f "$marker" || "$(<"$marker")" != OFF ]]; then
+            panel_library=platform/fcitx-panel/libnextkde-inputpanel.so
+        fi
+    fi
+    if [[ -n "$panel_library" ]]; then
+        required_files+=("$panel_library")
     fi
     for required in "${required_files[@]}"; do
         [[ -x "$artifact_root/$required" ]] || {
@@ -1012,12 +1050,14 @@ deploy_artifacts() {
         install -m 0755 "$artifact_root/apps/settings/gtk4-observer/libkos-gtk4-window-controls.so" "$prefix/lib/.libkos-gtk4-window-controls.so.new"
         mv -f "$prefix/lib/.libkos-gtk4-window-controls.so.new" "$prefix/lib/libkos-gtk4-window-controls.so"
     fi
-    local panel_library="$artifact_root/platform/fcitx-panel/libnextkde-inputpanel.so"
-    [[ "$nix_artifact" == true ]] && panel_library="$artifact_root/lib/fcitx5/libnextkde-inputpanel.so"
-    python3 "$project_dir/tools/deploy/deploy-fcitx-panel.py" \
-        --library "$panel_library" --prefix "$prefix" \
-        --template "$project_dir/platform/fcitx-panel/nextkde-inputpanel.conf" \
-        --addon-dir "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon"
+    if [[ -n "$panel_library" ]]; then
+        python3 "$project_dir/tools/deploy/deploy-fcitx-panel.py" \
+            --library "$artifact_root/$panel_library" --prefix "$prefix" \
+            --template "$project_dir/platform/fcitx-panel/nextkde-inputpanel.conf" \
+            --addon-dir "${FCITX_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5}/addon"
+    else
+        printf 'Skipping Fcitx5 panel. Any installed adapter is unchanged.\n'
+    fi
     # --- Binaries ---
     # Preserve Settings-managed AI binaries once installed.json exists;
     # otherwise clean up legacy kosctl-deployed AI binaries once.

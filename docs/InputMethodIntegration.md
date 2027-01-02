@@ -25,7 +25,9 @@ NextKde provides a native liquid glass input method popup (including candidate t
 
 ## Extension installation
 
-Normal `kosctl install` provisions Fcitx5 development dependencies and installs
+`kosctl install` requests development packages only when it finds `fcitx5`. Without Fcitx5Core 5.0.24+ or Fcitx5ModuleDBus the build skips the panel and leaves any installed adapter and configuration intact. Run `kosctl install` again after adding the dependencies. Nix artifacts still require the panel.
+
+When the panel is built, the installer places
 the library under `$KOS_PREFIX/lib/fcitx5` (default `~/.local/lib/fcitx5`). Its
 addon description uses an absolute library path and is installed in
 `$FCITX_DATA_HOME/addon` or `$XDG_DATA_HOME/fcitx5/addon`. No global input-module

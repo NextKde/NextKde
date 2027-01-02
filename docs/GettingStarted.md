@@ -16,6 +16,8 @@ Wayland and KWin development dependencies. `kosctl doctor` reports missing prere
 Install Quickshell 0.3.x from an appropriate distribution source or its
 [upstream instructions](https://quickshell.org/docs/); package availability varies.
 
+The full recipes below include optional Fcitx5 panel dependencies. Without Fcitx5 you can omit `fcitx5`, `fcitx5-devel`, `libfcitx5core-dev` and `fcitx5-modules-dev`. `kosctl install` selects these packages only when the `fcitx5` command is present.
+
 ### Arch Linux
 
 ```sh

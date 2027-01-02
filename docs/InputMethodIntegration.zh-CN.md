@@ -25,7 +25,9 @@ NextKde 为桌面环境提供基于 Fcitx5 与 Kimpanel 协议的原生液态玻
 
 ## 扩展安装
 
-常规 `kosctl install` 包含 Fcitx5 开发依赖，自动将动态库安装到
+`kosctl install` 在检测到 `fcitx5` 命令时才请求相应开发包。缺少 Fcitx5Core 5.0.24+ 或 Fcitx5ModuleDBus 时跳过面板，保留已安装的扩展及其配置。以后装好依赖再执行 `kosctl install` 即可。Nix 产物仍须包含面板。
+
+构建了面板时，安装器将动态库安装到
 `$KOS_PREFIX/lib/fcitx5`（默认 `~/.local/lib/fcitx5`），并将带绝对库路径的扩展描述
 写入 `$FCITX_DATA_HOME/addon` 或 `$XDG_DATA_HOME/fcitx5/addon`。不改全局模块变量，
 不改变输入方案、词库或快捷键。CMake 系统安装使用标准 `lib/fcitx5` 和

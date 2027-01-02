@@ -609,6 +609,9 @@ install_dependencies() {
     local -a want=("${debian_core_build_packages[@]}")
     want+=("${debian_kwin_build_packages[@]}")
     want+=("${debian_runtime_packages[@]}")
+    if command -v fcitx5 >/dev/null 2>&1; then
+        want+=(libfcitx5core-dev fcitx5-modules-dev)
+    fi
     case "$KOS_SPATIAL" in
         on)  want+=("${debian_spatial_build_packages[@]}") ;;
         auto) want+=("${debian_spatial_build_packages[@]}") ;;

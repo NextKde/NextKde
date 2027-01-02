@@ -12,6 +12,8 @@
 `doctor` 报告缺项，Arch/Debian 系与 Fedora 上 `install` 可装构建包。
 Quickshell 0.3.x 从合适发行源或[上游说明](https://quickshell.org/docs/)安装，包可用性随发行版变化。
 
+下面的完整构建示例包含可选的 Fcitx5 面板依赖。不使用 Fcitx5 时可省略 `fcitx5`、`fcitx5-devel`、`libfcitx5core-dev` 和 `fcitx5-modules-dev`。`kosctl install` 会根据系统是否已有 `fcitx5` 命令自动选择。
+
 ### Arch Linux
 
 ```sh

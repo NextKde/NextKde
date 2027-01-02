@@ -6,13 +6,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-# Optional for builders without Fcitx. kosctl installs these dependencies for
-# normal desktop builds; the runtime switch reports a missing adapter clearly.
+# Record the configured target, since a previous build can leave a stale .so.
 find_package(Fcitx5Core 5.0.24 QUIET)
 find_package(Fcitx5ModuleDBus QUIET)
 if(Fcitx5Core_FOUND AND Fcitx5ModuleDBus_FOUND)
     add_subdirectory(fcitx-panel)
+    file(WRITE "${CMAKE_BINARY_DIR}/kos-fcitx-panel" "ON\n")
 else()
+    file(WRITE "${CMAKE_BINARY_DIR}/kos-fcitx-panel" "OFF\n")
     message(STATUS "Fcitx5 panel adapter unavailable (Fcitx5Core/ModuleDBus headers missing)")
 endif()
 
