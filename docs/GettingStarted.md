@@ -352,6 +352,8 @@ rebuilding or redeploying any other KOS component. From a development session, *
 Integration Status → Rebuild Now** runs the same command for you and streams its progress; the
 manual `./tools/kosctl install` also works and additionally rebuilds and redeploys the rest of KOS.
 
+Cancelling during compilation or quitting Settings sends a termination signal to the rebuild process group. Once plugin copying starts, installation continues and the page reports the actual result. On exit, Settings waits up to ten seconds for a running rebuild to finish.
+
 NixOS manages KWin plugins in the system profile; `kosctl kwin-rebuild` only reports the
 declarative path there. Update the flake input and rebuild the system instead:
 

@@ -1666,35 +1666,26 @@ install_kwin_plugins() {
     DESTDIR="$stage_dir" cmake --install "$glass_build_dir" \
         --prefix "$kwin_system_prefix"
 
+    # Publish only after installation. Cancelling the build or dismissing
+    # the password prompt must leave the installed manifest intact.
+    local next_manifest="$build_dir/kwin-system-files.manifest.next"
     find "$stage_dir" \( -type f -o -type l \) -printf '/%P\n' \
-        | sort -u > "$kwin_manifest"
-    if [[ ! -s "$kwin_manifest" ]]; then
+        | sort -u > "$next_manifest"
+    if [[ ! -s "$next_manifest" ]]; then
         printf 'KWin plugin staging produced no files\n' >&2
         return 1
     fi
 
     printf 'Installing KWin effects to %s requires administrator permission.\n' \
         "$kwin_system_prefix"
-    # Replace each file via rm-then-cp (new inode), never by copying over the
-    # existing file in place: the running compositor keeps its mapping of the
-    # old plugin, while overwriting in place has crashed kwin_wayland.
     local manifest_entry
-    local -a system_entries=()
     local -a stale_entries=()
-    # rm-then-cp must only rm what this staged tree reinstalls. Entries carried
-    # forward into the manifest from an opt-in component (the decoration) are
-    # not staged here, so sourcing the list from the manifest itself would rm
-    # the installed binary and never copy it back.
     while IFS= read -r manifest_entry; do
-        [[ -z "$manifest_entry" ]] && continue
-        case "$manifest_entry" in
-            "$kwin_system_prefix"/*) system_entries+=("$manifest_entry") ;;
-            *)
-                printf 'Refusing unsafe manifest entry: %s\n' "$manifest_entry" >&2
-                return 1
-                ;;
-        esac
-    done < <(find "$stage_dir" \( -type f -o -type l \) -printf '/%P\n' | sort -u)
+        if [[ "$manifest_entry" != "$kwin_system_prefix"/* ]]; then
+            printf 'Refusing unsafe manifest entry: %s\n' "$manifest_entry" >&2
+            return 1
+        fi
+    done < "$next_manifest"
     # Entries the previous install shipped and this one does not.
     while IFS= read -r manifest_entry; do
         [[ -z "$manifest_entry" ]] && continue
@@ -1702,8 +1693,8 @@ install_kwin_plugins() {
             "$kwin_system_prefix"/*) stale_entries+=("$manifest_entry") ;;
             *) ;;  # A path outside the system prefix was never installed.
         esac
-    done < <(comm -23 "$previous_manifest" "$kwin_manifest")
-    # Ask once, up front: the rm/cp/chmod below are separate sudo calls and a
+    done < <(comm -23 "$previous_manifest" "$next_manifest")
+    # Ask once, up front: the cp/chmod/rm below are separate sudo calls and a
     # non-TTY caller cannot answer a second prompt mid-install. A NOPASSWD
     # install needs no prompt at all, and `sudo -v` would still ask, so probe
     # with a no-op command first.
@@ -1712,9 +1703,6 @@ install_kwin_plugins() {
             printf 'sudo authorization failed; KWin plugins were not changed.\n' >&2
             return 1
         fi
-    fi
-    if (( ${#system_entries[@]} > 0 || ${#stale_entries[@]} > 0 )); then
-        kos_sudo rm -f -- "${system_entries[@]}" "${stale_entries[@]}"
     fi
     # The staged tree is written by the invoking user, so a plain `cp -a` copies
     # its ownership into the system prefix: the KWin plugins and the glass
@@ -1753,12 +1741,19 @@ install_kwin_plugins() {
     # directory traverse explicitly instead of only removing write.
     find "$stage_dir$kwin_system_prefix" -type d -exec chmod 755 {} +
     find "$stage_dir$kwin_system_prefix" -type f -exec chmod go-w,a+rX {} +
-    kos_sudo cp -a --no-preserve=ownership "${selinux_context[@]}" \
+    # Ignore cancellation only after staging and authorization. Replace each
+    # mapped plugin with a new inode, without deleting the entire old set first.
+    trap '' HUP INT TERM
+    kos_sudo cp -a --remove-destination --no-preserve=ownership "${selinux_context[@]}" \
         "$stage_dir$kwin_system_prefix/." "$kwin_system_prefix/"
     # Belt: the prefix itself is what a bad umask breaks first, and restoring
     # its 0755 here is exactly the manual recovery -- cheap, and it makes the
     # system-wide lockout impossible even if a future staging step slips.
     kos_sudo chmod 755 "$kwin_system_prefix"
+    if (( ${#stale_entries[@]} > 0 )); then
+        kos_sudo rm -f -- "${stale_entries[@]}"
+    fi
+    mv -f -- "$next_manifest" "$kwin_manifest"
     # Directories the stale files lived in are pruned only when they end up
     # empty, so a shared directory such as the plugin dir is never touched.
     if (( ${#stale_entries[@]} > 0 )); then
@@ -1769,6 +1764,7 @@ install_kwin_plugins() {
             | sort -ru | kos_sudo xargs -r rmdir -p --ignore-fail-on-non-empty 2>/dev/null || true
     fi
     enable_kwin_effects
+    trap - HUP INT TERM
     printf 'Installed and enabled KOS Bridge, Dock Animation, Context Menu Input, and Glass.\n'
     printf 'KOS decoration is the first-install default; later choices are preserved.\n'
     printf 'Manage window appearance and animations in kos-settings.\n'
