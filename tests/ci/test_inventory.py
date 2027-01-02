@@ -50,6 +50,16 @@ class InventoryTests(unittest.TestCase):
         errors = ci.inventory(self.entries, self.required)["errors"]
         self.assertIn("Test selected by multiple groups: logic", errors)
 
+    def test_node_suite_nobody_runs_is_reported(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            for name in ("shell/test_used.mjs", "tests/dock/unused.test.mjs", "tests/dock/run.mjs",
+                         "tools/tests/workflow.test.mjs", ".build/copy.test.mjs"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).touch()
+            self.entries[1]["command"] = ["/usr/bin/node", str(root / "shell/test_used.mjs")]
+            self.assertEqual(["tests/dock/unused.test.mjs"], ci.unregistered(self.entries, root))
+
     def test_complete_and_partial_results(self):
         report = ci.inventory(self.entries, self.required)
         with tempfile.TemporaryDirectory() as temporary:
