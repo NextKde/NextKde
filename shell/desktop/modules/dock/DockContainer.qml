@@ -621,7 +621,7 @@ Item {
         function onUnpinRequested(appId) { DockModelService.unpinApp(appId) }
     }
 
-    // Nearest top-level slot for the in-progress reorder preview.
+    // Preview and drop use the same nearest slot in contentRow coordinates.
     readonly property int dragInsertIndex: {
         if (!draggedPinnedLoader)
             return -1
@@ -1016,27 +1016,21 @@ Item {
                 // Repeater geometry is ready.
                 property bool settling: false
                 property real releaseCenterX: 0
-                // Separators move strictly along the dock. Clamp the drag so
-                // the slot cannot leave the bar's length; perpendicular travel
-                // is ignored (the y axis is disabled on separators).
+                // Keep the entire slot inside the bar, including narrow separators.
                 function clampDragX(dx) {
                     return Math.max(-pinnedItemLoader.x,
                         Math.min(contentRow.width - pinnedItemLoader.width
                             - pinnedItemLoader.x, dx))
                 }
-                readonly property real dragPointerX: reorderDrag.active
-                    ? pinnedItemLoader.x + pinnedItemLoader.width / 2
-                      + pinnedItemLoader.clampDragX(reorderDrag.translation.x) : -1
+                readonly property real dragPointerX: x + width / 2 + lastDragOffsetX
                 // Keep the Row in charge of geometry while the visual item
                 // follows the pointer above it. This leaves a clear gap at
                 // the original position and avoids fighting Row's layout.
                 property real dragOffsetX: {
-                    if (reorderDrag.active)
-                        return pinnedItemLoader.clampDragX(reorderDrag.translation.x)
                     if (settling)
                         return releaseCenterX - (pinnedItemLoader.x
                             + pinnedItemLoader.width / 2)
-                    return 0
+                    return dragged ? lastDragOffsetX : 0
                 }
                 readonly property real reorderOffsetX: {
                     const source = container.draggedPinnedLoader
@@ -1100,11 +1094,15 @@ Item {
                     id: reorderDrag
                     target: null
                     acceptedButtons: Qt.LeftButton
-                    // Strictly along the dock: separators follow the same axis
-                    // as icons, and the clamp below keeps the slot inside the
-                    // bar. Removal is only from the separator's own menu.
-                    xAxis.enabled: true
-                    yAxis.enabled: false
+                    // DragHandler uses scene axes. Both side docks rotate
+                    // contentRow by +90°, so scene Y maps to the row's X.
+                    xAxis.enabled: !container.vertical
+                    yAxis.enabled: container.vertical
+                    onActiveTranslationChanged: {
+                        if (active)
+                            pinnedItemLoader.lastDragOffsetX = pinnedItemLoader.clampDragX(
+                                container.vertical ? activeTranslation.y : activeTranslation.x)
+                    }
                     onActiveChanged: {
                         if (active) {
                             // draggedPinnedLoader already drives isEditing. Entering persistent
@@ -1119,46 +1117,18 @@ Item {
                         if (!pinnedItemLoader.dragged)
                             return
 
-                        // `translation` is measured from this Loader's start
-                        // position, so it gives the actual visual centre in
-                        // contentRow coordinates without centroid-space
-                        // ambiguity.
-                        const center = pinnedItemLoader.x
-                                + pinnedItemLoader.width / 2
-                                + pinnedItemLoader.lastDragOffsetX
-                        let nearestIndex = pinnedItemLoader.pinnedIndex
-                        let nearestDistance = Number.POSITIVE_INFINITY
-                        for (let i = 0; i < pinnedRepeater.count; i++) {
-                            const candidate = pinnedRepeater.itemAt(i)
-                            if (!candidate)
-                                continue
-                            const candidateCenter = candidate.x + candidate.width / 2
-                            const distance = Math.abs(center - candidateCenter)
-                            if (distance < nearestDistance) {
-                                nearestDistance = distance
-                                nearestIndex = i
-                            }
-                        }
                         // Preserve the pointer-release position until Row has
                         // received the new model order. `settleTimer` then lets
                         // the visual source glide into its new, real slot.
-                        pinnedItemLoader.releaseCenterX = center
+                        pinnedItemLoader.releaseCenterX = pinnedItemLoader.dragPointerX
                         pinnedItemLoader.settling = true
                         DockModelService.movePinnedItem(
                                     pinnedItemLoader.itemData.type,
                                     pinnedItemLoader.isSeparator
                                         ? pinnedItemLoader.itemData.id
                                         : pinnedItemLoader.itemData.appId,
-                                    nearestIndex)
+                                    container.dragInsertIndex)
                         settleTimer.restart()
-                    }
-                    // DragHandler clears translation during deactivation,
-                    // before onActiveChanged(false) runs. Keep the final
-                    // non-zero value for the release transaction above.
-                    onTranslationChanged: {
-                        if (active)
-                            pinnedItemLoader.lastDragOffsetX =
-                                pinnedItemLoader.clampDragX(translation.x)
                     }
                 }
 
