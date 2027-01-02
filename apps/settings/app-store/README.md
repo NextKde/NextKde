@@ -1,6 +1,8 @@
 # Application store
 
-**Installation boundary:** Native and Flatpak versions may coexist. Settings uses
+The signed catalog selects either a Flatpak or an approved [native bundle](../../../docs/app-store/SignedCatalog.md#native-app-bundles). Native bundles run with user permissions and require existing system libraries. Settings manages their own receipts and independent desktop entries.
+
+**Flatpak entries** can coexist with native versions. For these entries Settings uses
 only current Flatpak inventory for Install/Open/Uninstall; native executables,
 desktop entries and source ownership never block discovery, planning or deployment.
 Native cleanup is optional and independent, never a prerequisite for Flatpak.
@@ -12,13 +14,13 @@ Applications come from a signed, refreshable catalog maintained in
 [NextKde/appCatalog](https://github.com/NextKde/appCatalog). Settings and `kos-apps`
 share the user-Flatpak backend. Package SHA-256 is mandatory; developer signatures
 are optional unless the entry pins a publisher, in which case manifest and commit
-signatures are both mandatory. `gpgv` verifies the catalog using the trusted source
+signatures are both mandatory for Flatpak. Native bundles require the manifest and exact tar signatures under that same pin. `gpgv` verifies the catalog using the trusted source
 key. Entries cannot supply scripts or arbitrary installer URLs.
 
 The runtime policy approves only the reviewed Flathub runtime URL/key, not Flathub
 applications. Explicit Install/Update prepares that source when needed. Applications
 remain GitHub Release bundles. See [catalog architecture](../../../docs/app-store/SignedCatalog.md)
-for source management, update notifications, localization and future adapter boundaries,
+for catalog verification, update notifications, localization and future adapter boundaries,
 and [Qt runtime packaging](https://github.com/NextKde/appCatalog/blob/main/docs/QtRuntime.md).
 
 Libflatpak may create a URL-less local origin/key record even before a refused or
@@ -27,7 +29,7 @@ runtime source can also remain after cancelling the plan. Read-only inventory an
 uninstall remain available and preserve data. Settings and CLI share the backend;
 Discover is not promised to discover GitHub bundle updates.
 
-Settings inventories, opens, installs, updates and removes these independent
+Settings inventories, opens, installs, updates and removes Flatpak
 applications only through their current Flatpak identities. Native executables,
 source ownership manifests and retired desktop entries do not count as installed
 applications. There is no source status scan or launch/lifecycle fallback.
@@ -37,7 +39,7 @@ legacy cleanup tool, never adopted by the new app.
 
 Calendar, Calculator and Weather now share `NextKde/kos-apps`, VERSION and one
 Release, but retain separate `org.nextks.<app>` bundles, source manifests and
-selective builds. Source is published; the new-ID signed Release is not yet available.
+selective builds. Check the signed catalog for an approved compatible release.
 Flatpak manifests use `<appId>.flatpak-release.json` plus `.sig`; ListenFree keeps
 its independent repository and generic filenames. Unpublished development IDs do not create a user migration workflow. Old
 installer-owned source desktop links are excluded from Settings inventory.
@@ -48,8 +50,7 @@ KMusic uses the same Flatpak catalogue, plans, inventory and launch path as the
 other applications, with ID `org.nextkde.KMusic`, repository `NextKde/NkMusic`, and
 `flatpak-release.json` plus its signature. Its existing native `kmusic-app`
 installation is not counted as an installed Flatpak or opened as a fallback.
-The old source catalogue is not consumed by Settings. Publication of a signed
-KMusic bundle is still required; changing this controller does not publish one.
+Settings ignores the [legacy source catalogue](../../../docs/app-store/KMusicInstallation.zh-CN.md).
 
 Legacy cleanup handles historical native installations only. It never uninstalls
 Flatpak applications or deletes any `~/.var/app` profile. Unproven native ownership
@@ -64,7 +65,7 @@ excluded from additional-space estimates. Confirmation and deployment recheck
 scope, origin and commit. The deployment explicitly adds only planned missing
 components, rather than updating unrelated compatible runtimes.
 
-Inventory and each installation request first require an executable `flatpak`
+Flatpak inventory and each Flatpak installation request first require an executable `flatpak`
 command and a working companion backend. Missing commands and missing/unstartable
 backends have separate error codes and localized instructions. Environment errors
 expand card details instead of remaining on the checking placeholder; Check again

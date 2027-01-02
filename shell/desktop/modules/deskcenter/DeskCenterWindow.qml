@@ -503,16 +503,15 @@ PanelWindow {
         ? flowWidgetDefinitions.concat([groupsWidgetDefinition])
         : flowWidgetDefinitions
 
-    FontMetrics { id: desktopFileFontMetrics }
     readonly property var reservedFileMetrics: DesktopGridMetrics.metrics(
         desktopFiles.layout.iconSize + 72, desktopFiles.layout.iconSize + 58,
-        desktopFiles.layout.iconSize + 12, desktopFiles.layout.iconSpacing, desktopFileFontMetrics.height)
+        desktopFiles.layout.iconSize + 12, desktopFiles.layout.iconSpacing, desktopFiles.labelFontMetrics.height)
     readonly property int maximumWidgetColumns: WidgetLayout.widgetColumnLimit(
         width - leftInset - rightInset, cellSize, gap,
         reservedFileMetrics.cellWidth + reservedFileMetrics.gap,
         desktopFiles.entriesForOutput(desktopOutput).length,
-        Math.floor((height - topInset - bottomInset + reservedFileMetrics.gap)
-            / (reservedFileMetrics.cellHeight + reservedFileMetrics.gap)))
+        DesktopGridMetrics.rowLayout(height - topInset - bottomInset,
+            reservedFileMetrics.cellHeight, reservedFileMetrics.gap).count)
     readonly property string widgetGeometry: maximumWidgetColumns + ":" + usableRows
 
     readonly property var flowWidgetLayout: WidgetLayout.fitWidgets(
@@ -667,7 +666,7 @@ PanelWindow {
     }
     Binding {
         target: WidgetGalleryService
-        when: root.isGalleryHost
+        when: root.isGalleryHost && WidgetPackageService.snapshotRevision > 0
         property: "catalog"; value: root.widgetCatalog
     }
     Binding {
@@ -1097,7 +1096,7 @@ PanelWindow {
                     text: card.displayColumns + "×" + card.displayRows
                         + " · " + I18n.tr("Right-click to edit")
                     color: AppearanceTokens.surface.pick(AppearanceTokens.colors.surfaceForeground, "white")
-                    font { pixelSize: 9; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(9); weight: Font.DemiBold }
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                 }
@@ -1223,7 +1222,7 @@ PanelWindow {
                             visible: settingsContainer.errorMessage.length > 0
                             text: settingsContainer.errorMessage
                             color: AppearanceTokens.surface.widgetForeground
-                            font.pixelSize: 11
+                            font.pixelSize: AppearanceTokens.typography.px(11)
                             wrapMode: Text.Wrap
                         }
                     }
@@ -1277,7 +1276,7 @@ PanelWindow {
                 visible: resizeHandle.resizing
                 anchors.centerIn: parent
                 width: resizePreview.implicitWidth + 24
-                height: 32
+                height: 32 + AppearanceTokens.typography.extra(13)
                 radius: 12
                 color: resizeHandle.previewAllowed ? "#b0000000" : "#c0a02020"
                 // The readout lands with the grab instead of blinking on, so the
@@ -1288,7 +1287,7 @@ PanelWindow {
                     anchors.centerIn: parent
                     text: resizeHandle.previewColumns + " × " + resizeHandle.previewRows
                     color: "white"
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
             }
 
@@ -1369,7 +1368,6 @@ PanelWindow {
         readonly property int rowCount: Math.max(1, Math.floor(height / itemHeight))
         property var selectedPaths: []
         property var contextEntry: null
-        property string renamingPath: ""
         property string pendingRenamePath: ""
         property string folderDropCandidatePath: ""
         property string dropFolderPath: ""
@@ -1851,6 +1849,35 @@ PanelWindow {
             return true
         }
 
+        // These keys act on the icon grid, which the grouped view hides.
+        function handleIconKey(event) {
+            if (root.groupsWidgetShown || root.editMode
+                    || freeSlotDesktop.renamingId || freeSlotDesktop.dragActive)
+                return false
+            const selected = selectedEntries()
+            const plain = !(event.modifiers & ~Qt.KeypadModifier)
+            if (event.key === Qt.Key_A && event.modifiers === Qt.ControlModifier)
+                freeSlotDesktop.selectAll()
+            else if (event.key === Qt.Key_Delete && plain && selected.length)
+                trashSelection()
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                      || event.key === Qt.Key_F2) && plain && selected.length === 1)
+                beginInlineRename(selected[0])
+            else
+                return false
+            event.accepted = true
+            return true
+        }
+
+        function trashSelection() {
+            const entries = selectedEntries()
+            selectedPaths = []
+            freeSlotDesktop.selectedIds = []
+            root.desktopFiles.trashEntries(entries, function() {
+                DockTrashService.celebrateDeposit()
+            })
+        }
+
         function setSelectedPaths(paths) {
             selectedPaths = paths.slice()
         }
@@ -1977,14 +2004,8 @@ PanelWindow {
             }
             else if (kind === "openWithMore")
                 openWithDialog.show(entry)
-            else if (kind === "trash") {
-                const entries = selectedEntries()
-                selectedPaths = []
-                freeSlotDesktop.selectedIds = []
-                root.desktopFiles.trashEntries(entries, function() {
-                    DockTrashService.celebrateDeposit()
-                })
-            }
+            else if (kind === "trash")
+                trashSelection()
             else if (kind === "copy")
                 root.desktopFiles.copyEntries(selectedEntries(), "copy")
             else if (kind === "cut")
@@ -2249,13 +2270,8 @@ PanelWindow {
                     event.accepted = true
                     return
                 }
-                if (desktopFileGrid.handleClipboardShortcut(event))
-                    return
-                if (event.key === Qt.Key_Return && !desktopFileGrid.renamingPath
-                        && desktopFileGrid.selectedEntries().length === 1) {
-                    desktopFileGrid.beginInlineRename(desktopFileGrid.selectedEntries()[0])
-                    event.accepted = true
-                }
+                if (!desktopFileGrid.handleClipboardShortcut(event))
+                    desktopFileGrid.handleIconKey(event)
             }
         }
 
@@ -2269,8 +2285,19 @@ PanelWindow {
                 })
             }
             function onLastErrorChanged() {
-                if (root.desktopFiles.lastError && root.desktopOutput === root.desktopFiles.defaultOutput)
-                    root.sendTimerNotification(I18n.tr("Desktop Files"), root.desktopFiles.lastError)
+                // Every output has a desktop; one of them reports.
+                if (!root.desktopFiles.lastError || root.desktopOutput !== root.desktopFiles.defaultOutput)
+                    return
+                PlatformClient.request("notify", {
+                    summary: I18n.tr("Desktop Files"),
+                    body: root.desktopFiles.lastError,
+                    icon: "dialog-warning",
+                    appName: "KOS",
+                    urgency: "normal"
+                }, function(response) {
+                    if (!response?.ok)
+                        console.warn("[DesktopFiles] notify failed: " + JSON.stringify(response?.error))
+                })
             }
         }
 
@@ -2355,8 +2382,11 @@ PanelWindow {
             onDropped: function(drop) {
                 if (!drop.hasUrls || drop.source)
                     return
-                root.desktopFiles.dropExternalUrls(drop.urls, root.desktopOutput)
-                drop.acceptProposedAction()
+                const action = freeSlotDesktop.acceptedExternalDropAction(drop)
+                if (action === Qt.IgnoreAction)
+                    return
+                if (root.desktopFiles.importExternalUrls(drop.urls, action, root.desktopOutput))
+                    drop.accept(action)
             }
         }
 
@@ -2535,21 +2565,21 @@ PanelWindow {
                 anchors { left: parent.left; top: parent.top; leftMargin: 16; topMargin: 14 }
                 text: I18n.tr("Open With")
                 color: "white"
-                font { pixelSize: 13; weight: Font.DemiBold }
+                font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
             }
             Text {
                 anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 16; topMargin: 36 }
                 text: "“" + (openWithDialog.entry?.name ?? "") + "”"
                 color: Qt.rgba(1, 1, 1, 0.54)
                 elide: Text.ElideRight
-                font.pixelSize: 10
+                font.pixelSize: AppearanceTokens.typography.px(10)
                 textFormat: Text.PlainText
             }
             Text {
                 anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 16; topMargin: 57 }
                 text: root.desktopFiles.openWith.mime || I18n.tr("Unrecognized file type")
                 color: Qt.rgba(1, 1, 1, 0.42)
-                font.pixelSize: 9
+                font.pixelSize: AppearanceTokens.typography.px(9)
             }
             Column {
                 anchors { left: parent.left; right: parent.right; top: parent.top; bottom: parent.bottom; leftMargin: 16; rightMargin: 16; topMargin: 78; bottomMargin: 46 }
@@ -2568,7 +2598,7 @@ PanelWindow {
                             text: openWithDialog.appName(modelData)
                             color: "white"
                             elide: Text.ElideRight
-                            font.pixelSize: 10
+                            font.pixelSize: AppearanceTokens.typography.px(10)
                             textFormat: Text.PlainText
                         }
                         MouseArea { anchors.fill: parent; onClicked: openWithDialog.selectedHandler = modelData }
@@ -2578,7 +2608,7 @@ PanelWindow {
                     visible: root.desktopFiles.openWith.handlers.length === 0
                     text: I18n.tr("No associated applications found on the system.")
                     color: Qt.rgba(1, 1, 1, 0.52)
-                    font.pixelSize: 10
+                    font.pixelSize: AppearanceTokens.typography.px(10)
                 }
             }
             Row {
@@ -2597,7 +2627,7 @@ PanelWindow {
                         radius: 7
                         color: modelData.id === "default" ? "#4385dc" : Qt.rgba(1, 1, 1, 0.10)
                         opacity: modelData.id === "cancel" || openWithDialog.selectedHandler ? 1 : 0.45
-                        Text { anchors.centerIn: parent; text: modelData.label; color: "white"; font.pixelSize: 10 }
+                        Text { anchors.centerIn: parent; text: modelData.label; color: "white"; font.pixelSize: AppearanceTokens.typography.px(10) }
                         MouseArea {
                             anchors.fill: parent
                             onClicked: {

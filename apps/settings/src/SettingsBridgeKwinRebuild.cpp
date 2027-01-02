@@ -170,6 +170,9 @@ void SettingsBridge::rebuildKwinPlugins()
             return;
         throttle->stop();
         m_kwinRebuildLog += QString::fromUtf8(process->readAll());
+        if (outcome == Outcome::Failed && process->exitStatus() == QProcess::NormalExit
+            && process->exitCode() != 0)
+            m_kwinRebuildLog += QStringLiteral("\nexit %1").arg(process->exitCode());
         m_kwinRebuildSummary = summary;
         m_kwinRebuildFailed = outcome == Outcome::Failed;
         m_kwinRebuildProcess = nullptr;
@@ -182,7 +185,7 @@ void SettingsBridge::rebuildKwinPlugins()
             integrationSnapshot();
     };
     connect(process, &QProcess::finished, this,
-        [this, process, finish](int exitCode, QProcess::ExitStatus status) {
+        [this, finish](int exitCode, QProcess::ExitStatus status) {
             // Too late to cancel once the installation has begun, so what
             // happened counts, not what was asked for.
             if (status == QProcess::NormalExit && exitCode == 0) {
@@ -194,12 +197,13 @@ void SettingsBridge::rebuildKwinPlugins()
                 finish(Outcome::Failed,
                     QStringLiteral("Rebuild was interrupted before completing."));
             } else {
-                finish(Outcome::Failed, QStringLiteral("Rebuild failed. The log shows why."));
+                finish(Outcome::Failed, QStringLiteral("Rebuild failed."));
             }
         });
     connect(process, &QProcess::errorOccurred, this,
         [this, process, finish](QProcess::ProcessError error) {
-            if (error == QProcess::FailedToStart) {
+            if (error == QProcess::FailedToStart && m_kwinRebuildProcess == process) {
+                m_kwinRebuildLog += process->errorString();
                 finish(Outcome::Failed, QStringLiteral("Could not start tools/kosctl. Run it from "
                     "a terminal to see why."));
             }

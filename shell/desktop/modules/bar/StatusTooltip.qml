@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import qs.desktop.modules.common
+import qs.desktop.modules.dock
 
 // Edge-aware tooltip shared by built-in status items. A PopupWindow is used
 // instead of Qt Quick Controls ToolTip because tray items can live in separate
@@ -18,6 +19,7 @@ AnimatedPopupWindow {
     property int minimumWidth: 0
 
     requestedOpen: root.shown && ScreenLifecycle.outputAvailable && root.anchorItem !== null
+        && !WindowService.xdgPopupBreaksShowingDesktop
     motionOrigin: !root.dockHosted ? Item.Top
         : root.dockEdge === "left" ? Item.Left
         : root.dockEdge === "right" ? Item.Right : Item.Bottom
@@ -61,7 +63,7 @@ AnimatedPopupWindow {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: root.primaryText
                 color: tooltipSurface.foregroundColor
-                font { family: AppearanceTokens.typography.textFamily; pixelSize: 12; weight: Font.DemiBold }
+                font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                 textFormat: Text.PlainText
             }
             Text {
@@ -69,7 +71,7 @@ AnimatedPopupWindow {
                 visible: root.secondaryText.length > 0
                 text: root.secondaryText
                 color: tooltipSurface.secondaryForegroundColor
-                font { family: AppearanceTokens.typography.textFamily; pixelSize: 10; weight: Font.Medium }
+                font { family: AppearanceTokens.typography.textFamily; pixelSize: AppearanceTokens.typography.px(10); weight: Font.Medium }
                 textFormat: Text.PlainText
             }
         }

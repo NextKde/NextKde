@@ -279,6 +279,34 @@ QtObject {
         return items
     }
 
+    // The saved list for a new grid order. The grid shows only applications
+    // that are installed and not hidden, so everything else keeps its place
+    // here: a hidden app, or one that is just being updated, returns to the
+    // position and folder it had.
+    function _rootItemsFor(grid, catalog) {
+        const available = new Set(catalog.map(app => app.id))
+        const members = new Map()
+        for (const item of rootItems) {
+            if (item.type === "folder")
+                members.set(item.id, item.appIds)
+        }
+        const shown = grid.map(item => item.type === "app"
+            ? { type: "app", appId: item.app.id }
+            : { type: "folder", id: item.id, name: item.name,
+                appIds: members.get(item.id) ?? item.apps.map(app => app.id) })
+        let index = 0
+        const next = []
+        for (const item of rootItems) {
+            const inGrid = item.type === "app" ? available.has(item.appId)
+                : item.appIds.some(id => available.has(id))
+            if (!inGrid)
+                next.push(item)
+            else if (index < shown.length)
+                next.push(shown[index++])
+        }
+        return next.concat(shown.slice(index))
+    }
+
     function createFolder(sourceAppId, targetAppId, catalog) {
         if (!sourceAppId || !targetAppId || sourceAppId === targetAppId)
             return false
@@ -301,91 +329,62 @@ QtObject {
             id: "folder-" + Date.now() + "-"
                 + Math.floor(Math.random() * 1000000),
             name: I18n.tr("Folder"),
-            appIds: [targetAppId, sourceAppId],
+            apps: [grid[targetIndex].app, grid[sourceIndex].app],
         }
         const replacementIndex = Math.min(sourceIndex, targetIndex)
         const next = []
         for (let i = 0; i < grid.length; i++) {
             if (i === replacementIndex)
                 next.push(folder)
-            const item = grid[i]
-            if (item.type === "app" && (item.app.id === sourceAppId
-                    || item.app.id === targetAppId))
-                continue
-            if (item.type === "app")
-                next.push({ type: "app", appId: item.app.id })
-            else
-                next.push({ type: "folder", id: item.id, name: item.name,
-                    appIds: item.apps.map(app => app.id) })
+            if (i !== sourceIndex && i !== targetIndex)
+                next.push(grid[i])
         }
-        return setRootItems(next)
+        return setRootItems(_rootItemsFor(next, catalog))
     }
 
     function addApplicationToFolder(appId, folderId, catalog) {
-        // Work from the persisted tree itself. Rebuilding from a visual grid
-        // can omit unavailable apps or accidentally rewrite a folder's prior
-        // children; this transaction changes exactly two records only.
-        let next = _normalizeRootItems(rootItems)
-        let sourceIndex = -1
-        let folderIndex = -1
-        for (let i = 0; i < next.length; i++) {
-            if (next[i].type === "app" && next[i].appId === appId)
-                sourceIndex = i
-            if (next[i].type === "folder" && next[i].id === folderId)
-                folderIndex = i
-        }
-
-        // A newly installed app may not yet have been materialized into the
-        // first saved root layout. Materialize once, then retry the same safe
-        // direct mutation against that complete sequence.
-        if (sourceIndex < 0) {
-            next = rootGridItems(catalog).map(function(item) {
-                return item.type === "app"
-                    ? { type: "app", appId: item.app.id }
-                    : { type: "folder", id: item.id, name: item.name,
-                        appIds: item.apps.map(app => app.id) }
-            })
-            for (let i = 0; i < next.length; i++) {
-                if (next[i].type === "app" && next[i].appId === appId)
-                    sourceIndex = i
-                if (next[i].type === "folder" && next[i].id === folderId)
-                    folderIndex = i
-            }
-        }
+        // Only materialize the grid when a newly installed app has no saved slot.
+        const isSource = item => item.type === "app" && item.appId === appId
+        const next = rootItems.some(isSource) ? rootItems.slice()
+            : _rootItemsFor(rootGridItems(catalog), catalog)
+        const sourceIndex = next.findIndex(isSource)
+        const folderIndex = next.findIndex(item => item.type === "folder" && item.id === folderId)
         if (sourceIndex < 0 || folderIndex < 0)
             return false
 
         const folder = next[folderIndex]
         if (folder.appIds.indexOf(appId) >= 0)
             return false
-        folder.appIds = folder.appIds.concat([appId])
+        next[folderIndex] = Object.assign({}, folder, { appIds: folder.appIds.concat([appId]) })
         next.splice(sourceIndex, 1)
-        console.log("[AppLauncherConfig] add app=" + appId
-            + " folder=" + folderId + " members="
-            + JSON.stringify(folder.appIds))
         return setRootItems(next)
     }
 
     // Keep a folder's child order separate from the root-grid order. This is
     // a small direct transaction, so dragging within an open folder cannot
-    // flatten folders or disturb unrelated root applications.
-    function moveApplicationWithinFolder(appId, folderId, targetIndex) {
-        const next = _normalizeRootItems(rootItems)
+    // flatten folders or disturb unrelated root applications. The index counts
+    // the applications the open folder shows; the others keep their place.
+    function moveApplicationWithinFolder(appId, folderId, targetIndex, catalog) {
+        const next = rootItems.slice()
         for (let i = 0; i < next.length; i++) {
             const folder = next[i]
             if (folder.type !== "folder" || folder.id !== folderId)
                 continue
-            const sourceIndex = folder.appIds.indexOf(appId)
+            const available = new Set(catalog.map(app => app.id))
+            const isShown = id => available.has(id)
+            const shown = folder.appIds.filter(isShown)
+            const sourceIndex = shown.indexOf(appId)
             if (sourceIndex < 0)
                 return false
-            const destination = Math.max(0, Math.min(folder.appIds.length - 1,
+            const destination = Math.max(0, Math.min(shown.length - 1,
                 Math.round(targetIndex)))
             if (sourceIndex === destination)
                 return false
-            const appIds = folder.appIds.slice()
-            const moved = appIds.splice(sourceIndex, 1)[0]
-            appIds.splice(destination, 0, moved)
-            folder.appIds = appIds
+            const moved = shown.splice(sourceIndex, 1)[0]
+            shown.splice(destination, 0, moved)
+            let index = 0
+            const appIds = folder.appIds.map(id => isShown(id) ? shown[index++] : id)
+            next[i] = Object.assign({}, folder, { appIds })
             return setRootItems(next)
         }
         return false
@@ -475,6 +474,23 @@ QtObject {
         return true
     }
 
+    // A file for a new picture, never one that is in use. Images are cached by
+    // path, so a second picture under the same name would show up only after a
+    // restart, and cancelling the editor must leave the saved icon as it was.
+    // Names are free again after a restart, which keeps the folder small.
+    property var _nextIconNumber: new Map()
+    function _newIconPath(appId, extension) {
+        const base = configDir + "/icons/" + appId.replace(/[^A-Za-z0-9._-]/g, "_")
+        const used = new Set(Object.values(appOverrides).map(override => override?.icon))
+        let number = _nextIconNumber.get(base) ?? 1
+        let path
+        do {
+            path = base + "~" + number++ + "." + extension
+        } while (used.has(path))
+        _nextIconNumber.set(base, number)
+        return path
+    }
+
     // Copy selected artwork into launcher-owned state. App overrides must
     // never point at arbitrary user files that may later be moved or deleted.
     function importCustomIcon(appId, fileUrl) {
@@ -483,8 +499,7 @@ QtObject {
         const source = decodeURIComponent(String(fileUrl).replace(/^file:\/\//, ""))
         const extensionMatch = source.match(/\.([A-Za-z0-9]{1,8})$/)
         const extension = extensionMatch ? extensionMatch[1].toLowerCase() : "png"
-        const safeId = appId.replace(/[^A-Za-z0-9._-]/g, "_")
-        const destination = configDir + "/icons/" + safeId + "." + extension
+        const destination = _newIconPath(appId, extension)
         PlatformClient.request("file.copy", { source: source, destination: destination },
             function(response) {
             if (!response?.ok)
@@ -502,8 +517,7 @@ QtObject {
     function importClipboardPngIcon(appId) {
         if (!appId)
             return ""
-        const safeId = appId.replace(/[^A-Za-z0-9._-]/g, "_")
-        const destination = configDir + "/icons/" + safeId + "-clipboard.png"
+        const destination = _newIconPath(appId, "png")
         PlatformClient.request("clipboard.save-image", { destination: destination },
             function(response) {
             if (!response?.ok)
@@ -536,34 +550,8 @@ QtObject {
         return true
     }
 
-    // Reorder only root-grid entries. Rebuilding from `orderedApplications`
-    // would flatten folder children back into ordinary apps, so always use the
-    // typed grid projection here.
     function moveApplication(appId, targetIndex, catalog) {
-        const ordered = rootGridItems(catalog)
-        let sourceIndex = -1
-        for (let i = 0; i < ordered.length; i++) {
-            if (ordered[i].type === "app" && ordered[i].app.id === appId) {
-                sourceIndex = i
-                break
-            }
-        }
-        if (sourceIndex < 0)
-            return false
-
-        const destination = Math.max(0, Math.min(ordered.length - 1,
-            Math.round(targetIndex)))
-        if (sourceIndex === destination)
-            return false
-
-        const moved = ordered.splice(sourceIndex, 1)[0]
-        ordered.splice(destination, 0, moved)
-        return setRootItems(ordered.map(function(item) {
-            if (item.type === "app")
-                return { type: "app", appId: item.app.id }
-            return { type: "folder", id: item.id, name: item.name,
-                appIds: item.apps.map(app => app.id) }
-        }))
+        return moveRootItem("app", appId, targetIndex, catalog)
     }
 
     // Move either kind of root-grid entry. Folder membership is untouched;
@@ -589,12 +577,7 @@ QtObject {
             return false
         const moved = ordered.splice(sourceIndex, 1)[0]
         ordered.splice(destination, 0, moved)
-        return setRootItems(ordered.map(function(item) {
-            if (item.type === "app")
-                return { type: "app", appId: item.app.id }
-            return { type: "folder", id: item.id, name: item.name,
-                appIds: item.apps.map(app => app.id) }
-        }))
+        return setRootItems(_rootItemsFor(ordered, catalog))
     }
 
     property Timer _saveTimer: Timer {

@@ -1,4 +1,5 @@
 import QtQuick
+import "../foundation" as Foundation
 import "../../Icons" as Symbols
 import QtQuick.Controls as Controls
 import Qt5Compat.GraphicalEffects
@@ -100,7 +101,7 @@ Item {
     readonly property real iconSize: Math.max(6, Math.round(dims.iconSize * scaleFactor))
     readonly property real fontSize: labelFontPixelSize > 0
         ? labelFontPixelSize
-        : Math.max(6, Math.round(dims.fontSize * scaleFactor))
+        : Foundation.AppTheme.px(Math.max(6, Math.round(dims.fontSize * scaleFactor)))
     readonly property real minThumbX: (itemWidth - thumbWidth) / 2
     readonly property real maxThumbX: sliderWidth - thumbWidth - (itemWidth - thumbWidth) / 2
     readonly property int _selectedIndex: model.length > 0

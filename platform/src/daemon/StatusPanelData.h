@@ -39,6 +39,9 @@ inline QJsonObject parsePowerProfiles(const QByteArray &output) {
         if (line.trimmed().startsWith(QStringLiteral("Degraded:")))
             degraded = line.section(':', 1).trimmed();
     }
+    // powerprofilesctl versions print either the reason or "yes (reason)".
+    if (degraded.startsWith(QLatin1String("yes (")) && degraded.endsWith(QLatin1Char(')')))
+        degraded = degraded.sliced(5, degraded.size() - 6).trimmed();
     return {{QStringLiteral("profiles"), profiles}, {QStringLiteral("activeProfile"), active},
         {QStringLiteral("degraded"), degraded == QStringLiteral("no") ? QString() : degraded}};
 }

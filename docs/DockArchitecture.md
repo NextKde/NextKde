@@ -287,6 +287,11 @@ clearCache()
 data and must not be persisted. `normalizedId` is only for comparisons and
 must not be written to configuration.
 
+For Proton windows reporting `steam_app_<number>`, exact desktop IDs retain
+priority. Before heuristic lookup, a unique menu entry with that complete game
+number in a Steam `rungameid`, `run` or `launch` URI identifies the game.
+Missing or ambiguous matches follow the usual application lookup order.
+
 Icon resolution order:
 
 ```text

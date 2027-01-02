@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation/KosKineticScrollPhysics.mjs" as ScrollPhysics
 import QtQuick.Effects
 import QtQuick.Dialogs
 import Quickshell
@@ -55,7 +56,8 @@ PanelWindow {
     readonly property string displayMode: AppLauncherConfigService.displayMode
     readonly property var layoutProfile: AppLauncherConfigService.profileForMode(displayMode)
     readonly property real configIconSize: AppLauncherConfigService.iconPixelSize(displayMode)
-    readonly property real configFontSize: AppLauncherConfigService.fontPixelSize(displayMode)
+    readonly property real baseFontSize: AppLauncherConfigService.fontPixelSize(displayMode)
+    readonly property int configFontSize: AppearanceTokens.typography.px(baseFontSize)
     readonly property real gridGap: AppLauncherConfigService.gridGap(displayMode)
     readonly property int resolvedFontWeight: {
         const w = layoutProfile.fontWeight
@@ -83,6 +85,10 @@ PanelWindow {
     onFilteredApplicationsChanged: {
         root.cancelFullscreenPageTransition();
         _clampFullscreenPage();
+    }
+    onFullscreenPageSizeChanged: {
+        if (isFullscreenMode && open)
+            Qt.callLater(root.reflowFullscreenPages);
     }
     // Synchronous page moves (keyboard paging, search reset, clamping) go
     // through a full pager resync; animated transitions rotate slots inside
@@ -294,6 +300,7 @@ PanelWindow {
     property string editorName: ""
     property string editorIcon: ""
     property string editorIconStatus: ""
+    property string pendingIconPath: ""
     // Native file choosers are ordinary toplevel dialogs. Temporarily lower
     // this layer-shell surface and release its keyboard focus so the chooser
     // can sit above it and receive input on Hyprland.
@@ -462,6 +469,7 @@ PanelWindow {
     function showApplicationEditor(app) {
         if (!app)
             return;
+        pendingIconPath = "";
         editingApplication = app;
         editorName = app.name;
         // Store the editable source form, not the resolved theme path, so an
@@ -472,6 +480,7 @@ PanelWindow {
     }
 
     function closeApplicationEditor() {
+        pendingIconPath = "";
         editingApplication = null;
         editorName = "";
         editorIcon = "";
@@ -496,7 +505,7 @@ PanelWindow {
     }
 
     function saveApplicationEditor() {
-        if (!editingApplication)
+        if (!editingApplication || pendingIconPath)
             return;
         console.log("[AppLauncher] save editor app=" + editingApplication.id + " icon=" + editorIcon);
         AppLauncherConfigService.updateAppOverride(editingApplication.id, editorName, editorIcon, editingApplication.defaultName, editingApplication.defaultIcon);
@@ -512,7 +521,6 @@ PanelWindow {
 
     function chooseCustomIcon() {
         if (editingApplication) {
-            editorIconStatus = "";
             customIconFileDialog.open();
         }
     }
@@ -521,7 +529,7 @@ PanelWindow {
         if (!editingApplication)
             return;
         editorIconStatus = I18n.tr("Importing PNG from clipboard…");
-        AppLauncherConfigService.importClipboardPngIcon(editingApplication.id);
+        pendingIconPath = AppLauncherConfigService.importClipboardPngIcon(editingApplication.id);
     }
 
     function showFolder(folder, _originDelegate) {
@@ -745,6 +753,19 @@ PanelWindow {
         fullscreenSwipeState = 0
     }
 
+    // A change in text size or output geometry can move the selected app
+    // across pages. Refresh neighbours even if the current page stays put.
+    function reflowFullscreenPages() {
+        if (!isFullscreenMode || !open)
+            return;
+        cancelFullscreenPageTransition();
+        const page = Math.min(fullscreenPageCount - 1, Math.floor(selectedIndex / fullscreenPageSize));
+        if (page !== fullscreenPage)
+            fullscreenPage = page;
+        else
+            syncPagerSlots();
+    }
+
     function _clampFullscreenPage() {
         fullscreenPage = Math.max(0, Math.min(fullscreenPageCount - 1,
             fullscreenPage))
@@ -926,7 +947,7 @@ PanelWindow {
             folderPreviewTargetIndex = -1;
             return;
         }
-        const changed = AppLauncherConfigService.moveApplicationWithinFolder(appId, openFolder.id, folderDragTargetIndex(delegate));
+        const changed = AppLauncherConfigService.moveApplicationWithinFolder(appId, openFolder.id, folderDragTargetIndex(delegate), applications);
         if (!changed) {
             folderPreviewSourceIndex = -1;
             folderPreviewTargetIndex = -1;
@@ -1157,8 +1178,10 @@ PanelWindow {
     Connections {
         target: AppLauncherConfigService
         function onCustomIconImportFinished(appId, path, success) {
-            if (!root.editingApplication || root.editingApplication.id !== appId)
+            if (!root.editingApplication || root.editingApplication.id !== appId
+                    || root.pendingIconPath !== path)
                 return;
+            root.pendingIconPath = "";
             root.editorIconStatus = success
                 ? I18n.tr("Icon imported — click Save to apply")
                 : I18n.tr("Import failed: copy a PNG image first and make sure wl-clipboard is installed");
@@ -1185,8 +1208,8 @@ PanelWindow {
         onAccepted: {
             if (!root.editingApplication)
                 return;
-            const importedPath = AppLauncherConfigService.importCustomIcon(root.editingApplication.id, selectedFile);
-            if (importedPath)
+            root.pendingIconPath = AppLauncherConfigService.importCustomIcon(root.editingApplication.id, selectedFile);
+            if (root.pendingIconPath)
                 root.editorIconStatus = I18n.tr("Importing icon…");
         }
     }
@@ -1267,14 +1290,18 @@ PanelWindow {
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.NoButton
+                    property var pageWheel: ({})
+                    onEnabledChanged: pageWheel = ({})
+                    onVisibleChanged: pageWheel = ({})
                     onWheel: function(wheel) {
-                        const delta = wheel.angleDelta.y + wheel.pixelDelta.y
-                        if (delta === 0 || fullscreenPageWheelCooldown.running)
+                        if (wheel.phase === Qt.ScrollBegin || wheel.phase === Qt.ScrollEnd)
+                            pageWheel = ({})
+                        wheel.accepted = true
+                        if (!root.open || root.fullscreenSwipeState !== 0 || fullscreenPageWheelCooldown.running)
                             return
-                        if (root.stepFullscreenPage(delta >= 0 ? -1 : 1)) {
+                        const step = ScrollPhysics.pageStep(pageWheel, wheel.angleDelta, wheel.pixelDelta, fullscreenPageWheelCooldown.interval)
+                        if (step && root.stepFullscreenPage(-step))
                             fullscreenPageWheelCooldown.restart()
-                            wheel.accepted = true
-                        }
                     }
                 }
             }
@@ -1407,11 +1434,15 @@ PanelWindow {
                         acceptedButtons: Qt.LeftButton
                         onActiveChanged: {
                             if (active) {
+                                fullscreenSwipeClickReset.stop();
                                 root.fullscreenSwipeState = 1;
                                 root.fullscreenSwipeVelocity = 0;
                                 root.fullscreenSwipeSuppressClick = true;
-                            } else if (root.fullscreenSwipeState === 1) {
-                                root.settleFullscreenSwipe();
+                            } else {
+                                if (root.fullscreenSwipeState === 1)
+                                    root.settleFullscreenSwipe();
+                                // Reflow or keyboard input can cancel paging while
+                                // the pointer is still down. Consume only this release.
                                 fullscreenSwipeClickReset.restart();
                             }
                         }
@@ -1513,7 +1544,7 @@ PanelWindow {
                                         mutedTextColor: Qt.rgba(root.launcherForegroundColor.r,
                                             root.launcherForegroundColor.g,
                                             root.launcherForegroundColor.b, 0.45)
-                                        font.pixelSize: 12
+                                        font.pixelSize: AppearanceTokens.typography.px(12)
                                         leftPadding: 32
                                         rightPadding: text.length > 0 ? 32 : 12
                                         selectionColor: Qt.rgba(1, 1, 1, 0.30)
@@ -1693,7 +1724,7 @@ PanelWindow {
                                     text: I18n.tr("Done")
                                     color: "white"
                                     font {
-                                        pixelSize: 13
+                                        pixelSize: AppearanceTokens.typography.px(13)
                                         weight: Font.Bold
                                     }
                                 }
@@ -1785,6 +1816,10 @@ PanelWindow {
                             readonly property int fullscreenPageSize: root.isFullscreenMode
                                 ? Math.max(1, columnCount * fullscreenRowCount) : 1
                             cellWidth: width > 0 ? width / columnCount : targetCellWidth
+                            // Enlarged captions must leave a gutter between adjacent cells.
+                            readonly property real labelWidth: root.configFontSize > root.baseFontSize
+                                ? Math.max(0, cellWidth - 10)
+                                : Math.round(root.gridIconSize + Math.max(24, root.configFontSize * 3))
                             cellHeight: root.isFullscreenMode
                                 ? Math.max(122, tileHeight + root.gridGap)
                                 : tileHeight + root.gridGap
@@ -2030,7 +2065,7 @@ PanelWindow {
                                             topMargin: root.gridIconSize + 13
                                             horizontalCenter: parent.horizontalCenter
                                         }
-                                        width: Math.min(Math.round(root.gridIconSize + Math.max(24, root.configFontSize * 3)), implicitWidth)
+                                        width: Math.min(appGrid.labelWidth, implicitWidth)
                                         text: modelData.type === "folder" ? modelData.name : modelData.app.name
                                         color: root.launcherForegroundColor
                                         horizontalAlignment: Text.AlignHCenter
@@ -2039,7 +2074,7 @@ PanelWindow {
                                         wrapMode: Text.NoWrap
                                         font {
                                             pixelSize: root.isFullscreenMode
-                                                ? Math.max(11, root.configFontSize + 1)
+                                                ? AppearanceTokens.typography.px(Math.max(11, root.baseFontSize + 1))
                                                 : root.configFontSize
                                             weight: root.resolvedFontWeight
                                             letterSpacing: 0.3
@@ -2274,7 +2309,7 @@ PanelWindow {
                             ? I18n.tr("Loading applications…") : I18n.tr("No matching apps")
                         color: root.launcherForegroundColor
                         opacity: 0.55
-                        font.pixelSize: 14
+                        font.pixelSize: AppearanceTokens.typography.px(14)
                     }
 
                     // Launchpad-style page dots replace the long scrolling
@@ -2442,7 +2477,7 @@ PanelWindow {
                                     style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
-                                        pixelSize: 16
+                                        pixelSize: AppearanceTokens.typography.px(16)
                                         weight: Font.DemiBold
                                     }
                                     MouseArea {
@@ -2467,7 +2502,7 @@ PanelWindow {
                                     selectedTextColor: AppLauncherService.dockForegroundColor
                                     text: root.folderRenameText
                                     font {
-                                        pixelSize: 16
+                                        pixelSize: AppearanceTokens.typography.px(16)
                                         weight: Font.DemiBold
                                     }
                                     onTextEdited: root.folderRenameText = text
@@ -2523,7 +2558,7 @@ PanelWindow {
                                     style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
-                                        pixelSize: 13
+                                        pixelSize: AppearanceTokens.typography.px(13)
                                         weight: Font.Bold
                                     }
                                     MouseArea {
@@ -2556,6 +2591,10 @@ PanelWindow {
                                     Math.floor((width + root.gridGap)
                                         / Math.max(68, folderTargetCellWidth)))
                                 cellWidth: width > 0 ? width / columnCount : folderTargetCellWidth
+                                // Enlarged captions must leave a gutter between adjacent cells.
+                                readonly property real labelWidth: root.configFontSize > root.baseFontSize
+                                    ? Math.max(0, cellWidth - 10)
+                                    : Math.round(root.configIconSize + Math.max(24, root.configFontSize * 3))
                                 cellHeight: Math.max(88, Math.round(root.configIconSize
                                     + root.configFontSize * 2 + 24)) + root.gridGap
                                 model: root.displayedFolder ? root.displayedFolder.apps : []
@@ -2688,7 +2727,7 @@ PanelWindow {
                                                 topMargin: root.configIconSize + 13
                                                 horizontalCenter: parent.horizontalCenter
                                             }
-                                            width: Math.min(Math.round(root.configIconSize + Math.max(24, root.configFontSize * 3)), implicitWidth)
+                                            width: Math.min(folderGrid.labelWidth, implicitWidth)
                                             text: modelData.name
                                             color: AppLauncherService.dockForegroundColor
                                             horizontalAlignment: Text.AlignHCenter
@@ -2898,7 +2937,7 @@ PanelWindow {
                                     style: Text.Raised
                                     styleColor: Qt.rgba(0, 0, 0, 0.38)
                                     font {
-                                        pixelSize: 17
+                                        pixelSize: AppearanceTokens.typography.px(17)
                                         weight: Font.DemiBold
                                     }
                                 }
@@ -2971,7 +3010,7 @@ PanelWindow {
                                         color: AppLauncherService.dockForegroundColor
                                         elide: Text.ElideRight
                                         font {
-                                            pixelSize: 13
+                                            pixelSize: AppearanceTokens.typography.px(13)
                                             weight: Font.Medium
                                         }
                                     }
@@ -2999,7 +3038,7 @@ PanelWindow {
                                             text: I18n.tr("Restore")
                                             color: AppLauncherService.dockForegroundColor
                                             font {
-                                                pixelSize: 11
+                                                pixelSize: AppearanceTokens.typography.px(11)
                                                 weight: Font.Medium
                                             }
                                         }
@@ -3073,7 +3112,7 @@ PanelWindow {
                                         style: Text.Raised
                                         styleColor: Qt.rgba(0, 0, 0, 0.38)
                                         font {
-                                            pixelSize: 17
+                                            pixelSize: AppearanceTokens.typography.px(17)
                                             weight: Font.DemiBold
                                         }
                                     }
@@ -3120,7 +3159,7 @@ PanelWindow {
                                         color: AppLauncherService.dockForegroundColor
                                         opacity: 0.52
                                         elide: Text.ElideRight
-                                        font.pixelSize: 11
+                                        font.pixelSize: AppearanceTokens.typography.px(11)
                                     }
                                 }
 
@@ -3158,7 +3197,7 @@ PanelWindow {
                                                 anchors.centerIn: parent
                                                 text: modelData.label
                                                 color: AppLauncherService.dockForegroundColor
-                                                font.pixelSize: 10
+                                                font.pixelSize: AppearanceTokens.typography.px(10)
                                             }
                                             MouseArea {
                                                 id: iconActionMouse
@@ -3184,14 +3223,14 @@ PanelWindow {
                                     color: AppLauncherService.dockForegroundColor
                                     opacity: 0.62
                                     elide: Text.ElideRight
-                                    font.pixelSize: 10
+                                    font.pixelSize: AppearanceTokens.typography.px(10)
                                 }
 
                                 GlassText {
                                     text: I18n.tr("Display name")
                                     color: AppLauncherService.dockForegroundColor
                                     opacity: 0.72
-                                    font.pixelSize: 11
+                                    font.pixelSize: AppearanceTokens.typography.px(11)
                                 }
                                 Rectangle {
                                     width: parent.width
@@ -3215,6 +3254,7 @@ PanelWindow {
                                         text: root.editorName
                                         onTextEdited: root.editorName = text
                                         Keys.onReturnPressed: root.saveApplicationEditor()
+                                        Keys.onEnterPressed: root.saveApplicationEditor()
 
                                         HoverHandler {
                                             cursorShape: Qt.IBeamCursor
@@ -3226,7 +3266,7 @@ PanelWindow {
                                     text: I18n.tr("Icon name or local path")
                                     color: AppLauncherService.dockForegroundColor
                                     opacity: 0.72
-                                    font.pixelSize: 11
+                                    font.pixelSize: AppearanceTokens.typography.px(11)
                                 }
                                 Rectangle {
                                     width: parent.width
@@ -3248,7 +3288,11 @@ PanelWindow {
                                         selectByMouse: true
                                         text: root.editorIcon
                                         renderType: TextInput.NativeRendering
-                                        onTextEdited: root.editorIcon = text
+                                        onTextEdited: {
+                                            root.pendingIconPath = "";
+                                            root.editorIconStatus = "";
+                                            root.editorIcon = text;
+                                        }
 
                                         HoverHandler {
                                             cursorShape: Qt.IBeamCursor
@@ -3282,6 +3326,8 @@ PanelWindow {
                                         ]
                                         delegate: Rectangle {
                                             required property var modelData
+                                            enabled: modelData.name !== "save" || !root.pendingIconPath
+                                            opacity: enabled ? 1 : 0.5
                                             width: (appEditorDialog.width - 40 - 16) / 3
                                             height: 32
                                             radius: 8
@@ -3297,7 +3343,7 @@ PanelWindow {
                                                 text: modelData.label
                                                 color: AppLauncherService.dockForegroundColor
                                                 font {
-                                                    pixelSize: 12
+                                                    pixelSize: AppearanceTokens.typography.px(12)
                                                     weight: Font.Medium
                                                 }
                                             }

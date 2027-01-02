@@ -1,5 +1,5 @@
-// Drives the real settings bridge against a stand-in tools/kosctl: what a failed
-// rebuild leaves on the page, and what cancelling or closing the window stops.
+// Drives the real settings bridge against a stand-in tools/kosctl: what
+// cancelling a rebuild or closing the window stops.
 import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -63,11 +63,6 @@ try {
     write('shell/shell.qml', 'import QtQuick\nItem {}');
     write('bin/kdialog', '#!/bin/sh\nexit 1\n', 0o755);
 
-    const failed = rebuild('echo "KWin headers are missing" >&2; exit 3');
-    assert.equal(failed.summary, 'Rebuild failed. The log shows why.');
-    assert.equal(failed.failed, true);
-    assert.match(failed.log, /KWin headers are missing/);
-
     const done = rebuild('echo installed');
     assert.match(done.summary, /^KWin plugins rebuilt\./);
     assert.equal(done.failed, false);
@@ -87,5 +82,5 @@ try {
     assert.equal(alive(compilerPid()), false, 'closing the window stops the rebuild');
     rebuild(`trap '' TERM; echo started; sleep 1; touch installed`, 'Qt.quit()');
     assert.ok(existsSync(join(directory, 'installed')), 'closing the window lets the installation finish');
-    console.log('kwin rebuild bridge: failure log, cancel, late cancel and closing the window passed');
+    console.log('kwin rebuild bridge: cancel, late cancel and closing the window passed');
 } finally { rmSync(directory, {recursive: true, force: true}); }

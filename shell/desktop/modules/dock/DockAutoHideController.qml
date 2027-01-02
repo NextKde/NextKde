@@ -117,7 +117,11 @@ Item {
 
     function _recomputeConflict() {
         const target = ctl._targetRect()
-        const cands = ctl.windowDataReady ? ctl._windowCandidates() : []
+        // KWin's native Show Desktop hides windows without minimizing them.
+        // Treat the workspace as clear while Show Desktop is active so smart
+        // auto-hide reveals the Dock and auto-hide apps do not force it down.
+        const cands = ctl.windowDataReady && !WindowService.showingDesktop
+            ? ctl._windowCandidates() : []
         // App presence does not depend on the Dock layout being measured yet.
         const appPresent = DockMath.hasAutoHideApp(cands, target, WindowService.currentDesktopId)
         const base = DockMath.visibleDockRect(target, ctl.position,

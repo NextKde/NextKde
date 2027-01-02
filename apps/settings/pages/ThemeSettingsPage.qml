@@ -1,7 +1,6 @@
 import Kos.Demo as Demo
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import QtQuick.Window
 import "../../../shared/qml/controls" as LiquidControls
@@ -58,7 +57,7 @@ ColumnLayout {
     // {id, colors: [#rrggbb, ...]}; empty until a wallpaper seed exists.
     property var colorSchemes: []
     property string errorText: ""
-    // 界面语言持久值（auto / zh-CN / pt-BR / en），经 i18n-settings IPC 由 Shell
+    // 界面语言持久值（auto / zh-CN / pt-BR / ru-RU / en），经 i18n-settings IPC 由 Shell
     // 持有与落盘；"auto" 的本地解析在 onI18nSnapshotChanged 里做。
     property string language: "auto"
     readonly property var styles: [
@@ -164,7 +163,7 @@ ColumnLayout {
     }
 
     function isValidLanguage(lang) {
-        return lang === "zh-CN" || lang === "pt-BR" || lang === "en" || lang === "auto"
+        return lang === "zh-CN" || lang === "pt-BR" || lang === "ru-RU" || lang === "en" || lang === "auto"
     }
 
     function setLanguage(lang) {
@@ -219,10 +218,9 @@ ColumnLayout {
     // Picks the picture the login splash paints. The bridge converts the
     // dialog's URL to a local path; the Shell validates and persists it, and
     // switches the splash mode to "image" in the same save.
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: splashImageDialog
         title: I18n.tr("Choose splash image")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("Images (*.jpg *.jpeg *.png *.webp *.bmp *.avif)")]
         onAccepted: {
             if (themePage.bridge
@@ -247,7 +245,7 @@ ColumnLayout {
     }
 
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Interface shape")
         backgroundColor: colors.card
         Item {
@@ -298,7 +296,7 @@ ColumnLayout {
                                 Layout.bottomMargin: 10
                                 text: choice.modelData.name
                                 color: Demo.AppTheme.text
-                                font.pixelSize: 13
+                                font.pixelSize: Foundation.AppTheme.px(13)
                                 font.weight: Font.Medium
                                 elide: Text.ElideRight
                             }
@@ -307,7 +305,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: themePage.shellStyle === "material"
             title: I18n.tr("Theme palette")
             description: themePage.materialAccentName ? I18n.tr("Current seed color: ") + themePage.materialAccentName : I18n.tr("Material You: derive the whole palette from the wallpaper hue")
@@ -323,7 +321,7 @@ ColumnLayout {
                 onSelectionChanged: index => themePage.selectMaterialColorScheme(model[index].id)
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: themePage.shellStyle !== "material"
             title: I18n.tr("Material style")
             Controls.SettingsSelect {
@@ -336,12 +334,12 @@ ColumnLayout {
                 onSelectionChanged: index => themeMaterialSettings.setGlassStyle(index)
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr(themePage.shellStyle === "material" ? "Background blur" : "Blur strength")
             Text {
                 text: themeMaterialSettings.percentage(themeMaterialSettings.blurStrength)
                 color: colors.secondaryText
-                font.pixelSize: 11
+                font.pixelSize: Foundation.AppTheme.px(11)
             }
             Controls.SettingsSlider {
                 accentColor: colors.accent
@@ -355,13 +353,13 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: themePage.shellStyle !== "material"
             title: I18n.tr("Liquid strength")
             Text {
                 text: themeMaterialSettings.percentage(themeMaterialSettings.liquidStrength)
                 color: colors.secondaryText
-                font.pixelSize: 11
+                font.pixelSize: Foundation.AppTheme.px(11)
             }
             Controls.SettingsSlider {
                 accentColor: colors.accent
@@ -377,10 +375,10 @@ ColumnLayout {
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Desktop arrival")
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Reduce motion")
             description: I18n.tr("Reduce animations across the desktop, including the login arrival")
             Controls.SettingsSwitch {
@@ -395,7 +393,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Arrival duration")
             Controls.SettingsSelect {
                 objectName: "startupRevealDuration"
@@ -409,7 +407,7 @@ ColumnLayout {
                     themePage.reduceMotion, themePage.startupRevealOptions[index])
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Splash background")
             description: I18n.tr("Solid follows the light or dark appearance; an image is shown full screen while the desktop loads")
             Controls.SettingsSelect {
@@ -430,7 +428,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Splash image")
             description: themePage.splashImageName.length > 0
                 ? themePage.splashImageName
@@ -465,9 +463,9 @@ ColumnLayout {
         bridge: themePage.bridge
         suppressInitialRequest: true
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "theme-language-entry"
             title: I18n.tr("Language")
             description: I18n.tr("Switch the interface language; applies live.")
@@ -479,7 +477,8 @@ ColumnLayout {
                     { id: "auto", label: I18n.tr("Follow system") },
                     { id: "zh-CN", label: "简体中文" },
                     { id: "en", label: "English" },
-                    { id: "pt-BR", label: "Português (Brasil)" }
+                    { id: "pt-BR", label: "Português (Brasil)" },
+                    { id: "ru-RU", label: "Русский" }
                 ]
                 currentIndex: Math.max(0, model.findIndex(function(option) {
                     return option.id === themePage.language
@@ -490,12 +489,12 @@ ColumnLayout {
             }
         }
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         backgroundColor: themePage.colors.card
         // Installed KDE themes live on their own page, like Fonts: the grid and
         // its two import rows would otherwise push every other Theme setting
         // far down this page.
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             id: customThemesEntry
             minimumRowHeight: 36
             allowStacking: false
@@ -525,7 +524,7 @@ ColumnLayout {
                 Layout.preferredHeight: 16
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             id: fontsEntry
             minimumRowHeight: 36
             allowStacking: false
@@ -561,7 +560,7 @@ ColumnLayout {
         visible: themePage.errorText.length > 0
         text: themePage.errorText
         color: "#ff453a"
-        font.pixelSize: 10
+        font.pixelSize: Foundation.AppTheme.px(10)
         wrapMode: Text.Wrap
     }
 }

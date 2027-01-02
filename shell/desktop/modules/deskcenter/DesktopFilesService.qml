@@ -8,6 +8,7 @@ import qs.desktop.modules.common
 import qs.desktop.modules.platform
 import "DesktopOutputs.mjs" as DesktopOutputs
 import "DesktopGroups.mjs" as DesktopGroups
+import "DesktopErrors.mjs" as DesktopErrors
 
 // Presentation-facing desktop file model. All filesystem, MIME, clipboard,
 // and launcher work is delegated to the two resident services; this object
@@ -26,6 +27,15 @@ QtObject {
     property var clipboardPaths: []
     property var availableOutputs: DesktopOutputs.outputNames(ScreenLifecycle.usableScreens)
     readonly property string defaultOutput: ScreenLifecycle.activeScreen?.name ?? ""
+
+    // Measure the same font for widget placement and for the file grid.
+    // Keep Qt's default font intact, including its original size unit.
+    readonly property FontMetrics _originalLabel: FontMetrics {}
+    readonly property FontMetrics _scaledLabel: FontMetrics {
+        font.pointSize: service._originalLabel.font.pointSize * AppearanceTokens.typography.textScale
+    }
+    readonly property FontMetrics labelFontMetrics: AppearanceTokens.typography.textScale === 1
+        ? _originalLabel : _scaledLabel
 
     // One writer for the existing module settings. Multiple desktop windows
     // must not hold independent caches of the same Settings file.
@@ -119,7 +129,7 @@ QtObject {
         if (!paths.length)
             return
         DataClient.request("desktop.place", { paths: paths, output: output || defaultOutput }, function(response) {
-            _result(response, function(result) {
+            _result("desktop.place", response, function(result) {
                 service.applySnapshot(result.desktop)
                 if (callback)
                     callback()
@@ -133,18 +143,19 @@ QtObject {
     onAvailableOutputsChanged: configureOutputs()
     onDefaultOutputChanged: configureOutputs()
 
-    function _result(response, success, failure) {
+    function _result(operation, response, success, failure) {
         if (response?.ok) {
             if (success)
                 success(response.result || ({}))
         } else if (failure) {
-            failure(response?.error?.message || I18n.tr("Operation did not complete"))
+            console.warn("[DesktopFiles] " + operation + " failed: " + JSON.stringify(response?.error))
+            failure(I18n.tr(DesktopErrors.errorText(operation, response?.error)))
         }
     }
 
     function requestDesktopRefresh() {
         DataClient.request("desktop.refresh", {}, function(response) {
-            _result(response, function() { reload() }, function(message) {
+            _result("desktop.refresh", response, function() { reload() }, function(message) {
                 service.lastError = message
             })
         })
@@ -165,8 +176,10 @@ QtObject {
     }
 
     function _platform(operation, payload, callback) {
+        // The same error is worth a new notification when it happens again.
+        lastError = ""
         PlatformClient.request(operation, payload, function(response) {
-            _result(response, callback, function(message) {
+            _result(operation, response, callback, function(message) {
                 service.lastError = message
             })
         })
@@ -238,7 +251,7 @@ QtObject {
     function createUntitledFolder(callback, output) {
         if (!directory)
             return
-        _platform("file.create-folder", { directory: directory }, function(result) {
+        _platform("file.create-folder", { directory: directory, name: I18n.tr("untitled folder") }, function(result) {
             placeEntries([result.path], output, function() {
                 if (callback)
                     callback(result.path)
@@ -249,7 +262,7 @@ QtObject {
     function createUntitledFile(callback, output) {
         if (!directory)
             return
-        _platform("file.create-file", { directory: directory }, function(result) {
+        _platform("file.create-file", { directory: directory, name: I18n.tr("untitled file.txt") }, function(result) {
             placeEntries([result.path], output, function() {
                 if (callback)
                     callback(result.path)
@@ -388,17 +401,20 @@ QtObject {
     }
 
     function importExternalUrls(urls, action, output) {
+        if (!directory)
+            return false
         const paths = DesktopOutputs.localPaths(urls)
         if (!paths.length) {
             lastError = I18n.tr("Only local files can be dropped")
-            return
+            return false
         }
         const local = paths.filter(function(path) { return DesktopOutputs.isDesktopPath(path, service.directory) })
         const incoming = paths.filter(function(path) { return !DesktopOutputs.isDesktopPath(path, service.directory) })
         if (local.length)
             placeEntries(local, output)
         if (incoming.length)
-            transfer(incoming, action === Qt.MoveAction ? "move" : "copy", undefined, output)
+            return transfer(incoming, action === Qt.MoveAction ? "move" : "copy", undefined, output)
+        return true
     }
 
     property Connections dataConnection: Connections {

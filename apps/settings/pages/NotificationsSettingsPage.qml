@@ -1,6 +1,6 @@
 import "../components" as SettingsControls
-import Kos.Demo as Demo
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../../shared/qml/controls" as LiquidControls
@@ -12,7 +12,8 @@ ColumnLayout {
     property var bridge: null
     property var state: ({})
     property bool pending: false
-    property string errorText: ""
+    property string errorSource: ""
+    readonly property string errorText: I18n.tr(errorSource)
     property string appFilter: ""
     readonly property bool ready: state.ready === true && bridge !== null
     readonly property var applications: (state.sources || []).filter(source => source.appName.toLowerCase().indexOf(appFilter.toLowerCase()) >= 0)
@@ -36,7 +37,7 @@ ColumnLayout {
             page.pending = false;
             if (snapshot.ready !== undefined)
                 page.state = snapshot;
-            page.errorText = page.bridge.lastError || snapshot.saveError || "";
+            page.errorSource = page.bridge.lastError || snapshot.saveError || "";
         }
     }
     Component.onCompleted: refresh()
@@ -52,9 +53,9 @@ ColumnLayout {
         text: I18n.tr("The notification center shows the latest three message cards; expand it to browse everything. Long messages expand on click.")
         color: page.theme.secondaryText
         wrapMode: Text.Wrap
-        font.pixelSize: 13
+        font.pixelSize: Foundation.AppTheme.px(13)
     }
-    Demo.SettingsGroup {
+    SettingsControls.SettingsGroup {
         title: I18n.tr("Notifications")
         backgroundColor: page.theme.card
         Repeater {
@@ -90,7 +91,7 @@ ColumnLayout {
                     detail: I18n.tr("Shows counts and alert dots on Dock app icons")
                 }
             ]
-            delegate: Demo.SettingsItem {
+            delegate: SettingsControls.SettingsItem {
                 required property var modelData
                 title: modelData.title
                 description: modelData.detail
@@ -106,14 +107,12 @@ ColumnLayout {
             }
         }
     }
-    Demo.SettingsGroup {
+    SettingsControls.SettingsGroup {
         title: I18n.tr("App notifications")
         backgroundColor: page.theme.card
-        Demo.SettingsItem {
+        SettingsControls.SettingsItem {
             title: I18n.tr("Search")
-            Demo.LiquidTextField {
-                Layout.preferredWidth: 240
-                implicitHeight: 24
+            SettingsControls.SettingsItem.HintField {
                 materialForm: true
                 placeholderText: I18n.tr("Search apps that sent notifications")
                 onTextChanged: page.appFilter = text
@@ -122,7 +121,7 @@ ColumnLayout {
         }
         Repeater {
             model: page.applications
-            delegate: Demo.SettingsItem {
+            delegate: SettingsControls.SettingsItem {
                 id: appRow
                 required property var modelData
                 readonly property bool blocked: (page.state.blockedKeys || []).indexOf(modelData.key) >= 0
@@ -141,7 +140,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        SettingsControls.SettingsItem {
             visible: page.applications.length === 0
             description: page.appFilter ? I18n.tr("No matching apps") : I18n.tr("Apps appear here once they send notifications")
         }
@@ -151,7 +150,7 @@ ColumnLayout {
         visible: !page.ready || page.errorText.length > 0
         text: page.errorText || (page.bridge ? I18n.tr("Connecting to the notification service…") : I18n.tr("Notification service not connected"))
         color: page.errorText ? "#ff453a" : page.theme.secondaryText
-        font.pixelSize: 10
+        font.pixelSize: Foundation.AppTheme.px(10)
         wrapMode: Text.Wrap
     }
 }

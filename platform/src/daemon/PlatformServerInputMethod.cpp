@@ -145,6 +145,12 @@ bool PlatformServer::handleInputMethodOperation(QLocalSocket *socket, const QJso
         return true;
     }
 
+    if (op == QStringLiteral("inputmethod.toggle")) {
+        m_kimpanelBridge->toggle();
+        respond(socket, request, true, {});
+        return true;
+    }
+
     if (op == QStringLiteral("inputmethod.configure")) {
         m_kimpanelBridge->configure();
         respond(socket, request, true, {});

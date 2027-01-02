@@ -1,4 +1,5 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import Quickshell
 import Quickshell.Wayland
 import "../../../shared/qml/i18n"
@@ -30,15 +31,14 @@ AnimatedPopupWindow {
     property bool useSavedCredentials: false
     property bool confirmForgetNetwork: false
     property string dialogError: ""
-    // Keep the popup geometry stable while a join sheet opens. The sheet is
-    // intentionally narrower than the 310px Wi-Fi list, so it reads as a
-    // nested action instead of making the top-bar panel suddenly expand.
-    implicitWidth: 310
+    property bool awaitingConnection: false
+    property bool awaitingForget: false
+    readonly property bool canConfirm: networkDialogOverlay.requestedOpen && !!selectedNetwork
+        && !confirmForgetNetwork && !NetworkService.wifiForgetInProgress && !NetworkService.wifiConnectInProgress
+        && NetworkService.wifiAvailable && NetworkService.wifiEnabled && !NetworkService.wifiDisconnectInProgress
+    implicitWidth: 310 + 15 * AppearanceTokens.typography.extra(12)
     implicitHeight: 365
     color: "transparent"
-    // A password field lives in this separate Wayland popup surface. It must
-    // explicitly own keyboard focus; otherwise the Bar's prior focus target
-    // can keep receiving text even after the modal appears.
     grabFocus: true
     motionOrigin: !dockHosted ? Item.Top
         : dockEdge === "left" ? Item.Left
@@ -85,6 +85,7 @@ AnimatedPopupWindow {
     }
 
     function open(item) {
+        closeNetworkDialog()
         anchorItem = item
         show()
         // Refresh first so wifiDeviceName is populated before the scan runs;
@@ -100,11 +101,10 @@ AnimatedPopupWindow {
         hide()
     }
 
-    // If the display server ever closes the popup behind our back, fold the
-    // open state too.
+    // The compositor can dismiss the picker during handoff to the modal.
     onClosed: {
         if (panel.requestedOpen)
-            panel.close()
+            panel.hide()
     }
 
     Connections {
@@ -127,7 +127,7 @@ AnimatedPopupWindow {
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "quickshell-networkpanel-backdrop"
+        WlrLayershell.namespace: "dock"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         anchors {
             top: true
@@ -164,14 +164,8 @@ AnimatedPopupWindow {
 
     Shortcut {
         sequence: "Escape"
-        enabled: panel.requestedOpen || networkDialogOverlay.requestedOpen
-        onActivated: {
-            if (networkDialogOverlay.requestedOpen) {
-                panel.closeNetworkDialog()
-            } else {
-                panel.close()
-            }
-        }
+        enabled: panel.requestedOpen
+        onActivated: panel.close()
     }
 
     function openWirelessSettings() {
@@ -187,26 +181,19 @@ AnimatedPopupWindow {
     }
 
     function showNetworkDialog(network) {
-        selectedNetwork = network
-        requestedUsername = ""
-        requestedPassword = ""
-        requestedAnonymousIdentity = ""
-        selectedEnterpriseEap = "peap"
-        showAnonymousIdentity = false
-        useSavedCredentials = Boolean(network.savedProfileUuid && !network.enterprise)
-        confirmForgetNetwork = false
-        dialogError = ""
-        // TextInput keeps its own editable `text` property. Clearing only the
-        // state above would leave the prior secret painted in this reusable
-        // dialog when the user selects a different access point.
-        usernameInput.clear()
-        passwordInput.clear()
-        anonymousIdentityInput.clear()
+        resetNetworkDialog()
+        selectedNetwork = NetworkService.wifiSelection(network)
+        useSavedCredentials = Boolean(selectedNetwork.savedProfileUuid && !selectedNetwork.enterprise)
+        if (panel.requestedOpen)
+            panel.hide()
         networkDialogOverlay.open()
         passwordFocusTimer.restart()
     }
 
     function closeNetworkDialog() {
+        passwordFocusTimer.stop()
+        awaitingConnection = false
+        awaitingForget = false
         networkDialogOverlay.close()
         requestedPassword = ""
         passwordInput.clear()
@@ -215,6 +202,8 @@ AnimatedPopupWindow {
     }
 
     function resetNetworkDialog() {
+        awaitingConnection = false
+        awaitingForget = false
         selectedNetwork = null
         requestedUsername = ""
         requestedPassword = ""
@@ -230,32 +219,43 @@ AnimatedPopupWindow {
     }
 
     function confirmConnection() {
-        if (!selectedNetwork)
+        if (!canConfirm)
             return
         if (selectedNetwork.active) {
             closeNetworkDialog()
             return
         }
-        if (selectedNetwork.enterprise && !requestedUsername.length) {
-            dialogError = I18n.tr("Enter a username")
+        const row = selectedNetwork
+        if (row.enterprise && !requestedUsername.length) {
+            dialogError = "Enter a username"
             usernameInput.forceActiveFocus()
             return
         }
-        if (selectedNetwork.enterprise) {
-            if (!requestedPassword.length) {
-                dialogError = I18n.tr("Enter the Wi‑Fi password")
-                passwordInput.forceActiveFocus()
-                return
-            }
-            dialogError = ""
-            NetworkService.connectEnterpriseWifi(selectedNetwork.ssid,
-                requestedUsername, requestedPassword, selectedEnterpriseEap,
-                requestedAnonymousIdentity)
+        if (row.needsPassword && !useSavedCredentials && !requestedPassword.length) {
+            dialogError = "Enter the Wi‑Fi password"
+            passwordInput.forceActiveFocus()
             return
         }
         dialogError = ""
-        NetworkService.connectWifi(selectedNetwork.ssid, requestedPassword,
-            selectedNetwork.savedProfileUuid || "")
+        awaitingConnection = true
+        const finish = function(error) {
+            if (!panel.awaitingConnection || panel.selectedNetwork !== row)
+                return
+            panel.awaitingConnection = false
+            if (!error)
+                panel.closeNetworkDialog()
+            else {
+                panel.dialogError = error
+                if (passwordInput.visible)
+                    passwordInput.forceActiveFocus()
+            }
+        }
+        const started = row.enterprise
+            ? NetworkService.connectEnterpriseWifi(row, requestedUsername, requestedPassword,
+                selectedEnterpriseEap, requestedAnonymousIdentity, finish)
+            : NetworkService.connectWifi(row.ssid, requestedPassword, row.savedProfileUuid || "", row, finish)
+        if (!started)
+            finish("Network changed. Select it again")
     }
 
     LiquidGlassPanel {
@@ -290,21 +290,83 @@ AnimatedPopupWindow {
         border.width: 1
         border.color: Qt.rgba(0.74, 0.95, 1, 0.28)
 
-        Text {
-            visible: false
-            anchors { left: parent.left; top: parent.top; leftMargin: 13; topMargin: 10 }
-            text: NetworkService.wifiEnabled ? I18n.tr("Nearby Wi‑Fi") : I18n.tr("Wi‑Fi is off")
-            color: ThemeService.foregroundColor
-            style: Text.Raised
-            styleColor: Qt.rgba(0, 0, 0, 0.50)
-            opacity: 0.78
-            font { pixelSize: 11; weight: Font.DemiBold }
+        Item {
+            id: wiredRow
+
+            // NetworkService.wired: null while no cable is plugged in.
+            readonly property var connection: NetworkService.wired
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
+            readonly property bool connected: wiredRow.connection?.deviceState === "connected"
+
+            visible: wiredRow.connection !== null
+            height: Math.max(46, wiredText.implicitHeight + 10)
+            Accessible.role: Accessible.StaticText
+            Accessible.name: wiredName.text + ", " + (wiredRow.connected ? I18n.tr("Connected") + ", " : "") + wiredDetails.text
+
+            BundledIcon {
+                objectName: "wired-connected"
+                visible: wiredRow.connected
+                anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                name: "network.connected"
+                color: panelSurface.foregroundColor
+                size: 19
+            }
+            BundledIcon {
+                anchors { left: parent.left; leftMargin: 36; verticalCenter: parent.verticalCenter }
+                name: "network.ethernet"
+                color: panelSurface.foregroundColor
+                size: 16
+            }
+            Column {
+                id: wiredText
+                anchors {
+                    left: parent.left; leftMargin: 64
+                    right: parent.right; rightMargin: 12
+                    verticalCenter: parent.verticalCenter
+                }
+                spacing: 1
+
+                GlassText {
+                    id: wiredName
+                    objectName: "wired-name"
+                    width: parent.width
+                    text: wiredRow.connection?.connectionName || I18n.tr("Wired network")
+                    color: panelSurface.foregroundColor
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
+                }
+                GlassText {
+                    id: wiredDetails
+                    objectName: "wired-details"
+                    width: parent.width
+                    text: [wiredRow.connected ? "" : wiredRow.connection?.deviceState === "connecting"
+                            ? I18n.tr("Connecting to network…")
+                            : wiredRow.connection?.deviceState === "disconnecting"
+                                ? I18n.tr("Disconnecting…") : I18n.tr("Not connected"),
+                        wiredRow.connection?.deviceName ?? "", wiredRow.connection?.ipv4 ?? ""]
+                        .filter(part => part.length > 0).join(" · ")
+                    color: panelSurface.secondaryForegroundColor
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.pixelSize: AppearanceTokens.typography.px(10)
+                }
+            }
+        }
+        Rectangle {
+            id: wiredDivider
+            visible: wiredRow.visible
+            anchors { left: parent.left; right: parent.right; top: wiredRow.bottom; topMargin: 6 }
+            height: 1
+            color: panelSurface.secondaryForegroundColor
+            opacity: 0.25
         }
 
         ListView {
             id: wifiList
             anchors {
-                left: parent.left; right: parent.right; top: parent.top; bottom: settingsFooter.top
+                left: parent.left; right: parent.right; bottom: settingsFooter.top
+                top: wiredRow.visible ? wiredDivider.bottom : parent.top
                 leftMargin: 8; rightMargin: 8; topMargin: 8; bottomMargin: 0
             }
             clip: true
@@ -385,7 +447,7 @@ AnimatedPopupWindow {
                     style: Text.Raised
                     styleColor: Qt.rgba(0, 0, 0, 0.50)
                     elide: Text.ElideRight
-                    font { pixelSize: 12; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                     textFormat: Text.PlainText
                 }
                 MouseArea {
@@ -396,23 +458,42 @@ AnimatedPopupWindow {
                     onClicked: panel.showNetworkDialog(modelData)
                 }
             }
-            GlassText {
+            Column {
                 anchors.centerIn: parent
-                visible: NetworkService.wifiEnabled && NetworkService.wifiScanInProgress
-                    && NetworkService.nearbyWifi.length === 0
-                text: I18n.tr("Scanning…")
-                color: panelSurface.secondaryForegroundColor
-                opacity: 0.5
-                font.pixelSize: 12
-            }
-            GlassText {
-                anchors.centerIn: parent
-                visible: NetworkService.wifiEnabled && !NetworkService.wifiScanInProgress
-                    && NetworkService.nearbyWifi.length === 0
-                text: I18n.tr("No Wi‑Fi networks found")
-                color: panelSurface.secondaryForegroundColor
-                opacity: 0.5
-                font.pixelSize: 12
+                width: parent.width - 24
+                visible: wifiList.count === 0
+                spacing: 10
+                GlassText {
+                    width: parent.width
+                    text: NetworkService.wifiNotice
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    color: panelSurface.foregroundColor
+                    font.pixelSize: AppearanceTokens.typography.px(13)
+                }
+                Foundation.KosButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: NetworkService.wifiAvailable
+                        && (!NetworkService.wifiEnabled || NetworkService.wifiScanFailed)
+                    enabled: NetworkService.canToggleWifi && !NetworkService.wifiScanning
+                    highlighted: true
+                    text: NetworkService.wifiEnabled ? I18n.tr("Retry") : I18n.tr("Turn on")
+                    onClicked: {
+                        if (NetworkService.wifiEnabled)
+                            NetworkService.refreshWifiNetworks()
+                        else
+                            NetworkService.setWifiEnabled(true)
+                    }
+                }
+                GlassText {
+                    width: parent.width
+                    visible: !NetworkService.wifiEnabled && text.length > 0
+                    text: NetworkService.wifiToggleError
+                    wrapMode: Text.Wrap
+                    horizontalAlignment: Text.AlignHCenter
+                    color: panelSurface.secondaryForegroundColor
+                    font.pixelSize: AppearanceTokens.typography.px(11)
+                }
             }
         }
 
@@ -464,7 +545,7 @@ AnimatedPopupWindow {
                     color: panelSurface.foregroundColor
                     style: Text.Raised
                     styleColor: Qt.rgba(0, 0, 0, 0.50)
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
             }
 
@@ -499,13 +580,21 @@ AnimatedPopupWindow {
             // This is a system dialog now, independent of the narrow Wi-Fi
             // list that launched it.
             width: Math.min(420, networkDialogOverlay.width - 44)
-            height: Math.min(
+            height: Math.min(Math.max(
                 panel.selectedNetwork?.enterprise
                     ? (panel.showAnonymousIdentity ? 374 : 330)
                     : 292,
+                joinFields.y + joinFields.implicitHeight + 18),
                 networkDialogOverlay.height - 40
             )
             focus: networkDialogOverlay.visible
+            Shortcut {
+                sequence: "Escape"
+                enabled: networkDialogOverlay.requestedOpen
+                onActivated: panel.closeNetworkDialog()
+            }
+            Keys.onReturnPressed: panel.confirmConnection()
+            Keys.onEnterPressed: panel.confirmConnection()
 
             // Gaps inside the card belong to the dialog, not its dismissing
             // full-screen MouseArea below.
@@ -532,9 +621,9 @@ AnimatedPopupWindow {
                 anchors { right: parent.right; top: parent.top; rightMargin: 13; topMargin: 12 }
                 color: networkDialogOverlay.contentControlFill
                 border.width: 1; border.color: networkDialogOverlay.contentControlBorder
-                opacity: NetworkService.wifiConnectInProgress ? 0.55 : 1.0
-                BundledIcon { anchors.centerIn: parent; name: NetworkService.wifiConnectInProgress ? "network.dialog.busy" : "network.dialog.connect"; color: networkDialogOverlay.contentForegroundColor; size: 18 }
-                MouseArea { anchors.fill: parent; enabled: !NetworkService.wifiConnectInProgress; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: panel.confirmConnection() }
+                opacity: panel.canConfirm ? 1.0 : 0.55
+                BundledIcon { anchors.centerIn: parent; name: panel.awaitingConnection ? "network.dialog.busy" : "network.dialog.connect"; color: networkDialogOverlay.contentForegroundColor; size: 18 }
+                MouseArea { anchors.fill: parent; enabled: panel.canConfirm; cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor; onClicked: panel.confirmConnection() }
             }
 
             BundledIcon {
@@ -546,6 +635,7 @@ AnimatedPopupWindow {
             }
 
             Column {
+                id: joinFields
                 anchors { left: parent.left; right: parent.right; top: joinWifiGlyph.bottom; topMargin: 10; leftMargin: 22; rightMargin: 22 }
                 spacing: 9
                 Text {
@@ -554,22 +644,22 @@ AnimatedPopupWindow {
                         .arg(panel.selectedNetwork?.ssid || "Wi‑Fi")
                     color: networkDialogOverlay.contentForegroundColor
                     elide: Text.ElideRight
-                    font { pixelSize: 18; weight: Font.Bold }
+                    font { pixelSize: AppearanceTokens.typography.px(18); weight: Font.Bold }
                     textFormat: Text.PlainText
                 }
                 GlassText {
                     width: parent.width
-                    text: NetworkService.wifiConnectInProgress ? I18n.tr("Joining this WLAN…")
+                    text: panel.awaitingConnection ? I18n.tr("Joining this WLAN…")
                         : (panel.selectedNetwork?.active ? I18n.tr("Already connected to this WLAN.")
                         : (panel.selectedNetwork?.enterprise
                             ? I18n.tr("Enter a username and password to join this WLAN.")
-                            : (panel.useSavedCredentials
+                            : (panel.useSavedCredentials && panel.selectedNetwork?.needsPassword
                                 ? I18n.tr("The saved password will be used to join this WLAN.")
-                                : (panel.selectedNetwork?.secured
+                                : (panel.selectedNetwork?.needsPassword
                                 ? I18n.tr("Enter the password to join this WLAN.") : I18n.tr("Join this WLAN.")))))
                     color: networkDialogOverlay.contentSecondaryColor
                     wrapMode: Text.WordWrap
-                    font.pixelSize: 14
+                    font.pixelSize: AppearanceTokens.typography.px(14)
                 }
 
                 Row {
@@ -597,7 +687,7 @@ AnimatedPopupWindow {
                                 anchors.centerIn: parent
                                 text: modelData.label
                                 color: networkDialogOverlay.contentForegroundColor
-                                font { pixelSize: 10; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
                             }
                             MouseArea {
                                 anchors.fill: parent
@@ -611,14 +701,14 @@ AnimatedPopupWindow {
                         text: panel.selectedEnterpriseEap === "peap"
                             ? "MSCHAPv2" : "PAP"
                         color: networkDialogOverlay.contentSecondaryColor
-                        font.pixelSize: 10
+                        font.pixelSize: AppearanceTokens.typography.px(10)
                     }
                     GlassText {
                         anchors.verticalCenter: parent.verticalCenter
                         text: panel.showAnonymousIdentity
                             ? I18n.tr("Hide") : I18n.tr("Anonymous identity")
                         color: networkDialogOverlay.contentSecondaryColor
-                        font.pixelSize: 10
+                        font.pixelSize: AppearanceTokens.typography.px(10)
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -4
@@ -633,7 +723,7 @@ AnimatedPopupWindow {
                 Rectangle {
                     visible: Boolean(panel.selectedNetwork && !panel.selectedNetwork.active
                         && (panel.selectedNetwork.enterprise
-                            || (panel.selectedNetwork.secured
+                            || (panel.selectedNetwork.needsPassword
                                 && !panel.useSavedCredentials)))
                     width: parent.width
                     height: panel.selectedNetwork?.enterprise
@@ -653,9 +743,9 @@ AnimatedPopupWindow {
                         selectionColor: Qt.rgba(0.15, 0.52, 1, 0.48)
                         selectedTextColor: networkDialogOverlay.contentForegroundColor
                         clip: true
-                        font.pixelSize: 14
+                        font.pixelSize: AppearanceTokens.typography.px(14)
                         onTextEdited: panel.requestedUsername = text
-                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !usernameInput.text && !usernameInput.activeFocus; text: I18n.tr("Username"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: 14 }
+                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !usernameInput.text && !usernameInput.activeFocus; text: I18n.tr("Username"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: AppearanceTokens.typography.px(14) }
                     }
                     Rectangle {
                         visible: Boolean(panel.selectedNetwork?.enterprise)
@@ -680,10 +770,11 @@ AnimatedPopupWindow {
                         selectedTextColor: networkDialogOverlay.contentForegroundColor
                         echoMode: TextInput.Password
                         clip: true
-                        font.pixelSize: 14
+                        font.pixelSize: AppearanceTokens.typography.px(14)
                         onTextEdited: panel.requestedPassword = text
-                        Keys.onPressed: function(event) { if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { panel.confirmConnection(); event.accepted = true } }
-                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !passwordInput.text && !passwordInput.activeFocus; text: I18n.tr("Password"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: 14 }
+                        Keys.onReturnPressed: panel.confirmConnection()
+                        Keys.onEnterPressed: panel.confirmConnection()
+                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !passwordInput.text && !passwordInput.activeFocus; text: I18n.tr("Password"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: AppearanceTokens.typography.px(14) }
                     }
                     Rectangle {
                         visible: Boolean(panel.selectedNetwork?.enterprise
@@ -706,9 +797,9 @@ AnimatedPopupWindow {
                         selectionColor: Qt.rgba(0.15, 0.52, 1, 0.48)
                         selectedTextColor: networkDialogOverlay.contentForegroundColor
                         clip: true
-                        font.pixelSize: 14
+                        font.pixelSize: AppearanceTokens.typography.px(14)
                         onTextEdited: panel.requestedAnonymousIdentity = text
-                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !anonymousIdentityInput.text && !anonymousIdentityInput.activeFocus; text: I18n.tr("Anonymous identity (optional)"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: 14 }
+                        GlassText { anchors.verticalCenter: parent.verticalCenter; visible: !anonymousIdentityInput.text && !anonymousIdentityInput.activeFocus; text: I18n.tr("Anonymous identity (optional)"); color: networkDialogOverlay.contentSecondaryColor; font.pixelSize: AppearanceTokens.typography.px(14) }
                     }
                 }
                 Rectangle {
@@ -716,23 +807,29 @@ AnimatedPopupWindow {
                         && (!panel.selectedNetwork.active || panel.confirmForgetNetwork)
                         && !panel.selectedNetwork.enterprise && panel.useSavedCredentials)
                     width: parent.width
-                    height: 38
+                    height: Math.max(38, savedHint.implicitHeight + 10)
                     radius: 14
                     color: Qt.rgba(0.15, 0.52, 1, 0.16)
                     border.width: 1
                     border.color: Qt.rgba(0.28, 0.64, 1, 0.36)
                     GlassText {
-                        anchors { left: parent.left; leftMargin: 13; verticalCenter: parent.verticalCenter }
+                        id: savedHint
+                        anchors { left: parent.left; leftMargin: 13; right: editAction.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
+                        wrapMode: Text.Wrap
                         text: panel.confirmForgetNetwork
-                            ? I18n.tr("Forget this network?") : I18n.tr("✓  Password saved")
+                            ? I18n.tr("Forget this network?") : panel.selectedNetwork?.needsPassword ? I18n.tr("✓  Password saved") : I18n.tr("Saved")
                         color: networkDialogOverlay.contentForegroundColor
-                        font { pixelSize: 12; weight: Font.DemiBold }
+                        font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                     }
                     GlassText {
-                        anchors { right: parent.right; rightMargin: 60; verticalCenter: parent.verticalCenter }
+                        id: editAction
+                        visible: panel.confirmForgetNetwork || !!panel.selectedNetwork?.needsPassword
+                        // Keep the original spacing where possible. Each action
+                        // extends its pointer target 5 px beyond its text.
+                        anchors { right: forgetAction.left; rightMargin: Math.max(12, 47 - forgetAction.width); verticalCenter: parent.verticalCenter }
                         text: panel.confirmForgetNetwork ? I18n.tr("Cancel") : I18n.tr("Change")
                         color: networkDialogOverlay.contentSecondaryColor
-                        font.pixelSize: 11
+                        font.pixelSize: AppearanceTokens.typography.px(11)
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -5
@@ -741,6 +838,7 @@ AnimatedPopupWindow {
                                 if (panel.confirmForgetNetwork)
                                     panel.confirmForgetNetwork = false
                                 else {
+                                    panel.dialogError = ""
                                     panel.useSavedCredentials = false
                                     passwordFocusTimer.restart()
                                 }
@@ -748,22 +846,24 @@ AnimatedPopupWindow {
                         }
                     }
                     GlassText {
+                        id: forgetAction
                         anchors { right: parent.right; rightMargin: 13; verticalCenter: parent.verticalCenter }
                         text: NetworkService.wifiForgetInProgress ? "…"
                             : (panel.confirmForgetNetwork ? I18n.tr("Confirm") : I18n.tr("Forget"))
                         color: panel.confirmForgetNetwork ? "#d93025" : networkDialogOverlay.contentSecondaryColor
                         opacity: NetworkService.wifiForgetInProgress ? 0.5 : 1.0
-                        font.pixelSize: 11
+                        font.pixelSize: AppearanceTokens.typography.px(11)
                         MouseArea {
                             anchors.fill: parent
                             anchors.margins: -5
-                            enabled: !NetworkService.wifiForgetInProgress
+                            enabled: !NetworkService.wifiForgetInProgress && !NetworkService.wifiConnectInProgress
+                                && NetworkService.currentSelection(panel.selectedNetwork)
                             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                             onClicked: {
                                 if (!panel.confirmForgetNetwork) {
                                     panel.confirmForgetNetwork = true
                                 } else {
-                                    NetworkService.forgetWifiProfile(panel.selectedNetwork.ssid,
+                                    panel.awaitingForget = NetworkService.forgetWifiProfile(panel.selectedNetwork.ssid,
                                         panel.selectedNetwork.savedProfileUuid || "")
                                 }
                             }
@@ -771,21 +871,21 @@ AnimatedPopupWindow {
                     }
                 }
                 GlassText {
-                    visible: !panel.selectedNetwork?.active && !panel.selectedNetwork?.enterprise
-                        && !panel.useSavedCredentials
+                    visible: !!panel.selectedNetwork && !panel.selectedNetwork.active && !panel.selectedNetwork.enterprise
+                        && panel.selectedNetwork?.needsPassword && !panel.useSavedCredentials
                     width: parent.width
                     text: I18n.tr("The password will be stored securely by NetworkManager.")
                     color: networkDialogOverlay.contentTertiaryColor
                     wrapMode: Text.WordWrap
-                    font.pixelSize: 13
+                    font.pixelSize: AppearanceTokens.typography.px(13)
                 }
                 GlassText {
                     visible: panel.dialogError.length > 0
                     width: parent.width
-                    text: panel.dialogError
+                    text: I18n.tr(panel.dialogError)
                     color: "#ff6b61"
                     wrapMode: Text.WordWrap
-                    font.pixelSize: 12
+                    font.pixelSize: AppearanceTokens.typography.px(12)
                 }
             }
         }
@@ -796,36 +896,28 @@ AnimatedPopupWindow {
         interval: 16
         repeat: false
         onTriggered: {
-            if (panel.selectedNetwork?.enterprise && !panel.selectedNetwork?.active) {
-                networkDialog.forceActiveFocus()
+            if (!networkDialogOverlay.requestedOpen)
+                return
+            networkDialog.forceActiveFocus()
+            if (panel.selectedNetwork?.enterprise && !panel.selectedNetwork.active)
                 usernameInput.forceActiveFocus()
-            } else if (panel.selectedNetwork?.secured && !panel.selectedNetwork?.active
-                    && !panel.useSavedCredentials) {
-                networkDialog.forceActiveFocus()
+            else if (panel.selectedNetwork?.needsPassword && !panel.selectedNetwork.active && !panel.useSavedCredentials)
                 passwordInput.forceActiveFocus()
-            }
         }
     }
 
     Connections {
         target: NetworkService
-        function onWifiConnectionFinished(ssid, success) {
-            if (!panel.selectedNetwork || panel.selectedNetwork.ssid !== ssid)
-                return
-            if (success)
-                panel.closeNetworkDialog()
-            else {
-                panel.dialogError = NetworkService.wifiConnectError
-                passwordInput.forceActiveFocus()
-            }
-        }
         function onWifiForgetFinished(ssid, success) {
-            if (!panel.selectedNetwork || panel.selectedNetwork.ssid !== ssid)
+            if (!panel.awaitingForget || panel.selectedNetwork?.ssid !== ssid)
                 return
+            panel.awaitingForget = false
             if (success) {
                 // Switch this exact dialog to the new-network state instead
                 // of requiring the user to close and select the row again.
-                panel.selectedNetwork.savedProfileUuid = ""
+                panel.selectedNetwork = Object.assign({}, panel.selectedNetwork, {
+                    savedProfileUuid: "", scanRevision: NetworkService.wifiScanRevision
+                })
                 panel.useSavedCredentials = false
                 panel.confirmForgetNetwork = false
                 panel.dialogError = ""

@@ -7,6 +7,10 @@ Item {
     property var snapshot: null
     required property var widgetSize
     required property var appearance
+
+    readonly property real textScale: appearance?.textScale ?? 1
+    // Compact labels share a fixed-size cell with artwork or controls.
+    readonly property real compactScale: Math.min(1.2, textScale)
     property var host: null
 
     readonly property int spanCols: (widgetSize && widgetSize.length >= 2) ? Number(widgetSize[0]) : 2
@@ -19,6 +23,7 @@ Item {
     readonly property var weatherData: liveMode ? (host.weather ?? snapshot) : snapshot
     readonly property bool isZh: String(appearance?.locale ?? "").toLowerCase().startsWith("zh")
     readonly property bool isPt: String(appearance?.locale ?? "").toLowerCase().startsWith("pt")
+    readonly property bool isRu: String(appearance?.locale ?? "").toLowerCase().startsWith("ru")
 
     readonly property var pal: appearance?.palette ?? ({})
     readonly property color onSurface: pal.onSurface ?? appearance?.foreground ?? "#1e293b"
@@ -72,19 +77,19 @@ Item {
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: String(root.weatherData?.locationName || (root.isZh ? "本地" : root.isPt ? "Local" : "Local"))
+                text: String(root.weatherData?.locationName || (root.isZh ? "本地" : root.isRu ? "Здесь" : root.isPt ? "Local" : "Local"))
                 textFormat: Text.PlainText
                 color: root.onSurface
-                font { pixelSize: 13; weight: Font.DemiBold }
+                font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
                 elide: Text.ElideRight
             }
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: String((!root.liveMode && root.isPt && root.snapshot?.conditionTextPt)
+                text: String((!root.liveMode && root.isRu && root.snapshot?.conditionTextRu) || (!root.liveMode && root.isPt && root.snapshot?.conditionTextPt)
                     || root.weatherData?.conditionText || "")
                 color: root.onSurfaceVariant
-                font { pixelSize: 12; weight: Font.Medium }
+                font { pixelSize: Math.round(12 * root.compactScale); weight: Font.Medium }
                 elide: Text.ElideRight
             }
         }
@@ -95,9 +100,9 @@ Item {
             width: Math.max(1, parent.width - 36)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
-            text: root.loading ? (root.isZh ? "更新中…" : root.isPt ? "Atualizando…" : "Updating…") : (root.isZh ? "不可用" : root.isPt ? "Indisponível" : "Unavailable")
+            text: root.loading ? (root.isZh ? "更新中…" : root.isRu ? "Обновление…" : root.isPt ? "Atualizando…" : "Updating…") : (root.isZh ? "不可用" : root.isRu ? "Нет данных" : root.isPt ? "Indisponível" : "Unavailable")
             color: root.onSurface
-            font { pixelSize: 13; weight: Font.DemiBold }
+            font { pixelSize: Math.round(13 * root.compactScale); weight: Font.DemiBold }
         }
     }
 

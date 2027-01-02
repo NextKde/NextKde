@@ -10,7 +10,9 @@ import "WidgetLocalization.mjs" as WidgetLocalization
 
 Rectangle {
     id: root
-    property var catalog: []
+    property var catalog: null
+    required property var previewSession
+    readonly property bool previewActive: !!root.previewSession
     property var invalidPackages: []
     property var trippedPackages: []
     property var missingInstances: []
@@ -33,11 +35,12 @@ Rectangle {
         Screen.devicePixelRatio || 1
     )
     function _syncPreviewCache() {
-        WidgetPreviewCache.syncCatalog(root.catalog, root._trippedList)
+        // An empty snapshot removes packages. A pending snapshot must not.
+        if (root.catalog !== null)
+            WidgetPreviewCache.syncCatalog(root.catalog, root._trippedList)
     }
     onCatalogChanged: root._syncPreviewCache()
     onTrippedPackagesChanged: root._syncPreviewCache()
-    onVisibleChanged: if (!visible) WidgetPreviewCache.clearPendingRenders()
     Component.onCompleted: root._syncPreviewCache()
     // "dock" is a fixed category (the Dock's own built-in music/weather/
     // clock/metrics widgets, folded in from the retired DockComponentEditor)
@@ -160,7 +163,7 @@ Rectangle {
         const styleFilter = WidgetRegistry.activePackageStyle
         const entries = []
         const choicesById = Object.create(null)
-        for (const entry of root.catalog) {
+        for (const entry of root.catalog ?? []) {
             if (String(entry.style ?? "") !== styleFilter) continue
             if (!root.supportsContainer(entry, "desktop")) continue
             const defaultSize = entry.defaultSize
@@ -218,7 +221,7 @@ Rectangle {
             height: 32
             placeholderText: I18n.tr("Search Widgets")
             selectByMouse: true
-            font.pixelSize: 12
+            font.pixelSize: AppearanceTokens.typography.px(12)
             color: root.ink
             onTextChanged: root.query = text
             background: Rectangle {
@@ -270,7 +273,7 @@ Rectangle {
                         verticalAlignment: Text.AlignVCenter
                         text: modelData.name
                         textFormat: Text.PlainText
-                        font.pixelSize: 12
+                        font.pixelSize: AppearanceTokens.typography.px(12)
                         color: root.ink
                         elide: Text.ElideRight
                     }
@@ -318,7 +321,7 @@ Rectangle {
             text: root.currentCategoryTitle
             textFormat: Text.PlainText
             color: root.ink
-            font { pixelSize: 14; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(14); weight: Font.DemiBold }
             elide: Text.ElideRight
         }
 
@@ -457,7 +460,7 @@ Rectangle {
                         : (root.minimized ? I18n.tr("Restore") : I18n.tr("Minimize"))
                     textFormat: Text.PlainText
                     color: AppearanceTokens.isDarkTheme ? "white" : "#1c1c1e"
-                    font { pixelSize: 11; weight: Font.Medium }
+                    font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Medium }
                 }
             }
         }
@@ -492,7 +495,7 @@ Rectangle {
                 text: String(group.modelData.title ?? "")
                 textFormat: Text.PlainText
                 color: root.ink
-                font { pixelSize: 13; weight: Font.DemiBold }
+                font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
             }
             Flow {
                 width: parent.width
@@ -522,7 +525,7 @@ Rectangle {
                         readonly property real previewWidth: cols * cellUnit + (cols - 1) * cellGap
                         readonly property real previewHeight: rows * cellUnit + (rows - 1) * cellGap
                         width: Math.max(previewWidth + 16, choice.modelData.showSubName ? 128 : 112)
-                        height: previewHeight + 16 + Math.max(44, 28 + descriptionText.implicitHeight + 6)
+                        height: Math.max(previewHeight + 60, descriptionText.y + descriptionText.implicitHeight + 8)
                         readonly property bool blocked: !root.placementEnabled || !!entry.present
                         readonly property string sizeValue: String(modelData.value ?? "")
                         readonly property bool isDefaultSize: {
@@ -541,23 +544,65 @@ Rectangle {
                         readonly property var cacheResolution: WidgetPreviewCache.resolve(choice.slotKey, choice.desiredFileName)
                         readonly property bool hasExactCache: cacheResolution.status === "hit" && cacheResolution.exactUrl.length > 0
                         readonly property bool hasFallbackCache: cacheResolution.status === "stale" && cacheResolution.fallbackUrl.length > 0
+                        // The old and new panels can coexist during a screen change.
+                        readonly property var _owner: ({})
                         property bool _renderFailed: false
+                        property bool _captureFailed: false
+                        property var _handoffImage: null
+                        property string _handoffFile: ""
                         readonly property bool needsRender: root.visible && previewList.visible
-                            && !choice.hasExactCache && !choice._renderFailed && choice.desiredFileName.length > 0
-                        readonly property bool renderGranted: WidgetPreviewCache.isRenderGranted(choice.slotKey, choice.desiredFileName)
+                            && !choice.hasExactCache && !choice._renderFailed && !choice._captureFailed
+                            && grabbedPreview.status !== Image.Ready && choice.desiredFileName.length > 0
+                            && !WidgetPreviewCache.deleting(choice.desiredFileName)
+                        readonly property bool renderGranted: WidgetPreviewCache.isRenderGranted(choice.slotKey, choice.desiredFileName, choice._owner)
+                        readonly property bool panelActive: root.previewActive
+                        readonly property bool canSave: choice.panelActive && WidgetPreviewCache.dirReady
+                        onPanelActiveChanged: {
+                            // Failed hosts have returned their slots, but still listen for re-enables.
+                            if (!choice.panelActive) choice._renderFailed = false
+                            choice._syncRenderQueue()
+                            // A disk read can fail during the fade, then the same panel can reopen.
+                            if (choice.panelActive && cachedPreviewImage.status === Image.Error)
+                                Qt.callLater(cachedPreviewImage.discardBrokenFile)
+                        }
+                        onCanSaveChanged: if (choice.canSave && choice._handoffImage) choice._storeGrab()
+                        function _storeGrab() {
+                            const fileName = choice._handoffFile
+                            if (!choice.canSave || fileName !== choice.desiredFileName
+                                    || choice.hasExactCache || WidgetPreviewCache.deleting(fileName))
+                                return
+                            const outPath = WidgetPreviewCache.filePathFor(fileName)
+                            const result = choice._handoffImage
+                            if (outPath && result && result.saveToFile(outPath)) {
+                                WidgetPreviewCache.commit({
+                                    widgetId: String(choice.entry.id ?? ""),
+                                    packageId: String(choice.entry.packageId ?? choice.entry.id ?? ""),
+                                    sizeValue: choice.sizeValue,
+                                    isDefaultSize: choice.isDefaultSize,
+                                    fileName: fileName,
+                                    revision: String(choice.entry.revision ?? ""),
+                                    themeKey: root.previewThemeKey
+                                })
+                            }
+                        }
                         function _syncRenderQueue() {
-                            if (choice.needsRender)
-                                WidgetPreviewCache.requestRender(choice.slotKey, choice.desiredFileName, choice.isDefaultSize)
-                            else
-                                WidgetPreviewCache.releaseRender(choice.slotKey)
+                            if (choice.needsRender && root.previewSession)
+                                WidgetPreviewCache.requestRender(choice.slotKey, choice.desiredFileName, choice.isDefaultSize, choice._owner, root.previewSession)
+                            // Keep an already visible preview through the fade, without
+                            // issuing new requests or committing to the incoming screen.
+                            else if (!choice.needsRender || !choice.renderGranted || !livePreviewLoader.item?.previewReady)
+                                WidgetPreviewCache.releaseRender(choice.slotKey, choice._owner)
                         }
                         onDesiredFileNameChanged: {
+                            choice._handoffImage = null
+                            choice._handoffFile = ""
+                            choice._captureFailed = false
                             choice._renderFailed = false
                             choice._syncRenderQueue()
                         }
                         onNeedsRenderChanged: choice._syncRenderQueue()
                         Component.onCompleted: choice._syncRenderQueue()
-                        Component.onDestruction: WidgetPreviewCache.releaseRender(choice.slotKey)
+                        Component.onDestruction: WidgetPreviewCache.releaseRender(choice.slotKey, choice._owner)
 
                         Rectangle {
                             anchors.fill: parent
@@ -581,19 +626,48 @@ Rectangle {
                                     ? choice.cacheResolution.exactUrl
                                     : (choice.hasFallbackCache ? choice.cacheResolution.fallbackUrl : "")
                                 visible: source.toString().length > 0 && status === Image.Ready && !choice._renderFailed
+                                    && (choice.hasExactCache || (!choice._handoffImage && !livePreviewLoader.item?.previewReady))
                                 fillMode: Image.PreserveAspectFit
                                 smooth: true
                                 asynchronous: true
                                 cache: false
                                 onStatusChanged: {
                                     if (status === Image.Ready && choice.hasExactCache) {
-                                        WidgetPreviewCache.touch(choice.slotKey)
-                                    } else if (status === Image.Error && source.toString().length > 0) {
-                                        const badFile = choice.hasExactCache
-                                            ? choice.cacheResolution.exactFileName
-                                            : choice.cacheResolution.fallbackFileName
-                                        if (badFile) WidgetPreviewCache.invalidateFile(choice.slotKey, badFile)
+                                        choice._handoffImage = null
+                                        if (choice.panelActive) WidgetPreviewCache.touch(choice.slotKey)
+                                    } else if (status === Image.Error) {
+                                        Qt.callLater(cachedPreviewImage.discardBrokenFile)
                                     }
+                                }
+                                function discardBrokenFile() {
+                                    if (!choice.panelActive || status !== Image.Error || !source.toString()) return
+                                    const badFile = choice.hasExactCache
+                                        ? choice.cacheResolution.exactFileName
+                                        : choice.cacheResolution.fallbackFileName
+                                    if (badFile) WidgetPreviewCache.invalidateFile(choice.slotKey, badFile)
+                                }
+                            }
+                            // Reuse the frame we just saved until the asynchronous PNG
+                            // is ready. A failed disk write can still show this frame.
+                            Image {
+                                id: grabbedPreview
+                                anchors.fill: parent
+                                z: 1
+                                visible: !cachedPreviewImage.visible && status === Image.Ready
+                                source: choice._handoffFile === choice.desiredFileName ? (choice._handoffImage?.url ?? "") : ""
+                                fillMode: Image.PreserveAspectFit
+                                cache: false
+                            }
+                            Loader {
+                                anchors.fill: parent
+                                active: choice._captureFailed && !cachedPreviewImage.visible
+                                sourceComponent: Text {
+                                    text: I18n.tr("Unavailable")
+                                    color: root.ink
+                                    font.pixelSize: AppearanceTokens.typography.px(11)
+                                    verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.Wrap
                                 }
                             }
                             Loader {
@@ -608,16 +682,35 @@ Rectangle {
                                     width: previewBox.width
                                     height: previewBox.height
                                     property int _captureToken: 0
+                                    property int _attempts: 0
+                                    function retryCapture() {
+                                        if (++_attempts < 3)
+                                            captureTimer.restart()
+                                        else
+                                            choice._captureFailed = true
+                                    }
                                     readonly property string targetFile: choice.desiredFileName
                                     readonly property var previewHost: previewCard.loadedContent ?? null
                                     readonly property bool previewReady: Boolean(previewHost && previewHost.ready)
                                     readonly property bool previewFailed: Boolean(previewHost && previewHost.failed)
-                                    readonly property bool shouldCapture: previewReady
-                                        && WidgetPreviewCache.dirReady
+                                    readonly property bool shouldCapture: choice.panelActive && previewReady
                                         && !choice.hasExactCache
                                         && !choice._renderFailed
+                                    // A package can fail synchronously while the Loader is
+                                    // still evaluating its grant. Release only after it settles.
+                                    function finishFailure() {
+                                        if (previewFailed && livePreviewLoader.item === captureSurface)
+                                            choice._renderFailed = true
+                                    }
+                                    onPreviewFailedChanged: {
+                                        if (previewFailed) {
+                                            captureTimer.stop()
+                                            Qt.callLater(captureSurface.finishFailure)
+                                        }
+                                    }
                                     onTargetFileChanged: {
                                         _captureToken++
+                                        _attempts = 0
                                         if (shouldCapture) captureTimer.restart()
                                     }
                                     onShouldCaptureChanged: {
@@ -653,19 +746,13 @@ Rectangle {
                                             : "roundedRect"
                                         contentComponent: Component {
                                             WidgetPreviewHost {
+                                                loadEnabled: root.previewActive
                                                 packageId: String(choice.entry.id ?? "")
                                                 widgetEntry: String(choice.entry.widgetEntry ?? "")
                                                 snapshotEntry: String(choice.entry.snapshotEntry ?? "")
                                                 packageRevision: String(choice.entry.revision ?? "")
                                                 widgetSize: choice.modelData.span
                                                 appearance: WidgetHostService.widgetAppearance
-                                                onFailedChanged: {
-                                                    if (failed) {
-                                                        captureTimer.stop()
-                                                        choice._renderFailed = true
-                                                        WidgetPreviewCache.releaseRender(choice.slotKey)
-                                                    }
-                                                }
                                             }
                                         }
                                     }
@@ -675,44 +762,37 @@ Rectangle {
                                         repeat: false
                                         running: captureSurface.shouldCapture && !captureSurface.previewFailed
                                         onTriggered: {
-                                            if (!captureSurface.shouldCapture || captureSurface.previewFailed) return
+                                            const session = root.previewSession
+                                            if (!session || !captureSurface.shouldCapture || captureSurface.previewFailed) return
                                             const token = ++captureSurface._captureToken
                                             const fileName = captureSurface.targetFile
-                                            const outPath = WidgetPreviewCache.filePathFor(fileName)
-                                            if (!outPath) {
-                                                WidgetPreviewCache.releaseRender(choice.slotKey)
-                                                return
-                                            }
                                             const dpr = Math.max(1, Number(Screen.devicePixelRatio || 1))
                                             const targetSize = Qt.size(
                                                 Math.max(1, Math.round(captureSurface.width * dpr)),
                                                 Math.max(1, Math.round(captureSurface.height * dpr))
                                             )
-                                            const widgetId = String(choice.entry.id ?? "")
-                                            const packageId = String(choice.entry.packageId ?? choice.entry.id ?? "")
-                                            const sizeValue = choice.sizeValue
-                                            const isDefault = choice.isDefaultSize
-                                            const rev = String(choice.entry.revision ?? "")
-                                            const themeKey = root.previewThemeKey
-                                            const slotKey = choice.slotKey
                                             const ok = captureSurface.grabToImage(function(result) {
-                                                if (token !== captureSurface._captureToken || fileName !== choice.desiredFileName)
+                                                if (!captureSurface || token !== captureSurface._captureToken
+                                                        || !choice || session !== root.previewSession
+                                                        || !choice.renderGranted || livePreviewLoader.item !== captureSurface
+                                                        || fileName !== choice.desiredFileName)
                                                     return
-                                                if (result && result.saveToFile(outPath)) {
-                                                    WidgetPreviewCache.commit({
-                                                        widgetId: widgetId,
-                                                        packageId: packageId,
-                                                        sizeValue: sizeValue,
-                                                        isDefaultSize: isDefault,
-                                                        fileName: fileName,
-                                                        revision: rev,
-                                                        themeKey: themeKey
-                                                    })
-                                                } else {
-                                                    WidgetPreviewCache.releaseRender(slotKey)
+                                                if (!result || !String(result.url ?? "")) {
+                                                    captureSurface.retryCapture()
+                                                    return
                                                 }
+                                                choice._handoffFile = fileName
+                                                choice._handoffImage = result
+                                                // Item grabs are in memory. A URL alone does
+                                                // not guarantee that Qt can display the frame.
+                                                if (grabbedPreview.status !== Image.Ready) {
+                                                    choice._handoffImage = null
+                                                    captureSurface.retryCapture()
+                                                    return
+                                                }
+                                                choice._storeGrab()
                                             }, targetSize)
-                                            if (!ok) WidgetPreviewCache.releaseRender(slotKey)
+                                            if (!ok) captureSurface.retryCapture()
                                         }
                                     }
                                 }
@@ -748,15 +828,16 @@ Rectangle {
                         }
                         Text {
                             anchors { left: parent.left; right: parent.right; leftMargin: 4; rightMargin: 4; top: previewBox.bottom; topMargin: 10 }
+                            id: sizeLabel
                             text: choice.modelData.label
                             color: root.ink
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                         }
                         Text {
                             id: descriptionText
-                            anchors { left: parent.left; right: parent.right; top: previewBox.bottom; topMargin: 27; margins: 6 }
+                            anchors { left: parent.left; right: parent.right; top: sizeLabel.bottom; topMargin: 3; margins: 6 }
                             text: choice.entry.present ? I18n.tr("Already on Desktop") : root.localized(choice.entry, "description")
                             textFormat: Text.PlainText
                             color: root.ink
@@ -765,12 +846,13 @@ Rectangle {
                             wrapMode: Text.WordWrap
                             maximumLineCount: 3
                             elide: Text.ElideRight
-                            font.pixelSize: 10
+                            font.pixelSize: AppearanceTokens.typography.px(10)
                         }
                         activeFocusOnTab: !blocked
                         Accessible.role: blocked ? Accessible.StaticText : Accessible.Button
                         Accessible.name: root.localized(entry, "name") + ", " + modelData.label
                         Keys.onReturnPressed: if (!blocked) root.addRequested(entry, modelData.value)
+                        Keys.onEnterPressed: if (!blocked) root.addRequested(entry, modelData.value)
                         Keys.onSpacePressed: if (!blocked) root.addRequested(entry, modelData.value)
                         MouseArea {
                             id: pointer
@@ -797,7 +879,7 @@ Rectangle {
             opacity: 0.65
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.WordWrap
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
         }
     }
     // "Dock Widgets" category — every Dock card is an installed package that
@@ -853,7 +935,7 @@ Rectangle {
                 text: I18n.tr("Tap to add or remove, drag to reorder.")
                 color: root.ink
                 opacity: 0.65
-                font.pixelSize: 11
+                font.pixelSize: AppearanceTokens.typography.px(11)
                 wrapMode: Text.WordWrap
             }
 
@@ -946,6 +1028,7 @@ Rectangle {
                                     && Boolean(dockCard.pkgEntry)
                                 sourceComponent: Component {
                                     WidgetPreviewHost {
+                                        loadEnabled: root.previewActive
                                         packageId: String(dockCard.pkgEntry?.id ?? "")
                                         widgetEntry: String(dockCard.pkgEntry?.widgetEntry ?? "")
                                         snapshotEntry: String(dockCard.pkgEntry?.snapshotEntry ?? "")
@@ -969,7 +1052,7 @@ Rectangle {
                                 ? (root.localized(dockCard.pkgEntry, "name") || dockCard.modelData)
                                 : dockCard.modelData
                             color: root.ink
-                            font { pixelSize: 11; weight: Font.DemiBold }
+                            font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                         }
 
                         Rectangle {
@@ -1029,7 +1112,7 @@ Rectangle {
                         width: parent.width
                         text: I18n.tr("Auto rotate")
                         color: root.ink
-                        font { pixelSize: 13; weight: Font.DemiBold }
+                        font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                     }
                     Text {
                         width: parent.width
@@ -1037,7 +1120,7 @@ Rectangle {
                         color: root.ink
                         opacity: 0.58
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 10
+                        font.pixelSize: AppearanceTokens.typography.px(10)
                     }
                 }
                 LiquidControls.LiquidGlassSwitch {
@@ -1078,7 +1161,7 @@ Rectangle {
                 Text {
                     text: I18n.tr("Paused After Crash")
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
                 Repeater {
                     model: root._trippedList
@@ -1100,7 +1183,7 @@ Rectangle {
                                 text: String(modelData.id ?? "")
                                 textFormat: Text.PlainText
                                 color: root.ink
-                                font { pixelSize: 12; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                                 elide: Text.ElideRight
                             }
                             Text {
@@ -1109,7 +1192,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.7
-                                font.pixelSize: 11
+                                font.pixelSize: AppearanceTokens.typography.px(11)
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -1120,7 +1203,7 @@ Rectangle {
                             contentItem: Text {
                                 text: I18n.tr("Re-enable")
                                 color: "white"
-                                font { pixelSize: 11; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -1141,7 +1224,7 @@ Rectangle {
                 Text {
                     text: I18n.tr("Incompatible or Invalid Packages")
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
                 Repeater {
                     model: root._invalidList
@@ -1163,16 +1246,16 @@ Rectangle {
                                 text: String(modelData.id ?? "") + (modelData.code ? ("  [" + modelData.code + "]") : "")
                                 textFormat: Text.PlainText
                                 color: root.ink
-                                font { pixelSize: 12; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                                 elide: Text.ElideRight
                             }
                             Text {
                                 width: parent.width
-                                text: WidgetDiagnostics.friendlyReason(modelData.code, modelData.reason)
+                                text: I18n.tr(WidgetDiagnostics.reasonSource(modelData.code, modelData.reason))
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.85
-                                font.pixelSize: 11
+                                font.pixelSize: AppearanceTokens.typography.px(11)
                                 wrapMode: Text.WordWrap
                             }
                             Text {
@@ -1182,7 +1265,7 @@ Rectangle {
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.55
-                                font.pixelSize: 10
+                                font.pixelSize: AppearanceTokens.typography.px(10)
                                 wrapMode: Text.WrapAnywhere
                             }
                         }
@@ -1197,7 +1280,7 @@ Rectangle {
                 Text {
                     text: I18n.tr("Unavailable Desktop Widgets")
                     color: root.ink
-                    font { pixelSize: 13; weight: Font.DemiBold }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.DemiBold }
                 }
                 Repeater {
                     model: root._missingList
@@ -1219,16 +1302,16 @@ Rectangle {
                                 text: String(modelData.packageId ?? modelData.id ?? "") + "  (" + String(modelData.id ?? "") + ")"
                                 textFormat: Text.PlainText
                                 color: root.ink
-                                font { pixelSize: 12; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.DemiBold }
                                 elide: Text.ElideRight
                             }
                             Text {
                                 width: parent.width
-                                text: String(modelData.summary ?? "")
+                                text: I18n.tr(String(modelData.summary ?? ""))
                                 textFormat: Text.PlainText
                                 color: root.ink
                                 opacity: 0.7
-                                font.pixelSize: 11
+                                font.pixelSize: AppearanceTokens.typography.px(11)
                                 wrapMode: Text.WordWrap
                             }
                         }
@@ -1239,7 +1322,7 @@ Rectangle {
                             contentItem: Text {
                                 text: I18n.tr("Remove")
                                 color: "white"
-                                font { pixelSize: 11; weight: Font.DemiBold }
+                                font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -1259,8 +1342,9 @@ Rectangle {
         id: footer
         visible: !root.minimized
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
-        height: 40
+        height: Math.max(40, footerHint.implicitHeight + 8, pluginStoreLink.height + 8)
         Text {
+            id: footerHint
             anchors {
                 left: parent.left
                 right: pluginStoreLink.left
@@ -1277,7 +1361,7 @@ Rectangle {
                         : I18n.tr("Adding widgets to the desktop is not available yet.")) : "")
             textFormat: Text.PlainText
             color: root.ink
-            font { pixelSize: 11; weight: root.feedback ? Font.Normal : Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(11); weight: root.feedback ? Font.Normal : Font.DemiBold }
             wrapMode: Text.WordWrap
             maximumLineCount: 2
             elide: Text.ElideRight
@@ -1290,7 +1374,7 @@ Rectangle {
                 verticalCenter: parent.verticalCenter
                 rightMargin: 14
             }
-            height: 26
+            height: Math.max(26, pluginStoreRow.implicitHeight + 6)
             width: pluginStoreRow.implicitWidth + 16
             radius: height / 2
             color: pluginStoreArea.pressed
@@ -1306,7 +1390,7 @@ Rectangle {
                     text: I18n.tr("Get more plugins in Settings")
                     textFormat: Text.PlainText
                     color: "#007aff"
-                    font { pixelSize: 11; weight: Font.Medium }
+                    font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.Medium }
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 BundledIcon {

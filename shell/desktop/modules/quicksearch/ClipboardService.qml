@@ -90,8 +90,11 @@ QtObject {
         if (_listProcess)
             return
 
-        _listProcess = true
+        const token = {}
+        _listProcess = token
         PlatformClient.request("clipboard.history.list", {}, function(response) {
+            if (_listProcess !== token)
+                return
             _listProcess = null
             const unavailable = response?.error?.code === "command-unavailable"
             service.historyAvailable = !unavailable
@@ -109,14 +112,17 @@ QtObject {
     property var pinned: []
     property int pinnedRevision: 0
     readonly property int pinnedCount: pinned.length
-    property bool _pinnedInFlight: false
+    property var _pinnedInFlight: null
 
-    function refreshPinned() {
-        if (service._pinnedInFlight)
+    function refreshPinned(force) {
+        if (service._pinnedInFlight && !force)
             return
-        service._pinnedInFlight = true
+        const token = {}
+        service._pinnedInFlight = token
         PlatformClient.request("clipboard.pinned.list", {}, function(response) {
-            service._pinnedInFlight = false
+            if (service._pinnedInFlight !== token)
+                return
+            service._pinnedInFlight = null
             if (response?.ok) {
                 service.pinned = response.result?.items ?? []
                 service.pinnedRevision += 1
@@ -134,7 +140,7 @@ QtObject {
             { record: String(selectionRecord), preview: String(preview ?? "") },
             function(response) {
             if (response?.ok)
-                service.refreshPinned()
+                service.refreshPinned(true)
             else
                 console.warn("[Clipboard] pin failed: "
                     + (response?.error?.message || "platform unavailable"))
@@ -150,7 +156,7 @@ QtObject {
         PlatformClient.request("clipboard.pinned.remove", { pinId: String(pinId) },
             function(response) {
             if (response?.ok) {
-                service.refreshPinned()
+                service.refreshPinned(true)
                 service.thumbnailRevision += 1
             } else {
                 console.warn("[Clipboard] unpin failed: "
@@ -159,17 +165,74 @@ QtObject {
         })
     }
 
-    // cliphist ids rotate with the history, so a pinned entry is matched by
-    // what the user actually sees: the preview text and its type.
+    // record -> the id a pin of its content has.
+    property var _contentIds: ({})
+
+    // cliphist ids rotate with the history, so a pinned entry is recognised by
+    // its content. The preview text alone does not do: full-screen screenshots
+    // often share theirs, as do long texts with the same beginning. Only the
+    // entries that look like a pin are worth asking the platform about.
     function pinIdFor(entry) {
-        if (!entry)
+        if (!entry || !service.pinned.some(item => item.preview === entry.preview
+                                                  && item.isImage === entry.isImage))
             return ""
-        for (let i = 0; i < service.pinned.length; i++) {
-            const item = service.pinned[i]
-            if (item.preview === entry.preview && item.isImage === entry.isImage)
-                return item.pinId
-        }
-        return ""
+        const contentId = service._contentIds[entry.record]
+        if (contentId === undefined)
+            service._want("clipboard.pinned.id", entry.record)
+        return service.pinned.some(item => item.pinId === contentId) ? contentId : ""
+    }
+
+    // ============================================================== lookups
+    // Keep each request in the queue until it completes or its row is removed.
+    // Mutate the array in place so a binding asking for a row never wakes itself.
+    readonly property var _wanted: []
+    property var _activeLookup: null
+
+    function _want(operation, record) {
+        if (!record || !PlatformClient.connected || service._wanted.some(item =>
+                item.operation === operation && item.record === record))
+            return
+        service._wanted.push({ operation: operation, record: record })
+        Qt.callLater(service._askNext)
+    }
+
+    function _askNext() {
+        if (service._activeLookup || !PlatformClient.connected)
+            return
+        // A delegate can briefly outlive its row during a model change.
+        while (service._wanted.length && !service.entries.some(entry =>
+                entry.record === service._wanted[0].record))
+            service._wanted.shift()
+        if (!service._wanted.length)
+            return
+        const wanted = service._wanted[0]
+        service._activeLookup = wanted
+        PlatformClient.request(wanted.operation, { record: wanted.record }, function(response) {
+            if (service._activeLookup !== wanted)
+                return
+            service._activeLookup = null
+            // Match by object identity even if cliphist has reused a record id.
+            if (service._wanted[0] === wanted) {
+                service._wanted.shift()
+                const code = response?.error?.code
+                // Only cache actual decode failures. Transport errors can retry
+                // on the next history refresh, behind the remaining rows.
+                if (response?.ok || code === "clipboard-image-unavailable"
+                        || code === "clipboard-decode-failed") {
+                    if (wanted.operation === "clipboard.thumb")
+                        service._setThumbnail(wanted.record, response?.result?.path ?? "")
+                    else
+                        service._setContentId(wanted.record, response?.result?.pinId ?? "")
+                }
+            }
+            Qt.callLater(service._askNext)
+        })
+    }
+
+    function _setContentId(record, contentId) {
+        service._contentIds[record] = contentId
+        if (service.pinned.some(item => item.pinId === contentId))
+            service.pinnedRevision += 1
     }
 
     // ============================================================== previews
@@ -179,7 +242,6 @@ QtObject {
     property var thumbnails: ({})
     property int thumbnailRevision: 0
     property var _thumbFailed: ({})
-    property var _thumbPending: ({})
 
     function thumbnailSourceFor(entry) {
         if (!entry || !entry.isImage || !entry.record)
@@ -187,54 +249,19 @@ QtObject {
         const cached = service.thumbnails[entry.record]
         if (cached !== undefined)
             return cached
-        if (service._thumbFailed[entry.record]
-            || service._thumbPending[entry.record])
-            return ""
-        // Requesting is a side effect, and the result-list binding reads both
-        // bookkeeping maps, so writing _thumbPending inline makes that binding
-        // invalidate itself — QML reports it as a binding loop and rebuilds
-        // every row once per image. Deferring to the next event-loop turn keeps
-        // the binding pure; the guard is re-checked there because several rows
-        // can be evaluated before the first deferred call runs.
-        Qt.callLater(service._requestThumbnail, String(entry.record))
+        if (!service._thumbFailed[entry.record])
+            service._want("clipboard.thumb", entry.record)
         return ""
     }
 
-    function _requestThumbnail(record) {
-        if (service._thumbFailed[record] || service._thumbPending[record])
+    function _setThumbnail(record, path) {
+        if (!path) {
+            // Remembered so a non-image row never re-spawns a decoder.
+            service._thumbFailed[record] = true
             return
-        service._thumbPending[record] = true
-        PlatformClient.request("clipboard.thumb", { record: String(record) },
-            function(response) {
-            delete service._thumbPending[record]
-
-            const path = response?.ok ? (response.result?.path ?? "") : ""
-            if (path) {
-                const next = Object.assign({}, service.thumbnails)
-                next[record] = "file://" + path
-                service.thumbnails = next
-                service.thumbnailRevision += 1
-            } else {
-                // Remembered so a non-image row never re-spawns a decoder —
-                // but only for a genuine daemon-side failure. A transport
-                // error means the record was never even decoded, so leave it
-                // retryable or every preview would go blank after a restart.
-                const code = String(response?.error?.code || "")
-                if (code !== "disconnected" && code !== "timeout"
-                        && code !== "queue-overflow")
-                    service._thumbFailed[record] = true
-            }
-        })
-    }
-
-    // The platform already deleted the file; this drops its cached URL so the
-    // delegate stops pointing at something that no longer exists.
-    function _forgetThumbnail(record) {
-        delete service._thumbFailed[record]
-        if (service.thumbnails[record] === undefined)
-            return
+        }
         const next = Object.assign({}, service.thumbnails)
-        delete next[record]
+        next[record] = "file://" + path
         service.thumbnails = next
         service.thumbnailRevision += 1
     }
@@ -296,9 +323,10 @@ QtObject {
         PlatformClient.request("clipboard.history.delete",
             { record: String(selectionRecord) }, function(response) {
             if (response?.ok) {
-                // The platform removed the preview file with the entry; drop
-                // its cached URL so nothing points at a missing path.
-                service._forgetThumbnail(selectionRecord)
+                service._listProcess = null
+                service.entries = service.entries.filter(entry => entry.record !== selectionRecord)
+                service._pruneThumbnails()
+                service.revision += 1
                 service.refresh()
             } else {
                 console.warn("[Clipboard] failed to delete entry: "
@@ -310,13 +338,15 @@ QtObject {
     function clearAll() {
         PlatformClient.request("clipboard.history.clear", {}, function(response) {
             if (response?.ok) {
+                service._listProcess = null
+                service._wanted.length = 0
                 service.entries = []
                 service.historyTruncated = false
                 service.revision += 1
                 // Every preview went with the history it described.
                 service.thumbnails = ({})
                 service._thumbFailed = ({})
-                service._thumbPending = ({})
+                service._contentIds = ({})
                 service.thumbnailRevision += 1
                 service.refresh()
             } else {
@@ -345,8 +375,8 @@ QtObject {
 
     // Thumbnail bookkeeping is keyed by record, and records die with history
     // rotation. Rebuilding the maps against the live entry list keeps them
-    // bounded; a stale in-flight reply for a dead record is simply pruned
-    // again on the next refresh. Pinned rows render item.thumbnailPath from
+    // bounded. Drop pending work before a stale response can refill a cache.
+    // Pinned rows render item.thumbnailPath from
     // the pinned list itself, so they never need an entry in these maps.
     function _pruneThumbnails() {
         const live = {}
@@ -366,8 +396,10 @@ QtObject {
         }
         for (const record in service._thumbFailed)
             if (!live[record]) delete service._thumbFailed[record]
-        for (const record in service._thumbPending)
-            if (!live[record]) delete service._thumbPending[record]
+        for (const record in service._contentIds)
+            if (!live[record]) delete service._contentIds[record]
+        for (let i = service._wanted.length - 1; i >= 0; --i)
+            if (!live[service._wanted[i].record]) service._wanted.splice(i, 1)
     }
 
     property Connections platformTransport: Connections {
@@ -381,7 +413,13 @@ QtObject {
                 // Outstanding callbacks are failed by the client; reset the
                 // guards too so the panel can never be stuck "refreshing".
                 service._listProcess = null
-                service._pinnedInFlight = false
+                service._pinnedInFlight = null
+                service._activeLookup = null
+                service._wanted.length = 0
+                service._contentIds = ({})
+                service._thumbFailed = ({})
+                service.thumbnails = ({})
+                service.thumbnailRevision += 1
             }
         }
     }

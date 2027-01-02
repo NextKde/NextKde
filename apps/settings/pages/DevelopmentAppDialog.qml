@@ -1,6 +1,6 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
-import QtQuick.Dialogs as Platform
 import QtQuick.Layouts
 import Kos.Demo as Demo
 import "../components" as Controls
@@ -34,12 +34,12 @@ Demo.LiquidDialog {
     height: Math.min(implicitHeight, parent ? parent.height - 32 : implicitHeight)
     reduceTransparency: true
 
-    component FormField: Demo.SettingsItem {
+    component FormField: Controls.SettingsItem {
         id: row
         property alias text: input.text
         property alias placeholderText: input.placeholderText
         allowStacking: false
-        Demo.SettingsTextField {
+        Controls.SettingsTextField {
             id: input
             Layout.minimumWidth: 0
             Layout.fillWidth: true
@@ -49,10 +49,9 @@ Demo.LiquidDialog {
         function focusInput() { input.forceActiveFocus(); }
     }
 
-    Platform.FileDialog {
+    Controls.SettingsFileDialog {
         id: iconPicker
         title: I18n.tr("Choose icon")
-        fileMode: Platform.FileDialog.OpenFile
         nameFilters: [I18n.tr("PNG images (*.png)")]
         onAccepted: dialog.iconFile = selectedFile
     }
@@ -69,7 +68,7 @@ Demo.LiquidDialog {
             id: form
             width: parent.width
             spacing: 10
-            Demo.SettingsGroup {
+            Controls.SettingsGroup {
                 backgroundColor: "transparent"
                 FormField {
                     id: nameField
@@ -84,7 +83,7 @@ Demo.LiquidDialog {
                     placeholderText: "org.example.Notes"
                     enabled: !dialog.editing
                 }
-                Demo.SettingsItem {
+                Controls.SettingsItem {
                     title: I18n.tr("Icon")
                     description: String(dialog.iconFile).split("/").pop()
                     Demo.LiquidDialogButton {
@@ -118,7 +117,7 @@ Demo.LiquidDialog {
                 text: dialog.page.developmentError(dialog.errorText)
                 textFormat: Text.PlainText
                 color: Demo.AppTheme.destructive
-                font.pixelSize: 12
+                font.pixelSize: Foundation.AppTheme.px(12)
                 wrapMode: Text.Wrap
                 Controls.SettingsTextRendering { target: errorLabel }
             }

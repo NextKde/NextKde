@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell.Services.UPower
 import "../../../shared/qml/i18n"
+import "../../../shared/qml/foundation/PowerLimit.mjs" as PowerLimit
 import "BatteryData.mjs" as BatteryData
 import "networktraffic"
 import qs.desktop.modules.common
@@ -18,7 +19,8 @@ Item {
     property color mutedInk: Qt.rgba(1, 1, 1, 0.7)
     property bool dark: true
     readonly property bool hasBattery: !!battery && battery.ready && battery.isPresent && battery.isLaptopBattery
-    readonly property bool charging: hasBattery && battery.state === UPowerDeviceState.Charging
+    readonly property var charge: BatteryData.chargeStatus(hasBattery ? battery.state : UPowerDeviceState.Unknown, UPowerDeviceState)
+    readonly property bool charging: charge.charging
     readonly property bool pluggedIn: hasBattery && !batteryPowered
     readonly property real level: hasBattery ? Math.max(0, Math.min(1, battery.percentage)) : 0
     readonly property var detail: BatteryData.summary(hardware.batteries, hardware.complete !== false)
@@ -31,14 +33,11 @@ Item {
     readonly property color fillColor: level <= 0.15 && batteryPowered ? "#ff453a"
         : level <= 0.2 && batteryPowered ? "#ffcc00" : "#30c85a"
     readonly property string statusText: !hasBattery ? I18n.tr("No battery detected")
-        : charging ? I18n.tr("Charging")
-        : battery.state === UPowerDeviceState.FullyCharged ? I18n.tr("Fully charged")
-        : battery.state === UPowerDeviceState.PendingCharge ? I18n.tr("On hold")
+        : charge.label ? I18n.tr(charge.label)
         : battery.state === UPowerDeviceState.Unknown ? I18n.tr("Unknown")
         : batteryPowered ? I18n.tr("On battery") : I18n.tr("Plugged in")
     readonly property string timeText: !hasBattery ? "—"
-        : battery.state === UPowerDeviceState.FullyCharged ? I18n.tr("Fully charged")
-        : battery.state === UPowerDeviceState.PendingCharge ? I18n.tr("On hold")
+        : charge.label && !charging ? statusText
         : batteryPowered ? runtimeText
         : charging ? duration(battery.timeToFull) : "—"
     readonly property var runtimeSeconds: hasBattery && batteryPowered
@@ -104,7 +103,7 @@ Item {
             width: parent.width - 68
             text: I18n.tr("Battery")
             color: body.ink
-            font { pixelSize: 14; weight: Font.DemiBold }
+            font { pixelSize: AppearanceTokens.typography.px(14); weight: Font.DemiBold }
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
         }
@@ -132,7 +131,7 @@ Item {
             Item {
                 objectName: "battery-dashboard"
                 width: parent.width
-                height: 160
+                height: 160 + 2 * AppearanceTokens.typography.extra(28)
                 Item {
                     anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 18 }
                     width: 120; height: 58
@@ -168,25 +167,25 @@ Item {
                         objectName: "battery-percentage"
                         text: body.hasBattery ? Math.round(body.level * 100) : "—"
                         color: body.ink
-                        font { pixelSize: 28; weight: Font.Medium }
+                        font { pixelSize: AppearanceTokens.typography.px(28); weight: Font.Medium }
                     }
                     Text {
                         visible: body.hasBattery
                         text: "%"; color: body.mutedInk
-                        font { pixelSize: 16; weight: Font.Medium }
+                        font { pixelSize: AppearanceTokens.typography.px(16); weight: Font.Medium }
                         anchors.baseline: percentageNumber.baseline
                     }
                 }
                 Rectangle {
-                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 125 }
-                    width: Math.min(parent.width, statusLabel.implicitWidth + 16); height: 21; radius: 7
+                    anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 125 + Math.ceil(1.5 * AppearanceTokens.typography.extra(28)) }
+                    width: Math.min(parent.width, statusLabel.implicitWidth + 16); height: 21 + AppearanceTokens.typography.extra(11); radius: 7
                     color: Qt.rgba(body.statusColor.r, body.statusColor.g, body.statusColor.b, 0.15)
                     Text {
                         id: statusLabel
                         objectName: "battery-status"
                         anchors { fill: parent; leftMargin: 8; rightMargin: 8 }
                         text: body.statusText; color: body.statusColor
-                        font { pixelSize: 11; weight: Font.DemiBold }
+                        font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                         verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: Text.AlignHCenter
                         elide: Text.ElideRight
@@ -216,25 +215,25 @@ Item {
                 Section { title: I18n.tr("Battery") }
                 Item {
                     objectName: "battery-capacity"
-                    width: parent.width; height: 50
+                    width: parent.width; height: 50 + 3 * AppearanceTokens.typography.extra(11)
                     Column {
                         spacing: 2
-                        Text { text: I18n.tr("Max capacity"); color: body.mutedInk; font.pixelSize: 9 }
+                        Text { text: I18n.tr("Max capacity"); color: body.mutedInk; font.pixelSize: AppearanceTokens.typography.px(9) }
                         Text {
                             objectName: "battery-full-capacity"
                             text: body.measured(body.fullCapacity, body.detail.unit, body.detail.unit === "mAh" ? 0 : 2)
-                            color: body.ink; font.pixelSize: 11
+                            color: body.ink; font.pixelSize: AppearanceTokens.typography.px(11)
                         }
                     }
                     Column {
                         anchors.right: parent.right
                         spacing: 2
-                        Text { anchors.right: parent.right; text: I18n.tr("Design capacity"); color: body.mutedInk; font.pixelSize: 9 }
+                        Text { anchors.right: parent.right; text: I18n.tr("Design capacity"); color: body.mutedInk; font.pixelSize: AppearanceTokens.typography.px(9) }
                         Text {
                             objectName: "battery-design-capacity"
                             anchors.right: parent.right
                             text: body.measured(body.detail.design, body.detail.unit, body.detail.unit === "mAh" ? 0 : 2)
-                            color: body.ink; font.pixelSize: 11
+                            color: body.ink; font.pixelSize: AppearanceTokens.typography.px(11)
                         }
                     }
                     Rectangle {
@@ -267,21 +266,21 @@ Item {
                 visible: !body.batteryPowered
                 Section { title: I18n.tr("Power adapter") }
                 Item {
-                    width: parent.width; height: 22
+                    width: parent.width; height: 22 + AppearanceTokens.typography.extra(12)
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: I18n.tr("Is charging:"); color: body.mutedInk; font.pixelSize: 12
+                        text: I18n.tr("Is charging:"); color: body.mutedInk; font.pixelSize: AppearanceTokens.typography.px(12)
                     }
                     Rectangle {
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        width: Math.max(44, chargingLabel.implicitWidth + 14); height: 16; radius: 4
+                        width: Math.max(44, chargingLabel.implicitWidth + 14); height: 16 + AppearanceTokens.typography.extra(10); radius: 4
                         color: body.charging ? "#30c85a" : "#ff453a"
                         Text {
                             id: chargingLabel
                             objectName: "battery-charging-badge"
                             anchors.centerIn: parent
                             text: body.charging ? I18n.tr("Yes") : I18n.tr("No")
-                            color: "white"; font { pixelSize: 10; weight: Font.DemiBold }
+                            color: "white"; font { pixelSize: AppearanceTokens.typography.px(10); weight: Font.DemiBold }
                         }
                     }
                 }
@@ -350,7 +349,7 @@ Item {
                         id: modeLabelMetrics
                         // Measured at the selected weight so choosing a mode
                         // does not reflow the row.
-                        font { pixelSize: 11; weight: Font.DemiBold }
+                        font { pixelSize: AppearanceTokens.typography.px(11); weight: Font.DemiBold }
                         text: modeTile.modelData.title.split(/\s+/).reduce(
                             (longest, word) => word.length > longest.length ? word : longest, "")
                     }
@@ -364,7 +363,7 @@ Item {
                         wrapMode: Text.WordWrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
-                        font { pixelSize: 11; weight: modeTile.selected ? Font.DemiBold : Font.Normal }
+                        font { pixelSize: AppearanceTokens.typography.px(11); weight: modeTile.selected ? Font.DemiBold : Font.Normal }
                         textFormat: Text.PlainText
                     }
                     HoverHandler { id: modeHover; cursorShape: modeTile.supported ? Qt.PointingHandCursor : Qt.ArrowCursor }
@@ -399,12 +398,12 @@ Item {
                 text: PowerProfileService.changing || PowerProfileService.pendingProfile ? I18n.tr("Changing power mode…")
                     : PowerProfileService.loading && !PowerProfileService.profiles.length ? I18n.tr("Loading power modes…")
                     : PowerProfileService.error ? PowerProfileService.error
-                    : PowerProfileService.degraded.length > 0 ? I18n.tr("Performance is limited: %1").arg(PowerProfileService.degraded)
+                    : PowerProfileService.degraded.length > 0 ? PowerLimit.describe(PowerProfileService.degraded, I18n.tr)
                     : body.modeDescription
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
                 color: PowerProfileService.error ? "#ff6961" : body.mutedInk
-                font.pixelSize: 10
+                font.pixelSize: AppearanceTokens.typography.px(10)
                 onTextChanged: modeStatusViewport.contentY = 0
             }
         }

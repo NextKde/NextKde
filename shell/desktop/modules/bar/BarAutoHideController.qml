@@ -86,7 +86,7 @@ Item {
     }
 
     function _recomputeConflict() {
-        if (!ctl.windowDataReady || ctl.barHeight <= 0) {
+        if (!ctl.windowDataReady || ctl.barHeight <= 0 || WindowService.showingDesktop) {
             const changed = ctl.hasWindowConflict
             ctl.hasWindowConflict = false
             return changed

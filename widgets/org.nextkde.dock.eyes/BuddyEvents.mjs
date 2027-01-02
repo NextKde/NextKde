@@ -208,9 +208,41 @@ function parseNumericTemp(weather) {
     return m ? Number(m[0]) : null;
 }
 
+// Detection returns individual occurrences. The Dock has one callout and one
+// short text slot, so group calendar reminders only when choosing what to show.
+export function selectAlerts(events, isZh) {
+    const reminders = events.filter(ev => ev.id === "pim-upcoming");
+    let calendar = reminders[0];
+    if (reminders.length > 1) {
+        reminders.sort((a, b) => a.startMs - b.startMs);
+        const count = reminders.length;
+        const title = isZh ? `${count} 项日程即将开始` : `${count} upcoming events`;
+        // Leave room for the count and calendar action even with long titles.
+        const lines = reminders.slice(0, 3).map(ev => {
+            const name = Array.from(ev.eventTitle.replace(/\s+/g, " ").trim());
+            return ev.badge + " · " + (name.length > 24 ? name.slice(0, 23).join("") + "…" : name.join(""));
+        });
+        if (count > lines.length)
+            lines.push(isZh ? `另有 ${count - lines.length} 项` : `+${count - lines.length} more`);
+        calendar = Object.assign({}, reminders[0], {
+            title, badge: "", message: lines.join("\n"),
+            slotText: isZh ? `${count} 项日程` : `${count} events`,
+        });
+    }
+    // Events arrive in priority order. If a thermal warning wins the callout,
+    // keep the calendar count visible in the slot.
+    const first = events.find(ev => ev.layer === 2);
+    return { callout: first?.id === "pim-upcoming" ? calendar : first, slot: calendar || events[0] };
+}
+
 export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
     const t = Object.assign({}, tracker || createTracker());
-    t.seenPimKeys = Object.assign({}, t.seenPimKeys || {});
+    // Expire at the occurrence start, even while the snapshot is unavailable.
+    const seen = t.seenPimKeys || {};
+    t.seenPimKeys = {};
+    for (const key of Object.keys(seen)) {
+        if (seen[key] > nowMs) t.seenPimKeys[key] = seen[key];
+    }
     t.skipTimestamps = Array.isArray(t.skipTimestamps) ? t.skipTimestamps.slice() : [];
 
     const cfg = normalizeLinkConfig(rawLinkConfig);
@@ -309,18 +341,19 @@ export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
             for (let i = 0; i < pim.todayEvents.length; ++i) {
                 const ev = pim.todayEvents[i];
                 if (!ev || typeof ev !== "object") continue;
-                const evKey = String(ev.id ?? ev.uid ?? ((ev.title ?? ev.summary ?? "") + "@" + (ev.start ?? ev.time ?? ev.startMs ?? ev.startTime ?? "")));
-                if (evKey.length === 0 || t.seenPimKeys[evKey]) continue;
-
                 const startMs = parseEventStartMs(ev, nowMs);
-                if (!Number.isFinite(startMs)) continue;
                 const diff = startMs - nowMs;
                 if (diff > 0 && diff <= leadMs) {
-                    t.seenPimKeys[evKey] = true;
-                    const minsLeft = Math.max(1, Math.ceil(diff / 60000));
-                    const evTitle = String(ev.title ?? ev.summary ?? (isZh ? "日程提醒" : "Upcoming event"));
+                    // A recurring series shares its ID across dates and reschedules.
+                    const evKey = String(ev.id ?? ev.uid ?? ev.title ?? ev.summary ?? "") + "@" + startMs;
+                    if (t.seenPimKeys[evKey]) continue;
+                    t.seenPimKeys[evKey] = startMs;
+                    const minsLeft = Math.ceil(diff / 60000);
+                    const evTitle = String(ev.title || ev.summary || (isZh ? "日程提醒" : "Upcoming event"));
                     events.push({
                         id: "pim-upcoming",
+                        eventTitle: evTitle,
+                        startMs,
                         source: "clock",
                         priority: 80,
                         layer: 2,
@@ -445,13 +478,17 @@ export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
         t.lastWeatherCode = weatherCode;
 
         const tempNum = parseNumericTemp(wea);
+        // The limits are in Celsius. Tell the reading in the user's unit.
+        const fahrenheit = wea.units === "imperial";
+        const tempC = fahrenheit && tempNum !== null ? (tempNum - 32) * 5 / 9 : tempNum;
         if (cfg.weather.tempExtremeAlert && tempNum !== null && isoDate.length > 0) {
             if (t.lastExtremeDate !== isoDate) {
                 t.lastExtremeDate = isoDate;
                 t.extremeCountToday = 0;
             }
-            const isHot = tempNum >= cfg.weather.highTempC;
-            const isCold = tempNum <= cfg.weather.lowTempC;
+            const isHot = tempC >= cfg.weather.highTempC;
+            const isCold = tempC <= cfg.weather.lowTempC;
+            const reading = Math.round(tempNum) + (fahrenheit ? "°F" : "°C");
             if ((isHot || isCold) && t.extremeCountToday === 0) {
                 t.extremeCountToday = 1;
                 events.push({
@@ -463,8 +500,8 @@ export function evaluateEvents(tracker, snapshots, rawLinkConfig, lang, nowMs) {
                     badge: String(wea.temperatureText || (Math.round(tempNum) + "°")),
                     title: isZh ? (isHot ? "户外高温提醒" : "户外低温提醒") : (isHot ? "High Heat Alert" : "Cold Weather Alert"),
                     message: isZh
-                        ? (isHot ? ("室外已达 " + Math.round(tempNum) + "°C，外出注意防晒补水。") : ("室外仅 " + Math.round(tempNum) + "°C，注意添衣防寒。"))
-                        : (isHot ? ("Outside temperature is " + Math.round(tempNum) + "°C—stay cool and hydrated.") : ("Outside temperature is " + Math.round(tempNum) + "°C—dress warmly.")),
+                        ? (isHot ? ("室外已达 " + reading + "，外出注意防晒补水。") : ("室外仅 " + reading + "，注意添衣防寒。"))
+                        : (isHot ? ("Outside temperature is " + reading + "—stay cool and hydrated.") : ("Outside temperature is " + reading + "—dress warmly.")),
                     slotText: isZh ? (isHot ? "外面好热" : "注意保暖") : (isHot ? "Hot outside" : "Chilly outside"),
                     actions: [{ id: "open-weather", label: isZh ? "查看天气" : "Weather", tone: "accent" }],
                 });

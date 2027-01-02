@@ -122,9 +122,10 @@ inline QJsonObject buildBluetoothDeviceObject(
     const QString &powerSupplyRoot = QStringLiteral("/sys/class/power_supply"))
 {
     const QString address = device.value(QStringLiteral("Address")).toString().trimmed();
-    QString name = device.value(QStringLiteral("Name")).toString().trimmed();
+    // Alias is the name the user gave the device, or else the same as Name.
+    QString name = device.value(QStringLiteral("Alias")).toString().trimmed();
     if (name.isEmpty())
-        name = device.value(QStringLiteral("Alias")).toString().trimmed();
+        name = device.value(QStringLiteral("Name")).toString().trimmed();
     if (name.isEmpty())
         name = address;
 

@@ -128,10 +128,10 @@ ColumnLayout {
         },
         effectStatusRow("G", "#64d2ff", I18n.tr("Glass effects"), !!snapshot.glassLoaded, I18n.tr("KWin blur and liquid glass effects")), effectStatusRow("A", "#ff375f", I18n.tr("Dock window animation"), !!snapshot.dockAnimationLoaded, I18n.tr("KWin Dock opening / scaling animation")), effectStatusRow("I", "#bf5af2", I18n.tr("Desktop input bridge"), !!snapshot.contextMenuInputLoaded, I18n.tr("Global clicks and menu dismiss events"))]
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("System Services & Bridges")
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: snapshot.updatedAt ? I18n.tr("Last checked ") + snapshot.updatedAt : I18n.tr("Reading live state…")
             Demo.LiquidActionButton {
                 text: I18n.tr("Refresh")
@@ -143,24 +143,24 @@ ColumnLayout {
         }
         Repeater {
             model: integrationPage.rows
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 required property var modelData
                 title: modelData.title
                 description: modelData.detail
                 Text {
                     text: modelData.label
                     color: modelData.color
-                    font.pixelSize: 11
+                    font.pixelSize: Foundation.AppTheme.px(11)
                 }
             }
         }
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Application Compatibility & Troubleshooting")
         backgroundColor: colors.card
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "kwinAbiMismatchItem"
             visible: integrationPage.snapshot.kwinAbiMismatch === true
             title: I18n.tr("KWin Plugin ABI Mismatch")
@@ -199,7 +199,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "kwinAbiRebuildProgress"
             visible: integrationPage.bridge !== null && integrationPage.bridge.kwinRebuildRunning
             title: I18n.tr("Rebuilding KWin plugins…")
@@ -218,7 +218,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "kwinAbiRebuildResult"
             visible: integrationPage.bridge !== null
                 && !integrationPage.bridge.kwinRebuildRunning
@@ -239,14 +239,14 @@ ColumnLayout {
                 ? integrationPage.logTail(integrationPage.bridge.kwinRebuildLog, 4000) : ""
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "kwinAbiRebuildStep"
             visible: integrationPage.snapshot.kwinAbiMismatch === true && integrationPage.kwinAbiExpanded
             title: "↳ " + I18n.tr("Manual rebuild")
             description: I18n.tr("From a terminal, rebuild the KWin plugins, then log out and log back in. Source/native: ./tools/kosctl kwin-rebuild. NixOS: sudo nixos-rebuild switch --flake .#your-host.")
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Enable NextKde Input Method Popups")
             description: integrationPage.snapshot.inputMethodError
                 ? I18n.tr("Input method activation failed") + ": " + I18n.tr(integrationPage.snapshot.inputMethodError)
@@ -266,7 +266,7 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Candidate Styling & App Compatibility")
             description: I18n.tr("The Fcitx5 extension unifies candidate popups across Qt, GTK and Wayland input. Keep your working input module settings.")
             Demo.LiquidActionButton {
@@ -286,31 +286,31 @@ ColumnLayout {
             }
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: integrationPage.inputMethodExpanded
             title: "↳ " + I18n.tr("Chromium & Electron (Chrome, VS Code)")
             description: I18n.tr("Add startup flags: --enable-wayland-ime --wayland-text-input-version=3")
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: integrationPage.inputMethodExpanded
             title: "↳ " + I18n.tr("Bundled Qt Applications (WeChat RPM, WPS)")
             description: I18n.tr("Launch with environment variable: QT_IM_MODULE=text-input-unstable-v3")
         }
 
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: integrationPage.inputMethodExpanded
             title: "↳ " + I18n.tr("Firefox & Native Desktop Apps")
             description: I18n.tr("Enable NextKde popups once. Existing Fcitx Qt/GTK modules and native Wayland input use the same candidate panel.")
         }
     }
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         title: I18n.tr("Candidate appearance")
         backgroundColor: colors.card
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: I18n.tr("Applies to NextKde candidate popups only. Your Fcitx configuration stays unchanged.")
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Candidate material")
             description: I18n.tr("Choose liquid glass or a soft frosted blur for candidate popups.")
             Controls.SettingsSelect {
@@ -326,7 +326,7 @@ ColumnLayout {
                 onSelectionChanged: index => integrationPage.setCandidatePreference("material", model[index].value)
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Candidate font size")
             Controls.SettingsSelect {
                 objectName: "candidateFontSizeSelect"
@@ -338,7 +338,7 @@ ColumnLayout {
                 onSelectionChanged: index => integrationPage.setCandidatePreference("fontSize", index + 12)
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             title: I18n.tr("Candidate layout")
             Controls.SettingsSelect {
                 objectName: "candidateLayoutSelect"
@@ -361,7 +361,7 @@ ColumnLayout {
                 {key: "highContrast", title: I18n.tr("High contrast candidates"), detail: I18n.tr("Use an opaque background and stronger selection contrast.")},
                 {key: "reduceMotion", title: I18n.tr("Reduce candidate motion"), detail: I18n.tr("Show candidates without scaling or size transitions.")}
             ]
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 required property var modelData
                 title: modelData.title
                 description: modelData.detail
@@ -376,7 +376,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: !!integrationPage.candidatePreferences.saveError
             description: I18n.tr(integrationPage.candidatePreferences.saveError || "")
         }
@@ -386,7 +386,7 @@ ColumnLayout {
         visible: errorText.length > 0
         text: errorText
         color: "#ff453a"
-        font.pixelSize: 10
+        font.pixelSize: Foundation.AppTheme.px(10)
         wrapMode: Text.Wrap
     }
 

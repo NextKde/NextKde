@@ -143,7 +143,7 @@ Item {
     readonly property int accessoryCount:
         (leadingAccessoryLoader.active ? 1 : 0)
         + (trailingAccessoryLoader.active ? 1 : 0)
-    readonly property bool hasCoreContent: pinnedCount + windowCount > 0 || hasInfo
+    readonly property bool hasCoreContent: pinnedCount + windowCount > 0 || hasInfo || sideEditButtonSize > 0
     readonly property bool leadingAccessoryDividerVisible:
         leadingAccessoryLoader.active && (hasCoreContent || trailingAccessoryLoader.active)
     readonly property bool trailingAccessoryDividerVisible:
@@ -222,7 +222,8 @@ Item {
         vertical ? AdaptiveMath.MAX_HEIGHT_RATIO : AdaptiveMath.MAX_WIDTH_RATIO,
         infoSlotUnits,
         accessoryCount > 0,
-        separatorCount
+        separatorCount,
+        sideEditButtonSize
     )
 
     readonly property int computedDockHeight: _layout.dockHeight
@@ -274,6 +275,9 @@ Item {
     // not decide whether the user remains in persistent edit mode after drop.
     property var draggedPinnedLoader: null
     readonly property bool isEditing: editMode || draggedPinnedLoader !== null
+    readonly property bool cardPopupsBlocked: isEditing || WindowService.xdgPopupBreaksShowingDesktop
+        || (WidgetGalleryService.open && matchesActiveScreen())
+    readonly property int sideEditButtonSize: vertical && editMode ? 26 : 0
     readonly property real draggedPointerX: draggedPinnedLoader
         ? draggedPinnedLoader.dragPointerX : -1
 
@@ -670,7 +674,7 @@ Item {
     // Content row
     // ═══════════════════════════════════════════════════════════
 
-    opacity: iconUnits > 0 || accessoryCount > 0 ? 1.0 : 0.0
+    opacity: iconUnits > 0 || accessoryCount > 0 || sideEditButtonSize > 0 ? 1.0 : 0.0
     Behavior on opacity {
         NumberAnimation {
             duration: DockAnimation.dockFadeDuration
@@ -1103,12 +1107,9 @@ Item {
                     yAxis.enabled: false
                     onActiveChanged: {
                         if (active) {
-                            // A deliberate drag is an alternate entry point
-                            // into edit mode. It ends automatically when the
-                            // drop settles; a new drag re-enters it, so no
-                            // explicit session is kept between drags.
+                            // draggedPinnedLoader already drives isEditing. Entering persistent
+                            // edit mode here would move the side row under the pointer.
                             editExitTimer.stop()
-                            container.editMode = true
                             pinnedItemLoader.dragged = true
                             pinnedItemLoader.settling = false
                             pinnedItemLoader.lastDragOffsetX = 0
@@ -1381,7 +1382,8 @@ Item {
             expanded: container.infoExpanded
             autoRotate: ConfigService.infoCardAutoRotate
             dockRevealed: container.nameLabelsEnabled
-            allowCallouts: container.matchesActiveScreen()
+            allowCallouts: container.matchesActiveScreen() && !WindowService.xdgPopupBreaksShowingDesktop
+            popupsBlocked: container.cardPopupsBlocked || !visible
             onEditRequested: {
                 container.editMode = true
                 WidgetGalleryService.show(container.targetScreen, "dock")
@@ -1409,12 +1411,23 @@ Item {
             expanded: container.infoExpanded
             autoRotate: ConfigService.infoCardAutoRotate
             dockRevealed: container.nameLabelsEnabled
-            allowCallouts: container.matchesActiveScreen()
+            allowCallouts: container.matchesActiveScreen() && !WindowService.xdgPopupBreaksShowingDesktop
+            popupsBlocked: container.cardPopupsBlocked || !visible
             onEditRequested: {
                 container.editMode = true
                 WidgetGalleryService.show(container.targetScreen, "dock")
             }
             visible: container.hasInfo && container.vertical
+        }
+
+        // Reserve a real slot before the status area, even with no info cards.
+        Item {
+            id: sideEditSlot
+            width: Math.min(container.iconSize, container.sideEditButtonSize)
+            height: width
+            visible: width > 0
+            anchors.verticalCenter: parent.verticalCenter
+            transform: Translate { x: container.spreadFor(sideEditSlot) }
         }
 
         DockDivider {
@@ -1443,10 +1456,21 @@ Item {
         id: componentEditButton
         z: 80
         visible: container.editMode
-        anchors { top: parent.top; right: parent.right; margins: 4 }
-        width: componentEditLabel.implicitWidth + 22
-        height: 26
-        radius: AppearanceTokens.isMaterial ? 13 : 9
+        parent: container.vertical ? sideEditSlot : container
+        anchors { top: parent.top; right: parent.right; margins: container.vertical ? 0 : 4 }
+        width: container.vertical ? sideEditSlot.width : componentEditLabel.implicitWidth + 22
+        height: container.vertical ? width : 26
+        rotation: container.vertical ? -90 : 0
+        radius: AppearanceTokens.isMaterial ? height / 2 : 9
+        Accessible.role: Accessible.Button
+        readonly property string label: I18n.tr("+ Widgets")
+        Accessible.name: label
+        Accessible.onPressAction: componentEditButton.openGallery()
+
+        function openGallery() {
+            WidgetGalleryService.show(container.targetScreen, "dock")
+        }
+
         color: AppearanceTokens.surface.pick(
             AppearanceTokens.colors.primaryContainer,
             ThemeService.isDark ? Qt.rgba(1, 1, 1, 0.16)
@@ -1461,15 +1485,18 @@ Item {
         Text {
             id: componentEditLabel
             anchors.centerIn: parent
-            text: I18n.tr("+ Widgets")
+            text: container.vertical ? "+" : componentEditButton.label
             color: AppearanceTokens.surface.pick(
                 AppearanceTokens.colors.primaryContainerForeground,
                 ThemeService.foregroundColor)
-            font { pixelSize: 10; weight: Font.DemiBold }
+            font {
+                pixelSize: container.vertical ? 16 : AppearanceTokens.typography.px(10)
+                weight: Font.DemiBold
+            }
         }
 
         TapHandler {
-            onTapped: WidgetGalleryService.show(container.targetScreen, "dock")
+            onTapped: componentEditButton.openGallery()
         }
     }
 

@@ -17,7 +17,7 @@ KosFloatPanel {
     onBackdropClicked: sessionConfirm.cancelRequested()
 
     Item {
-        width: 300
+        width: Math.max(300, actions.implicitWidth + 32)
         height: 204
 
         Rectangle {
@@ -63,7 +63,7 @@ KosFloatPanel {
             text: sessionConfirm.actionLabel === "poweroff" ? I18n.tr("Power off now?")
                 : (sessionConfirm.actionLabel === "reboot" ? I18n.tr("Restart now?") : I18n.tr("Log out now?"))
             color: sessionConfirm.contentForegroundColor
-            font { pixelSize: 16; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(16); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
 
         Text {
@@ -76,10 +76,11 @@ KosFloatPanel {
             horizontalAlignment: Text.AlignHCenter
             text: I18n.tr("Unsaved work may be lost")
             color: sessionConfirm.contentSecondaryColor
-            font { pixelSize: 12; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(12); family: AppearanceTokens.typography.textFamily }
         }
 
         Row {
+            id: actions
             anchors {
                 horizontalCenter: parent.horizontalCenter
                 bottom: parent.bottom
@@ -88,16 +89,17 @@ KosFloatPanel {
             spacing: 12
 
             Rectangle {
-                width: 104
+                width: Math.max(104, cancelLabel.implicitWidth + 24)
                 height: 32
                 radius: height / 2
                 color: sessionConfirm.contentControlFill
 
                 Text {
+                    id: cancelLabel
                     anchors.centerIn: parent
                     text: I18n.tr("Cancel")
                     color: sessionConfirm.contentForegroundColor
-                    font { pixelSize: 13; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                 }
 
                 MouseArea {
@@ -109,18 +111,19 @@ KosFloatPanel {
             }
 
             Rectangle {
-                width: 104
+                width: Math.max(104, confirmLabel.implicitWidth + 24)
                 height: 32
                 radius: height / 2
                 // Same face as the neutral button, red label only.
                 color: sessionConfirm.contentControlFill
 
                 Text {
+                    id: confirmLabel
                     anchors.centerIn: parent
                     text: sessionConfirm.actionLabel === "poweroff" ? I18n.tr("Power Off")
                         : (sessionConfirm.actionLabel === "reboot" ? I18n.tr("Restart") : I18n.tr("Log Out"))
                     color: "#ff3b30"
-                    font { pixelSize: 13; weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
+                    font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.Medium; family: AppearanceTokens.typography.textFamily }
                 }
 
                 ControlCenterSelection {

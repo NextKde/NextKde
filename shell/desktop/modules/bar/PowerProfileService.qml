@@ -16,6 +16,7 @@ QtObject {
     property string pendingProfile: ""
     property string error: ""
     property int revision: 0
+    property int degradationRevision: 0
     function profileId(profile) {
         return profile === PowerProfile.PowerSaver ? "power-saver"
             : profile === PowerProfile.Performance ? "performance" : "balanced"
@@ -33,6 +34,7 @@ QtObject {
             if (service.profiles.length > 0) service.refresh()
         }
         function onDegradationReasonChanged() {
+            service.degradationRevision++
             service.degraded = service.systemProfiles.degradationReason === PerformanceDegradationReason.None
                 ? "" : PerformanceDegradationReason.toString(service.systemProfiles.degradationReason)
         }
@@ -41,6 +43,7 @@ QtObject {
         if (loading || changing) return
         loading = true
         const observedRevision = revision
+        const observedDegradation = degradationRevision
         platform.request("power.profiles", {}, function(response) {
             service.loading = false
             if (response?.ok) {
@@ -48,7 +51,8 @@ QtObject {
                 if (JSON.stringify(service.profiles) !== JSON.stringify(available)) service.profiles = available
                 if (observedRevision === service.revision)
                     service.activeProfile = response.result.activeProfile || ""
-                service.degraded = response.result.degraded || ""
+                if (observedDegradation === service.degradationRevision)
+                    service.degraded = response.result.degraded || ""
                 if (!available.length)
                     service.error = I18n.tr("Power modes are not available on this system")
                 else if (service.pendingProfile && service.activeProfile !== service.pendingProfile)

@@ -37,6 +37,9 @@ QString refresh(const Cancelled& cancelled = [] { return false; }, bool ifNeeded
                 const std::function<void()>& onCatalogFetch = {});
 bool verify(const QByteArray& bytes, const QByteArray& signature,
             const QByteArray& keys, const QString& fingerprint);
+// The catalog and manifest limits stay unchanged. Only the application payload is larger.
+bool verifyNativeArchive(const QByteArray& bytes, const QByteArray& signature,
+                         const QByteArray& keys, const QString& fingerprint);
 bool githubRepository(const QString& repository);
 bool githubUrl(const QUrl& url, const QString& repository, bool redirected);
 QByteArray fetch(const QUrl& url, const QString& repository, qint64 limit,

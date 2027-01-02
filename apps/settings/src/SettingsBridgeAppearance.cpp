@@ -1,12 +1,18 @@
 #include "SettingsBridge.h"
 
+#include <KConfigGroup>
+#include <KSharedConfig>
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
-#include <QSettings>
-#include <QStandardPaths>
 #include <QUrl>
+#include <QtConcurrentRun>
+#include <QtNumeric>
+#include <utility>
 
 namespace {
 
@@ -45,6 +51,36 @@ const PresetDebugKey* presetDebugKey(const QString& key)
     return nullptr;
 }
 
+constexpr int kScaleRetryLimit = 3;
+
+// Keep the IPC boundary in step with TextScalePolicy.mjs. A corrupt snapshot
+// must not enable the editor or replace a previously confirmed scale.
+bool isTextScaleStep(double value)
+{
+    return value == 0.9 || value == 1.0 || value == 1.1 || value == 1.25 || value == 1.5;
+}
+
+// Match the Shell migration guard before using an unconfirmed first-frame
+// value. The previous migration also accepted decimal version strings.
+bool supportedAppearanceVersion(const QJsonValue& version)
+{
+    if (version.isUndefined())
+        return true;
+    int revision = version.toInt(-1);
+    if (version.isString()) {
+        const auto digits = version.toString();
+        for (const QChar ch : digits) {
+            if (ch < QLatin1Char('0') || ch > QLatin1Char('9'))
+                return false;
+        }
+        bool ok = false;
+        revision = digits.toInt(&ok);
+        if (!ok)
+            return false;
+    }
+    return revision >= 0 && revision <= 37;
+}
+
 // Rows that belong to neither side of this window: the shell rewrites them from
 // a design value on every appearance sync, so a Settings edit would take effect
 // and then silently revert. CornerExponent is the one such key today -- the
@@ -54,9 +90,187 @@ const PresetDebugKey* presetDebugKey(const QString& key)
 // as well, so a stale UI cannot reintroduce the double write.
 bool isReadOnlyDebugKey(const QString& key) { return key == QLatin1String("CornerExponent"); }
 
+// kwinrc has to go through KConfig. QSettings writes the whole file again in
+// its own format, which destroys nested groups such as [Tiling][desktop][output].
+KConfigGroup glassEffectConfig()
+{
+    const auto config = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+    config->reparseConfiguration();
+    return KConfigGroup(config, QStringLiteral("Effect-blurplus"));
+}
+
 } // namespace
 
-void SettingsBridge::appearanceSnapshot() { callAppearance({ QStringLiteral("snapshot") }); }
+void SettingsBridge::initializeTextScale()
+{
+    // The Shell is the sole writer. Seed the first frame like savedLanguage,
+    // then use directory changes as invalidations (QSaveFile replaces the inode).
+    QString stateHome = qEnvironmentVariable("XDG_STATE_HOME");
+    if (!QDir::isAbsolutePath(stateHome))
+        stateHome = QDir::homePath() + QStringLiteral("/.local/state");
+    const QString root = stateHome + QStringLiteral("/quickshell");
+    const QString dir = root + QStringLiteral("/kos/appearance");
+    const QString path = dir + QStringLiteral("/config.json");
+    auto savedScale = [root, path] {
+        // Match state.read's root and size limits. Opening a FIFO for reading
+        // would otherwise block the GUI thread before the first IPC request.
+        constexpr qint64 limit = 1024 * 1024;
+        const QFileInfo info(path);
+        if (!info.isFile() || info.size() > limit)
+            return 1.0;
+        const QString canonicalRoot = QFileInfo(root).canonicalFilePath();
+        QFile file(info.canonicalFilePath());
+        if (canonicalRoot.isEmpty() || !file.fileName().startsWith(canonicalRoot + QLatin1Char('/'))
+            || !file.open(QIODevice::ReadOnly))
+            return 1.0;
+        const QByteArray data = file.read(limit + 1);
+        if (data.size() > limit || file.error() != QFileDevice::NoError)
+            return 1.0;
+        const auto profile = QJsonDocument::fromJson(data).object();
+        if (!supportedAppearanceVersion(profile.value("version")))
+            return 1.0;
+        const double value = profile.value("textScale").toDouble();
+        return isTextScaleStep(value) ? value : 1.0;
+    };
+    m_textScale = savedScale();
+    auto watch = [this, dir] {
+        // New profiles may not have an appearance directory yet.
+        QDir parent(QDir::cleanPath(dir));
+        while (!parent.exists() && !parent.isRoot())
+            parent.setPath(QFileInfo(parent.path()).absolutePath());
+        const auto paths = m_scaleWatcher.directories();
+        if (paths.contains(parent.path()))
+            return;
+        if (!paths.isEmpty())
+            m_scaleWatcher.removePaths(paths);
+        m_scaleWatcher.addPath(parent.path());
+    };
+    watch();
+    // Atomic replacement can generate several directory events. Only the
+    // initial seed needs synchronous I/O. A later read only invalidates the
+    // cached scale, and never publishes a disk value over the live Shell.
+    auto* settle = new QTimer(this);
+    settle->setSingleShot(true);
+    settle->setInterval(100);
+    connect(&m_scaleWatcher, &QFileSystemWatcher::directoryChanged, this, [watch, settle] {
+        watch();
+        settle->start();
+    });
+    connect(settle, &QTimer::timeout, this, [this, savedScale] {
+        QtConcurrent::run(savedScale).then(this, [this](double saved) {
+            if (m_appearanceReadBusy)
+                m_scaleFileChanged = true;
+            else if (!m_scaleRetry.isActive() && (saved != m_textScale || !m_textScaleAvailable))
+                refreshTextScale();
+        });
+    });
+    m_scaleRetry.setSingleShot(true);
+    connect(&m_scaleRetry, &QTimer::timeout, this, [this] {
+        requestAppearanceState({ QStringLiteral("snapshot") });
+    });
+}
+
+void SettingsBridge::appearanceSnapshot()
+{
+    // A page opened during a background read also needs the full reply.
+    m_scaleOnly = false;
+    if (!m_appearanceReadBusy) {
+        if (!m_scaleRetry.isActive())
+            m_scaleAttempts = 0;
+        requestAppearanceState({ QStringLiteral("snapshot") });
+    }
+}
+
+void SettingsBridge::refreshTextScale()
+{
+    if (m_appearanceReadBusy)
+        return;
+    // Only an explicit page request can promote a background read to a full
+    // snapshot. Keep the scope of any pending retry, including a lost write.
+    if (!m_scaleRetry.isActive()) {
+        m_scaleOnly = true;
+        m_scaleAttempts = 0;
+    }
+    requestAppearanceState({ QStringLiteral("snapshot") });
+}
+
+void SettingsBridge::updateTextScale(double value)
+{
+    if (!m_textScaleAvailable || !isTextScaleStep(value))
+        return;
+    m_scaleAttempts = 0;
+    m_scaleOnly = false;
+    const QStringList args{ QStringLiteral("updateTextScale"), QString::number(value, 'g', 15) };
+    if (m_appearanceReadBusy)
+        m_nextScale = args;
+    else if (m_textScale != value)
+        requestAppearanceState(args);
+}
+
+void SettingsBridge::requestAppearanceState(const QStringList& arguments)
+{
+    m_appearanceReadBusy = true;
+    m_scaleRetry.stop();
+    m_shellClient.request("appearance-settings", arguments, "Appearance settings request failed",
+        [this, arguments](const ShellIpcClient::Result& result) {
+            const bool crossed = std::exchange(m_appearanceUpdatedDuringRead, false);
+            QVariantMap state;
+            if (result.error.isEmpty()) {
+                setSessionShell(result.shellDirectory);
+                state = appearanceSnapshotFromReply(result.payload, !crossed && !m_scaleOnly);
+            } else {
+                setLastError(result.error);
+            }
+
+            const bool available = state.value("textScaleReady").toBool();
+            const bool retry = state.isEmpty() || (!available && state.contains("textScale"));
+            // Keep the last good value through a transient failure. An older
+            // Shell responds successfully but has no scale capability.
+            const double scale = retry ? m_textScale : state.value("textScale", 1.0).toDouble();
+            if (available != m_textScaleAvailable || scale != m_textScale) {
+                m_textScaleAvailable = available;
+                m_textScale = scale;
+                emit textScaleChanged();
+            }
+            if (retry && m_scaleAttempts < kScaleRetryLimit) {
+                // A write may have succeeded even if its reply was lost. Read
+                // first, then replay only the newest unconfirmed choice.
+                if (m_nextScale.isEmpty() && arguments.first() == QLatin1String("updateTextScale"))
+                    m_nextScale = arguments;
+                m_scaleRetry.start(500 << m_scaleAttempts++);
+            } else if (retry) {
+                m_nextScale.clear();
+            }
+
+            // An intervening preset reply can supersede the snapshot, but
+            // cannot make a disconnected font picker safe to confirm.
+            if (crossed && retry) {
+                emit desktopFontSnapshotReceived({});
+            } else if (!crossed) {
+                if (m_scaleOnly)
+                    emit desktopFontSnapshotReceived(state);
+                else
+                    emit appearanceSnapshotChanged(state);
+            }
+            m_appearanceReadBusy = false;
+            if (retry) {
+                m_scaleFileChanged = false;
+                return;
+            }
+            const auto next = std::exchange(m_nextScale, QStringList{});
+            if (available && !next.isEmpty() && next.last().toDouble() != m_textScale) {
+                requestAppearanceState(next);
+            } else {
+                // A successful read alone must not renew a failing write's retry budget.
+                m_scaleAttempts = 0;
+                const bool changed = std::exchange(m_scaleFileChanged, false);
+                if (crossed && !m_scaleOnly)
+                    appearanceSnapshot();
+                else if (crossed || changed)
+                    refreshTextScale();
+            }
+        });
+}
 
 void SettingsBridge::updateBlurStrength(double strength)
 {
@@ -148,22 +362,17 @@ void SettingsBridge::updateGlassDebugValue(const QString& key, const QVariant& v
             QStringLiteral("Appearance settings request failed"), RequestKind::GlassDebug);
         return;
     }
-    QSettings config(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
-            + QStringLiteral("/kwinrc"),
-        QSettings::IniFormat);
-    config.beginGroup(QStringLiteral("Effect-blurplus"));
-    config.setValue(key, stored);
-    config.endGroup();
-    config.sync();
-    QDBusInterface effects(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
-        QStringLiteral("org.kde.kwin.Effects"));
-    if (effects.isValid())
-        effects.asyncCall(QStringLiteral("reconfigureEffect"), QStringLiteral("glass"));
-    if (config.status() != QSettings::NoError) {
+    KConfigGroup config = glassEffectConfig();
+    config.writeEntry(key, stored);
+    if (!config.sync()) {
         setLastError(QStringLiteral("Failed to write the KWin configuration"));
         emit glassDebugSnapshotChanged(glassDebugSpecs(), glassPresetStyle());
         return;
     }
+    QDBusInterface effects(QStringLiteral("org.kde.KWin"), QStringLiteral("/Effects"),
+        QStringLiteral("org.kde.kwin.Effects"));
+    if (effects.isValid())
+        effects.asyncCall(QStringLiteral("reconfigureEffect"), QStringLiteral("glass"));
     glassDebugSnapshot();
 }
 
@@ -277,7 +486,7 @@ void SettingsBridge::applySystemAppearance(bool dark)
         QStringLiteral("Appearance settings request failed"), RequestKind::ApplySystemAppearance);
 }
 
-QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
+QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload, bool cache)
 {
     if (payload.isEmpty())
         return { };
@@ -319,12 +528,18 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
     const QString barVisibility
         = object.value(QStringLiteral("barVisibilityMode")).toString(QStringLiteral("always"));
 
-    setLastError({ });
+    // Missing on older Shells. A rejected edit returns the unchanged snapshot
+    // so the page can restore its controls and explain why the edit failed.
+    if (!object.value("profileLoaded").toBool(true))
+        setLastError(QStringLiteral("Appearance settings are unavailable until the profile loads."));
+    else
+        setLastError({ });
     // Also the source glassDebugSpecs() reads the active preset from: this
     // object carries every preset field, while the map below hand-picks the
     // ones the appearance pages consume.
-    m_appearanceSnapshot = object;
-    return {
+    if (cache)
+        m_appearanceSnapshot = object;
+    QVariantMap state{
         { QStringLiteral("globalBlurStrength"), globalBlur },
         { QStringLiteral("globalLiquidStrength"), globalLiquid },
         { QStringLiteral("glassStyle"),
@@ -393,14 +608,17 @@ QVariantMap SettingsBridge::appearanceSnapshotFromReply(const QString& payload)
             object.value(QStringLiteral("systemFontFamily")).toString() },
         { QStringLiteral("tokenVersion"), object.value(QStringLiteral("tokenVersion")).toInt() },
     };
+    if (object.contains("textScale") || object.contains("textScaleReady")) {
+        const double scale = object.value("textScale").toDouble();
+        state.insert("textScale", scale);
+        state.insert("textScaleReady", isTextScaleStep(scale) && object.value("textScaleReady").toBool());
+    }
+    return state;
 }
 
 QVariantList SettingsBridge::glassDebugSpecs() const
 {
-    const QString path = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
-        + QStringLiteral("/kwinrc");
-    QSettings config(path, QSettings::IniFormat);
-    config.beginGroup(QStringLiteral("Effect-blurplus"));
+    const KConfigGroup config = glassEffectConfig();
     QVariantList result;
     const auto add = [&](const char* key, const char* label, const char* section, const char* type,
                          double minimum, double maximum, double step, const QVariant& fallback) {
@@ -409,7 +627,7 @@ QVariantList SettingsBridge::glassDebugSpecs() const
         // updateGlassDebugValue() knows to write the preset rather than kwinrc.
         bool presetBacked = false;
         const bool readOnly = isReadOnlyDebugKey(QString::fromLatin1(key));
-        QVariant value = config.value(QString::fromLatin1(key), fallback);
+        QVariant value = config.readEntry(key, fallback);
         if (const PresetDebugKey* preset = presetDebugKey(QString::fromLatin1(key))) {
             const QJsonValue stored = m_appearanceSnapshot.value(
                 QStringLiteral("activePreset") + QString::fromLatin1(preset->parameter));
@@ -468,7 +686,6 @@ QVariantList SettingsBridge::glassDebugSpecs() const
     add("BlurDocks", "Force blur Dock", "Window matching", "bool", 0, 1, 1, false);
     add("SkipEmptyDockBlurRegions", "Skip empty Dock blur regions", "Window matching", "bool", 0, 1,
         1, true);
-    config.endGroup();
     return result;
 }
 

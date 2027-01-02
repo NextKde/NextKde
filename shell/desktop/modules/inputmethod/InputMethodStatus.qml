@@ -3,10 +3,12 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "../../../shared/qml/i18n"
+import qs.desktop.modules.platform
 import qs.desktop.modules.common
 import qs.desktop.modules.dock
 import qs.desktop.modules.bar
 import "../../../Kos/Ui"
+import "InputMethodLabel.mjs" as InputMethodLabel
 
 Item {
     id: root
@@ -16,13 +18,8 @@ Item {
     property bool verticalDock: false
     property real iconSize: 18
 
-    readonly property string displayLabel: {
-        const raw = InputMethodService.imLabel || "中";
-        if (raw.indexOf("中") >= 0) return "中";
-        if (raw.toLowerCase().indexOf("en") >= 0 || raw.indexOf("英") >= 0) return "英";
-        if (raw === "不可用") return "中";
-        return raw.length > 2 ? raw.slice(0, 1) : raw;
-    }
+    readonly property string displayLabel: InputMethodLabel.displayLabel(
+        InputMethodService.imLabel, InputMethodService.imName, I18n.language)
 
     rotation: verticalDock ? -90 : 0
     implicitWidth: Math.max(24, badgeText.implicitWidth + 10)
@@ -34,6 +31,34 @@ Item {
     readonly property var targetScreen: root.QsWindow?.window?.screen ?? ScreenLifecycle.activeScreen
 
     property bool menuOpen: false
+    // An entry with a menu of its own, such as the schemas of Rime, makes Fcitx
+    // send that menu. Its entries then take the place of the main ones.
+    property var submenu: []
+    Timer {
+        id: submenuRequest
+        interval: PlatformClient.requestTimeoutMs ?? 30000
+    }
+
+    Connections {
+        target: PlatformClient
+        function onTransportChanged(connected) {
+            if (!connected)
+                root.menuOpen = false
+        }
+    }
+
+    readonly property bool showFallback: root.submenu.length === 0
+        && (!InputMethodService.properties || InputMethodService.properties.length <= 1)
+
+    Connections {
+        target: InputMethodService
+        function onMenuReceived(items) {
+            if (!root.menuOpen || !submenuRequest.running)
+                return
+            submenuRequest.stop()
+            root.submenu = InputMethodService.copyList(items)
+        }
+    }
 
     QtObject {
         id: menuCoordinatorAdapter
@@ -46,6 +71,8 @@ Item {
     }
 
     onMenuOpenChanged: {
+        submenuRequest.stop()
+        root.submenu = []
         if (root.menuOpen) {
             ContextMenuCoordinator.open(menuCoordinatorAdapter)
         } else {
@@ -90,7 +117,7 @@ Item {
                 color: "transparent"
                 exclusionMode: ExclusionMode.Ignore
                 WlrLayershell.layer: WlrLayer.Overlay
-                WlrLayershell.namespace: "quickshell-im-status-backdrop"
+                WlrLayershell.namespace: "dock"
                 WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
                 anchors {
                     top: true
@@ -138,7 +165,7 @@ Item {
             anchors.centerIn: parent
             text: root.displayLabel
             renderType: Text.NativeRendering
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
             font.bold: true
             font.family: "Noto Sans CJK SC, sans-serif"
             color: ThemeService.barInk
@@ -174,7 +201,7 @@ Item {
         shown: hoverArea.containsMouse && !root.menuOpen
         dockHosted: root.dockHosted
         dockEdge: root.dockEdge
-        primaryText: (InputMethodService.imName || "输入法") + " (" + root.displayLabel + ")"
+        primaryText: (InputMethodService.imName || I18n.tr("Input Method")) + " (" + root.displayLabel + ")"
         secondaryText: I18n.tr("Left-click to switch modes, right-click to open the menu")
         minimumWidth: 120
     }
@@ -185,7 +212,8 @@ Item {
         property Item anchorItem: root
         requestedOpen: root.menuOpen
         grabFocus: true
-        implicitWidth: 200
+        implicitWidth: Math.max(200, Math.min(480, menuColumn.widestEntry
+            + menuColumn.anchors.leftMargin + menuColumn.anchors.rightMargin))
         implicitHeight: menuColumn.implicitHeight + 20
         color: "transparent"
         contentItem.scale: 1
@@ -253,17 +281,28 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: 8
                 spacing: 4
+                // The entries fill the column, so its own implicit width says nothing.
+                readonly property real widestEntry: {
+                    let widest = 0;
+                    for (let i = 0; i < children.length; ++i)
+                        widest = Math.max(widest, children[i].implicitWidth);
+                    return Math.ceil(widest);
+                }
 
                 // Header
                 Item {
                     width: parent.width
+                    implicitWidth: headerText.implicitWidth + 12
                     height: 24
                     GlassText {
+                        id: headerText
                         anchors.verticalCenter: parent.verticalCenter
                         anchors.left: parent.left
                         anchors.leftMargin: 6
-                        text: InputMethodService.imName || "中州韵 (Rime)"
-                        font.pixelSize: 12
+                        width: parent.width - 12
+                        elide: Text.ElideRight
+                        text: InputMethodService.imName || I18n.tr("Input Method")
+                        font.pixelSize: AppearanceTokens.typography.px(12)
                         font.weight: Font.DemiBold
                         opacity: 0.70
                     }
@@ -278,6 +317,8 @@ Item {
                 // Dynamic Rime Properties list from Fcitx5 Kimpanel
                 Repeater {
                     model: {
+                        if (root.submenu.length > 0)
+                            return root.submenu;
                         const all = InputMethodService.properties;
                         if (!Array.isArray(all)) return [];
                         return all.filter(p => p && p.id !== "/Fcitx/im" && (p.label || p.shortText));
@@ -285,28 +326,36 @@ Item {
 
                     delegate: MenuItemDelegate {
                         readonly property var prop: modelData
-                        text: prop.label ? (prop.label + (prop.shortText ? " (" + prop.shortText + ")" : "")) : prop.shortText
+                        text: prop.text || (prop.label ? (prop.label + (prop.shortText ? " (" + prop.shortText + ")" : "")) : prop.shortText)
                         iconName: prop.icon || "system-run"
                         onTriggered: {
-                            root.menuOpen = false;
-                            InputMethodService.triggerProperty(prop.id);
+                            // ExecMenu carries no request id. Allow one outstanding submenu.
+                            const propertyId = prop.id;
+                            if (prop.isMenu) {
+                                if (submenuRequest.running)
+                                    return;
+                                submenuRequest.start();
+                            } else {
+                                root.menuOpen = false;
+                            }
+                            InputMethodService.triggerProperty(propertyId);
                         }
                     }
                 }
 
                 // If no dynamic properties loaded yet, show core Rime fallback actions
                 MenuItemDelegate {
-                    visible: !InputMethodService.properties || InputMethodService.properties.length <= 1
+                    visible: root.showFallback
                     text: I18n.tr("Redeploy (Rime)")
                     iconName: "system-run"
                     onTriggered: {
                         root.menuOpen = false;
-                        InputMethodService.triggerProperty("/Fcitx/rime-deploy");
+                        InputMethodService.triggerProperty("/Fcitx/fcitx-rime-deploy");
                     }
                 }
 
                 MenuItemDelegate {
-                    visible: !InputMethodService.properties || InputMethodService.properties.length <= 1
+                    visible: root.showFallback
                     text: I18n.tr("Toggle Simplified/Traditional Chinese")
                     iconName: "character-set"
                     onTriggered: {
@@ -349,6 +398,7 @@ Item {
         signal triggered()
 
         width: parent ? parent.width : 160
+        implicitWidth: visible ? miText.implicitWidth + 16 : 0
         height: visible ? 28 : 0
         implicitHeight: visible ? 28 : 0
 
@@ -361,11 +411,14 @@ Item {
         }
 
         GlassText {
+            id: miText
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             anchors.leftMargin: 8
+            width: parent.width - 16
+            elide: Text.ElideRight
             text: mi.text
-            font.pixelSize: 13
+            font.pixelSize: AppearanceTokens.typography.px(13)
         }
 
         MouseArea {

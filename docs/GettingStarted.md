@@ -20,9 +20,10 @@ Install Quickshell 0.3.x from an appropriate distribution source or its
 
 ```sh
 sudo pacman -S --needed \
-  git quickshell cmake ninja gcc qt6-base qt6-declarative \
+  git python quickshell cmake ninja gcc qt6-base qt6-declarative \
   qt6-tools qt6-translations qt6-quick3d qt6-svg qt6-imageformats qt6-5compat qt6-wayland \
-  go curl extra-cmake-modules wayland wayland-protocols kwindowsystem kiconthemes kglobalaccel \
+  go curl extra-cmake-modules wayland wayland-protocols gtk3 gtk4 pkgconf flatpak ostree gnupg libarchive fcitx5 \
+  kwindowsystem kiconthemes kglobalaccel \
   kio patchelf kwin kconfig ki18n kguiaddons kcmutils \
   kcoreaddons kdecoration gettext libxcb vulkan-headers
 ```
@@ -44,7 +45,9 @@ Manual dependency reference for Debian-family systems:
 
 ```sh
 sudo apt install \
-  git cmake ninja-build g++ golang-go curl patchelf \
+  git python3 cmake ninja-build g++ golang-go curl patchelf quickshell \
+  libgtk-3-dev libgtk-4-dev libflatpak-dev libostree-dev flatpak gpgv libarchive-dev \
+  qt6-base-private-dev libfontconfig-dev libfcitx5core-dev fcitx5-modules-dev \
   pkg-config extra-cmake-modules libwayland-dev wayland-protocols libxkbcommon-dev qt6-base-dev qt6-declarative-dev \
   qt6-tools-dev qt6-l10n-tools qt6-translations-l10n qt6-quick3d-dev qt6-svg-dev qt6-wayland-dev qt6-image-formats-plugins \
   qt6-5compat-dev libqt6svg6 qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-window \
@@ -58,9 +61,7 @@ sudo apt install \
 
 ### Ubuntu 26.04 (resolute)
 
-Use the Debian-family package reference above and `kosctl doctor`. Actual final release acceptance
-has used Kubuntu/Ubuntu 26.10, not every Ubuntu release. Match SDK/runtime versions and check
-Quickshell availability before installing.
+Use the Debian-family package list above. Confirm that a source for Quickshell 0.3.x is available, then use `kosctl doctor` to check the SDK and runtime dependencies.
 
 ### Fedora 44 (community-contributed)
 
@@ -71,7 +72,8 @@ acceptance:
 ```sh
 sudo dnf install \
   git python3 cmake ninja-build gcc-c++ golang curl patchelf pkgconf-pkg-config gettext \
-  quickshell extra-cmake-modules \
+  quickshell extra-cmake-modules gtk3-devel gtk4-devel flatpak-devel ostree-devel flatpak gnupg2 \
+  fontconfig-devel libarchive-devel fcitx5-devel \
   wayland-devel wayland-protocols-devel libxkbcommon-devel \
   qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qttools qt6-qttools-devel qt6-qttranslations qt6-qtquick3d-devel \
   qt6-qtsvg-devel qt6-qtwayland-devel qt6-qtimageformats qt6-qt5compat-devel \
@@ -115,12 +117,7 @@ qs --version                          # must report 0.3.x
 `dnf upgrade` selects the COPR build. `quickshell-git` is the alternative when a development
 build is required (`sudo dnf install -y --allowerasing quickshell-git`).
 
-The Fedora 44 package list above applies, but Fedora 45 also needs `fontconfig-devel` and
-`fcitx5-devel`; `kosctl doctor` reports them as missing on a fresh KDE edition:
-
-```sh
-sudo dnf install fontconfig-devel fcitx5-devel
-```
+Install the remaining dependencies from the Fedora 44 list above and check for missing packages with `kosctl doctor`.
 
 Then install the desktop:
 
@@ -181,7 +178,7 @@ Tumbleweed Qt update.
 
 ```sh
 export CPATH="/usr/include/libxkbcommon${CPATH:+:$CPATH}"
-git clone --depth 1 https://github.com/SuceV587/NextKde.git
+git clone --depth 1 https://github.com/NextKde/NextKde.git
 cd NextKde
 ./tools/kosctl update main
 ./tools/kosctl doctor
@@ -205,8 +202,13 @@ Qt Quick 3D) are reported so you can install them for your distribution when nee
 
 ## 2. Select and install
 
+**For a first install, we recommend a shallow clone (`--depth 1`).** The repository has a large
+history. Fetching just the latest commit on the default branch and its full source tree saves
+bandwidth and disk space. If you already have a checkout, enter its directory and start with
+`./tools/kosctl update`.
+
 ```sh
-git clone --depth 1 https://github.com/SuceV587/NextKde.git
+git clone --depth 1 https://github.com/NextKde/NextKde.git
 cd NextKde
 ./tools/kosctl update &&
 ./tools/kosctl doctor &&
@@ -218,13 +220,13 @@ Default update selects GitHub Latest official Release; `update main` explicitly 
 Selection stops on dirty sources or fetch/API errors. It only changes source; install deploys the
 checkout and start applies services. `kosctl version` distinguishes Installed and Source.
 New KWin plugins and desktop takeover require logout/login or reboot.
-Shallow source selection avoids historical process assets; an existing full clone retains its history.
+`kosctl update` keeps a shallow clone shallow when switching versions. Full clones retain their history.
 
 For a source checkout installed with `kosctl install`, Settings → About also offers
 Check for updates with two channels: **Stable** follows the latest official GitHub Release
-tag, and **Canary** follows `origin/main`. The choice is saved per install
+tag, and **Dev** follows `origin/main`. The choice is saved per install
 (`~/.config/kos/update-channel`); a release install starts on Stable and a development
-install on Canary. It refuses dirty trees or in-progress Git operations,
+checkout on Dev. It refuses dirty trees or in-progress Git operations,
 builds incrementally, and asks for administrator authorization before changing KWin
 plugins. The build and user files stay user-owned; only the existing system-plugin copy
 uses sudo. The first install after this feature must run `./tools/kosctl install` once from
@@ -237,9 +239,8 @@ or a compositor restart.
 
 Calendar, Calculator and Weather share the independent `NextKde/kos-apps`
 repository/version/Release with separate `org.nextks.<app>` packages and
-`apps/org.nextks.<app>` source directories. ListenFree stays independent. The
-source is published; check the application Release for compatible package availability. Old Flatpak
-IDs are reported as conflicts, never automatically renamed, removed or migrated.
+`apps/org.nextks.<app>` source directories. ListenFree stays independent. Check the signed catalog for compatible releases. Old Flatpak IDs remain separate.
+There is no automatic rename, removal or data migration.
 
 ```sh
 ./tools/kosctl install apps
@@ -260,7 +261,7 @@ Installation still requires a real compatible stable Release. There is no silent
 source-build fallback. Normal uninstall preserves app data. Libflatpak may create
 a URL-less bundle origin, and a prepared runtime source can remain after cancellation.
 
-Settings → Applications and services manages third-party catalog sources, manual
+Settings → Applications and services provides manual
 checks, automatic checks and notifications. The background agent checks metadata;
 it does not install updates automatically. Discover is not promised to detect these
 GitHub bundle updates. See [catalog and update behavior](app-store/SignedCatalog.md)
@@ -346,9 +347,9 @@ development packages match the upgraded KWin, then rebuild and reinstall:
 `kwin-rebuild` is the targeted fix: it compiles just the effect plugins and the glass effect for
 the installed KWin ABI and installs them (it prompts for administrator permission), without
 rebuilding or redeploying any other KOS component. From a development session, **Settings →
-Integration Status → Rebuild Now** runs the same command for you, streams its progress and keeps
-the log on the page if it fails. Cancelling stops the build; once the installation has begun, it
-finishes first so the session is never left without plugins. The
+Integration Status → Rebuild Now** runs the same command for you and streams its progress.
+Cancelling stops the build; once the installation has begun, it finishes first so the session is
+never left without plugins. The
 manual `./tools/kosctl install` also works and additionally rebuilds and redeploys the rest of KOS.
 
 NixOS manages KWin plugins in the system profile; `kosctl kwin-rebuild` only reports the

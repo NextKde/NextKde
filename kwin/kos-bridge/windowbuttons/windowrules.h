@@ -191,6 +191,9 @@ private:
     // What the file last said, so a store that changes nothing -- the same drag
     // saved twice -- does not rewrite it.
     QByteArray m_lastWritten;
+    // The file holds something load() could not use, such as a hand edit with a
+    // comma too many. write() keeps a copy of it before replacing it.
+    bool m_keepCopy = false;
 };
 
 } // namespace KOS

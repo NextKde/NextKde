@@ -74,6 +74,7 @@ ColumnLayout {
         case Qt.Key_Space:
             return "Space";
         case Qt.Key_Tab:
+        case Qt.Key_Backtab: // Shift+Tab
             return "Tab";
         case Qt.Key_Backspace:
             return "Backspace";
@@ -106,14 +107,9 @@ ColumnLayout {
         case Qt.Key_Pause:
             return "Pause";
         }
-        const text = String(event.text || "");
-        if (text.length === 1) {
-            const upper = text;
-            const code = upper.charCodeAt(0);
-            if (code >= 0x21 && code <= 0x7e)
-                return upper;
-        }
-        return "";
+        // The other printable keys have their character as code. The text of the
+        // event is a control character while Ctrl is held.
+        return event.key > Qt.Key_Space && event.key <= Qt.Key_AsciiTilde ? String.fromCharCode(event.key) : "";
     }
 
     // A global shortcut takes its key away from every application, so a key
@@ -129,18 +125,18 @@ ColumnLayout {
     Text {
         text: I18n.tr("Click a key capsule then press the new combination to rebind; Esc cancels.")
         color: colors.secondaryText
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
         Layout.fillWidth: true
         Layout.leftMargin: 13
         Layout.rightMargin: 13
     }
 
-    Demo.SettingsGroup {
+    Controls.SettingsGroup {
         backgroundColor: colors.card
         Repeater {
             model: shortcutsPage.shortcuts
-            delegate: Demo.SettingsItem {
+            delegate: Controls.SettingsItem {
                 id: shortcutRow
                 required property var modelData
                 readonly property string rowCombo: modelData.combo || ""
@@ -191,7 +187,10 @@ ColumnLayout {
                             parts.push("Ctrl");
                         if (event.modifiers & Qt.AltModifier)
                             parts.push("Alt");
-                        if (event.modifiers & Qt.ShiftModifier)
+                        // Shift+1 is the key "!", and KWin takes the Shift as
+                        // used up by that: only "Meta+!" matches, as in KDE's
+                        // own settings.
+                        if ((event.modifiers & Qt.ShiftModifier) && /^([A-Z]|..+)$/.test(name))
                             parts.push("Shift");
                         parts.push(name);
                         comboPill.recording = false;
@@ -212,7 +211,7 @@ ColumnLayout {
         visible: shortcutsPage.errorText.length > 0
         text: shortcutsPage.errorText
         color: "#ff453a"
-        font.pixelSize: 12
+        font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap
     }
 }

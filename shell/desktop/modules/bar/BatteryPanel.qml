@@ -20,7 +20,7 @@ AnimatedPopupWindow {
     readonly property var targetScreen: anchorItem
         ? (anchorItem.QsWindow.window?.screen ?? ScreenLifecycle.activeScreen)
         : ScreenLifecycle.activeScreen
-    implicitWidth: 280
+    implicitWidth: 280 + 20 * AppearanceTokens.typography.extra(12)
     // Reserve a stable Wayland surface; changing charging state or mode help
     // only changes the card within it, never the mapped OpenGL allocation.
     implicitHeight: Math.min(780, Math.max(240, (targetScreen?.height ?? 900) - 80))
@@ -100,7 +100,7 @@ AnimatedPopupWindow {
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "quickshell-batterypanel-backdrop"
+        WlrLayershell.namespace: "dock"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         anchors { top: true; bottom: true; left: true; right: true }
         MouseArea { anchors.fill: parent; onPressed: panel.close() }

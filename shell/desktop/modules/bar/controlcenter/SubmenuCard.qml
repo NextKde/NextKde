@@ -7,6 +7,7 @@ import "../../../../shared/qml/i18n"
 ControlCenterCard {
     id: submenuCard
     required property string page
+    property bool wifiPageActive: page === "wifi"
     required property var network
     required property var service
     signal backRequested()
@@ -90,7 +91,7 @@ ControlCenterCard {
                 : (submenuCard.page === "brightness" ? I18n.tr("Display Brightness")
                 : (submenuCard.page === "sound" ? I18n.tr("Sound") : "")))
             color: AppearanceTokens.content.glassInk()
-            font { pixelSize: 13; weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
+            font { pixelSize: AppearanceTokens.typography.px(13); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
 
         // Right toggle switch for Wi-Fi and Bluetooth
@@ -158,6 +159,7 @@ ControlCenterCard {
     // ── View A: Wi-Fi ──
     WifiPage {
         id: wifiSubmenuView
+        pageActive: submenuCard.wifiPageActive
         visible: submenuCard.page === "wifi"
         anchors {
             top: submenuDivider.bottom

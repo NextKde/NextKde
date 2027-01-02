@@ -133,7 +133,7 @@ AnimatedPopupWindow {
     readonly property var targetScreen: anchorItem
         ? (anchorItem.QsWindow.window?.screen ?? ScreenLifecycle.activeScreen)
         : ScreenLifecycle.activeScreen
-    implicitWidth: 280
+    implicitWidth: 280 + 21 * AppearanceTokens.typography.extra(12)
     // Like ControlCenterPanel, keep the Wayland surface allocation stable while
     // content unfolds. Resizing a mapped OpenGL popup can stop frame delivery.
     // Only the visible card receives input; the unused envelope is click-through.
@@ -246,7 +246,7 @@ AnimatedPopupWindow {
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "quickshell-trafficpanel-backdrop"
+        WlrLayershell.namespace: "dock"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         anchors { top: true; bottom: true; left: true; right: true }
         MouseArea { objectName: "traffic-outside-press"; anchors.fill: parent; onPressed: panel.close() }

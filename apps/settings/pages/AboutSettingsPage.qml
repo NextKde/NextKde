@@ -1,10 +1,12 @@
 import QtQuick
+import "../../../shared/qml/foundation" as Foundation
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
 import Kos.Demo as Demo
 import "../../../shared/qml/i18n"
 import "../components" as Controls
+import "ErrorMessages.mjs" as Errors
 
 ColumnLayout {
     id: page
@@ -45,7 +47,7 @@ ColumnLayout {
     readonly property string updateTrackedName: updateKnown && updateBackend.upstream
         ? String(updateBackend.upstream) : updateBranchName
     // Stable tracks the tagged release the controller reports in upstream;
-    // main is the canary channel and reports origin/main there. The fallback
+    // main is the development channel and reports origin/main there. The fallback
     // matches the controller's own default before its release record is read.
     readonly property string updateChannel: updateKnown && updateBackend.channel
         ? String(updateBackend.channel) : "main"
@@ -55,7 +57,7 @@ ColumnLayout {
     // Long git output belongs in the log; the row keeps the first screens only.
     readonly property string updateError: {
         if (!updateKnown || !updateBackend.error) return ""
-        const text = String(updateBackend.error).trim()
+        const text = Errors.errorMessage(I18n, updateBackend.error)
         return text.length > 300 ? text.slice(0, 300) + "…" : text
     }
     readonly property string updateStageLabel: {
@@ -236,12 +238,12 @@ ColumnLayout {
         }
     }
 
-    component Section: Demo.SettingsGroup {
+    component Section: Controls.SettingsGroup {
         backgroundColor: page.colors.card
         titleColor: page.colors.primaryText
     }
 
-    component LinkRow: Demo.SettingsItem {
+    component LinkRow: Controls.SettingsItem {
         id: linkRow
         required property string url
         titleColor: page.colors.primaryText
@@ -292,7 +294,7 @@ ColumnLayout {
             Layout.alignment: Qt.AlignHCenter
             text: "NextKDE"
             color: page.colors.primaryText
-            font.pixelSize: 18
+            font.pixelSize: Foundation.AppTheme.px(18)
             font.weight: Font.DemiBold
         }
         Text {
@@ -302,7 +304,7 @@ ColumnLayout {
             Layout.topMargin: 4
             text: I18n.tr("A Quickshell desktop for KDE Plasma.")
             color: page.colors.primaryText
-            font.pixelSize: 13
+            font.pixelSize: Foundation.AppTheme.px(13)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
@@ -312,7 +314,7 @@ ColumnLayout {
             Layout.maximumWidth: 420
             text: I18n.tr("Liquid glass, a floating dock, and a workspace you can make your own.")
             color: page.colors.secondaryText
-            font.pixelSize: 12
+            font.pixelSize: Foundation.AppTheme.px(12)
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
         }
@@ -336,11 +338,11 @@ ColumnLayout {
 
     Section {
         title: I18n.tr("Updates")
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "about-update-channel"
             title: I18n.tr("Update channel")
             description: page.updateStableChannel ? I18n.tr("Latest official release")
-                : I18n.tr("Main branch (development)")
+                : I18n.tr("Latest changes on origin/main")
             titleColor: page.colors.primaryText
             descriptionColor: page.colors.secondaryText
             // Two choices stay segmented (settings control contract).
@@ -356,7 +358,7 @@ ColumnLayout {
                     },
                     {
                         id: "main",
-                        label: I18n.tr("Canary")
+                        label: I18n.tr("Dev")
                     }
                 ]
                 currentIndex: page.updateChannelIndex
@@ -366,7 +368,7 @@ ColumnLayout {
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "about-installed-version"
             title: I18n.tr("Installed version")
             description: page.updateInstalledLabel
@@ -383,7 +385,7 @@ ColumnLayout {
                 onClicked: page.updateBackend.check()
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             objectName: "about-update-status"
             visible: page.updateStatusTitle.length > 0
             title: page.updateStatusTitle
@@ -440,7 +442,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 text: I18n.tr("Elapsed: %1").arg(page.updateElapsedLabel)
                 color: page.colors.secondaryText
-                font.pixelSize: 10
+                font.pixelSize: Foundation.AppTheme.px(10)
             }
         }
     }
@@ -478,7 +480,7 @@ ColumnLayout {
 
     Section {
         title: I18n.tr("Contributors")
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             description: I18n.tr("Thank you to everyone who contributes to NextKDE.")
             descriptionColor: page.colors.secondaryText
         }
@@ -563,14 +565,14 @@ ColumnLayout {
                             color: page.colors.primaryText
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
-                            font.pixelSize: 10
+                            font.pixelSize: Foundation.AppTheme.px(10)
                         }
                     }
                     Demo.KosToolTip { target: contributor; text: contributor.modelData.login }
                 }
             }
         }
-        Demo.SettingsItem {
+        Controls.SettingsItem {
             visible: (page.loading && !page.backgroundLoading) || page.loadFailed
                 || page.hasMore || page.contributors.length === 0
             description: page.loading && !page.backgroundLoading ? I18n.tr("Loading contributors…")
@@ -597,7 +599,7 @@ ColumnLayout {
         visible: page.openFailed
         text: I18n.tr("Could not open the browser. Check your default browser settings and try again.")
         color: page.colors.secondaryText
-        font.pixelSize: 11
+        font.pixelSize: Foundation.AppTheme.px(11)
         wrapMode: Text.Wrap
     }
 }
