@@ -615,7 +615,8 @@ Item {
                     AppActionService.pin(icon.appId)
                     break
                 case "add_separator":
-                    DockModelService.addSeparatorAfter(icon.appId)
+                    // Let the menu finish dispatch before rebuilding its owning icon.
+                    Qt.callLater(DockModelService.addSeparatorAfter, icon.appId)
                     break
                 }
             }
