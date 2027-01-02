@@ -18,6 +18,8 @@ include(KDECompilerSettings NO_POLICY_SCOPE)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core DBus Gui Widgets OpenGL Network Xml)
 find_package(KWin REQUIRED COMPONENTS kwineffects)
+include("${CMAKE_CURRENT_LIST_DIR}/../common/KWinSdkHeader.cmake")
+kos_record_kwin_sdk_header()
 find_package(epoxy REQUIRED)
 find_package(KDecoration3 REQUIRED)
 # To read which decoration KWin is configured to use out of kwinrc. Nothing else

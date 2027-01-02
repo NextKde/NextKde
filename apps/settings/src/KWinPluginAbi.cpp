@@ -155,7 +155,7 @@ QStringList discoverInstalledKWinEffectPlugins(
     return paths;
 }
 
-QString detectSystemKWinVersion(const QString& configHeaderPath)
+QString detectSystemKWinVersion()
 {
     const QString kwinExecutable = QStandardPaths::findExecutable(QStringLiteral("kwin_wayland"));
     if (!kwinExecutable.isEmpty()) {
@@ -175,14 +175,6 @@ QString detectSystemKWinVersion(const QString& configHeaderPath)
         }
     }
 
-    if (!configHeaderPath.isEmpty()) {
-        QFile header(configHeaderPath);
-        if (header.open(QIODevice::ReadOnly | QIODevice::Text)) {
-            const QString version = parseKWinConfigHeader(QString::fromUtf8(header.readAll()));
-            if (!version.isEmpty())
-                return version;
-        }
-    }
     return {};
 }
 

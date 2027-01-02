@@ -298,9 +298,9 @@ kwin_plugins_enabled() {
 }
 
 detect_kwin_header_version() {
-    local config_header="${KOS_KWIN_CONFIG_HEADER:-/usr/include/kwin/config-kwin.h}"
+    local config_header=${1:-${KOS_KWIN_CONFIG_HEADER:-/usr/include/kwin/config-kwin.h}}
     [[ -r "$config_header" ]] || return 0
-    sed -n 's/^#define KWIN_PLUGIN_VERSION_STRING "\([^"]*\)"$/\1/p' \
+    sed -nE 's/^#[[:space:]]*define[[:space:]]+KWIN_PLUGIN_VERSION_STRING[[:space:]]+"([^"]+)".*/\1/p' \
         "$config_header" | head -n 1
 }
 
@@ -311,7 +311,7 @@ detect_running_kwin_version() {
     fi
     if [[ -n "$kwin_bin" && -x "$kwin_bin" ]]; then
         local out ver
-        out=$("$kwin_bin" --version 2>/dev/null | head -n 1 || true)
+        out=$(LC_ALL=C timeout 5 "$kwin_bin" --version 2>/dev/null | head -n 1 || true)
         ver=$(printf '%s\n' "$out" \
             | sed -nE 's/^kwin[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+([a-zA-Z0-9._-]*)?).*/\1/p')
         if [[ -n "$ver" ]]; then
@@ -319,7 +319,18 @@ detect_running_kwin_version() {
             return 0
         fi
     fi
-    detect_kwin_header_version
+    # Header fallback is only meaningful for build diagnostics. A missing
+    # executable must never make an SDK look like the installation target.
+    if [[ ${1:-} != target ]]; then detect_kwin_header_version; fi
+}
+
+kwin_sdk_header() {
+    local stamp="$1/kos-kwin-sdk-header"
+    if [[ -s "$stamp" ]]; then
+        cat -- "$stamp"
+    else
+        printf '%s\n' "${KOS_KWIN_CONFIG_HEADER:-/usr/include/kwin/config-kwin.h}"
+    fi
 }
 
 read_kwin_effect_plugin_abi() {
@@ -374,7 +385,7 @@ installed_kwin_plugin_abi_mismatches() {
 detect_kwin_plugin_api_version() {
     kwin_plugins_enabled || return 0
 
-    kwin_plugin_api_version=$(detect_kwin_header_version)
+    kwin_plugin_api_version=$(detect_kwin_header_version "$(kwin_sdk_header "$build_dir")")
     [[ -n "$kwin_plugin_api_version" ]] || return 0
 
     if [[ ! -f "$kwin_plugin_api_stamp" ]] \
@@ -611,9 +622,15 @@ doctor() {
             units "${stale_units//$'\n'/, }"
     fi
     if kwin_plugins_enabled && ! is_nixos; then
-        local running_kwin header_kwin mismatches built_versions
-        running_kwin=$(detect_running_kwin_version)
-        header_kwin=$(detect_kwin_header_version)
+        local running_kwin header_kwin mismatches built_versions session_kwin=''
+        if [[ -n "$qdbus_bin" ]]; then
+            session_kwin=$(timeout 5 "$qdbus_bin" org.kde.KWin /KWin org.kde.KWin.supportInformation 2>/dev/null \
+                | sed -n 's/^KWin version: //p' || true)
+        fi
+        running_kwin=$(detect_running_kwin_version target)
+        header_kwin=$(detect_kwin_header_version "$(kwin_sdk_header "$build_dir")")
+        printf 'info %-12s session %s, installed %s, SDK %s\n' kwin-version \
+            "${session_kwin:-unknown}" "${running_kwin:-unknown}" "${header_kwin:-unknown}"
         if [[ -n "$running_kwin" && -n "$header_kwin" && "$running_kwin" != "$header_kwin" ]]; then
             printf 'warn %-12s KWin headers are %s but kwin_wayland is %s (upgrade KWin development packages before ./tools/kosctl install)\n' \
                 kwin-sdk "$header_kwin" "$running_kwin"
@@ -1446,7 +1463,7 @@ start_all() {
     fi
     if kwin_plugins_enabled && ! is_nixos; then
         local running_kwin mismatches built_versions
-        running_kwin=$(detect_running_kwin_version)
+        running_kwin=$(detect_running_kwin_version target)
         mismatches=$(installed_kwin_plugin_abi_mismatches "$running_kwin")
         if [[ -n "$mismatches" ]]; then
             built_versions=$(printf '%s\n' "$mismatches" | cut -d: -f2 | sort -u | paste -sd, -)
@@ -1634,137 +1651,13 @@ install_kwin_plugins() {
         return 0
     fi
 
-    local stage_dir="$build_dir/system-install-stage"
-    if [[ "$stage_dir" != "$build_dir/"* ]]; then
-        printf 'Refusing unsafe staging path: %s\n' "$stage_dir" >&2
-        return 1
-    fi
-    rm -rf -- "$stage_dir"
-    mkdir -p "$stage_dir" "$(dirname "$kwin_manifest")"
-
-    # Keep the previous manifest so files this install no longer ships can be
-    # removed. Without it a component that changes shape leaves orphans behind
-    # in /usr -- the QML Aurorae package that preceded the compiled decoration
-    # plugin would keep being discovered by KWin as a second theme, and the
-    # Liquid Glass decoration that was replaced by the KOS one would keep being
-    # offered in the decoration list.
-    local previous_manifest="$build_dir/kwin-system-files.manifest.previous"
-    if [[ -s "$kwin_manifest" ]]; then
-        sort -u "$kwin_manifest" > "$previous_manifest"
-    else
-        : > "$previous_manifest"
-    fi
-
-    DESTDIR="$stage_dir" cmake --install "$build_dir" \
-        --prefix "$kwin_system_prefix" --component kwin_plugins
-    # The window decoration is part of the KWin plugins, not an extra: the
-    # effect draws the window controls only on windows the KOS decoration is
-    # wearing, so a system with the effect and no decoration has no window
-    # buttons at all. Selecting it is still the user's, and nothing here does.
-    DESTDIR="$stage_dir" cmake --install "$build_dir" \
-        --prefix "$kwin_system_prefix" --component kwin_decoration
-    DESTDIR="$stage_dir" cmake --install "$glass_build_dir" \
-        --prefix "$kwin_system_prefix"
-
-    # Publish only after installation. Cancelling the build or dismissing
-    # the password prompt must leave the installed manifest intact.
-    local next_manifest="$build_dir/kwin-system-files.manifest.next"
-    find "$stage_dir" \( -type f -o -type l \) -printf '/%P\n' \
-        | sort -u > "$next_manifest"
-    if [[ ! -s "$next_manifest" ]]; then
-        printf 'KWin plugin staging produced no files\n' >&2
-        return 1
-    fi
-
-    printf 'Installing KWin effects to %s requires administrator permission.\n' \
-        "$kwin_system_prefix"
-    local manifest_entry
-    local -a stale_entries=()
-    while IFS= read -r manifest_entry; do
-        if [[ "$manifest_entry" != "$kwin_system_prefix"/* ]]; then
-            printf 'Refusing unsafe manifest entry: %s\n' "$manifest_entry" >&2
-            return 1
-        fi
-    done < "$next_manifest"
-    # Entries the previous install shipped and this one does not.
-    while IFS= read -r manifest_entry; do
-        [[ -z "$manifest_entry" ]] && continue
-        case "$manifest_entry" in
-            "$kwin_system_prefix"/*) stale_entries+=("$manifest_entry") ;;
-            *) ;;  # A path outside the system prefix was never installed.
-        esac
-    done < <(comm -23 "$previous_manifest" "$next_manifest")
-    # Ask once, up front: the cp/chmod/rm below are separate sudo calls and a
-    # non-TTY caller cannot answer a second prompt mid-install. A NOPASSWD
-    # install needs no prompt at all, and `sudo -v` would still ask, so probe
-    # with a no-op command first.
-    if [[ ${KOS_SUDO_ASKPASS:-0} == 1 ]] && ! kos_sudo -n true; then
-        if ! kos_sudo -v; then
-            printf 'sudo authorization failed; KWin plugins were not changed.\n' >&2
-            return 1
-        fi
-    fi
-    # The staged tree is written by the invoking user, so a plain `cp -a` copies
-    # its ownership into the system prefix: the KWin plugins and the glass
-    # effect would end up user-writable while the compositor loads them, which
-    # is a local privilege escalation. `cp -a` also propagates the staged
-    # directories' umask-derived modes (0775 under umask 002) onto /usr,
-    # /usr/lib and /usr/share, leaving the system prefix group-writable. Drop
-    # group/other write from the staged tree and copy without preserving
-    # ownership, so every installed file lands root-owned with the modes the
-    # build intended and the system directories keep 0755.
-    #
-    # `cp -a` also carries the SELinux context over -- through its `context`
-    # attribute and through the `security.selinux` xattr. The staged tree is
-    # built under $HOME, so its files are labelled user_home_t; applying that
-    # to /usr relabels the system prefix, and confined helpers (unix_chkpwd
-    # used by sudo, pkla-check-authorization used by polkit) can no longer
-    # read their libraries. The user is then locked out of every way to regain
-    # root and can only recover from a rescue environment. Asking cp for the
-    # destination's default context fixes it; `--no-preserve=context` alone
-    # does not, because the xattr copy restores the label again (verified on
-    # coreutils 9.10). Only pass the flag when SELinux is active, since cp on
-    # non-SELinux systems is built without it and warns about the ignored one.
-    local -a selinux_context=()
-    if command -v getenforce >/dev/null 2>&1 &&
-        [[ "$(getenforce)" != Disabled ]]; then
-        selinux_context=(-Z)
-    fi
-    # Normalise the staged tree's modes before the copy. `cp -a` carries the
-    # *source* directory's permissions onto the destination -- including the
-    # staged root, which becomes the system prefix itself. A permissive umask
-    # is therefore not enough: running the installer under a restrictive one
-    # (e.g. `umask 077`, the usual habit while a secret is on disk) stages 0700
-    # directories, `chmod go-w` leaves them 0700, and /usr ends up 0700 --
-    # every non-root process then loses access to the whole prefix, and a
-    # reboot has no graphical session at all. Grant group/other read and
-    # directory traverse explicitly instead of only removing write.
-    find "$stage_dir$kwin_system_prefix" -type d -exec chmod 755 {} +
-    find "$stage_dir$kwin_system_prefix" -type f -exec chmod go-w,a+rX {} +
-    # Ignore cancellation only after staging and authorization. Replace each
-    # mapped plugin with a new inode, without deleting the entire old set first.
-    trap '' HUP INT TERM
-    kos_sudo cp -a --remove-destination --no-preserve=ownership "${selinux_context[@]}" \
-        "$stage_dir$kwin_system_prefix/." "$kwin_system_prefix/"
-    # Belt: the prefix itself is what a bad umask breaks first, and restoring
-    # its 0755 here is exactly the manual recovery -- cheap, and it makes the
-    # system-wide lockout impossible even if a future staging step slips.
-    kos_sudo chmod 755 "$kwin_system_prefix"
-    if (( ${#stale_entries[@]} > 0 )); then
-        kos_sudo rm -f -- "${stale_entries[@]}"
-    fi
-    mv -f -- "$next_manifest" "$kwin_manifest"
-    # Directories the stale files lived in are pruned only when they end up
-    # empty, so a shared directory such as the plugin dir is never touched.
-    if (( ${#stale_entries[@]} > 0 )); then
-        # -p so an emptied leaf also takes its now-empty parents with it: the
-        # QML decoration package nested files two levels deep, and pruning only
-        # each file's own directory left the package root behind.
-        printf '%s\n' "${stale_entries[@]}" | xargs -r -n1 dirname \
-            | sort -ru | kos_sudo xargs -r rmdir -p --ignore-fail-on-non-empty 2>/dev/null || true
-    fi
+    source "$project_dir/tools/deploy/kwin-files.sh"
+    local kwin_lock
+    local -a kwin_sources kwin_destinations kwin_digests kwin_modes
+    stage_kwin_plugins
+    publish_kwin_files "$@"
+    exec {kwin_lock}>&-
     enable_kwin_effects
-    trap - HUP INT TERM
     printf 'Installed and enabled KOS Bridge, Dock Animation, Context Menu Input, and Glass.\n'
     printf 'KOS decoration is the first-install default; later choices are preserved.\n'
     printf 'Manage window appearance and animations in kos-settings.\n'
@@ -2058,11 +1951,10 @@ install_all() {
     fi
     ensure_build_dependencies
     build
-    # Keep this a simple command: an || guard would disable errexit inside
-    # the entire deployment function, allowing failed copies to be ignored.
-    deploy_artifacts "$build_dir"
-    if ! is_nixos; then
-        install_kwin_plugins
+    if kwin_plugins_enabled; then
+        install_kwin_plugins full
+    else
+        deploy_artifacts "$build_dir"
     fi
     take_over_plasma_desktop
     warn_notification_claimers
@@ -2170,6 +2062,9 @@ uninstall_kwin_plugins() {
     if [[ ! -s "$kwin_manifest" && ! -e "$kwin_effect_state" ]]; then
         return 0
     fi
+    source "$project_dir/tools/deploy/kwin-files.sh"
+    local -A system_files=()
+    read_kwin_manifest system_files
     if [[ -x "$prefix/bin/kos-settings" ]]; then
         "$prefix/bin/kos-settings" --restore-window-defaults || return 1
     fi
@@ -2187,24 +2082,8 @@ uninstall_kwin_plugins() {
         restore_blur_state
     fi
 
-    if [[ -s "$kwin_manifest" ]]; then
-        local system_file
-        local -a system_files=()
-        while IFS= read -r system_file; do
-            [[ -z "$system_file" ]] && continue
-            case "$system_file" in
-                "$kwin_system_prefix"/*) system_files+=("$system_file") ;;
-                *)
-                    printf 'Refusing unsafe manifest entry: %s\n' "$system_file" >&2
-                    return 1
-                    ;;
-            esac
-        done < "$kwin_manifest"
-        if (( ${#system_files[@]} > 0 )); then
-            printf 'Removing KWin effects from %s requires administrator permission.\n' \
-                "$kwin_system_prefix"
-            kos_sudo rm -f -- "${system_files[@]}"
-        fi
+    if (( ${#system_files[@]} )); then
+        kos_sudo rm -f -- "${!system_files[@]}"
     fi
     # Clear disable overrides only after plugin files were actually removed.
     # A rejected sudo leaves installed effects disabled for the next login.

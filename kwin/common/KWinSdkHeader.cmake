@@ -1,0 +1,11 @@
+# Record the SDK selected by CMake for kosctl's deployment checks.
+function(kos_record_kwin_sdk_header)
+    get_target_property(kwin_include_dirs KWin::kwin INTERFACE_INCLUDE_DIRECTORIES)
+    foreach(include_dir IN LISTS kwin_include_dirs)
+        if(EXISTS "${include_dir}/config-kwin.h")
+            file(WRITE "${CMAKE_BINARY_DIR}/kos-kwin-sdk-header" "${include_dir}/config-kwin.h\n")
+            return()
+        endif()
+    endforeach()
+    file(WRITE "${CMAKE_BINARY_DIR}/kos-kwin-sdk-header" "")
+endfunction()
