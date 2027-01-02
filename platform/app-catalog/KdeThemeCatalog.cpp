@@ -24,7 +24,10 @@
 
 #include <algorithm>
 #include <cstring>
+#include <fcntl.h>
+#include <list>
 #include <mutex>
+#include <stdio.h>
 
 namespace {
 
@@ -626,6 +629,79 @@ bool copyDirectory(const QString& source, const QString& target, QString* error)
     return true;
 }
 
+// Stage every destination before publishing either half of a combined theme.
+// An exchange leaves the old directory in staging until both moves succeed.
+bool installThemeDirectories(const QString& source, const QStringList& roots,
+                             const QString& id, QString* error)
+{
+    struct Update {
+        QTemporaryDir staging;
+        QString target;
+        bool replacing;
+
+        bool move(bool undo) const
+        {
+            const QByteArray staged = QFile::encodeName(staging.filePath(QStringLiteral("theme")));
+            const QByteArray live = QFile::encodeName(target);
+            return ::renameat2(AT_FDCWD, undo ? live : staged, AT_FDCWD, undo ? staged : live,
+                               replacing ? RENAME_EXCHANGE : RENAME_NOREPLACE) == 0;
+        }
+    };
+    std::list<Update> updates;
+    QSet<QString> destinations;
+    for (const QString& root : roots) {
+        const QString parent = QDir().mkpath(root) ? QDir(root).canonicalPath() : QString();
+        if (parent.isEmpty()) {
+            if (error) *error = QStringLiteral("无法创建安装目录");
+            return false;
+        }
+        // ~/.icons may point at the XDG icons directory.
+        if (destinations.contains(parent))
+            continue;
+        destinations.insert(parent);
+        const QString target = parent + QLatin1Char('/') + id;
+        const QFileInfo existing(target);
+        // Never replace a shared fallback, a link or an unrelated directory.
+        if (id == QStringLiteral("hicolor") || id == QStringLiteral("default")
+            || existing.isSymLink() || (existing.exists() && !existing.isDir())) {
+            if (error) *error = QStringLiteral("不能替换此主题目录: %1").arg(target);
+            return false;
+        }
+        if (existing.exists()) {
+            const bool icons = isIconTheme(target);
+            const bool cursors = QFileInfo(target + QStringLiteral("/cursors")).isDir();
+            if ((!icons && !cursors) || (icons && !isIconTheme(source))
+                || (cursors && !QFileInfo(source + QStringLiteral("/cursors")).isDir())) {
+                if (error) *error = QStringLiteral("已有目录与导入的主题类型不匹配: %1").arg(target);
+                return false;
+            }
+        }
+        auto& update = updates.emplace_back(QTemporaryDir(parent + QStringLiteral("/.kos-theme-XXXXXX")),
+                                            target, existing.exists());
+        if (!update.staging.isValid()) {
+            if (error) *error = QStringLiteral("无法创建安装目录");
+            return false;
+        }
+        if (!copyDirectory(source, update.staging.filePath(QStringLiteral("theme")), error))
+            return false;
+    }
+    for (auto it = updates.begin(); it != updates.end(); ++it) {
+        if (it->move(false))
+            continue;
+        if (error) *error = QStringLiteral("无法安装主题: %1").arg(it->target);
+        while (it != updates.begin()) {
+            --it;
+            if (!it->move(true)) {
+                it->staging.setAutoRemove(false);
+                if (error) *error += QStringLiteral("，回退失败，请检查 %1 和 %2")
+                    .arg(it->target, it->staging.path());
+            }
+        }
+        return false;
+    }
+    return true;
+}
+
 QString packagePreview(const QString& packageRoot)
 {
     const QStringList candidates{
@@ -946,23 +1022,11 @@ Theme installFromFile(const QString& archivePath, QString* error)
             return {};
         }
         name = iconThemeName(packageRoot);
-        const QString target = installRoot(kind) + QLatin1Char('/') + id;
-        QString copyError;
-        if (!copyDirectory(packageRoot, target, &copyError)) {
-            if (error) *error = copyError;
+        QStringList roots{installRoot(kind)};
+        if (dualIconCursor)
+            roots.append(installRoot(ThemeKind::IconTheme));
+        if (!installThemeDirectories(packageRoot, roots, id, error))
             return {};
-        }
-        if (dualIconCursor) {
-            const QString iconTarget =
-                installRoot(ThemeKind::IconTheme) + QLatin1Char('/') + id;
-            if (!copyDirectory(packageRoot, iconTarget, &copyError)) {
-                // Roll the cursor copy back so a half-installed theme (visible
-                // in one section, missing from the other) is not left behind.
-                QDir(target).removeRecursively();
-                if (error) *error = copyError;
-                return {};
-            }
-        }
     } else {
         id = metadataField(packageRoot, QStringLiteral("Id"));
         if (id.isEmpty() || !validPackageId(id)) {
