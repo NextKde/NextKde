@@ -147,7 +147,9 @@ PersistentPanelWindow {
     // one above each slider, keeping the morph targets on the same rows.
     readonly property int statusExtra: 3 * AppearanceTokens.typography.extra(12)
     readonly property int sliderExtra: 2 * AppearanceTokens.typography.extra(11)
-    readonly property int brightnessTop: 321 + 2 * statusExtra
+    readonly property int dndTop: 217 + (ControlCenterService.quickActionError ? actionFeedback.cardHeight + 8 : 0)
+    readonly property int utilityTop: dndTop + 52 + statusExtra
+    readonly property int brightnessTop: utilityTop + 52 + statusExtra
     readonly property int soundTop: brightnessTop + 65 + sliderExtra
     readonly property int mainControlsHeight: soundTop + 77 + sliderExtra
     readonly property int soundPageHeight: 460
@@ -407,6 +409,7 @@ PersistentPanelWindow {
             slotCard1.backdropVisible ? slotCard1.blurRegion : emptyRegion,
             slotCard2.backdropVisible ? slotCard2.blurRegion : emptyRegion,
             slotCard3.backdropVisible ? slotCard3.blurRegion : emptyRegion,
+            actionFeedback.backdropVisible ? actionFeedback.blurRegion : emptyRegion,
             dndCard.backdropVisible ? dndCard.blurRegion : emptyRegion,
             slotCard5.backdropVisible ? slotCard5.blurRegion : emptyRegion,
             slotCard6.backdropVisible ? slotCard6.blurRegion : emptyRegion,
@@ -681,7 +684,7 @@ PersistentPanelWindow {
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.namespace: "quickshell-controlcenter-backdrop"
+        WlrLayershell.namespace: "dock"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
         anchors {
             top: true
@@ -933,13 +936,44 @@ PersistentPanelWindow {
         }
     }
 
+    onIsOpenChanged: {
+        if (!isOpen)
+            ControlCenterService.clearQuickActionError()
+    }
+
+    ControlCenterCard {
+        id: actionFeedback
+        coordinator: coordinator
+        managedByCoordinator: false
+        cardShown: panel.cardMapped("") && ControlCenterService.quickActionError.length > 0
+        offsetTop: 217 + panel.mainControlsOffsetY
+        offsetRight: 20
+        cardWidth: panel.controlsWidth
+        cardHeight: Math.ceil(actionMessage.implicitHeight) + 20
+        blurStrength: panel.effectiveBlur
+        liquidStrength: panel.effectiveLiquid
+
+        GlassText {
+            id: actionMessage
+            anchors.centerIn: parent
+            width: actionFeedback.cardWidth - 32
+            text: ControlCenterService.quickActionError
+            textFormat: Text.PlainText
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            color: ThemeService.foregroundColor
+            font.pixelSize: AppearanceTokens.typography.px(12)
+            font.weight: Font.DemiBold
+        }
+    }
+
     // ── Card 7: Do Not Disturb ───────────────────────────────────────
     // A labelled row of its own under the quick actions: as an unlabelled
     // moon beside Night Light it was not recognisable as Do Not Disturb.
     ControlParts.DoNotDisturbCard {
         id: dndCard
         coordinator: coordinator
-        offsetTop: 217 + panel.mainControlsOffsetY
+        offsetTop: panel.dndTop + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.controlsWidth
@@ -994,7 +1028,7 @@ PersistentPanelWindow {
     ControlParts.StageModeCard {
         id: stageModeCard
         coordinator: coordinator
-        offsetTop: 269 + panel.statusExtra + panel.mainControlsOffsetY
+        offsetTop: panel.utilityTop + panel.mainControlsOffsetY
         offsetRight: 20 + panel.halfControlWidth + 8
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.halfControlWidth
@@ -1008,7 +1042,7 @@ PersistentPanelWindow {
     ControlParts.KeepAwakeCard {
         id: keepAwakeCard
         coordinator: coordinator
-        offsetTop: 269 + panel.statusExtra + panel.mainControlsOffsetY
+        offsetTop: panel.utilityTop + panel.mainControlsOffsetY
         offsetRight: 20
         cardRadius: AppearanceTokens.surface.pick(AppearanceTokens.shape.extraLarge, 19)
         cardWidth: panel.halfControlWidth
@@ -1132,6 +1166,7 @@ PersistentPanelWindow {
     ControlParts.SubmenuCard {
         id: submenuCard
         page: panel.submenuShownPage
+        wifiPageActive: panel.isOpen && panel.activeSubmenu === "wifi"
         coordinator: coordinator
         managedByCoordinator: false
         // Top Bar submenus grow down from the systray. Bottom/side Dock

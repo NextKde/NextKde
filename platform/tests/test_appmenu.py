@@ -9,6 +9,17 @@ import sys
 import tempfile
 import time
 
+# Menu label: text to show.
+LABELS = {
+    '_Open...': 'Open...',
+    'Save _As...': 'Save As...',
+    'File(_F)': 'File(F)',
+    'my__notes.txt': 'my_notes.txt',
+    '_1 my__notes__v2.txt': '1 my_notes_v2.txt',
+    # Qt marks the access key, but leaves the name as it is.
+    '_1 my_notes_v2.txt': '1 my_notes_v2.txt',
+}
+
 if '--serve' in sys.argv:
     import dbus
     import dbus.service
@@ -44,6 +55,10 @@ if '--serve' in sys.argv:
                            node(54, {'label': 'Large', 'toggle-type': 'radio', 'toggle-state': dbus.Int32(0)}),
                            node(55, {'label': 'Zoom In'})]
                 done(1, (item, {'label': 'View'}, dbus.Array(toggles, signature='v')))
+                return
+            if item == 60:
+                names = [node(61 + i, {'label': label}) for i, label in enumerate(LABELS)]
+                done(1, (item, {'label': 'Open _Recent'}, dbus.Array(names, signature='v')))
                 return
             # Children travel inside variants; their nested dictionary must keep
             # a{sv} explicitly rather than letting dbus-python infer a{ss}.
@@ -152,7 +167,11 @@ with tempfile.TemporaryDirectory(prefix='kos-menu-', dir='/tmp') as directory:
                     toggles = {i['label']: (i['checkable'], i['checked']) for i in receive()['result']['items']}
                     assert toggles == {'Grid': (True, True), 'Rulers': (True, False), 'Small': (True, True),
                                        'Large': (True, False), 'Zoom In': (False, False)}, (service, toggles)
-                print('Appmenu: one preparation before layout, root bypass, nonblocking Event, change watch, proxy re-ask and toggles passed')
+                send('labels', 'appmenu.layout', id=60, depth=1, prepare=False)
+                result = receive()['result']
+                assert result['parent']['label'] == 'Open Recent', result
+                assert [i['label'] for i in result['items']] == list(LABELS.values()), result
+                print('Appmenu: one preparation before layout, root bypass, nonblocking Event, change watch, proxy re-ask, toggles and labels passed')
         finally:
             for process in reversed(processes):
                 process.terminate()

@@ -11,7 +11,9 @@ PanelWindow {
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     exclusiveZone: 0
-    WlrLayershell.namespace: "kos-theme-foreground"
+    // Map to WindowType::Dock so KWin does not hide this Overlay-layer surface
+    // during Show Desktop or break Show Desktop when it maps.
+    WlrLayershell.namespace: "dock"
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     anchors { top: true; left: true; right: true; bottom: true }
@@ -20,6 +22,8 @@ PanelWindow {
     mask: Region {}
     readonly property var blockingWindows: {
         const revision=WindowService.revision+WindowService.placementRevision
+        if (WindowService.showingDesktop)
+            return []
         return WindowService.records.filter(w => {
             if ((w.isMinimized ?? w.toplevel?.minimized) || w.isVisible===false) return false
             if (WindowService.currentDesktopId && !w.onAllDesktops && w.desktopIds?.length

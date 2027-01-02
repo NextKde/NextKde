@@ -31,7 +31,7 @@ QtObject {
     // "all".
     property string requestedCategory: "all"
 
-    property var catalog: []
+    property var catalog: null
     property var invalidPackages: []
     property var trippedPackages: []
     property var missingInstances: []

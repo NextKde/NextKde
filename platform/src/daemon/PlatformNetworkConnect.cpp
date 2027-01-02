@@ -2,15 +2,15 @@
 #include "PlatformNetworkBackend.h"
 
 #include <QDBusConnection>
-#include <QDBusInterface>
 #include <QDBusMessage>
 #include <QDBusObjectPath>
-#include <QDateTime>
+#include <QElapsedTimer>
 #include <QList>
 #include <QStringList>
 #include <QThread>
 #include <QUuid>
 #include <QVariant>
+#include <utility>
 
 namespace KosPlatform {
 using namespace Detail;
@@ -28,14 +28,10 @@ constexpr auto kNmConnectionInterface =
 
 constexpr auto kNmDeviceInterface = "org.freedesktop.NetworkManager.Device";
 
-struct NmConnectionTarget {
-    QString settingsPath;
-    QString uuid;
-    QString error;
-};
-
-// NMDeviceState: 30 = disconnected, 100 = activated, 120 = failed, 40-110 =
-// the transition states in between.
+const QString wireless = QStringLiteral("802-11-wireless");
+const QString security = QStringLiteral("802-11-wireless-security");
+const QString connection = QStringLiteral("connection");
+const QString eap = QStringLiteral("802-1x");
 
 QString nmDevicePathByInterface(const QDBusConnection &bus, const QString &device)
 {
@@ -43,23 +39,23 @@ QString nmDevicePathByInterface(const QDBusConnection &bus, const QString &devic
     for (const QDBusObjectPath &devicePath : devicePaths) {
         const QVariantMap props = nmGetAll(bus, devicePath.path(),
                                            QString::fromLatin1(kNmDeviceInterface));
-        if (props.value(QStringLiteral("Interface")).toString() == device)
+        if (props.value(QStringLiteral("DeviceType")).toUInt() == 2
+            && props.value(QStringLiteral("Interface")).toString() == device)
             return devicePath.path();
     }
     return {};
 }
 
-// The generic 2 s bound applies to cheap reads; AddConnection + ActivateConnection
+// The generic 2 s bound applies to cheap reads; activation and persistence
 // are control-plane calls that must outlive an activation handshake, so they get
 // the connect budget instead.
 QDBusMessage nmCallBounded(const QDBusConnection &bus, const QString &path,
                            const QString &interface, const QString &method,
                            const QVariantList &arguments, int timeoutMs)
 {
-    QDBusInterface iface(QString::fromLatin1(kNmService), path,
-                         interface, bus);
-    iface.setTimeout(timeoutMs);
-    return iface.callWithArgumentList(QDBus::BlockWithGui, method, arguments);
+    auto call = QDBusMessage::createMethodCall(QString::fromLatin1(kNmService), path, interface, method);
+    call.setArguments(arguments);
+    return bus.call(call, QDBus::Block, timeoutMs);
 }
 
 // The outer map must carry maps as values, not variants: AddConnection
@@ -67,90 +63,130 @@ QDBusMessage nmCallBounded(const QDBusConnection &bus, const QString &path,
 NmSettings nmConnectionSettings(const QString &id, const QString &type,
                                  const QVariantMap &section)
 {
-    QVariantMap connection{{QStringLiteral("id"), id},
+    QVariantMap info{{QStringLiteral("id"), id},
                            {QStringLiteral("type"), type},
                            {QStringLiteral("uuid"),
                             QUuid::createUuid().toString(QUuid::WithoutBraces)}};
-    NmSettings settings{{QStringLiteral("connection"), connection}};
+    NmSettings settings{{connection, info}};
     for (auto it = section.constBegin(); it != section.constEnd(); ++it) {
         settings.insert(it.key(), it.value().toMap());
     }
     return settings;
 }
 
-// Poll the specific activation returned by ActivateConnection. Device.State
-// can still describe the previous connection while switching networks.
-bool nmWaitConnectionActivated(const QDBusConnection &bus, const QString &activePath,
-                           int timeoutMs)
+struct WifiProfile {
+    QString path;
+    QString uuid;
+    QString key;
+    QByteArray ssid;
+    NmSettings settings;
+    qulonglong version = 0;
+    uint flags = 0;
+
+    bool temporary() const { return (flags & 0x04u) != 0; } // NM_SETTINGS_CONNECTION_FLAG_VOLATILE
+
+    bool matches(const QByteArray &target, const QString &mode) const
+    {
+        return ssid == target && (mode == key || (mode == QStringLiteral("personal")
+            && (key == QStringLiteral("wpa-psk") || key == QStringLiteral("sae"))));
+    }
+};
+
+// GetSettings excludes secrets. Never use connection.id (a user-editable label)
+// to identify the network. Capture VersionId before reading for guarded Update2.
+bool readProfiles(const QDBusConnection &bus, const QString &device, QList<WifiProfile> &profiles)
 {
-    const qint64 deadline = QDateTime::currentMSecsSinceEpoch() + timeoutMs;
-    while (QDateTime::currentMSecsSinceEpoch() < deadline) {
-        const QVariantMap props = nmGetAll(bus, activePath,
-            QStringLiteral("org.freedesktop.NetworkManager.Connection.Active"));
-        if (props.isEmpty())
+    QElapsedTimer elapsed;
+    elapsed.start();
+    const auto list = nmCallBounded(bus, QString::fromLatin1(kNmSettingsPath),
+        QString::fromLatin1(kNmSettingsInterface), QStringLiteral("ListConnections"), {}, kDbusCallTimeoutMs);
+    if (list.type() != QDBusMessage::ReplyMessage || list.arguments().isEmpty())
+        return false;
+    const auto paths = qdbus_cast<QList<QDBusObjectPath>>(list.arguments().first());
+    const auto iface = QString::fromLatin1(kNmConnectionInterface);
+    for (const auto &path : paths) {
+        if (elapsed.hasExpired(kDbusCallTimeoutMs))
             return false;
+        const auto props = nmGetAll(bus, path.path(), iface);
+        const auto reply = nmCallBounded(bus, path.path(), iface, QStringLiteral("GetSettings"), {}, kDbusCallTimeoutMs);
+        if (!props.contains(QStringLiteral("Flags")) || reply.type() != QDBusMessage::ReplyMessage
+            || reply.arguments().isEmpty())
+            return false;
+        const auto settings = qdbus_cast<NmSettings>(reply.arguments().first());
+        const auto info = settings.value(connection);
+        const auto bound = info.value(QStringLiteral("interface-name")).toString();
+        if (info.value(QStringLiteral("type")).toString() != wireless || (!bound.isEmpty() && bound != device))
+            continue;
+        const auto key = settings.contains(security)
+            ? settings.value(security).value(QStringLiteral("key-mgmt")).toString() : QStringLiteral("open");
+        profiles.append(WifiProfile{path.path(), info.value(QStringLiteral("uuid")).toString(), key,
+            settings.value(wireless).value(QStringLiteral("ssid")).toByteArray(), settings,
+            props.value(QStringLiteral("VersionId")).toULongLong(),
+            props.value(QStringLiteral("Flags")).toUInt()});
+    }
+    return true;
+}
+
+enum class Activation { Connected, Failed, Pending };
+
+Activation waitForActivation(const QDBusConnection &bus, const QString &activePath)
+{
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while (!elapsed.hasExpired(kNetworkConnectWaitMs)) {
+        const auto props = nmGetAll(bus, activePath,
+            QStringLiteral("org.freedesktop.NetworkManager.Connection.Active"));
+        if (props.isEmpty()) {
+            const auto active = nmGetAll(bus, QString::fromLatin1(kNmRootPath), QString::fromLatin1(kNmService))
+                                    .value(QStringLiteral("ActiveConnections"));
+            if (active.isValid() && !qdbus_cast<QList<QDBusObjectPath>>(active).contains(QDBusObjectPath(activePath)))
+                return Activation::Failed;
+            return Activation::Pending;
+        }
         const uint state = props.value(QStringLiteral("State")).toUInt();
         if (state == 2)
-            return true;
+            return Activation::Connected;
         if (state >= 3)
-            return false;
+            return Activation::Failed;
         QThread::msleep(250);
     }
-    return false;
-}
-
-// Find a saved profile by UUID (savedProfileUuid flow) or by the profile id
-// the enterprise op owns. Returns a target with error set when the lookup
-// itself failed (as opposed to "not found", which is a valid answer).
-NmConnectionTarget nmFindConnection(const QDBusConnection &bus,
-                                    const QString &uuid, const QString &id)
-{
-    if (!uuid.isEmpty()) {
-        const QDBusMessage reply = nmCallBounded(bus, QString::fromLatin1(kNmSettingsPath),
-            QString::fromLatin1(kNmSettingsInterface), QStringLiteral("GetConnectionByUuid"),
-            {uuid}, kDbusCallTimeoutMs);
-        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
-            return {{}, {}, QStringLiteral("lookup")};
-        return {qvariant_cast<QDBusObjectPath>(reply.arguments().first()).path(), uuid, {}};
-    }
-    const QDBusMessage reply = nmCallBounded(bus, QString::fromLatin1(kNmSettingsPath),
-        QString::fromLatin1(kNmSettingsInterface), QStringLiteral("ListConnections"),
-        {}, kDbusCallTimeoutMs);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
-        return {QString(), QString(), QStringLiteral("list")};
-    const QList<QDBusObjectPath> paths =
-        qdbus_cast<QList<QDBusObjectPath>>(reply.arguments().constFirst());
-    for (const QDBusObjectPath &path : paths) {
-        const QDBusMessage settings = nmCallBounded(bus, path.path(),
-            QString::fromLatin1(kNmConnectionInterface), QStringLiteral("GetSettings"),
-            {}, kDbusCallTimeoutMs);
-        if (settings.type() != QDBusMessage::ReplyMessage || settings.arguments().isEmpty())
-            return {{}, {}, QStringLiteral("settings")};
-        const QVariantMap connection = qdbus_cast<NmSettings>(settings.arguments().first())
-            .value(QStringLiteral("connection"));
-        const QString foundUuid = connection.value(QStringLiteral("uuid")).toString();
-        const QString foundId = connection.value(QStringLiteral("id")).toString();
-        if (!id.isEmpty() && foundId == id)
-            return {path.path(), foundUuid, {}};
-    }
-    return {};
-}
-
-bool nmDeleteConnection(const QDBusConnection &bus, const QString &settingsPath)
-{
-    const QDBusMessage reply = nmCallBounded(bus, settingsPath,
-        QString::fromLatin1(kNmConnectionInterface), QStringLiteral("Delete"),
-        {}, kDbusCallTimeoutMs);
-    return reply.type() == QDBusMessage::ReplyMessage;
+    return Activation::Pending;
 }
 
 } // namespace
 
 namespace Detail {
 
-// The settings dict for a WPA-PSK / open join. `key-mgmt` is omitted for open
-// networks -- NM treats a missing wireless-security section as open.
-NmSettings nmWifiSettings(const QString &ssid, const QString &password)
+QJsonArray matchWifiProfiles(const QString &device, QJsonArray networks)
+{
+    if (networks.isEmpty())
+        return networks;
+    const ScopedBusConnection guard(workerBusName(QStringLiteral("net")));
+    const auto bus = QDBusConnection::connectToBus(QDBusConnection::SystemBus, guard.name);
+    QList<WifiProfile> profiles;
+    if (!readProfiles(bus, device, profiles))
+        return networks;
+    for (qsizetype i = 0; i < networks.size(); ++i) {
+        auto row = networks.at(i).toObject();
+        const auto ssid = row.value(QStringLiteral("ssid")).toString().toUtf8();
+        const auto key = row.value(QStringLiteral("keyManagement")).toString();
+        QString uuid;
+        for (const auto &profile : std::as_const(profiles)) {
+            if (profile.temporary() || !profile.matches(ssid, key))
+                continue;
+            if (!uuid.isEmpty()) {
+                uuid.clear(); // Never guess between multiple matching profiles.
+                break;
+            }
+            uuid = profile.uuid;
+        }
+        row.insert(QStringLiteral("savedProfileUuid"), uuid);
+        networks[i] = row;
+    }
+    return networks;
+}
+
+NmSettings nmWifiSettings(const QString &ssid, const QString &password, const QString &keyManagement)
 {
     QVariantMap wireless{{QStringLiteral("ssid"), ssid.toUtf8()},
                          {QStringLiteral("mode"), QStringLiteral("infrastructure")}};
@@ -160,9 +196,10 @@ NmSettings nmWifiSettings(const QString &ssid, const QString &password)
                          {QStringLiteral("ipv6"),
                           QVariantMap{{QStringLiteral("method"), QStringLiteral("auto")}}}};
     if (!password.isEmpty()) {
-        sections.insert(QStringLiteral("802-11-wireless-security"),
-                        QVariantMap{{QStringLiteral("key-mgmt"), QStringLiteral("wpa-psk")},
-                                    {QStringLiteral("psk"), password}});
+        const auto key = keyManagement == QStringLiteral("sae") ? keyManagement : QStringLiteral("wpa-psk");
+        sections.insert(security, QVariantMap{{QStringLiteral("key-mgmt"), key}, {QStringLiteral("psk"), password}});
+    } else if (keyManagement == QStringLiteral("owe")) {
+        sections.insert(security, QVariantMap{{QStringLiteral("key-mgmt"), keyManagement}});
     }
     return nmConnectionSettings(ssid, QStringLiteral("802-11-wireless"), sections);
 }
@@ -193,14 +230,30 @@ NmSettings nmEnterpriseSettings(const QString &profile, const QString &ssid,
     return nmConnectionSettings(profile, QStringLiteral("802-11-wireless"), sections);
 }
 
-// Runs the whole connect on m_dbusPool: resolve the device, optionally drop a
-// same-named stale profile, add the connection, activate it, and poll the
-// device to the settled state nmcli --wait used to report.
-NetworkWorkerResult networkConnectWorker(const QString &device,
-                                         const QString &savedProfileUuid,
-                                         const NmSettings &settings,
-                                         const QString &replaceProfileId)
+bool disconnectActiveWifi(const QString &device, const QString &activePath)
 {
+    const ScopedBusConnection guard(workerBusName(QStringLiteral("net")));
+    const auto bus = QDBusConnection::connectToBus(QDBusConnection::SystemBus, guard.name);
+    const QString path = nmDevicePathByInterface(bus, device);
+    if (path.isEmpty())
+        return false;
+    const QVariantMap props = nmGetAll(bus, path, QString::fromLatin1(kNmDeviceInterface));
+    if (props.value(QStringLiteral("DeviceType")).toUInt() != 2
+        || props.value(QStringLiteral("State")).toUInt() != 100
+        || dbusPathOf(props.value(QStringLiteral("ActiveConnection"))) != activePath)
+        return false;
+    // Target this activation, so a subsequent switch on the same device
+    // cannot cause the replacement connection to be disconnected.
+    return nmCallBounded(bus, QString::fromLatin1(kNmRootPath), QString::fromLatin1(kNmService),
+                         QStringLiteral("DeactivateConnection"),
+                         {QVariant::fromValue(QDBusObjectPath(activePath))}, 15000)
+        .type() == QDBusMessage::ReplyMessage;
+}
+
+NetworkWorkerResult networkConnectWorker(const NmConnectRequest &request)
+{
+    const auto &device = request.device;
+    const auto &settings = request.settings;
     const ScopedBusConnection guard(workerBusName(QStringLiteral("net")));
     const QDBusConnection bus = QDBusConnection::connectToBus(
         QDBusConnection::SystemBus, guard.name);
@@ -221,56 +274,114 @@ NetworkWorkerResult networkConnectWorker(const QString &device,
         return out;
     }
 
-    QString connectionPath;
-    if (!savedProfileUuid.isEmpty()) {
-        const NmConnectionTarget saved = nmFindConnection(bus, savedProfileUuid, {});
-        if (saved.settingsPath.isEmpty()) {
-            out.code = saved.error.isEmpty() ? QStringLiteral("network-failed")
-                                           : QStringLiteral("network-unavailable");
-            out.message = QStringLiteral("网络配置不存在");
-            return out;
-        }
-        connectionPath = saved.settingsPath;
-    } else {
-        // The enterprise flow replaces its own profile so a retry always
-        // starts from a clean settings dict instead of stacking updates.
-        if (!replaceProfileId.isEmpty()) {
-            const NmConnectionTarget stale = nmFindConnection(bus, {}, replaceProfileId);
-            if (!stale.error.isEmpty())
-                return out; // the list call itself failed
-            if (!stale.settingsPath.isEmpty() && !nmDeleteConnection(bus, stale.settingsPath))
+    const auto ssid = settings.value(wireless).value(QStringLiteral("ssid")).toByteArray();
+    const auto password = settings.value(security).value(QStringLiteral("psk")).toString();
+    const bool enterprise = settings.contains(eap);
+    const bool reuse = !request.savedProfileUuid.isEmpty() && password.isEmpty() && !enterprise;
+    // Older clients omit the mode. A supplied password can only edit a personal profile.
+    const auto mode = !request.keyManagement.isEmpty() ? request.keyManagement
+        : !password.isEmpty() ? QStringLiteral("personal") : reuse ? QString() : QStringLiteral("open");
+    QList<WifiProfile> profiles;
+    if (!readProfiles(bus, device, profiles)) {
+        out.code = QStringLiteral("network-unavailable");
+        return out;
+    }
+    const WifiProfile *saved = nullptr;
+    for (const auto &profile : std::as_const(profiles)) {
+        if (profile.ssid != ssid || (!mode.isEmpty() && !profile.matches(ssid, mode)))
+            continue;
+        if (profile.temporary()) {
+            if (!reuse) {
+                out.code = QStringLiteral("network-pending");
                 return out;
+            }
+            continue;
         }
-        const QDBusMessage added = nmCallBounded(bus,
-            QString::fromLatin1(kNmSettingsPath),
-            QString::fromLatin1(kNmSettingsInterface),
-            QStringLiteral("AddConnection"),
-            {QVariant::fromValue(settings)},
-            kNetworkConnectWaitMs);
-        if (added.type() != QDBusMessage::ReplyMessage || added.arguments().isEmpty())
+        if (!request.savedProfileUuid.isEmpty() && profile.uuid != request.savedProfileUuid)
+            continue;
+        if (saved || (request.savedProfileUuid.isEmpty() && !enterprise)) {
+            out.code = QStringLiteral("network-profile-changed");
             return out;
-        connectionPath = qvariant_cast<QDBusObjectPath>(
-            added.arguments().constFirst()).path();
-        if (connectionPath.isEmpty())
-            return out;
+        }
+        saved = &profile;
+    }
+    if (!saved && !request.savedProfileUuid.isEmpty()) {
+        out.code = QStringLiteral("network-profile-changed");
+        return out;
     }
 
-    const QDBusMessage activated = nmCallBounded(bus,
-        QString::fromLatin1(kNmRootPath), QString::fromLatin1(kNmService),
-        QStringLiteral("ActivateConnection"),
-        {QVariant::fromValue(QDBusObjectPath(connectionPath)),
-         QVariant::fromValue(QDBusObjectPath(devicePath)),
-         QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")))},
-        kNetworkConnectWaitMs);
-    if (activated.type() != QDBusMessage::ReplyMessage || activated.arguments().isEmpty())
+    const auto deviceArg = QVariant::fromValue(QDBusObjectPath(devicePath));
+    const auto anyAp = QVariant::fromValue(QDBusObjectPath(QStringLiteral("/")));
+    NmSettings updated;
+    QVariantList args;
+    QString method;
+    if (reuse) {
+        method = QStringLiteral("ActivateConnection");
+        args = {QVariant::fromValue(QDBusObjectPath(saved->path)), deviceArg, anyAp};
+    } else {
+        // NetworkManager owns the trial lifetime, including cancellation, lost
+        // replies and slow DHCP. Never delete a profile on a worker timeout.
+        NmSettings trial = settings;
+        if (saved) {
+            // Never promote somebody else's in-memory configuration to disk.
+            const bool ownedEnterprise = saved->settings.value(connection).value(QStringLiteral("id"))
+                == settings.value(connection).value(QStringLiteral("id"));
+            if (!saved->version || saved->flags != 0 || (enterprise && !ownedEnterprise)) {
+                out.code = QStringLiteral("network-profile-protected");
+                out.message = QStringLiteral("请在网络设置中修改此配置");
+                return out;
+            }
+            updated = saved->settings;
+            if (enterprise) {
+                const auto fields = settings.value(eap);
+                updated[eap].remove(QStringLiteral("anonymous-identity"));
+                for (auto it = fields.cbegin(); it != fields.cend(); ++it)
+                    updated[eap].insert(it.key(), it.value());
+            } else {
+                if (password.isEmpty() || !saved->matches(ssid, QStringLiteral("personal")))
+                    return out;
+                updated[security].insert(QStringLiteral("psk"), password);
+            }
+            trial = updated;
+            trial[connection].insert(QStringLiteral("uuid"), settings.value(connection).value(QStringLiteral("uuid")));
+            trial[connection].insert(QStringLiteral("autoconnect"), false);
+        }
+        method = QStringLiteral("AddAndActivateConnection2");
+        args = {QVariant::fromValue(trial), deviceArg, anyAp,
+                QVariantMap{{QStringLiteral("persist"), QStringLiteral("volatile")}}};
+    }
+    const auto reply = nmCallBounded(bus, QString::fromLatin1(kNmRootPath), QString::fromLatin1(kNmService),
+                                     method, args, kNetworkConnectWaitMs);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().size() < (reuse ? 1 : 2)) {
+        if (reply.errorName() == QStringLiteral("org.freedesktop.DBus.Error.NoReply"))
+            out.code = QStringLiteral("network-pending");
         return out;
-
-    // --wait parity: ActivateConnection only means NM accepted the request.
-    const QString activePath = qvariant_cast<QDBusObjectPath>(activated.arguments().first()).path();
-    if (activePath.isEmpty() || activePath == QStringLiteral("/")
-        || !nmWaitConnectionActivated(bus, activePath, kNetworkConnectWaitMs))
+    }
+    const auto activePath = qvariant_cast<QDBusObjectPath>(reply.arguments().at(reuse ? 0 : 1)).path();
+    if (activePath.size() < 2)
         return out;
-
+    const auto state = waitForActivation(bus, activePath);
+    if (state != Activation::Connected) {
+        if (state == Activation::Pending)
+            out.code = QStringLiteral("network-pending");
+        return out;
+    }
+    if (!reuse) {
+        const auto path = saved ? saved->path : qvariant_cast<QDBusObjectPath>(reply.arguments().first()).path();
+        const auto persist = saved ? QStringLiteral("Update2") : QStringLiteral("Save");
+        QVariantList changes;
+        if (saved) {
+            // TO_DISK with optimistic concurrency. The active clone stays
+            // volatile until disconnect, while the original keeps its UUID.
+            changes = {QVariant::fromValue(updated), 1u, QVariantMap{{QStringLiteral("version-id"), saved->version}}};
+        }
+        if (nmCallBounded(bus, path, QString::fromLatin1(kNmConnectionInterface), persist, changes,
+                          15000).type() != QDBusMessage::ReplyMessage) {
+            out.code = QStringLiteral("network-save-failed");
+            out.message = QStringLiteral("连接已建立，但未能保存网络配置");
+            return out;
+        }
+    }
     out.ok = true;
     out.result = QJsonObject{{QStringLiteral("connected"), true}};
     out.watchPaths = {devicePath};

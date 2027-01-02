@@ -188,12 +188,8 @@ ColumnLayout {
             }
         }
         Controls.SettingsItem {
-            Demo.LiquidTextField {
+            Controls.SettingsItem.HintField {
                 id: manualInput
-                implicitWidth: 180
-                implicitHeight: 24
-                Layout.minimumWidth: 80
-                Layout.preferredWidth: 180
                 placeholderText: I18n.tr("Type a class name manually, e.g. org.kde.konsole")
                 onAccepted: {
                     if (text.trim().length > 0) {

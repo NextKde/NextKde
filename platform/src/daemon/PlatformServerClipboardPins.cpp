@@ -79,6 +79,28 @@ void PlatformServer::runClipboardPinnedList(QLocalSocket *socket,
     respond(socket, request, true, QJsonObject{{QStringLiteral("items"), items}});
 }
 
+void PlatformServer::runClipboardPinnedId(QLocalSocket *socket,
+                                          const QJsonObject &request,
+                                          const QString &record)
+{
+    if (record.isEmpty()) {
+        respond(socket, request, false, {}, QStringLiteral("invalid-clipboard-entry"),
+                QStringLiteral("剪贴板记录无效"), false);
+        return;
+    }
+    const QPointer<QLocalSocket> guardedSocket(socket);
+    runCliphistDecode(record, [this, guardedSocket, request](bool ok, const QByteArray &content) {
+        if (!ok) {
+            respond(guardedSocket.data(), request, false, {},
+                    QStringLiteral("clipboard-decode-failed"),
+                    QStringLiteral("无法恢复剪贴板记录"), true);
+            return;
+        }
+        respond(guardedSocket.data(), request, true,
+                QJsonObject{{QStringLiteral("pinId"), clipboardPinId(content)}});
+    });
+}
+
 void PlatformServer::runClipboardPinnedAdd(QLocalSocket *socket,
                                            const QJsonObject &request,
                                            const QString &record,

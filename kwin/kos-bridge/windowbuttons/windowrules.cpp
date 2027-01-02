@@ -719,6 +719,7 @@ void WindowRuleStore::load()
     m_lastWritten.clear();
 
     QFile file(m_path);
+    m_keepCopy = file.exists();
     if (!file.open(QIODevice::ReadOnly)) {
         return;
     }
@@ -729,13 +730,22 @@ void WindowRuleStore::load()
     }
 
     const QByteArray bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        return;
+    }
     const QJsonDocument document = QJsonDocument::fromJson(bytes);
     if (!document.isObject()) {
         qWarning() << "KOS: the window button rules file is not a JSON object:"
                    << m_path;
+        m_keepCopy = !bytes.trimmed().isEmpty();
         return;
     }
+    m_keepCopy = false;
 
+    if (!document.object()["rules"].isArray()) {
+        m_keepCopy = true;
+        return;
+    }
     const QJsonArray rules = document.object()["rules"].toArray();
     for (const QJsonValue &value : rules) {
         const QJsonObject entry = value.toObject();
@@ -748,6 +758,7 @@ void WindowRuleStore::load()
                            << "has to name at least one of class, title,"
                            << "titleRegex, role or type:" << m_path;
             }
+            m_keepCopy = true;
             continue;
         }
         m_rules.append(GeometryRule{
@@ -914,11 +925,16 @@ bool WindowRuleStore::write()
         qWarning() << "KOS: could not write" << m_path << file.errorString();
         return false;
     }
+    // Never replace a previous recovery copy or move the original before commit.
+    if (m_keepCopy && !QFile::copy(m_path, m_path + QStringLiteral(".damaged"))) {
+        qWarning() << "KOS: could not preserve damaged rules, leaving them untouched:" << m_path;
+        return false;
+    }
     if (file.write(bytes) != bytes.size() || !file.commit()) {
         qWarning() << "KOS: could not write" << m_path << file.errorString();
         return false;
     }
-
+    m_keepCopy = false;
     m_lastWritten = bytes;
     return true;
 }

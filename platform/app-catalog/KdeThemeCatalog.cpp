@@ -1,5 +1,7 @@
 #include "KdeThemeCatalog.h"
 
+#include <KConfig>
+#include <KConfigGroup>
 #include <QDir>
 #include <QDirIterator>
 #include <QEventLoop>
@@ -14,7 +16,6 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSet>
-#include <QSettings>
 #include <QSslConfiguration>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -830,6 +831,30 @@ QString findLookAndFeelRoot(const QString& id)
     return {};
 }
 
+struct CurrentThemes {
+    QString lookAndFeel;
+    QString icon;
+    QString cursor;
+};
+
+// The themes in use, found the way KDE finds them. A global theme's icons and
+// cursors are in the kdedefaults directory instead of the user's own files.
+CurrentThemes currentThemes()
+{
+    const KConfig globals(QStringLiteral("kdeglobals"), KConfig::CascadeConfig);
+    const KConfig input(QStringLiteral("kcminputrc"), KConfig::CascadeConfig);
+    const KConfigGroup icons(&globals, QStringLiteral("Icons"));
+    CurrentThemes themes;
+    themes.lookAndFeel = KConfigGroup(&globals, QStringLiteral("KDE"))
+        .readEntry("LookAndFeelPackage", QString());
+    themes.icon = icons.readEntry("Theme", QString());
+    // KDE's cursor setting. The copy in kdeglobals is written by applyTheme()
+    // only, so it is out of date once the cursor is changed anywhere else.
+    themes.cursor = KConfigGroup(&input, QStringLiteral("Mouse"))
+        .readEntry("cursorTheme", icons.readEntry("cursorTheme", QString()));
+    return themes;
+}
+
 } // namespace
 
 namespace KdeThemeCatalog {
@@ -997,17 +1022,8 @@ Theme installFromUrl(const QUrl& assetUrl, QString* error)
 
 QVariantList installedThemes()
 {
-    // The grid marks the currently applied theme. All kinds are persisted in
-    // kdeglobals: look-and-feel under [KDE], icons under [Icons].
-    QSettings kdeglobals(QStandardPaths::writableLocation(
-        QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals"),
-        QSettings::IniFormat);
-    const QString currentLookAndFeel = kdeglobals.value(
-        QStringLiteral("KDE/LookAndFeelPackage")).toString();
-    const QString currentIcon = kdeglobals.value(
-        QStringLiteral("Icons/Theme")).toString();
-    const QString currentCursor = kdeglobals.value(
-        QStringLiteral("Icons/cursorTheme")).toString();
+    // The grid marks the currently applied theme and does not offer to remove it.
+    const CurrentThemes inUse = currentThemes();
 
     // Enumerate every KDE data root (user first, then the system paths) so a
     // fresh install still shows the stock Breeze/Fedora themes and icon sets.
@@ -1060,11 +1076,11 @@ QVariantList installedThemes()
         // True only for the currently applied theme of that kind.
         bool current;
         if (kind == ThemeKind::IconTheme)
-            current = id == currentIcon;
+            current = id == inUse.icon;
         else if (kind == ThemeKind::CursorTheme)
-            current = id == currentCursor;
+            current = id == inUse.cursor;
         else
-            current = id == currentLookAndFeel;
+            current = id == inUse.lookAndFeel;
         // False for system packages and for the theme currently in use: the
         // grid only offers removal for a deletable, non-active package.
         map.insert(QStringLiteral("removable"), removable && !current);
@@ -1164,7 +1180,10 @@ bool applyTheme(ThemeKind kind, const QString& id, QString* error,
         }
         const QString key = kind == ThemeKind::CursorTheme
             ? QStringLiteral("cursorTheme") : QStringLiteral("Theme");
+        // KDE hands the icon theme on to GTK apps, and learns of it only by this
+        // notification.
         const int code = runTool(kwriteconfig, {
+            QStringLiteral("--notify"),
             QStringLiteral("--file"), QStringLiteral("kdeglobals"),
             QStringLiteral("--group"), QStringLiteral("Icons"),
             QStringLiteral("--key"), key, id });
@@ -1217,11 +1236,7 @@ bool reapplyDecorationForCurrentTheme(bool preserveBuiltinEffects, QString* erro
     // The toggle only affects the window decoration; re-state it for whatever
     // global theme is currently applied, without re-running lookandfeeltool
     // (which would also reset any separately chosen icon/color overrides).
-    QSettings kdeglobals(QStandardPaths::writableLocation(
-        QStandardPaths::GenericConfigLocation) + QStringLiteral("/kdeglobals"),
-        QSettings::IniFormat);
-    const QString id = kdeglobals.value(
-        QStringLiteral("KDE/LookAndFeelPackage")).toString();
+    const QString id = currentThemes().lookAndFeel;
     if (id.isEmpty() || !validPackageId(id))
         return true; // no global theme applied; nothing to re-state
 

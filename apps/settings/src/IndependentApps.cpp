@@ -1,5 +1,8 @@
 #include "IndependentApps.h"
 #include "AppCatalog.h"
+#include "NativeBundle.h"
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 
 #include <QDesktopServices>
 #include <QDir>
@@ -39,17 +42,25 @@ void IndependentApps::syncCatalog()
     if (context != m_catalogContext) { m_apps.clear(); m_flatpakResults.clear(); m_catalogContext = context; }
     QVariantList next;
     m_catalogEntries.clear();
-    for (const auto& value : AppCatalog::apps(m_development)) {
+    auto entries = AppCatalog::apps(m_development);
+    if (!m_development) {
+        for (const auto &native : NativeBundle::entries())
+            if (native.toMap().value("orphan").toBool()) entries.append(native);
+    }
+    for (const auto& value : entries) {
         const auto entry = value.toMap();
         // Declarative / QML widget packages belong to WidgetPackages, not Flatpak.
         const auto format = entry.value("format").toString();
         if (format == QLatin1String("declarative-widget") || format == QLatin1String("qml-widget")) continue;
         const auto appId = entry.value("appId").toString();
-        m_catalogEntries.insert(appId, entry);
+        if (!NativeBundle::handles(entry)) m_catalogEntries.insert(appId, entry);
         const auto key = entry.value("key").toString();
-        const auto id = m_development ? "test:" + appId : entry.value("sourceId").toString() == "nextkde" ? key : appId;
+        const auto id = m_development ? "test:" + appId : entry.value("orphan").toBool() ? "native:" + appId
+            : entry.value("sourceId").toString() == "nextkde" ? key : appId;
         QVariantMap state;
-        for (const auto& previous : m_apps) if (previous.toMap().value("id") == id) state = previous.toMap();
+        for (const auto& previous : m_apps)
+            if (previous.toMap().value("id") == id && previous.toMap().value("format") == format
+                && !NativeBundle::handles(entry)) state = previous.toMap();
         state["id"] = id; state["appId"] = appId;
         state["name"] = entry.value("name").toMap().value("en");
         state["nameLocales"] = entry.value("name");
@@ -72,6 +83,13 @@ void IndependentApps::syncCatalog()
             state["sha256"] = release.value("sha256");
         }
         state["catalogApproved"] = !entry.value("release").toMap().isEmpty();
+        if (!m_development && NativeBundle::handles(entry)) {
+            const auto inventory = NativeBundle::inventory(entry);
+            state.insert(inventory);
+            state["backend"] = "native-bundle";
+            state["nativeBundle"] = inventory;
+            state["testInstalled"] = false;
+        }
         next.append(state);
     }
     m_apps = next;
@@ -83,6 +101,28 @@ QVariantList IndependentApps::apps() const
     for (int i = 0; i < result.size(); ++i) {
         auto state = result[i].toMap();
         const auto appId = state.value("appId").toString();
+        if (NativeBundle::handles(state)) {
+            auto native = state.value("nativeBundle").toMap();
+            const auto outcome = m_nativeResults.value(appId);
+            // A catalog incompatibility can block updates, but must never
+            // suppress the successfully prepared removal of an owned copy.
+            if (m_nativeApp == appId || !outcome.value("plan").toMap().isEmpty()) {
+                state["code"] = "";
+                state["message"] = "";
+            } else if (!outcome.value("code").toString().isEmpty()) {
+                state["code"] = outcome.value("code");
+                state["message"] = outcome.value("message");
+            }
+            native["plan"] = outcome.value("plan");
+            state["nativeBundle"] = native;
+            state["busy"] = m_nativeApp == appId;
+            if (m_nativeApp == appId) {
+                state["stage"] = m_nativeStage;
+                state["progress"] = -1.0;
+            }
+            result[i] = state;
+            continue;
+        }
         const auto inventory = m_flatpak.state(appId, m_catalogEntries.value(appId));
         const auto installations = inventory.value("installations").toList();
         // Only the current Flatpak identity is part of Settings inventory.
@@ -182,6 +222,42 @@ void IndependentApps::reloadCatalog()
     emit changed();
 }
 
+void IndependentApps::startNative(const QVariantMap &descriptor, const QString &action, const QString &token)
+{
+    if (m_development || busy()) return;
+    const auto appId = descriptor.value("appId").toString();
+    const auto name = descriptor.value("name").toString();
+    const bool preview = action != "open" && token.isEmpty();
+    m_nativeApp = appId;
+    m_nativeStage = preview ? "prepare-" + action : action;
+    m_nativeMutation = !preview && action != "open";
+    const auto cancelled = std::make_shared<std::atomic_bool>(false);
+    m_nativeCancel = cancelled;
+    m_nativeResults.remove(appId);
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher, appId, name] {
+        const auto result = watcher->result();
+        watcher->deleteLater();
+        m_nativeResults[appId] = result;
+        m_nativeApp.clear();
+        m_nativeStage.clear();
+        m_nativeCancel.reset();
+        const bool mutation = m_nativeMutation;
+        m_nativeMutation = false;
+        syncCatalog();
+        emit changed();
+        if (mutation) emit taskFinished(name, result.value("code").toString());
+    });
+    watcher->setFuture(QtConcurrent::run([appId, action, token, preview, cancelled] {
+        if (!preview)
+            return NativeBundle::execute(appId, action, token, [cancelled] { return cancelled->load(); });
+        auto result = NativeBundle::prepare(appId, action);
+        if (cancelled->load()) return QVariantMap{{"code", "CANCELLED"}};
+        return result;
+    }));
+    emit changed();
+}
+
 void IndependentApps::perform(const QString& id, const QString& action)
 {
     const int index = indexOf(id);
@@ -189,6 +265,7 @@ void IndependentApps::perform(const QString& id, const QString& action)
     if (action != "install" && action != "update" && action != "uninstall") return;
     const auto descriptor = m_apps[index].toMap();
     const auto appId = descriptor.value("appId").toString();
+    if (NativeBundle::handles(descriptor)) { startNative(descriptor, action); return; }
     if (descriptor.value("format").toString() != "flatpak") return;
     if (action != "uninstall" && !descriptor.value("catalogActive").toBool()) return;
     m_flatpakResults.remove(appId);
@@ -223,6 +300,12 @@ void IndependentApps::confirmPlan(const QString& id, const QString& planId)
     const int index = indexOf(id);
     if (index < 0 || planId.isEmpty() || planId.size() > 128 || busy()) return;
     const auto appId = m_apps[index].toMap().value("appId").toString();
+    if (NativeBundle::handles(m_apps.at(index).toMap())) {
+        const auto approved = m_nativeResults.value(appId).value("plan").toMap();
+        if (approved.value("planId") == planId)
+            startNative(m_apps.at(index).toMap(), approved.value("operation").toString(), planId);
+        return;
+    }
     const auto inventory = m_flatpak.state(appId);
     const auto plan = m_flatpak.plan(appId);
     if (!inventory.value("known").toBool() || inventory.value("querying").toBool()
@@ -239,6 +322,13 @@ void IndependentApps::confirmPlan(const QString& id, const QString& planId)
 void IndependentApps::cancel(const QString& id)
 {
     const int index = indexOf(id);
+    if (index >= 0 && m_nativeCancel && NativeBundle::handles(m_apps.at(index).toMap())
+        && m_apps.at(index).toMap().value("appId") == m_nativeApp) {
+        m_nativeStage = "cancelling";
+        m_nativeCancel->store(true);
+        emit changed();
+        return;
+    }
     if (index >= 0 && m_flatpak.state(m_apps[index].toMap().value("appId").toString()).value("busy").toBool())
         m_flatpak.cancel();
 }
@@ -247,6 +337,7 @@ void IndependentApps::open(const QString& id)
     const int index = indexOf(id);
     if (index < 0 || busy()) return;
     auto state = m_apps[index].toMap();
+    if (NativeBundle::handles(state)) { startNative(state, "open"); return; }
     const auto flatpak = m_flatpak.state(state.value("appId").toString());
     const auto installations = flatpak.value("installations").toList();
     if (!installations.isEmpty()) {

@@ -88,7 +88,8 @@ private:
                     std::function<QJsonObject(const QByteArray &, int)> parser = {},
                     int timeoutMs = -1,
                     const QString &cacheKey = QString(), int cacheTtlMs = 0,
-                    std::function<void()> failedToStart = {});
+                    std::function<void()> failedToStart = {},
+                    std::function<bool(int, const QByteArray &)> neverRan = {});
     void launchDesktopService(QLocalSocket *socket, const QJsonObject &request,
                               const KService::Ptr &service, const QList<QUrl> &urls,
                               bool newWindow = false, const QString &widgetKey = {},
@@ -212,6 +213,8 @@ private:
     void runClipboardThumb(QLocalSocket *socket, const QJsonObject &request,
                            const QString &record);
     void runClipboardPinnedList(QLocalSocket *socket, const QJsonObject &request);
+    void runClipboardPinnedId(QLocalSocket *socket, const QJsonObject &request,
+                              const QString &record);
     void runClipboardPinnedAdd(QLocalSocket *socket, const QJsonObject &request,
                                const QString &record, const QString &preview);
     void runClipboardPinnedRemove(QLocalSocket *socket, const QJsonObject &request,
@@ -253,6 +256,7 @@ private:
     // clipboard.history.list rides the reply cache; these track the last
     // cliphist output hash + prune time so the thumbs sweep runs only on real
     // changes, not on every panel refresh.
+    quint64 m_clipboardHistoryRevision = 0;
     QByteArray m_lastClipboardListHash;
     qint64 m_lastClipboardPruneMs = 0;
     QHash<QString, CachedReply> m_replyCache;

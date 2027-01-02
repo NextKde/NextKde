@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="218" height="46" viewBox="0 0 218 46" xml:lang="es">
+  <title>Sitio web oficial</title>
+  <rect width="218" height="46" rx="23" fill="#0666cf"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(27 23)" stroke-width="1.6">
+      <circle r="9"/>
+      <ellipse rx="4" ry="9"/>
+      <path d="M-9 0h18"/>
+    </g>
+    <path transform="translate(191 23)" d="M-5 5 5-5M-5-5H5V5" stroke-width="2"/>
+  </g>
+  <text x="109" y="29" text-anchor="middle" direction="ltr" fill="#fff"
+        font-family="system-ui, sans-serif" font-size="16" font-weight="600">Sitio web oficial</text>
+</svg>

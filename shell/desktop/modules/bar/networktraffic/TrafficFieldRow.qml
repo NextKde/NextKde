@@ -22,10 +22,10 @@ Item {
 
     readonly property real titleX: showSwatch ? 14 : 0
     readonly property real available: Math.max(0, width - titleX - 8)
-    // Natural widths come from TextMetrics, so wrapping the value never feeds
-    // back into the split.
-    readonly property real titleNatural: Math.ceil(titleMetrics.advanceWidth)
-    readonly property real valueNatural: Math.ceil(valueMetrics.advanceWidth)
+    // Only the value wraps. Measure it unconstrained so a line break cannot
+    // feed back into the split or leave the unit on a line of its own.
+    readonly property real titleNatural: Math.ceil(titleText.implicitWidth)
+    readonly property real valueNatural: Math.ceil(valueMeasure.implicitWidth)
     readonly property real titleWidth: titleNatural + valueNatural <= available
         ? available - valueNatural
         : Math.min(titleNatural, available * 0.6)
@@ -33,8 +33,7 @@ Item {
     implicitHeight: valueText.lineCount > 1 ? Math.ceil(valueText.contentHeight) + 6
         : 22 + AppearanceTokens.typography.extra(12)
 
-    TextMetrics { id: titleMetrics; font: titleText.font; text: root.title }
-    TextMetrics { id: valueMetrics; font: valueText.font; text: root.value }
+    Text { id: valueMeasure; visible: false; font: valueText.font; text: root.value; textFormat: Text.PlainText }
 
     Rectangle {
         visible: root.showSwatch

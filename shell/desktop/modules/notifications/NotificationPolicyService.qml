@@ -61,7 +61,7 @@ QtObject {
             blockedKeys: blockedKeys, doNotDisturbEnabled: doNotDisturbEnabled,
             bannersEnabled: bannersEnabled, soundEnabled: soundEnabled, historyEnabled: historyEnabled,
             showPreview: showPreview}, null, 2), function(ok) {
-                service.saveError = ok ? "" : I18n.tr("Failed to save notification settings")
+                service.saveError = ok ? "" : "Failed to save notification settings"
             })
     }
     Component.onCompleted: JsonConfigStore.readPath(configPath, function(data, exists) {

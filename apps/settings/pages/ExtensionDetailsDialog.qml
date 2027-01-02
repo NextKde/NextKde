@@ -55,10 +55,10 @@ SettingsDialogBase {
             : itemData.installed ? I18n.tr("Open") : itemData.testPackage ? I18n.tr("Try install") : I18n.tr("Install"))
     readonly property bool actionEnabled: isWidget
         ? (!blocked && (canUpdate || canInstall))
-        : (!blocked && !!itemData.statusKnown && (!!itemData.installed || (itemData.available !== false && itemData.catalogApproved !== false)))
+        : (!blocked && !!itemData.statusKnown && (itemData.installed ? (canUpdate || itemData.canOpen !== false) : itemData.available !== false && itemData.catalogApproved !== false))
     readonly property bool actionAvailable: isWidget
         ? (!blocked && !!(page && page.store) && !page.store.hasActiveMutation && (canUpdate || canInstall))
-        : (!blocked && !!(page && page.store) && !page.store.hasActiveMutation && !!itemData.statusKnown && (!!itemData.installed || (itemData.available !== false && itemData.catalogApproved !== false)))
+        : (!blocked && !!(page && page.store) && !page.store.hasActiveMutation && !!itemData.statusKnown && (itemData.installed ? (canUpdate || itemData.canOpen !== false) : itemData.available !== false && itemData.catalogApproved !== false))
 
     objectName: effectiveId + (isWidget ? "WidgetDetailsDialog" : "DetailsDialog")
     width: Math.min(520, parent ? parent.width - 32 : 520)
@@ -314,7 +314,8 @@ SettingsDialogBase {
                 Layout.fillWidth: true
                 Layout.topMargin: 6
                 visible: !detailsDialog.isWidget && detailsDialog.testMode
-                    && (!!detailsDialog.itemData.lastChecked || detailsDialog.itemData.backend === "flatpak")
+                    && (!!detailsDialog.itemData.lastChecked || detailsDialog.itemData.backend === "flatpak"
+                        || detailsDialog.itemData.format === "native-bundle")
                 spacing: 4
                 Text {
                     textFormat: Text.PlainText
@@ -326,6 +327,17 @@ SettingsDialogBase {
                     wrapMode: Text.Wrap
                 }
 
+                Text {
+                    visible: detailsDialog.itemData.format === "native-bundle"
+                    objectName: "nativePackageInfo"
+                    Layout.fillWidth: true
+                    textFormat: Text.PlainText
+                    text: I18n.tr("Prebuilt Linux app · %1 · glibc 2.34+ · Qt 6.8+")
+                        .arg(detailsDialog.itemData.architecture || (detailsDialog.itemData.receipt || {}).arch || "—")
+                    color: detailsDialog.secondaryTextColor
+                    font.pixelSize: Foundation.AppTheme.px(12)
+                    wrapMode: Text.Wrap
+                }
                 // Flatpak provenance for developer test packages.
                 Text {
                     textFormat: Text.PlainText

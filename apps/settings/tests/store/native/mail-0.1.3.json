@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 2,
+  "appId": "org.nextkde.NkMail",
+  "version": "0.1.3",
+  "revision": "da7f724fe1f448d92302f37ae8a794e3d39e1d16",
+  "bundles": {
+    "x86_64": {
+      "asset": "org.nextkde.NkMail-0.1.3-x86_64.flatpak",
+      "ref": "app/org.nextkde.NkMail/x86_64/stable",
+      "commit": "67f0b5ae50aef08f68f0eab36da7066f9dbac77505b7f1233b0938d1f365e522",
+      "sha256": "0ed7ed2ecd753b10dd3c3aa60d8ec8635c337cae328ac755d18d9e828c502997",
+      "size": 135107656,
+      "installedSize": 514486355,
+      "metadata": "W0FwcGxpY2F0aW9uXQpuYW1lPW9yZy5uZXh0a2RlLk5rTWFpbApydW50aW1lPW9yZy5rZGUuUGxhdGZvcm0veDg2XzY0LzYuMTEKc2RrPW9yZy5rZGUuU2RrL3g4Nl82NC82LjExCmJhc2U9YXBwL2lvLnF0LnF0d2ViZW5naW5lLkJhc2VBcHAveDg2XzY0LzYuMTEKY29tbWFuZD1ua21haWwKCltDb250ZXh0XQpzaGFyZWQ9bmV0d29yaztpcGM7CnNvY2tldHM9eDExO3dheWxhbmQ7ZmFsbGJhY2steDExOwpkZXZpY2VzPWRyaTsKZmlsZXN5c3RlbXM9eGRnLWNvbmZpZy9rZGVnbG9iYWxzOnJvOwoKW1Nlc3Npb24gQnVzIFBvbGljeV0Kb3JnLmZyZWVkZXNrdG9wLnNlY3JldHM9dGFsawpvcmcuZnJlZWRlc2t0b3AuTm90aWZpY2F0aW9ucz10YWxrCm9yZy5rZGUua3dhbGxldGQ1PXRhbGsKb3JnLmtkZS5TdGF0dXNOb3RpZmllcldhdGNoZXI9dGFsawpvcmcua2RlLktHbG9iYWxTZXR0aW5ncz10YWxrCm9yZy5OZXh0S2RlLk5rTWFpbD1vd24KY29tLmNhbm9uaWNhbC5BcHBNZW51LlJlZ2lzdHJhcj10YWxrCm9yZy5rZGUua2NvbmZpZy5ub3RpZnk9dGFsawpvcmcua2RlLmt3YWxsZXRkNj10YWxrCgpbRW52aXJvbm1lbnRdClFUV0VCRU5HSU5FX0RJQ1RJT05BUklFU19QQVRIPS9hcHAvcXR3ZWJlbmdpbmVfZGljdGlvbmFyaWVzClFUV0VCRU5HSU5FUFJPQ0VTU19QQVRIPS9hcHAvYmluL1F0V2ViRW5naW5lUHJvY2VzcwpRTUxfSU1QT1JUX1BBVEg9L2FwcC9saWIvcXQ2L3FtbDovYXBwL2xpYi9xbWwKUVRfUVBBX1BMQVRGT1JNVEhFTUU9eGRnZGVza3RvcHBvcnRhbAoKW0V4dGVuc2lvbiBvcmcubmV4dGtkZS5Oa01haWwuRGVidWddCmRpcmVjdG9yeT1saWIvZGVidWcKYXV0b2RlbGV0ZT10cnVlCm5vLWF1dG9kb3dubG9hZD10cnVlCgpbQnVpbGRdCmJ1aWx0LWV4dGVuc2lvbnM9b3JnLm5leHRrZGUuTmtNYWlsLkRlYnVnO29yZy5uZXh0a2RlLk5rTWFpbC5Tb3VyY2VzOwo=",
+      "metadataSha256": "d1632de77143b87269baf264216833bfc575a35400c7f0c8834a4d0c36c50de3",
+      "runtime": {
+        "ref": "runtime/org.kde.Platform/x86_64/6.11"
+      },
+      "requiredExtensions": []
+    },
+    "aarch64": {
+      "asset": "org.nextkde.NkMail-0.1.3-aarch64.flatpak",
+      "ref": "app/org.nextkde.NkMail/aarch64/stable",
+      "commit": "8a947619c72c5052e8ff78103381c47b7d2545af57ac25126b20fdf298fbadf5",
+      "sha256": "59031b34eaa9fbd150ca383133a40012f18b7adf9ae0eaa4d4e67858eef38cd8",
+      "size": 124480984,
+      "installedSize": 497875408,
+      "metadata": "W0FwcGxpY2F0aW9uXQpuYW1lPW9yZy5uZXh0a2RlLk5rTWFpbApydW50aW1lPW9yZy5rZGUuUGxhdGZvcm0vYWFyY2g2NC82LjExCnNkaz1vcmcua2RlLlNkay9hYXJjaDY0LzYuMTEKYmFzZT1hcHAvaW8ucXQucXR3ZWJlbmdpbmUuQmFzZUFwcC9hYXJjaDY0LzYuMTEKY29tbWFuZD1ua21haWwKCltDb250ZXh0XQpzaGFyZWQ9bmV0d29yaztpcGM7CnNvY2tldHM9eDExO3dheWxhbmQ7ZmFsbGJhY2steDExOwpkZXZpY2VzPWRyaTsKZmlsZXN5c3RlbXM9eGRnLWNvbmZpZy9rZGVnbG9iYWxzOnJvOwoKW1Nlc3Npb24gQnVzIFBvbGljeV0Kb3JnLmZyZWVkZXNrdG9wLnNlY3JldHM9dGFsawpvcmcuZnJlZWRlc2t0b3AuTm90aWZpY2F0aW9ucz10YWxrCm9yZy5rZGUua3dhbGxldGQ1PXRhbGsKb3JnLmtkZS5TdGF0dXNOb3RpZmllcldhdGNoZXI9dGFsawpvcmcua2RlLktHbG9iYWxTZXR0aW5ncz10YWxrCm9yZy5OZXh0S2RlLk5rTWFpbD1vd24KY29tLmNhbm9uaWNhbC5BcHBNZW51LlJlZ2lzdHJhcj10YWxrCm9yZy5rZGUua2NvbmZpZy5ub3RpZnk9dGFsawpvcmcua2RlLmt3YWxsZXRkNj10YWxrCgpbRW52aXJvbm1lbnRdClFUV0VCRU5HSU5FX0RJQ1RJT05BUklFU19QQVRIPS9hcHAvcXR3ZWJlbmdpbmVfZGljdGlvbmFyaWVzClFUV0VCRU5HSU5FUFJPQ0VTU19QQVRIPS9hcHAvYmluL1F0V2ViRW5naW5lUHJvY2VzcwpRTUxfSU1QT1JUX1BBVEg9L2FwcC9saWIvcXQ2L3FtbDovYXBwL2xpYi9xbWwKUVRfUVBBX1BMQVRGT1JNVEhFTUU9eGRnZGVza3RvcHBvcnRhbAoKW0V4dGVuc2lvbiBvcmcubmV4dGtkZS5Oa01haWwuRGVidWddCmRpcmVjdG9yeT1saWIvZGVidWcKYXV0b2RlbGV0ZT10cnVlCm5vLWF1dG9kb3dubG9hZD10cnVlCgpbQnVpbGRdCmJ1aWx0LWV4dGVuc2lvbnM9b3JnLm5leHRrZGUuTmtNYWlsLkRlYnVnO29yZy5uZXh0a2RlLk5rTWFpbC5Tb3VyY2VzOwo=",
+      "metadataSha256": "17f038254b78b646e30a0acccaaa1ae36f32896e828b9213f46f84ec10cbccb8",
+      "runtime": {
+        "ref": "runtime/org.kde.Platform/aarch64/6.11"
+      },
+      "requiredExtensions": []
+    }
+  }
+}

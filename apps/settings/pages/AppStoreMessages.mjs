@@ -99,6 +99,8 @@ export function aiAgentError(i18n, errorCode, rawError) {
         return i18n.tr("Downloaded file exceeded the size limit.");
     case "CANCELLED":
         return i18n.tr("Operation cancelled");
+    case "INTERRUPTED":
+        return i18n.tr("The operation stopped before it finished. View the log, then try again.");
     default:
         return i18n.tr("AI service operation failed. View the log for details.");
     }
@@ -160,6 +162,7 @@ export function appStage(i18n, stage) {
 }
 
 export function appEnvironmentError(i18n, app) {
+    if (app && app.format === "native-bundle") return !app.statusKnown && app.code ? appError(i18n, app.code) : "";
     const environment = (app && app.flatpak) ? app.flatpak : ({});
     if (environment.known || !environment.error) return "";
     if (environment.errorCode === "CATALOG_BUSY" || environment.error === "Application source configuration is busy")
@@ -175,6 +178,12 @@ export function appStatusText(i18n, app, testMode) {
         return i18n.tr("No version has been approved in this catalog.");
     if (app.catalogActive === false)
         return i18n.tr("This app is unavailable from its source. Installed copies are kept.");
+    if (app.format === "native-bundle") {
+        if (app.busy) return appStage(i18n, app.stage);
+        if (app.code && app.code !== "CANCELLED") return appFailureText(i18n, app);
+        return app.installed ? i18n.tr("Settings manages this native copy. Other installations are kept separate.")
+            : i18n.tr("Prebuilt native app. No local compilation or automatic dependency installation.");
+    }
     if (app.format && app.format !== "flatpak")
         return i18n.tr("This package format is not supported yet");
     const envError = appEnvironmentError(i18n, app);
@@ -196,6 +205,11 @@ export function appStatusText(i18n, app, testMode) {
 
 export function appFailureText(i18n, app) {
     if (!app) return "";
+    if (app.format === "native-bundle" && app.code === "NATIVE_QT_VERSION"
+            && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(String(app.qtVersion || "")))
+        return i18n.tr("Detected Qt %1. This app requires Qt 6.8 or later in the Qt 6 series. No dependencies were installed.").arg(app.qtVersion);
+    if (app.format === "native-bundle" && (app.code === "PLAN_CHANGED" || app.code === "PLAN_REQUIRED"))
+        return i18n.tr("Review the current native app plan before continuing.");
     if (app.code === "CATALOG_BUSY" || app.code === "FLATPAK_UNAVAILABLE") {
         const environmentError = appEnvironmentError(i18n, app);
         const busyMessage = appError(i18n, "CATALOG_BUSY");
@@ -231,6 +245,20 @@ export function appError(i18n, code) {
     case "CANCELLED": return i18n.tr("Operation cancelled");
     case "OPEN_FAILED": return i18n.tr("The app could not be opened. Check the installation and try again.");
     case "BUNDLE_KEY_MISSING": return i18n.tr("The application is unavailable in the current trusted catalog. Select Check all updates to refresh the catalog.");
+    case "NATIVE_ARCH": return i18n.tr("No prebuilt native package is available for this processor.");
+    case "NATIVE_QT_VERSION":
+    case "NATIVE_ABI": return i18n.tr("This native app needs Linux with glibc 2.34 or later and Qt 6.8 or later.");
+    case "NATIVE_NOEXEC": return i18n.tr("The user application directory does not permit running programs.");
+    case "NATIVE_RUNTIME": return i18n.tr("A required shared library is missing or incompatible. No dependencies were installed.");
+    case "NATIVE_QML": return i18n.tr("Required Qt Quick modules, desktop or image plugins are missing. No dependencies were installed.");
+    case "NATIVE_MANIFEST": case "NATIVE_SIGNATURE": case "NATIVE_HASH": case "NATIVE_ARCHIVE": case "NATIVE_ELF": return i18n.tr("The native release or archive failed verification.");
+    case "NATIVE_CONFLICT": return i18n.tr("The native installation has changed or conflicts with an existing file. Check its contents before retrying.");
+    case "NATIVE_ORIGIN": case "NATIVE_DOWNGRADE": case "NATIVE_REPLACEMENT": return i18n.tr("The source, publisher or release no longer matches the installed version. Settings will not replace it.");
+    case "NATIVE_DOWNLOAD": return i18n.tr("The native package could not be downloaded from its approved release.");
+    case "NATIVE_IO": return i18n.tr("The native app could not be written to your applications directory.");
+    case "NATIVE_SPACE": return i18n.tr("Not enough free space in your applications directory.");
+    case "NATIVE_UNAVAILABLE": return i18n.tr("This native application is unavailable from its source.");
+    case "NATIVE_CURRENT": return i18n.tr("Already running the approved version.");
     case "ARCH_UNAVAILABLE": return i18n.tr("No Flatpak bundle has been published for this architecture.");
     case "VERSION_CONFLICT": return i18n.tr("The signed release would downgrade or replace an existing version. Deployment was refused.");
     case "TEST_PACKAGE_NOT_NEWER": return i18n.tr("Import a newer test package to try an upgrade.");

@@ -7,6 +7,7 @@ import "../../../shared/qml/controls" as LiquidControls
 import "../../../shared/qml/foundation" as Foundation
 import "../../../shared/qml/i18n"
 import "../components" as Controls
+import "ErrorMessages.mjs" as Errors
 
 ColumnLayout {
     id: windowPage
@@ -337,13 +338,9 @@ ColumnLayout {
             }
         }
         Controls.SettingsItem {
-            Demo.LiquidTextField {
+            Controls.SettingsItem.HintField {
                 id: manualExclusionInput
                 objectName: "windowButtonExclusionInput"
-                implicitWidth: 180
-                implicitHeight: 24
-                Layout.minimumWidth: 80
-                Layout.preferredWidth: 180
                 placeholderText: I18n.tr("Application class, e.g. md.obsidian.Obsidian")
                 onAccepted: windowPage.addManualExclusion()
             }
@@ -561,7 +558,7 @@ ColumnLayout {
         Layout.leftMargin: 13
         Layout.rightMargin: 13
         visible: !windowPage.backend || windowPage.backend.error.length > 0
-        text: windowPage.backend ? I18n.tr(windowPage.backend.error) : I18n.tr("Window settings backend unavailable")
+        text: windowPage.backend ? Errors.errorMessage(I18n, windowPage.backend.error) : I18n.tr("Window settings backend unavailable")
         color: "#ff453a"
         font.pixelSize: Foundation.AppTheme.px(12)
         wrapMode: Text.Wrap

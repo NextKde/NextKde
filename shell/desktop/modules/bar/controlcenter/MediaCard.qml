@@ -50,14 +50,19 @@ ControlCenterCard {
             width: parent.width
             text: mediaCard.player?.trackTitle || I18n.tr("Not playing")
             elide: Text.ElideRight
+            fontSizeMode: mediaCard.player?.trackTitle ? Text.FixedSize : Text.HorizontalFit
+            minimumPixelSize: AppearanceTokens.typography.px(9)
             color: ThemeService.foregroundColor
             font { pixelSize: AppearanceTokens.typography.px(12); weight: Font.Bold; family: AppearanceTokens.typography.textFamily }
         }
         GlassText {
             width: parent.width
-            text: mediaCard.media.loading ? mediaCard.media.playbackStatus
-                : mediaCard.player?.trackArtist || I18n.tr("Media controls")
+            readonly property bool showHint: !mediaCard.media.loading && !mediaCard.player?.trackArtist
+            text: showHint ? I18n.tr("Media controls")
+                : mediaCard.media.loading ? mediaCard.media.playbackStatus : mediaCard.player.trackArtist
             elide: Text.ElideRight
+            fontSizeMode: showHint ? Text.HorizontalFit : Text.FixedSize
+            minimumPixelSize: AppearanceTokens.typography.px(8)
             color: ThemeService.foregroundColor
             opacity: 0.70
             font { pixelSize: AppearanceTokens.typography.px(10); family: AppearanceTokens.typography.textFamily }

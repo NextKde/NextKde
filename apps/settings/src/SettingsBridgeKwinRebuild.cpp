@@ -59,6 +59,11 @@ QString SettingsBridge::kwinRebuildSummary() const
     return m_kwinRebuildSummary;
 }
 
+bool SettingsBridge::kwinRebuildFailed() const
+{
+    return m_kwinRebuildFailed;
+}
+
 QString SettingsBridge::kwinRebuildSourceRoot() const
 {
     // The Shell directory this window talks to names a checkout when the
@@ -80,33 +85,35 @@ void SettingsBridge::rebuildKwinPlugins()
     if (kwinRebuildRunning())
         return;
 
+    // The page translates the summary, so it stays an English source string.
+    const auto refuse = [this](const QString& reason) {
+        m_kwinRebuildLog.clear();
+        m_kwinRebuildSummary = reason;
+        m_kwinRebuildFailed = true;
+        emit kwinRebuildLogChanged();
+        emit kwinRebuildSummaryChanged();
+    };
     const QString root = kwinRebuildSourceRoot();
     if (root.isEmpty()) {
-        m_kwinRebuildSummary = tr("Could not locate the NextKde checkout. Open the settings "
+        refuse(QStringLiteral("Could not locate the NextKde checkout. Open the settings "
             "from a development session (./tools/kosctl dev settings), or run "
-            "./tools/kosctl kwin-rebuild from your checkout.");
-        emit kwinRebuildSummaryChanged();
+            "./tools/kosctl kwin-rebuild from your checkout."));
         return;
     }
     const QString kosctl = QDir(root).filePath(QStringLiteral("tools/kosctl"));
-    if (!QFileInfo::exists(kosctl)) {
-        m_kwinRebuildSummary = tr("tools/kosctl was not found in %1.").arg(root);
-        emit kwinRebuildSummaryChanged();
-        return;
-    }
 
     const QString kdialog = QStandardPaths::findExecutable(QStringLiteral("kdialog"));
     const QString askpass = writeAskPass(kdialog);
     if (askpass.isEmpty()) {
-        m_kwinRebuildSummary = tr("KDialog was not found; install the kdialog package so the "
-            "administrator password can be prompted for.");
-        emit kwinRebuildSummaryChanged();
+        refuse(QStringLiteral("KDialog was not found; install the kdialog package so the "
+            "administrator password can be prompted for."));
         return;
     }
 
     auto* process = new QProcess(this);
     m_kwinRebuildProcess = process;
     m_kwinRebuildCancelled = false;
+    m_kwinRebuildFailed = false;
     m_kwinRebuildLog.clear();
     m_kwinRebuildSummary.clear();
     emit kwinRebuildLogChanged();
@@ -141,42 +148,46 @@ void SettingsBridge::rebuildKwinPlugins()
     };
     connect(process, &QProcess::readyReadStandardOutput, this, appendOutput);
 
-    auto finish = [this, process, throttle](bool ok, const QString& summary) {
+    enum class Outcome { Done, Cancelled, Failed };
+    auto finish = [this, process, throttle](Outcome outcome, const QString& summary) {
         if (m_kwinRebuildProcess != process)
             return;
         throttle->stop();
         m_kwinRebuildLog += QString::fromUtf8(process->readAll());
+        if (outcome == Outcome::Failed && process->exitStatus() == QProcess::NormalExit
+            && process->exitCode() != 0)
+            m_kwinRebuildLog += QStringLiteral("\nexit %1").arg(process->exitCode());
         m_kwinRebuildSummary = summary;
+        m_kwinRebuildFailed = outcome == Outcome::Failed;
         m_kwinRebuildProcess = nullptr;
         emit kwinRebuildLogChanged();
         emit kwinRebuildSummaryChanged();
         emit kwinRebuildRunningChanged();
         process->deleteLater();
         // Refresh the ABI status so the page reflects the new install.
-        if (ok)
+        if (outcome == Outcome::Done)
             integrationSnapshot();
     };
     connect(process, &QProcess::finished, this,
-        [this, process, finish](int exitCode, QProcess::ExitStatus status) {
-            QString summary;
-            if (m_kwinRebuildCancelled) {
-                summary = tr("Rebuild cancelled.");
+        [this, finish](int exitCode, QProcess::ExitStatus status) {
+            if (status == QProcess::NormalExit && exitCode == 0) {
+                finish(Outcome::Done, QStringLiteral("KWin plugins rebuilt. Log out and back in "
+                    "so the compositor loads them."));
+            } else if (m_kwinRebuildCancelled) {
+                finish(Outcome::Cancelled, QStringLiteral("Rebuild cancelled."));
             } else if (status != QProcess::NormalExit) {
-                summary = tr("Rebuild was interrupted before completing.");
-            } else if (exitCode == 0) {
-                summary = tr("KWin plugins rebuilt. Log out and back in so the "
-                    "compositor loads them.");
+                finish(Outcome::Failed,
+                    QStringLiteral("Rebuild was interrupted before completing."));
             } else {
-                summary = tr("Rebuild failed (exit %1). See the log above.").arg(exitCode);
+                finish(Outcome::Failed, QStringLiteral("Rebuild failed."));
             }
-            finish(status == QProcess::NormalExit && exitCode == 0
-                    && !m_kwinRebuildCancelled, summary);
         });
     connect(process, &QProcess::errorOccurred, this,
         [this, process, finish](QProcess::ProcessError error) {
-            if (error == QProcess::FailedToStart) {
-                finish(false, tr("Could not start tools/kosctl. Run it from a terminal to "
-                    "see why."));
+            if (error == QProcess::FailedToStart && m_kwinRebuildProcess == process) {
+                m_kwinRebuildLog += process->errorString();
+                finish(Outcome::Failed, QStringLiteral("Could not start tools/kosctl. Run it from "
+                    "a terminal to see why."));
             }
         });
 

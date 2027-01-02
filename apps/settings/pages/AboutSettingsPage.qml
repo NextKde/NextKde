@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import Kos.Demo as Demo
 import "../../../shared/qml/i18n"
 import "../components" as Controls
+import "ErrorMessages.mjs" as Errors
 
 ColumnLayout {
     id: page
@@ -46,7 +47,7 @@ ColumnLayout {
     readonly property string updateTrackedName: updateKnown && updateBackend.upstream
         ? String(updateBackend.upstream) : updateBranchName
     // Stable tracks the tagged release the controller reports in upstream;
-    // main is the canary channel and reports origin/main there. The fallback
+    // main is the development channel and reports origin/main there. The fallback
     // matches the controller's own default before its release record is read.
     readonly property string updateChannel: updateKnown && updateBackend.channel
         ? String(updateBackend.channel) : "main"
@@ -56,7 +57,7 @@ ColumnLayout {
     // Long git output belongs in the log; the row keeps the first screens only.
     readonly property string updateError: {
         if (!updateKnown || !updateBackend.error) return ""
-        const text = String(updateBackend.error).trim()
+        const text = Errors.errorMessage(I18n, updateBackend.error)
         return text.length > 300 ? text.slice(0, 300) + "…" : text
     }
     readonly property string updateStageLabel: {
@@ -341,7 +342,7 @@ ColumnLayout {
             objectName: "about-update-channel"
             title: I18n.tr("Update channel")
             description: page.updateStableChannel ? I18n.tr("Latest official release")
-                : I18n.tr("Main branch (development)")
+                : I18n.tr("Latest changes on origin/main")
             titleColor: page.colors.primaryText
             descriptionColor: page.colors.secondaryText
             // Two choices stay segmented (settings control contract).
@@ -357,7 +358,7 @@ ColumnLayout {
                     },
                     {
                         id: "main",
-                        label: I18n.tr("Canary")
+                        label: I18n.tr("Dev")
                     }
                 ]
                 currentIndex: page.updateChannelIndex

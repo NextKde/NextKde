@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 
 // 圆角缩略图:MultiEffect 蒙版裁剪(WallpaperGalleryTile 同款),替代角楔遮盖。
 Item {
@@ -16,9 +17,7 @@ Item {
         Image {
             id: picture
             anchors.fill: parent
-            source: thumbnail.imagePath
-                ? (thumbnail.imagePath.startsWith("/")
-                    ? "file://" + thumbnail.imagePath : thumbnail.imagePath) : ""
+            source: FileUrl.fromPath(thumbnail.imagePath)
             sourceSize: Qt.size(Math.max(1, thumbnail.width * 2),
                 Math.max(1, thumbnail.height * 2))
             fillMode: Image.PreserveAspectCrop
