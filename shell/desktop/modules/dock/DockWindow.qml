@@ -289,6 +289,15 @@ PanelWindow {
                 point.scenePosition.x, point.scenePosition.y)
         }
 
+        RetroSurface {
+            anchors.fill: parent
+            z: -1
+            visible: finish !== "original" && hide.revealProgress > 0
+            finish: ConfigService.retroFinish
+            vertical: root.vertical
+            stretched: dockContainer.stretched
+        }
+
         LiquidGlassPanel {
             id: pill
             anchors.fill: parent
@@ -296,7 +305,8 @@ PanelWindow {
             // Once fully off-screen, retire both the blur mask and exact shape.
             // Combining that off-screen capsule with the on-screen handle lets
             // the compositor realign the capsule back into the clipped region.
-            visible: ConfigService.dockStyle !== "transparent" && hide.revealProgress > 0
+            visible: ConfigService.retroFinish === "original"
+                && ConfigService.dockStyle !== "transparent" && hide.revealProgress > 0
             radius: dockContainer.surfaceRadius
             // Soften the shell-wide squircle for this low-height capsule while
             // retaining a little continuous-corner character.

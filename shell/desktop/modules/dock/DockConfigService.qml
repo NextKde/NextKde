@@ -40,6 +40,13 @@ QtObject {
     // Product-level presentation. Geometry details are derived from this one
     // choice so settings cannot create a stretched-but-floating hybrid.
     property string dockStyle:    "floating"
+    property string retroFinish: "xp"
+    function setRetroFinish(value) {
+        if (["xp", "classic", "aqua", "original"].includes(value) && value !== retroFinish) {
+            retroFinish = value
+            scheduleSave()
+        }
+    }
     // Compact keeps the whole content group together. Relaxed spends any
     // taskbar slack between apps/windows and the trailing information area.
     property string contentStyle: "compact"
@@ -542,6 +549,7 @@ QtObject {
             position:      svc.position,
             // Product-level layout (v6)
             dockStyle:     svc.dockStyle,
+            retroFinish:   svc.retroFinish,
             contentStyle:  svc.contentStyle,
             // Hover magnification (v12). null persists as null: "follow the
             // shell style" is a state, not an accident of a missing key.
@@ -625,6 +633,8 @@ QtObject {
         // v6 productises both experimental PR schemas. A stretched dock or a
         // zero-margin edge dock becomes the taskbar preset; all other legacy
         // configurations keep the historical floating presentation.
+        if (["xp", "classic", "aqua", "original"].includes(obj.retroFinish))
+            svc.retroFinish = obj.retroFinish
         if (obj.dockStyle !== undefined) {
             if (isValidDockStyle(obj.dockStyle)) {
                 svc.dockStyle = obj.dockStyle

@@ -171,9 +171,15 @@ Item {
     // Reserve accessory width before solving iconSize. The extra estimate
     // covers one separator and two Row gaps per accessory; the exact value is
     // added back after AdaptiveMath returns its scale-dependent margins.
+    readonly property bool luna: ConfigService.retroFinish === "xp"
+    readonly property bool windowsBar: !vertical && (luna || ConfigService.retroFinish === "classic")
+    readonly property bool pictureStart: windowsBar && ConfigService.showLauncher
+    readonly property real startAspect: luna ? 98 / 30 : 68 / 28
+    readonly property int startWidth: Math.round(startAspect * computedDockHeight)
     readonly property real estimatedAccessoryWidth:
         leadingAccessoryReserveWidth + trailingAccessoryReserveWidth
         + accessoryCount * baseHeight * 0.60
+        + (pictureStart ? Math.ceil(baseHeight * (startAspect - 0.8)) : 0)
     // Probe the crowded layout with the carousel included before deciding
     // whether it is safe to show. This avoids a feedback loop where hiding the
     // carousel makes icons larger and immediately makes it reappear.
@@ -241,6 +247,7 @@ Item {
     // every icon) step by a pixel per frame while the pointer slid.
     readonly property int restingDockWidth: Math.round(_layout.dockWidth
         + accessoryContentWidth
+        + (pictureStart ? startWidth - iconSize - activeBackgroundGap * 2 - edgeInset : 0)
         + accessoryDividerCount * (2 + dividerMargin * 2)
         + accessoryGapCount * itemSpacing)
     readonly property real naturalDockWidth: restingDockWidth + hoverSpreadTotal
@@ -697,6 +704,44 @@ Item {
         }
     }
 
+    // Behind app delegates so their own context actions remain available.
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        z: -1
+        onClicked: mouse => {
+            if (AppLauncherService.open)
+                AppLauncherService.hide()
+            finishAnchor.x = container.vertical ? 0 : mouse.x
+            finishAnchor.y = container.vertical ? mouse.y : 0
+            finishMenu.setItems([
+                { label: "Windows XP", cmd: "xp" },
+                { label: "Windows 98", cmd: "classic" },
+                { label: "Mac OS X · Aqua", cmd: "aqua" },
+                { separator: true },
+                { label: "NextKDE", cmd: "original" }
+            ].map(item => item.separator ? item : ({
+                label: item.label, cmd: item.cmd, checkable: true,
+                checked: item.cmd === ConfigService.retroFinish
+            })))
+            DockModelService.openDockPopup(finishMenu)
+        }
+    }
+    Item {
+        id: finishAnchor
+        width: container.vertical ? container.width : 1
+        height: container.vertical ? 1 : container.height
+    }
+    ContextMenu {
+        id: finishMenu
+        anchorItem: finishAnchor
+        position: ConfigService.position
+        baseColor: ThemeService.backgroundColor
+        foregroundColor: ThemeService.foregroundColor
+        onAction: cmd => ConfigService.setRetroFinish(cmd)
+        onAboutToHide: DockModelService.releaseDockPopup(finishMenu)
+    }
+
     // The trash is a shell control too, so its menu uses the same self-drawn
     // liquid-glass ContextMenu as Dock apps and the launcher. A native
     // Platform.Menu rendered with the system Qt/KDE style and broke away
@@ -777,7 +822,7 @@ Item {
     ContextMenu {
         id: appLauncherContextMenu
         capsuleReveal: true
-        anchorItem: appLauncherIcon
+        anchorItem: container.pictureStart ? startImage : appLauncherIcon
         position: ConfigService.position
         baseColor: ThemeService.backgroundColor
         foregroundColor: ThemeService.foregroundColor
@@ -861,6 +906,41 @@ Item {
         }
     }
 
+    // Keep the tray edge and its empty fill, never the screenshot's icons.
+    Item {
+        visible: container.windowsBar && container.hasInfo
+        anchors.right: parent.right
+        height: parent.height
+        width: Math.min(parent.width, horizontalInfoCarousel.width + container.edgeInset
+            + container.dividerMargin)
+        readonly property url strip: container.luna ? "xp.png" : "classic.png"
+        Image {
+            id: trayEdge
+            source: parent.visible ? parent.strip : ""
+            sourceClipRect: container.luna ? Qt.rect(706, 0, 7, 30) : Qt.rect(556, 0, 4, 28)
+            width: Math.round(parent.height * (container.luna ? 7 / 30 : 4 / 28))
+            height: parent.height
+            smooth: false
+        }
+        Image {
+            source: parent.visible ? parent.strip : ""
+            sourceClipRect: container.luna ? Qt.rect(714, 0, 2, 30) : Qt.rect(559, 0, 1, 28)
+            anchors.left: trayEdge.right
+            anchors.right: parent.right
+            height: parent.height
+            smooth: false
+        }
+        Image {
+            visible: !container.luna
+            source: parent.visible && visible ? parent.strip : ""
+            sourceClipRect: Qt.rect(637, 0, 3, 28)
+            width: Math.round(parent.height * 3 / 28)
+            height: parent.height
+            anchors.right: parent.right
+            smooth: false
+        }
+    }
+
     Row {
         id: contentRow
         // Side docks rotate the whole row 90 degrees: the horizontal layout
@@ -876,7 +956,7 @@ Item {
             - (container.vertical ? 0 : container.hoverGlassShift)
         anchors.verticalCenterOffset: container.vertical ? -container.hoverGlassShift : 0
         spacing: container.itemSpacing
-        leftPadding: container.edgeInset
+        leftPadding: container.pictureStart ? 0 : container.edgeInset
         rightPadding: container.edgeInset
         height: container.computedDockHeight
 
@@ -901,13 +981,44 @@ Item {
             visible: container.leadingAccessoryDividerVisible
         }
 
+        Image {
+            id: startImage
+            objectName: "retroStart"
+            transform: Translate { x: container.spreadFor(startImage) }
+            visible: container.pictureStart
+            width: container.startWidth
+            height: container.computedDockHeight
+            source: visible ? (container.luna ? "xp.png" : "classic.png") : ""
+            sourceClipRect: container.luna ? Qt.rect(0, 0, 98, 30) : Qt.rect(0, 0, 68, 28)
+            smooth: container.luna
+            Accessible.role: Accessible.Button
+            Accessible.name: I18n.tr("Applications")
+            Accessible.onPressAction: appLauncherIcon.activate()
+            Rectangle {
+                anchors.fill: parent
+                color: startPointer.pressed ? "#32000000" : startPointer.containsMouse ? "#14ffffff" : "transparent"
+            }
+            MouseArea {
+                id: startPointer
+                anchors.fill: parent
+                hoverEnabled: true
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: mouse => {
+                    if (mouse.button === Qt.LeftButton)
+                        appLauncherIcon.activate()
+                    else
+                        DockModelService.openDockPopup(appLauncherContextMenu)
+                }
+            }
+        }
+
         // ── Pinned apps ──
         // Fixed launcher slot. This project-owned image avoids icon-theme
         // lookup differences. Keeping it outside the Repeater makes it
         // immutable with respect to pinned-app ordering.
         DockIcon {
             id: appLauncherIcon
-            visible: ConfigService.showLauncher
+            visible: ConfigService.showLauncher && !container.pictureStart
             onVisibleChanged: {
                 if (!visible)
                     DockModelService.setDockPopupVisible(appLauncherContextMenu, false)
@@ -1368,6 +1479,7 @@ Item {
         // ── Shared music / weather / clock / temperature + package info slot ──
         DockInfoCarousel {
             id: horizontalInfoCarousel
+            taskbarFinish: container.windowsBar ? ConfigService.retroFinish : ""
             cornerRadius: container.surfaceRadius
             iconSize: container.iconSize
             contentThickness: container.contentThickness
