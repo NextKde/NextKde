@@ -28,7 +28,7 @@ stdenv.mkDerivation {
     chmod +x $out/bin/kosctl
     mkdir -p $out/tools/release $out/tools/deploy
     cp tools/release/source-release.py $out/tools/release/
-    cp tools/deploy/deploy-runtime.py tools/deploy/deploy-shell-qml.py $out/tools/deploy/
+    cp tools/deploy/deploy-runtime.py tools/deploy/deploy-shell-qml.py tools/deploy/kwin-files.sh $out/tools/deploy/
     cp VERSION $out/VERSION
     # The control tool's version is not proof that the desktop is installed.
     # Read the core package's system-profile record; standalone wrappers report

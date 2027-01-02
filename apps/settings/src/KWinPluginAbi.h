@@ -19,8 +19,7 @@ QString extractEffectPluginAbiFromBytes(const QByteArray& bytes);
 QString readEffectPluginAbi(const QString& pluginPath);
 QStringList discoverInstalledKWinEffectPlugins(
     const QString& manifestPath, const QStringList& fallbackDirs = {});
-QString detectSystemKWinVersion(
-    const QString& configHeaderPath = QStringLiteral("/usr/include/kwin/config-kwin.h"));
+QString detectSystemKWinVersion();
 KWinPluginAbiStatus inspectKWinPluginAbi(
     const QString& kwinVersion, const QStringList& pluginPaths);
 KWinPluginAbiStatus inspectInstalledKWinPluginAbi();

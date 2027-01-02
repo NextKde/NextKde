@@ -4,7 +4,7 @@
 --check compares the checkout with a release channel and reports; --run selects
 that channel, then runs tools/kosctl install. Channels: stable (latest official
 GitHub release tag) and main (origin/main, development). Progress goes to
-status.json, child output to agent.log.
+status.json, child output to a private log per operation.
 
 Exit codes: 0 done (--run: updated), 1 failed or blocked, 2 install failed,
 3 another agent already holds the lock.
@@ -14,7 +14,9 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -28,6 +30,7 @@ MERGE_TIMEOUT = 120
 INSTALL_TIMEOUT = 3600
 NETWORK_TIMEOUT = 20
 LOG_LIMIT_BYTES = 4 * 1024 * 1024
+LOG_KEEP_FILES = 20
 RETRY_DELAY = 3
 TERMINAL_STATES = ("up-to-date", "available", "blocked", "updated", "failed")
 GIT_MARKERS = (
@@ -105,13 +108,14 @@ def read_json(path):
     return data if isinstance(data, dict) else {}
 
 
-def append_text(path, text):
-    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+def interactive_terminal():
+    if not sys.stdout.isatty() or not sys.stdin.isatty():
+        return False
     try:
-        os.fchmod(fd, 0o600)
-        os.write(fd, text.encode())
-    finally:
-        os.close(fd)
+        with open("/dev/tty", "rb", buffering=0) as tty:
+            return os.tcgetpgrp(tty.fileno()) == os.tcgetpgrp(sys.stdin.fileno()) == os.getpgrp()
+    except OSError:
+        return False
 
 
 def git(root, *args, timeout=CHECK_TIMEOUT):
@@ -176,19 +180,20 @@ def new_status():
 
 
 class Agent:
-    def __init__(self, root=None, channel=None):
+    def __init__(self, root=None, channel=None, interactive=False):
+        self.interactive = interactive
         self.directory = state_dir()
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.directory, 0o700)
         self.status_path = self.directory / "status.json"
-        self.log_path = self.directory / "agent.log"
+        self.log_path = None
+        self.helper = None
         self.lock_path = self.directory / "agent.lock"
         self.record_path = release_record()
         record = read_json(self.record_path)
         # A tagged install came from an official release; anything else follows main.
         self.channel = channel or ("stable" if str(record.get("tag") or "").strip() else "main")
         self.status = new_status()
-        self.status["logPath"] = str(self.log_path)
         self.status["channel"] = self.channel
         self.status["installedVersion"] = str(record.get("version") or "")
         self.status["installedRevision"] = str(record.get("revision") or "")
@@ -203,17 +208,54 @@ class Agent:
                 os.environ.get("KOS_UPDATE_AGENT_KOSCTL") or self.root / "tools/kosctl"
             )
 
+    def output(self, data):
+        # Retain the end of long builds. Compact in batches to avoid copying a
+        # multi-megabyte file for each line once the cap has been reached.
+        with self.log_path.open("r+b") as stream:
+            size = stream.seek(0, os.SEEK_END)
+            if size + len(data) > LOG_LIMIT_BYTES:
+                stream.seek(max(0, size - LOG_LIMIT_BYTES // 2))
+                recent = (stream.read() + data)[-LOG_LIMIT_BYTES // 2:]
+                stream.seek(0)
+                stream.write(b"[earlier output omitted]\n" + recent)
+                stream.truncate()
+            else:
+                stream.write(data)
+        if self.interactive:
+            try:
+                sys.stdout.buffer.write(data)
+                sys.stdout.buffer.flush()
+            except OSError:
+                pass
+
     def log(self, message):
-        append_text(self.log_path, f"[{now()}] {message}\n")
+        self.output(f"[{now()}] {message}\n".encode())
 
     def start_log(self, action):
-        """One run, one log; an oversized file is rotated, never truncated."""
-        try:
-            if self.log_path.exists() and self.log_path.stat().st_size > LOG_LIMIT_BYTES:
-                os.replace(self.log_path, self.log_path.with_name("agent.log.1"))
-        except OSError:
-            pass
-        append_text(self.log_path, f"[{now()}] --- {action} channel={self.channel} ---\n")
+        logs = self.directory.absolute() / "logs"
+        logs.mkdir(exist_ok=True, mode=0o700)
+        if logs.is_symlink() or not logs.is_dir():
+            raise OSError(f"Invalid update log directory: {logs}")
+        logs.chmod(0o700)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        fd, name = tempfile.mkstemp(prefix=f"{action}-{stamp}-", suffix=".log", dir=logs)
+        os.close(fd)
+        self.log_path = Path(name)
+        self.status["logPath"] = name
+        self.log(f"--- {action} channel={self.channel} ---")
+        # Older Settings versions open agent.log directly. Only the lock
+        # owner may replace this link or prune completed runs.
+        latest = self.directory / "agent.log"
+        if not latest.is_symlink() and latest.is_file():
+            latest.replace(self.directory / "agent.log.1")
+        link = logs / (self.log_path.name + ".link")
+        link.symlink_to(self.log_path)
+        link.replace(latest)
+        history = sorted((p for p in logs.glob("*.log") if p != self.log_path
+                          and p.name.startswith(("check-", "run-"))),
+                         key=lambda p: p.stat().st_mtime_ns, reverse=True)
+        for old in history[LOG_KEEP_FILES - 1:]:
+            old.unlink(missing_ok=True)
 
     def write(self):
         payload = json.dumps(self.status, indent=2) + "\n"
@@ -370,78 +412,112 @@ class Agent:
         self.finish("available")
         return "available"
 
-    def stable_askpass(self, source):
-        destination = self.directory / "kos-askpass.sh"
+    def stable_askpass(self, source, name):
+        # The selected revision may replace the helper. Never write through
+        # an existing symlink or reuse a custom helper as the KDialog script.
+        destination = self.directory / name
+        fd, temporary = tempfile.mkstemp(dir=self.directory)
         try:
-            if Path(source).resolve() != destination.resolve():
-                shutil.copy2(source, destination)
-            destination.chmod(0o700)
-        except OSError:
-            return ""
-        os.environ["SUDO_ASKPASS"] = str(destination)
+            with os.fdopen(fd, "wb") as stream, open(source, "rb") as original:
+                shutil.copyfileobj(original, stream)
+                os.fchmod(stream.fileno(), 0o700)
+            os.replace(temporary, destination)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
         return str(destination)
 
     def askpass(self):
         candidate = os.environ.get("SUDO_ASKPASS", "")
-        if candidate and os.access(candidate, os.X_OK):
-            # Selection replaces the source checkout, so a helper inside it
-            # would disappear before install runs sudo.
-            if not self.root or not Path(candidate).resolve().is_relative_to(self.root):
-                return candidate
-            copied = self.stable_askpass(candidate)
-            if copied:
-                return copied
-        found = shutil.which("ksshaskpass")
-        if found:
-            os.environ["SUDO_ASKPASS"] = found
-            return found
-        # Reuse the copy left by an earlier run if the checkout no longer has
-        # the helper (for example after a failed select).
-        helper = self.directory / "kos-askpass.sh"
-        if shutil.which("kdialog") and helper.is_file() and os.access(helper, os.X_OK):
-            os.environ["SUDO_ASKPASS"] = str(helper)
+        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+            helper = Path(candidate).resolve()
+            if self.root and helper.is_relative_to(self.root):
+                return self.stable_askpass(helper, "custom-askpass")
             return str(helper)
-        # A standard Plasma install ships kdialog even without ksshaskpass.
-        source = Path(__file__).with_name("kos-askpass.sh")
-        if shutil.which("kdialog") and source.is_file() and os.access(source, os.X_OK):
-            copied = self.stable_askpass(source)
-            if copied:
-                return copied
-        return ""
+        if shutil.which("kdialog"):
+            source = Path(__file__).with_name("kos-askpass.sh")
+            if source.is_file():
+                return self.stable_askpass(source, "kdialog-askpass.sh")
+            helper = self.directory / "kdialog-askpass.sh"
+            if helper.is_file() and os.access(helper, os.X_OK):
+                return str(helper)
+        return shutil.which("ksshaskpass")
 
     def source_switched_hint(self):
-        """The checkout already moved; the installed copy did not."""
-        version = read_version(self.root) if self.root else ""
-        revision = read_revision(self.root)[:7] if self.root else ""
-        where = version or revision
-        if not where:
-            return "The source checkout is unchanged."
-        return (f"The source checkout is now {where}, but the installed copy still runs the "
-                "previous build. Rerun the update, or run ./tools/kosctl install from the "
-                "checkout. See the log for details.")
+        revision = read_revision(self.root)[:7]
+        return (f"Source revision: {revision or 'unknown'}. Installation may be incomplete. "
+                "Check the log and retry ./tools/kosctl install before logging out.")
+
+    def collect_install(self, process):
+        deadline = time.monotonic() + INSTALL_TIMEOUT
+        timed_out = False
+        fd = process.stdout.fileno()
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 and not timed_out:
+                # The publisher shields its critical section from TERM. Keep
+                # draining and wait for it to finish before releasing the lock.
+                self.stop_install(process)
+                timed_out = True
+            if not select.select([fd], [], [], 1 if timed_out else remaining)[0]:
+                if timed_out and process.poll() is not None:
+                    break  # an orphan may still hold a duplicate of the pipe
+                continue
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            self.output(chunk)
+        try:
+            code = process.wait(timeout=None if timed_out else max(0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            self.stop_install(process)
+            code = process.wait()
+            timed_out = True
+        return None if timed_out and code else code
+
+    @staticmethod
+    def stop_install(process):
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+            os.killpg(process.pid, signal.SIGCONT)
+        except ProcessLookupError:
+            pass
 
     def install(self):
         self.log("--- kosctl install ---")
-        code = None
+        env = os.environ.copy()
+        env.pop("KOS_SUDO_ASKPASS", None)
+        if not self.interactive:
+            env["KOS_SUDO_ASKPASS"] = "1"
+            env.pop("SUDO_ASKPASS", None)
+            if self.helper:
+                env["SUDO_ASKPASS"] = self.helper
         try:
-            fd = os.open(str(self.log_path), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "ab") as stream:
-                process = subprocess.Popen(
-                    [str(self.kosctl), "install"],
-                    cwd=str(self.root),
-                    env={**os.environ, "KOS_SUDO_ASKPASS": "1"},
-                    stdin=subprocess.DEVNULL,
-                    stdout=stream,
-                    stderr=subprocess.STDOUT,
-                )
+            with subprocess.Popen(
+                [str(self.kosctl), "install"], cwd=str(self.root), env=env,
+                stdin=None if self.interactive else subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                start_new_session=not self.interactive,
+                preexec_fn=os.setpgrp if self.interactive else None,
+            ) as process:
+                # sudo reads /dev/tty. Give only this install group the foreground
+                # and take it back even if the installer exits on Ctrl-C.
                 try:
-                    code = process.wait(timeout=INSTALL_TIMEOUT)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
+                    if self.interactive:
+                        os.tcsetpgrp(sys.stdin.fileno(), process.pid)
+                        os.killpg(process.pid, signal.SIGCONT)
+                    code = self.collect_install(process)
+                except BaseException:
+                    self.stop_install(process)
+                    raise
+                finally:
+                    if self.interactive:
+                        previous = signal.signal(signal.SIGTTOU, signal.SIG_IGN)
+                        try:
+                            os.tcsetpgrp(sys.stdin.fileno(), os.getpgrp())
+                        finally:
+                            signal.signal(signal.SIGTTOU, previous)
         except OSError as error:
-            self.set_state("failed", "install", error=f"Cannot run {self.kosctl}: {error}")
+            self.set_state("failed", "install", error=f"Installation error: {error}. {self.source_switched_hint()}")
             return 2
         if code is None:
             self.set_state(
@@ -487,7 +563,7 @@ class Agent:
             return 1
         # kosctl authorizes only when the system plugin copy is actually needed;
         # exporting the helper here lets it prompt without a terminal.
-        self.askpass()
+        self.helper = None if self.interactive else self.askpass()
         self.set_state("updating", "merge")
         code = self.select()
         if code != 0:
@@ -495,6 +571,7 @@ class Agent:
         self.status["branch"] = current_branch(self.root)
         self.status["sourceVersion"] = read_version(self.root)
         self.status["sourceRevision"] = read_revision(self.root)
+        self.status["sourceAhead"] = self.status["installedRevision"] != self.status["sourceRevision"]
         self.set_state("updating", "install")
         code = self.install()
         if code != 0:
@@ -527,18 +604,30 @@ def main(argv=None):
     action.add_argument("--run", action="store_true", help="select the channel and install")
     parser.add_argument("--root", help="source checkout override")
     parser.add_argument("--channel", choices=("stable", "main"), help="release channel to follow")
+    parser.add_argument("--askpass", action="store_true", help="use graphical sudo authorization")
     args = parser.parse_args(argv)
-    try:
-        os.setsid()  # keep running when the Settings window that started us closes
-    except OSError:
-        pass
-    agent = Agent(args.root, args.channel)
+    interactive = args.run and not args.askpass and interactive_terminal()
+    if not interactive:
+        try:
+            os.setsid()  # allow the Settings window to close
+        except OSError:
+            pass
+    agent = Agent(args.root, args.channel, interactive)
     lock = os.open(str(agent.lock_path), os.O_RDWR | os.O_CREAT, 0o600)
     os.fchmod(lock, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
-        agent.log("another update agent is already running; not starting")
+        message = "another update agent is already running; not starting"
+        print(message, file=sys.stderr)
+        # A legacy instance may hold the lock before it has a log. Never
+        # append to the winning operation or replace its current-log link.
+        try:
+            fd = os.open(agent.directory / "agent.log", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as stream:
+                print(message, file=stream)
+        except OSError:
+            pass
         os.close(lock)
         return 3
     agent.start_log("run" if args.run else "check")

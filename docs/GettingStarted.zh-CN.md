@@ -197,8 +197,8 @@ KWin 插件及桌面接管需注销登录或重启。`kosctl update` 在浅克�
 用 `kosctl install` 安装的源码 checkout 也可以在 Settings → 关于 中检查更新，并提供两个通道：
 **Stable** 跟随 GitHub 最新正式 Release tag，**Dev**（开发版）跟随 `origin/main`。选择按安装保存
 （`~/.config/kos/update-channel`）。正式 Release 安装默认 Stable，开发分支安装默认 Dev。
-它会先检查网络连通性，再拒绝脏工作区或未完成的 Git 操作，增量编译，并在修改
-KWin 插件前请求管理员授权。构建和用户文件始终属于当前用户，只有原有的系统插件拷贝使用 sudo。
+它会先检查网络连通性，再拒绝脏工作区或未完成的 Git 操作，增量编译，并在替换用户运行文件前
+为系统 KWin 插件请求管理员授权。构建和用户文件属于当前用户，安装依赖和系统插件时可能需要 sudo。
 升级到带此功能的版本后，需要先在 checkout 里运行一次 `./tools/kosctl install`，让版本记录写入
 源码路径。切换通道会 checkout 对应版本（detached），本地提交仍保留在原分支。Stable 需要
 GitHub `origin` 上存在正式 Release。KWin 插件更新仍需注销登录或重启合成器。
@@ -261,9 +261,15 @@ journalctl --user -u kos-platform.service -u kos-data.service -u kos-shell.servi
 升级前备份个人数据。管理的运行树/配置备份在 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/install-backups/`，
 不含所有插件、依赖、应用数据，部署不是事务。[回退限制](Releasing.zh-CN.md#备份与回退)说明兼容旧 Tag 重装及停服务恢复配置。
 
-Settings → 关于 会原地更新源码 checkout：进度和完整日志写在
-`${XDG_STATE_HOME:-$HOME/.local/state}/kos/update/`，关闭设置窗口后仍会继续；在点“重启 KOS”
-之前不会动正在运行的 Shell。如果授权或构建失败，源码可能已经更新；请查看日志并重试，确认前不要注销。
+在 Settings → 关于 中启动更新后，即使关闭设置窗口，更新也会在后台继续。
+源码安装需要写入系统 KWin 插件时，会先检查暂存文件，并在替换用户运行文件前请求管理员授权。
+后台优先使用已配置的 `SUDO_ASKPASS`，否则优先用 KDialog。前台终端运行
+`python3 tools/update/kos-update-agent.py --run` 时在终端输入 sudo 密码，加 `--askpass` 可切换为图形授权。
+
+进度保存在 `${XDG_STATE_HOME:-$HOME/.local/state}/kos/update/`。设置页可打开本次日志，
+该目录下的 `logs/` 保留最近 20 次操作，每份最多 4 MiB。授权或安装失败时，源码可能已切换，
+请查看日志并在注销前重试。插件发布失败会尝试恢复旧文件，恢复失败时日志会列出保留的备份路径。
+该恢复范围不含用户运行文件，也无法保证断电后整组恢复。
 
 ```sh
 ./tools/kosctl uninstall
