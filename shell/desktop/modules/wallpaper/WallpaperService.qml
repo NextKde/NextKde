@@ -9,6 +9,7 @@ import qs.desktop.modules.platform
 import "../../../Kos/Ui"
 import "../../../shared/qml/foundation/FileUrl.mjs" as FileUrl
 import "../../../Kos/Ui/foundation/WallpaperCatalog.js" as Catalog
+import "WallpaperDayNight.mjs" as DayNight
 
 // The original image and presentation preferences belong to Quickshell. The
 // Plasma wallpaper is read only for first-run migration and fallback.
@@ -42,6 +43,12 @@ QtObject {
         // 轮播的运行时播放列表缓存,由设置程序按图集里的文件夹展开后推送;
         // 运行中文件失效由 reportImageFailed 剪除。
         property string slideshowJson: "[]"
+        // Two pictures that take turns by the local time ("HH:MM").
+        property bool dayNightEnabled: false
+        property string dayImage: ""
+        property string nightImage: ""
+        property string dayStart: "07:00"
+        property string nightStart: "19:00"
     }
 
     readonly property string mode: config.mode === "theme" ? "theme" : "image"
@@ -168,10 +175,11 @@ QtObject {
         config.image = path
         if (!userSelected && config.slideshowEnabled)
             config.slideshowChangedAt = Date.now()
-        if (userSelected)
-            config.takeoverEnabled = true
-        if (userSelected)
+        if (userSelected) {
             config.slideshowEnabled = false
+            config.dayNightEnabled = false
+            config.takeoverEnabled = true
+        }
         config.sync()
         WallpaperColorSource.preferredWallpaperUrl = path
         return true
@@ -190,6 +198,7 @@ QtObject {
         config.themeId = id
         config.mode = "theme"
         config.slideshowEnabled = false
+        config.dayNightEnabled = false
         config.takeoverEnabled = true
         config.sync()
         return true
@@ -419,6 +428,7 @@ QtObject {
         settledOutputNames = []
         config.mode = "image"
         config.slideshowEnabled = true
+        config.dayNightEnabled = false
         config.takeoverEnabled = true
         config.sync()
         if (playlist.indexOf(localPath(wallpaperUrl)) < 0)
@@ -461,6 +471,15 @@ QtObject {
                     ? JSON.stringify(playlist) : "[]"
             }
         }
+        // A failed file may also be in the saved playlist or in both slots.
+        if (path === config.dayImage || path === config.nightImage) {
+            const wasScheduled = config.dayNightEnabled
+            config.dayNightEnabled = false
+            if (path === config.dayImage) config.dayImage = ""
+            if (path === config.nightImage) config.nightImage = ""
+            if (wasScheduled && chooseImage(config.dayImage || config.nightImage, false))
+                return
+        }
         if (slideshowEnabled && slideshowImages.length > 1) {
             // The next picture has moved up to the place of the missing one.
             chooseImage(slideshowImages[position % slideshowImages.length], false)
@@ -491,6 +510,54 @@ QtObject {
             && !WallpaperPreviewService.active
             && service.slideshowImages.length > 1
         onTriggered: service.checkSlideshow()
+    }
+
+    // Day and night: the same pause rules as the slideshow. The clock ticks
+    // once a minute, so a change that was due while the computer slept, or a
+    // new time zone, is picked up within a minute.
+    readonly property bool dayNightActive: config.dayNightEnabled && takeoverEnabled
+        && mode === "image" && !WallpaperPreviewService.active
+        && !slideshowEnabled && !takeoverPending
+        && !!config.dayImage && !!config.nightImage && DayNight.validTimes(config.dayStart, config.nightStart)
+    onDayNightActiveChanged: Qt.callLater(applyDayNight)
+
+    function setDayNight(enabled, day, night, dayStart, nightStart) {
+        if (!DayNight.validTimes(dayStart, nightStart))
+            return false
+        const dayPath = localPath(day)
+        const nightPath = localPath(night)
+        if (enabled && (!dayPath || !nightPath || takeoverPending))
+            return false
+        config.dayImage = dayPath
+        config.nightImage = nightPath
+        config.dayStart = String(dayStart)
+        config.nightStart = String(nightStart)
+        config.dayNightEnabled = !!enabled
+        if (enabled) {
+            config.mode = "image"
+            config.slideshowEnabled = false
+            config.takeoverEnabled = true
+        }
+        config.sync()
+        applyDayNight()
+        return true
+    }
+
+    function applyDayNight() {
+        if (!dayNightActive)
+            return
+        // The tick can arrive a few milliseconds before the full minute.
+        const now = new Date(Date.now() + 1000)
+        const image = DayNight.isDay(now.getHours() * 60 + now.getMinutes(),
+            config.dayStart, config.nightStart) ? config.dayImage : config.nightImage
+        if (image && image !== localPath(wallpaperUrl))
+            chooseImage(image, false)
+    }
+
+    property SystemClock dayNightClock: SystemClock {
+        precision: SystemClock.Minutes
+        enabled: service.dayNightActive
+        onDateChanged: service.applyDayNight()
     }
 
     function migratePlasmaWallpaper() {
@@ -526,6 +593,11 @@ QtObject {
     }
 
     Component.onCompleted: {
+        if (!DayNight.validTimes(config.dayStart, config.nightStart)) {
+            config.dayNightEnabled = false
+            config.dayStart = "07:00"
+            config.nightStart = "19:00"
+        }
         if (!config.libraryMigrated) {
             const merged = _parseJsonList(config.libraryJson).filter(entry =>
                 entry && (entry.type === "image" || entry.type === "folder") && localPath(entry.path))
