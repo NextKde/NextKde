@@ -481,16 +481,29 @@ bool PlatformServer::handleClipboard(QLocalSocket *socket, const QJsonObject &re
         return true;
     }
     if (op == QStringLiteral("clipboard.read")) {
-        // Qt's focus-bound clipboard may not expose the data-control offer
-        // we restored. Use the local snapshot so cut does not become copy.
-        const QMimeData *mime = m_clipboardKeeper ? m_clipboardKeeper->restoredData() : nullptr;
-        if (!mime)
-            mime = clipboard->mimeData(QClipboard::Clipboard);
-        const QStringList direct = mime ? localClipboardPaths(mime) : QStringList();
-        if (!direct.isEmpty()) {
-            respond(socket, request, true,
-                    QJsonObject{{QStringLiteral("mode"), mimeOperation(mime)},
-                                {QStringLiteral("paths"), jsonPaths(direct)}});
+        const auto reply = [this, socket, request](const QMimeData *mime, bool allowFallback) {
+            QString mode = QStringLiteral("copy");
+            const auto paths = mime ? localClipboardPaths(mime, mode) : QStringList();
+            if (paths.isEmpty() && allowFallback)
+                return false;
+            respond(socket, request, true, QJsonObject{{QStringLiteral("mode"), mode},
+                                                       {QStringLiteral("paths"), jsonPaths(paths)}});
+            return true;
+        };
+        // Qt sees our own writes immediately. For foreign selections the
+        // keeper has the URLs and operation from a single data-control offer.
+        if (m_clipboardKeeper && m_clipboardKeeper->tracksSelection() && !clipboard->ownsClipboard()) {
+            if (m_clipboardKeeper->readingFiles()) {
+                connect(m_clipboardKeeper, &ClipboardKeeper::fileReadFinished, socket,
+                        [this, reply] { reply(m_clipboardKeeper->fileData(), false); },
+                        Qt::SingleShotConnection);
+                return true;
+            }
+            if (const auto *files = m_clipboardKeeper->fileData()) {
+                reply(files, false);
+                return true;
+            }
+        } else if (reply(clipboard->mimeData(QClipboard::Clipboard), true)) {
             return true;
         }
         // The daemon often cannot read a foreign Wayland selection through
